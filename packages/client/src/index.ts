@@ -3337,6 +3337,11 @@ export function createClient(options: ClientOptions) {
     retryRun: (args: { run: string }) => call<Answer<'retryRun'>>('retryRun', args as Record<string, unknown>),
     /** One page's versions, newest first, each with its source, when it was applied and by whom. READ+. */
     pageVersions: (args: { page: string }) => call<AnswerOr<'pageVersions', unknown>>('pageVersions', args as Record<string, unknown>),
+    /** Write a recap, a plan or a report as typed blocks: the next version of your own page, or asked of the owner. DATA. */
+    writePage: (args: { page?: string; title: string; doc: { kind: 'recap' | 'plan' | 'report'; project?: string; period?: { from: string; to: string } }; blocks: Record<string, unknown>[] }) =>
+      call<AnswerOr<'writePage', { page: string; version: number; url: string; blocks: number; waits: number; proposed?: string }>>('writePage', args as unknown as Record<string, unknown>),
+    /** Every recap, plan and report you can open, newest first. READ+. */
+    docPages: () => call<AnswerOr<'docPages', { pages: { slug: string; title: string; kind: string; project: string | null; by: string | null; version: number; written: string | null; period: { from: string; to: string } | null; lede: string | null; waits: number }[] }>>('docPages'),
     /** One automation's versions, newest first, each with its body, when and by whom it was installed. READ+. */
     automationVersions: (args: { rule: string }) =>
       call<Answer<'automationVersions'>>('automationVersions', args as Record<string, unknown>),
