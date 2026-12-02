@@ -62,6 +62,8 @@ export const SAMPLE_OF = {
   /* AN OPTIONAL SEGMENT LEFT EMPTY IS THE ROUTE WITHOUT IT: `/agents/summary` is every summary the record sends, which
      is the page a summary's own address draws one tile of. */
   'web:/agents/summary/[[id]]': { fixed: [fill('[[id]]', '')] },
+  /* ONE SESSION'S CONVERSATION (2 Dec): a run by its handle. One the record has no word of draws its own plain line. */
+  'web:/agents/[run]': { fixed: [fill('[run]', 'S1')] },
   'site:/plugins/[id]': { fixed: [fill('[id]', 'bank-hsbc-eg')] },
   'site:/legal/[name]': { fixed: [fill('[name]', 'terms')] },
   'site:/docs/[section]/[slug]': { fixed: [{ ...fill('[section]', 'start'), ...fill('[slug]', 'welcome') }] },
