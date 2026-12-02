@@ -91,7 +91,7 @@ export const threadWords = {
   fresh: 'New',
   freshLabel: 'Start a new conversation',
   find: 'Find',
-  findOrAsk: 'Find anything, or ask',
+  findOrAsk: 'Search, ask, or type a command',
   askMode: 'Ask',
   askLabel: 'Ask Slash, ⌘J',
   findLabel: 'Back to find and go',

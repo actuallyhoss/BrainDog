@@ -464,7 +464,7 @@ test('a look row and its toast say where the change is kept: this record, this d
     assert.doesNotMatch(s ?? '', /\u2014/u, 'an em dash in a look line');
 });
 
-test("the palette is clear glass at the sheet radius over a scrim, centred, and the solid tile where it cannot blur or less transparency is asked for (ops look, 440f496b4)", () => {
+test("the palette is clear glass at the sheet radius over a scrim, centred near the top, and the solid tile where it cannot blur or less transparency is asked for (ops look, 440f496b4)", () => {
   const code = readFileSync(new URL('./Palette.svelte', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
   const style = code.slice(code.indexOf('<style>'));
   /* GLASS ONLY ON THE SKIN'S TOKENS, the tile under each one where the skin has none, and the modal shadow on its edge. */
@@ -476,6 +476,7 @@ test("the palette is clear glass at the sheet radius over a scrim, centred, and 
   /* THE SCRIM UNDER IT. */
   assert.match(style, /\.palette::backdrop \{[^}]*background: var\(--scrim\);/u);
   assert.doesNotMatch(style, /box-shadow: var\(--e\d\)/u);
-  /* CENTRED, 640 WIDE OR THE SCREEN LESS 16 A SIDE, 12% FROM THE TOP. */
-  assert.match(style, /\.palette \{[^}]*inset-block-start: 12vh;[^}]*inline-size: min\(640px, calc\(100vw - 2 \* var\(--sp-4\)\)\);[^}]*margin: 0 auto;/u);
+  /* CENTRED, 640 WIDE OR THE SCREEN LESS 16 A SIDE, 82 FROM THE TOP (12% of a short window), AT MOST 560 TALL (the
+     rewrite of 2 Dec). */
+  assert.match(style, /\.palette \{[^}]*inset-block-start: min\(82px, 12vh\);[^}]*inline-size: min\(640px, calc\(100vw - 2 \* var\(--sp-4\)\)\);[^}]*max-block-size: min\(560px, [^;]*\);[^}]*margin: 0 auto;/u);
 });

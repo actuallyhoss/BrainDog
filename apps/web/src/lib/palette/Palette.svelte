@@ -2111,6 +2111,7 @@
         />
       </span>
     {:else}
+      <span class="p-find-mark" aria-hidden="true"><Icon name="search" size="m" /></span>
       <input
         bind:this={input}
         bind:value={q}
@@ -2137,6 +2138,8 @@
       <!-- ASK, ONE PRESS FROM FIND (or ⌘J), as Find is one press from Ask. What is typed goes with it, not yet sent. -->
       <button type="button" class="p-mode tap" aria-label={threadWords.askLabel} title={threadWords.askLabel} onclick={moveToAsk}><Icon name="slash" size="s" /><span>{threadWords.askMode}</span></button>
     {/if}
+    <!-- THE WAY OUT, SAID AS ITS KEY where there is a keyboard to press it (the rewrite of 2 Dec): a phone has Cancel. -->
+    {#if !inAsk}<span class="p-esc" aria-hidden="true"><Kbd keys="esc" /></span>{/if}
     <!--
       A WAY OUT A THUMB CAN REACH.
 
@@ -2314,9 +2317,9 @@
   }
 
   /**
-   * A CENTRED MODAL, OVER THE SCRIM (the ops palette, 3 Nov): 640 wide or the screen less 16 a side, 12% of the window
-   * from the top, at most 78% of it tall and the list scrolls inside past that. Reading glass at the sheet radius (22),
-   * its specular edge and the modal shadow: the one floating thing over the page. Its height is its content's.
+   * A CENTRED MODAL, OVER THE SCRIM (the rewrite of 2 Dec): 640 wide or the screen less 16 a side, 82 from the top, at
+   * most 560 tall and the list scrolls inside past that. Reading glass at the sheet radius (22), its specular edge and
+   * the modal shadow: the one floating thing over the page. Its height is its content's.
    *
    * IN OVER `--d-panel` FROM .98 OF ITS SIZE, OUT OVER `--d-panel-out` AS A FADE, never laid out on the way. Under
    * `prefers-reduced-motion` it fades only.
@@ -2327,7 +2330,7 @@
    */
   .palette {
     position: fixed;
-    inset-block-start: 12vh;
+    inset-block-start: min(82px, 12vh);
     /* AS TALL AS WHAT IT HOLDS: the UA puts a modal's end edge on the window's, which stretched it to its cap. */
     inset-block-end: auto;
     inset-inline: 0;
@@ -2338,7 +2341,7 @@
     inline-size: min(640px, calc(100vw - 2 * var(--sp-4)));
     max-inline-size: none;
     block-size: auto;
-    max-block-size: min(78vh, calc(100dvh - 12vh - var(--sp-6)));
+    max-block-size: min(560px, calc(100dvh - min(82px, 12vh) - var(--sp-6)));
     margin: 0 auto;
     padding: 0;
     background: var(--glass-regular, var(--tile));
@@ -2480,13 +2483,12 @@
     }
   }
 
-  /* THE FIELD: 56 tall, the glyph, the query. The hairline under it is the one rule in the panel. Its glyph stands on the
-     rows' glyph edge, 20 in (the list's 8, a row's 8 and 4 into the 24px slot), and the query on their titles' edge. */
+  /* THE FIELD: 56 tall, 18 in, the glyph 10 from the query. The hairline under it is the one rule in the panel. */
   .p-head {
-    --p-glyph-edge: calc(var(--sp-4) + var(--sp-1));
+    --p-glyph-edge: 18px;
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
+    gap: 10px;
     min-block-size: 56px;
     padding-block: 0;
     padding-inline: var(--p-glyph-edge) var(--sp-3);
@@ -2507,8 +2509,33 @@
     display: flex;
     flex: 1;
     align-items: center;
-    gap: var(--sp-4);
+    gap: 10px;
     min-inline-size: 0;
+  }
+
+  /* THE FIND GLYPH AT THE FIELD'S START, 18 in the quiet ink. */
+  .p-find-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    color: var(--ink-3);
+  }
+
+  .p-find-mark :global(.icon) {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  /* "esc" AT THE FIELD'S END, only where a keyboard is: with a fine pointer from 640px. */
+  .p-esc {
+    display: none;
+    flex: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) and (width >= 640px) {
+    .p-esc {
+      display: inline-flex;
+    }
   }
 
   /* A FULL-HEIGHT TARGET: the palette's only text field, on the surface `19 §4` makes the primary way to reach a row. */
@@ -2521,7 +2548,8 @@
     border-radius: var(--r-xs);
     background: none;
     color: var(--ink);
-    font-size: var(--fs-row, 15px);
+    font-size: calc(16px * var(--type, 1));
+    font-weight: var(--fw-medium);
     line-height: var(--lead-row, 20px);
     letter-spacing: -0.005em;
   }
@@ -2663,21 +2691,21 @@
 
   #palette-list {
     flex: 1;
-    padding: var(--sp-1) var(--sp-2) var(--sp-2);
+    padding: var(--sp-2);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 
-  /* A META HEADING OVER EACH GROUP: the meta step, at 500, in the lowest text ink. */
-  /* A CAPS LABEL OVER EACH GROUP (ops 2.3): 11px at 500, a little tracked, in the lowest text ink, on the rows' text edge. */
-  /* 4 FROM ITS LABEL TO ITS FIRST ROW'S WASH, as margin and not padding: the label's box stood 1px over the row's. */
+  /* A LABEL OVER EACH GROUP (the rewrite of 2 Dec): 12 at 600 in the lowest text ink, in sentence case, on the rows'
+     edge, 4 over the first row. */
   .p-group {
-    margin: 0 0 var(--sp-1);
-    padding: var(--sp-3) var(--sp-3) 0;
+    margin: 0;
+    padding: 10px 10px 4px;
     color: var(--ink-3);
-    font: var(--t-caps, 500 11px / 16px var(--font-ui));
-    letter-spacing: var(--track-caps, 0.025em);
-    text-transform: uppercase;
+    font-family: var(--font-ui);
+    font-size: calc(12px * var(--type, 1));
+    font-weight: var(--fw-semi);
+    line-height: calc(16px * var(--type, 1));
   }
 
   /* A ROW'S HEIGHT, 44, WITH A FINE POINTER OR A COARSE ONE, AND 56px ON A PHONE, where a result is two lines
@@ -2687,12 +2715,12 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: var(--sp-3);
+    gap: 10px;
     inline-size: 100%;
     min-block-size: 40px;
     /* Rows `--sp-0` (2) apart, the menu rows' step (RHYTHM 1): the margins collapse, and at 1px the washes touched. */
     margin-block: var(--sp-0);
-    padding: var(--sp-1) var(--sp-3) var(--sp-1) var(--sp-2);
+    padding: 8px 10px;
     border: 0;
     border-radius: var(--r-ctl);
     background: none;
@@ -3057,17 +3085,17 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-1) var(--sp-2);
-    padding: var(--sp-2) var(--sp-3) var(--sp-2) calc(var(--sp-4) + var(--sp-1));
+    padding: 10px 18px;
     border-block-start: 1px solid var(--sep, var(--rule));
     color: var(--ink-3);
-    font-size: var(--fs-cap);
+    font-size: calc(12px * var(--type, 1));
     line-height: var(--lead-cap, 16px);
   }
 
   /**
-   * ON A PHONE THE PALETTE IS A SHEET FROM THE TOP EDGE, the full width: a 56px bar holding the field as a 44px well,
-   * radius 12, and "Cancel" as a word at its end; the results drop down under it, as tall as they are and at most the
-   * screen, and the scrim shows below. It comes down from the edge rather than growing from the middle.
+   * ON A PHONE THE PALETTE IS A CARD 8 IN FROM THE TOP AND THE SIDES (the rewrite of 2 Dec), radius 26: the field as on a
+   * desk with "Cancel" as a word at its end; the results drop down under it, as tall as they are and at most the screen,
+   * and the scrim shows below. It comes down from the top rather than growing from the middle.
    *
    * EACH INSET IS PAID HERE, ONCE. The top one is under the bar, because the palette sits in the top
    * layer and nothing of the shell's padding reaches it; the bottom one and the keyboard (`--kb`,
@@ -3076,14 +3104,14 @@
    */
   @media (width < 640px) {
     .palette {
-      inset-block: 0 auto;
-      inline-size: 100%;
+      inset-block: calc(env(safe-area-inset-top, 0px) + 8px) auto;
+      inset-inline: 8px;
+      inline-size: auto;
       block-size: auto;
       /* LESS THE KEYBOARD WHILE ONE IS UP (`--kb`), so Ask's foot and the last answer stay above the keys. */
-      max-block-size: calc(100dvh - var(--kb, 0px));
-      padding-block-start: env(safe-area-inset-top, 0px);
+      max-block-size: min(700px, calc(100dvh - env(safe-area-inset-top, 0px) - 16px - var(--kb, 0px)));
       border: 0;
-      border-radius: 0 0 var(--r-sheet, 22px) var(--r-sheet, 22px);
+      border-radius: 26px;
       translate: 0;
     }
 
@@ -3103,24 +3131,15 @@
         overlay var(--d-panel-out) allow-discrete;
     }
 
-    /* THE WELL AND CANCEL 8 UNDER THE SHEET'S TOP EDGE: centred in the 56 bar they stood 6 under it. */
+    /* THE FIELD AND CANCEL ON THE 56 ROW, the hairline under them as on a desk. */
     .p-head {
       gap: var(--sp-2);
       min-block-size: 56px;
-      padding-block: var(--sp-2);
-      padding-inline: var(--sp-3) var(--sp-2);
-      border-block-end: 0;
+      padding-inline: var(--p-glyph-edge) var(--sp-2);
     }
 
-    /* THE FIELD IS A WELL: the glyph and the query inside a 44px fill, radius 12. */
-    /* THE QUERY ON THE ROWS' TITLE EDGE (52): the well at 12, its glyph 12 into it, and 12 to the words. */
     .p-field {
-      gap: var(--sp-3);
       min-block-size: var(--tap);
-      padding-inline: var(--sp-3);
-      background: var(--row-wash, var(--tile-2));
-      box-shadow: inset 0 0 0 0.5px var(--g-line, transparent);
-      border-radius: var(--r-pill, 999px);
     }
 
     .p-input {
@@ -3135,11 +3154,6 @@
 
     .palette[data-mode='ask'] .p-head {
       padding-block: var(--sp-2);
-    }
-
-    /* THE WELL HOLDS A SENTENCE: a pill at one line, and at three lines a box with those same round ends. */
-    .palette[data-mode='ask'] .p-field {
-      border-radius: calc(var(--tap) / 2);
     }
 
     .palette[data-mode='ask'] .p-ask-mark {
@@ -3166,10 +3180,9 @@
       cursor: pointer;
     }
 
-    /* ONE EDGE DOWN THE SCREEN: the list's inset plus a row's own puts every glyph on the 16px gutter. */
+    /* THE LIST'S LAST ROW CLEARS THE KEYBOARD WHILE ONE IS UP. */
     #palette-list {
-      padding-inline: var(--sp-2);
-      padding-block-end: calc(var(--kb) + env(safe-area-inset-bottom, 0px) + var(--sp-2));
+      padding-block-end: calc(var(--kb, 0px) + var(--sp-2));
     }
   }
 
