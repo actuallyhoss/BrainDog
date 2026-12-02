@@ -141,15 +141,18 @@
     {#if open && turn.work && (turn.work.steps > 0 || live)}
       <div class="steps">
         {#each rows as r (r.key)}
+          <!-- THE NAMES SAY WHAT THE TAIL WOULD ("of the code"), so a row says one or the other; the builders' row names
+               nobody, since each builder is drawn under it. -->
+          {@const names = r.builders && turn.work.builders.length > 0 ? [] : r.items}
           <div class="g">
             <span class="gk"><Icon name={r.icon} />{r.label}</span>
             <div class="gv">
-              <b>{r.count}</b>{#if r.tail}{' '}{r.tail}{/if}{#if r.failed}{' · '}<span class="bad">{r.failed}</span>{/if}
-              {#if r.items.length > 0 && r.list}
-                <ul class="ran">{#each r.items as item, i (i)}<li dir="auto">{item}</li>{/each}</ul>
+              <b>{r.count}</b>{#if r.tail && names.length === 0}{' '}{r.tail}{/if}{#if r.failed}{' · '}<span class="bad">{r.failed}</span>{/if}
+              {#if names.length > 0 && r.list}
+                <ul class="ran">{#each names as item, i (i)}<li dir="auto">{item}</li>{/each}</ul>
                 {#if r.more > 0}<span class="and">{words.more(r.more)}</span>{/if}
-              {:else if r.items.length > 0}
-                <span class="names" dir="auto">{r.items.join(', ')}{#if r.more > 0}{' '}<span class="and">{words.more(r.more)}</span>{/if}</span>
+              {:else if names.length > 0}
+                <span class="names" dir="auto">{names.join(', ')}{#if r.more > 0}{' '}<span class="and">{words.more(r.more)}</span>{/if}</span>
               {/if}
               {#if r.builders}
                 {#each turn.work.builders as b, i (i)}
@@ -194,8 +197,8 @@
         <div class="ansh"><AgentMark kind="claude" size="s" /><span class="who">{words.session(session.name)}</span><span class="when">{live ? words.stillWorking(at(session.lastAt)) : words.waitsOnYou(at(session.lastAt))}</span></div>
         {#if session.now}<div class="prose-now" dir="auto">{session.now}</div>{/if}
         <CardView cards={turn.cards} {now} {session} {asking} {owner} {onzoom} {onanswered} />
-        {#if last && session.asking && owner && !turn.cards.some((c) => c.kind === 'question')}
-          <CardView cards={[{ kind: 'question', id: session.asking.id, q: session.asking.q }]} {now} {session} {asking} {owner} {onzoom} {onanswered} />
+        {#if last && session.asking && owner && !turn.cards.some((c) => c.kind === 'asks')}
+          <CardView cards={[{ kind: 'asks', id: session.asking.id, q: session.asking.q }]} {now} {session} {asking} {owner} {onzoom} {onanswered} />
         {/if}
       </div>
     {:else if turn.cards.length > 0}

@@ -3,7 +3,7 @@
   His asks are the spine, each with its time; under each, the work folded to one line, the answer's first lines, and
   what the turn left. Asks only, With work and Everything say how much is open. The previous and next ask and the list
   of every ask move through it; the footer tells the session something, with where it goes and when it is read, and
-  each message shows Sent, Delivered, Read and Answered.
+  each message shows Sent, Delivered and Replied, with Read where the record has it.
 
   ON A LAPTOP the conversation scrolls in its own column with the session's sheet beside it. ON A PHONE it is one
   scroll under a floating bar (back, the session, the list of asks and the sheet) with the composer floating at the foot,
@@ -102,7 +102,7 @@
 
   /* ── how much is open ───────────────────────────────────────────────── */
 
-  let level = $state<Level>('work');
+  let level = $state<Level>('worked');
 
   /* ── his messages from this tab ─────────────────────────────────────── */
 
@@ -236,7 +236,7 @@
   });
 
   /* A LEVEL CHANGED KEEPS HIS PLACE: the ask he was on is brought back under the bar. */
-  let lastLevel: Level = 'work';
+  let lastLevel: Level = 'worked';
   $effect(() => {
     const l = level;
     if (l === lastLevel) return;

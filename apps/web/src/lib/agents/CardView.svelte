@@ -114,10 +114,10 @@
     {/if}
   {:else if c.kind === 'draft'}
     <div class="card">
-      <span class="cardk"><Icon name="message-square" /><span>{words.draft}</span><span class="quiet">{[c.where, c.to].filter(Boolean).join(' · ')}</span></span>
+      <span class="cardk"><Icon name="notebook-pen" /><span>{words.draft}</span><span class="quiet">{[c.where, c.to].filter(Boolean).join(' · ')}</span></span>
       <span class="quiet">{words.stays(c.where || 'its app')}</span>
     </div>
-  {:else if c.kind === 'question'}
+  {:else if c.kind === 'asks'}
     {#if asking && owner && waiting(c)}
       <div class="ask"><AskCard {asking} {session} {onanswered} /></div>
     {:else}

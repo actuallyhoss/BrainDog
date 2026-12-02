@@ -149,7 +149,7 @@
 
 {#if sheet.plan.length > 0}
   <section class="sec">
-    {@render head('list-checks', words.plan)}
+    {@render head('list-todo', words.plan)}
     <ul class="plan">
       {#each sheet.plan as p, i (i)}
         {@const doingNow = !p.done && sheet.plan.findIndex((x) => !x.done) === i && busy}

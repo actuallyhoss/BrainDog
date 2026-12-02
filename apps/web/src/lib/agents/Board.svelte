@@ -5,7 +5,7 @@
 
   THE MAIN COLUMN: Tell an agent (who to, a new session on a project, a route line that says honestly where the message
   goes and when it is read, Send now or Queue while the session is mid-task, and each message sent with Sent, Delivered,
-  Read, Answered), then the sessions grouped by what each needs from him (Needs you, Working, Ready to read or check),
+  Read where it was, Replied), then the sessions grouped by what each needs from him (Needs you, Working, Ready to read or check),
   the stopped and ended ones folded under Earlier. Each session is one row: its project's mark, its name and state, what
   it is doing now, his last ask, its model and its size in plain numbers. A question is answered on the row.
 
@@ -94,7 +94,7 @@
     openHere: (n: number) => (n === 1 ? 'One session open on it.' : `${n} sessions open on it.`),
     noMachine: 'No session is open on any machine now.',
     setupMore: 'Runs, setup and your other machines',
-    thin: 'Steps, sizes and the day’s lanes appear here once this BrainDog keeps conversations (Settings, Agents).',
+    thin: 'Steps, sizes and the day’s lanes show here once this BrainDog keeps whole conversations. For now it has who is open and what you told them.',
     stepsOpen: (n: number) => (n === 1 ? 'session open' : 'sessions open'),
     sent: 'Sent',
     noProject: 'No project',
