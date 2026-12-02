@@ -53,9 +53,13 @@
   }
 </script>
 
-<Panel open={open && proposals.length > 0} title={`Past their date, ${proposals.length}`} {onclose}>
+{#snippet verbs()}
+  <Button weight="primary" size="sm" onclick={accept}>Accept all {proposals.length}</Button>
+{/snippet}
+
+<Panel open={open && proposals.length > 0} title={`Past their date, ${proposals.length}`} {onclose} {verbs}>
   <div class="sheet">
-    <p class="quiet">Each one has a new day offered for it. Change any, then accept. Nothing changes until you do.</p>
+    <p class="quiet">Each one has a new day offered for it. Change any, then accept. Nothing changes until you do, and one Undo puts them all back.</p>
     <ul class="rows">
       {#each proposals as p (p.task.seq)}
         {@const project = projectOf(p)}
@@ -73,10 +77,6 @@
         </li>
       {/each}
     </ul>
-    <div class="foot">
-      <Button weight="primary" onclick={accept}>Accept all {proposals.length}</Button>
-      <span class="quiet">Undo stays available.</span>
-    </div>
   </div>
 </Panel>
 
@@ -166,21 +166,6 @@
     background: var(--row-wash);
   }
 
-  .foot {
-    position: sticky;
-    inset-block-end: 0;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-block-start: 8px;
-    padding-block: 12px 4px;
-    border-block-start: 1px solid var(--sep);
-    background: var(--tile);
-  }
-
-  .foot .quiet {
-    margin: 0;
-  }
 
   .sep {
     color: var(--ink-3);

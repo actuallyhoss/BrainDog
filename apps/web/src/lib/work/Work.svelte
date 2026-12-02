@@ -490,6 +490,13 @@
 
   /* ── who, and words for a row ─────────────────────────────────────────── */
 
+  /** The reader's name, as the bar's face takes it (`Home.svelte`): the record's name for them, else boot's. */
+  const readerName = $derived.by(() => {
+    const id = data.me?.person;
+    const named = id && data.names && Object.hasOwn(data.names, id) ? (data.names[id] ?? '').trim() : '';
+    return named || (data.me?.name ?? '').trim();
+  });
+
   function whoOf(t: Entry): string | null {
     if (!shape) return null;
     const on = waitingOnOf(t, shape);
@@ -928,7 +935,7 @@
               {#each d.items as i (i.task.seq)}
                 {@const p = proj(projectOfTask(i.task, shape!))}
                 <div class="drow" data-task={i.task.seq}>
-                  {#if i.whose === 'agent'}<span class="ico" aria-hidden="true"><AgentMark kind={agentKindOf((shape?.agent ? String(i.task.fields[shape.agent] ?? '') : '') || 'claude')} size="s" /></span>{:else if i.whose === 'other'}<span class="ico" aria-hidden="true"><Icon name="user-check" size="s" /></span>{:else}<span class="face" aria-hidden="true"><Face name={data.me?.person || 'You'} you size="m" /></span>{/if}
+                  {#if i.whose === 'agent'}<span class="ico" aria-hidden="true"><AgentMark kind={agentKindOf((shape?.agent ? String(i.task.fields[shape.agent] ?? '') : '') || 'claude')} size="s" /></span>{:else if i.whose === 'other'}<span class="ico" aria-hidden="true"><Icon name="user-check" size="s" /></span>{:else}<span class="face" aria-hidden="true"><Face name={readerName || 'You'} you size="m" /></span>{/if}
                   <button type="button" class="open" data-whose={i.whose} onclick={() => openTask(i.task.seq)}>{titleOf(i.task)}</button>
                   {#if p}<span class="rs"><Proj name={p.name} identity={p.identity} /></span>{/if}
                 </div>
@@ -1211,7 +1218,8 @@
     margin-block-start: 16px;
   }
 
-  @container work (min-width: 640px) {
+  /* Two columns only where each keeps a row on two lines: a docked panel leaves one. */
+  @container work (min-width: 820px) {
     .cols {
       grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
     }
@@ -1239,7 +1247,7 @@
     flex: 1;
   }
 
-  @container work (min-width: 640px) {
+  @container work (min-width: 880px) {
     .needs-list[data-grid] {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));

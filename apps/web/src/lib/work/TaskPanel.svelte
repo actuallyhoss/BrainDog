@@ -1,7 +1,7 @@
 <!--
   One task, opened beside Work (`Panel.svelte`: docked from 1,280, a sheet below), said by whose move it is.
 
-  YOURS: the tick and the title at 18/600, the rest of a long title and its note under it, then Project, When, Whose
+  YOURS: the tick and the whole title at 17/600 (a paragraph cut, and said whole under it), its note, then Project, When, Whose
   move and Came from, then Tomorrow, Monday, Hand to an agent and Drop.
   SOMEBODY ELSE'S: "Nothing for you to do", and when it comes back; Next, and whose move with since when; then Draft a
   nudge, Look again Monday and Drop. A nudge is drafted here for the reader to send: nothing is sent from this panel.
@@ -64,7 +64,8 @@
 
   const kind = $derived(section === 'agents' ? 'agent' : section === 'waiting' ? 'other' : section === 'needs' ? 'needs' : 'own');
   const full = $derived(task ? String(task.fields[shape.title] ?? '').trim() : '');
-  const title = $derived(shortOf(full));
+  /** The panel has room for the whole title; only a paragraph is cut, and then said whole under it. */
+  const title = $derived(shortOf(full, 160));
   const note = $derived(task && shape.note ? String(task.fields[shape.note] ?? '').trim() : '');
   const due = $derived(task && shape.due ? String(task.fields[shape.due] ?? '').slice(0, 10) : '');
   const cameFrom = $derived(task && shape.cameFrom ? String(task.fields[shape.cameFrom] ?? '').trim() : '');
@@ -131,7 +132,7 @@
       {#if note && kind !== 'agent'}<p class="note long">{note}</p>{/if}
 
       {#if kind === 'needs' && ask}
-        <div class="ask"><AskRow id={`${TASKS}#${task.seq}`} item={ask} {project} {onanswered} /></div>
+        <div class="ask"><AskRow id={`${TASKS}#${task.seq}`} item={{ ...ask, effect: null }} headless {onanswered} /></div>
       {/if}
 
       <dl class="fields">

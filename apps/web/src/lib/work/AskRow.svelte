@@ -34,10 +34,13 @@
     id,
     item,
     project = null,
+    headless = false,
     onanswered,
   }: {
     id: string;
     item: AskItem;
+    /** Drawn under a heading that already asks it (a task's panel): the question line is left out. */
+    headless?: boolean;
     /** Its project's name and mark, where it has one. */
     project?: { name: string; identity: Identity | null } | null | undefined;
     /** It was answered, and the answer landed; `null` when the answer was put back. */
@@ -166,7 +169,7 @@
       <span class="given-a">{item.kind === 'told' && given.typed ? 'Replied' : given.label}</span>
     </div>
   {:else}
-    <div class="q">{item.q}</div>
+    {#if !headless}<div class="q">{item.q}</div>{/if}
     <div class="meta">
       {#if project}<Proj name={project.name} identity={project.identity} /><span class="sep" aria-hidden="true">{' · '}</span>{/if}
       {#if item.from}
