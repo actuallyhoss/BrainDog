@@ -333,7 +333,7 @@
   .p-name {
     overflow: hidden;
     color: var(--ink);
-    font-size: 14px;
+    font-size: var(--fs-ctl);
     font-weight: var(--fw-medium);
     line-height: 1.35;
     text-decoration: none;
@@ -403,7 +403,7 @@
 
   .age {
     color: var(--ink-3);
-    font-size: 12px;
+    font-size: var(--fs-cap);
     line-height: 1.35;
     white-space: nowrap;
   }
@@ -431,7 +431,7 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--fs-meta);
     line-height: 1.45;
   }
 

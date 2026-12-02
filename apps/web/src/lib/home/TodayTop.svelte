@@ -336,7 +336,7 @@
 
   .fig {
     margin-block-start: 10px;
-    font-size: 28px;
+    font-size: var(--fs-page);
     font-weight: var(--fw-semi);
     line-height: 32px;
     letter-spacing: -0.02em;
@@ -368,7 +368,7 @@
 
   .src {
     margin-block-start: 8px;
-    font-size: 11.5px;
+    font-size: var(--fs-cap);
     line-height: 1.4;
     color: var(--ink-3);
   }
@@ -473,7 +473,7 @@
 
   .hd h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--fs-body);
     font-weight: var(--fw-semi);
     line-height: 20px;
     white-space: nowrap;
@@ -481,7 +481,7 @@
 
   .n {
     color: var(--ink-3);
-    font-size: 13px;
+    font-size: var(--fs-meta);
     font-weight: var(--fw-medium);
     font-variant-numeric: tabular-nums;
   }
@@ -494,7 +494,7 @@
     padding: 4px 6px;
     border-radius: 8px;
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--fs-meta);
     font-weight: var(--fw-medium);
     text-decoration: none;
     white-space: nowrap;
@@ -506,7 +506,7 @@
     gap: 4px;
     padding: 8px 4px 0;
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: var(--fs-meta);
     font-weight: var(--fw-medium);
     text-decoration: none;
   }
@@ -578,7 +578,7 @@
   }
 
   .rt {
-    font-size: 14px;
+    font-size: var(--fs-ctl);
     font-weight: var(--fw-medium);
     line-height: 1.35;
   }

@@ -81,7 +81,7 @@
   .d-title {
     overflow: hidden;
     color: var(--ink);
-    font-size: 14px;
+    font-size: var(--fs-ctl);
     line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -95,7 +95,7 @@
 
   .d-new {
     color: var(--red);
-    font-size: 12px;
+    font-size: var(--fs-cap);
     font-weight: var(--fw-semi);
   }
 

@@ -1083,7 +1083,7 @@
   .n-from {
     overflow: hidden;
     color: var(--ink-3);
-    font-size: 12px;
+    font-size: var(--fs-cap);
     line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
