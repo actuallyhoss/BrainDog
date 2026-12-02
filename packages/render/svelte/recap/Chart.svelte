@@ -19,6 +19,6 @@
       y="28"
       text-anchor="end">{chart.to}</text
     ></svg
-  >{:else}<svg class="pg-svg pg-sshare" viewBox="0 0 180 {chart.height}" data-tone={chart.tone} aria-hidden="true"
+  >{:else if chart.type === 'share'}<svg class="pg-svg pg-sshare" viewBox="0 0 180 {chart.height}" data-tone={chart.tone} aria-hidden="true"
     >{#each chart.dots as d}<circle cx={d.x} cy={d.y} r={d.on ? '1.35' : '1.9'} data-on={d.on ? '' : undefined}></circle>{/each}</svg
   >{/if}

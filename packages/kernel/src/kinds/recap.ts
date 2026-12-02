@@ -98,7 +98,7 @@ export type Resolved =
       row: { register: string; seq: number; version: number };
     }
   | {
-      kind: 'question';
+      kind: 'ask';
       ref: string;
       title: string;
       /** What answering does, one line, or why it was asked. */
@@ -527,7 +527,7 @@ function refsOf(block: Raw): string[] {
 /** How a question's body asks, in the word a page says it with. */
 function questionOf(q: QueueQuestion & { status?: string }): Resolved {
   return {
-    kind: 'question',
+    kind: 'ask',
     ref: q.id,
     title: q.question,
     effect: q.does ?? q.why ?? '',

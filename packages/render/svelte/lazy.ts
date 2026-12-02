@@ -70,7 +70,7 @@ export function drawer(kind: LazyKind): Promise<Drawer> {
  */
 export function preloadKinds(kinds: Iterable<string>): Promise<void> | null {
   const waits: Promise<unknown>[] = [];
-  /* THE TEN KINDS A RECAP IS WRITTEN IN ARE ONE DRAWER, `recap`, asked for by any of them. */
+  /* THE KINDS A RECAP IS WRITTEN IN ARE ONE DRAWER, `recap`, asked for by any of them. */
   for (const k of new Set([...kinds].map((kind) => (isRecapKind(kind) ? 'recap' : kind)))) {
     if (!LAZY.has(k) || landed.has(k as LazyKind) || missed.has(k as LazyKind)) continue;
     waits.push(drawer(k as LazyKind).catch(() => undefined));

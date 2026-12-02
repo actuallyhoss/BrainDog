@@ -1,5 +1,5 @@
 /**
- * The ten kinds a recap, a plan or a report is written in, by name alone, for a caller that only asks whether a block
+ * The kinds a recap, a plan or a report is written in, by name alone, for a caller that only asks whether a block
  * is one (`svelte/lazy.ts`, `svelte/Block.svelte`) and must not carry the plan that draws them (`src/recap.ts`).
  */
 

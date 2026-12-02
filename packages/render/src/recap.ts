@@ -219,7 +219,9 @@ function shotOf(v: unknown, o: RecapOptions, shape: Shape, label: unknown = null
   if (!isObject(v) || typeof v.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(v.sha256)) return null;
   const w = typeof v.width === 'number' && v.width > 0 ? Math.round(v.width) : 0;
   const h = typeof v.height === 'number' && v.height > 0 ? Math.round(v.height) : 0;
-  const cap = str(caption);
+  /* A CAPTION THAT ONLY REPEATS ITS LABEL IS SAID ONCE: "Before" over "Before" reads as a stutter. */
+  const said = str(caption);
+  const cap = said !== null && said.toLowerCase() === (str(label) ?? '').toLowerCase() ? null : said;
   return {
     src: o.recap?.picture?.(v.sha256) ?? null,
     alt: cap ?? (typeof v.name === 'string' ? v.name : ''),
@@ -235,7 +237,11 @@ export type ShotsPlan = { shape: Shape; shown: Shot[]; rest: Shot[]; more: strin
 const SHOW: Record<Shape, number> = { phone: 4, wide: 2 };
 
 export function shotsPlan(items: unknown, shape: unknown, show: unknown, o: RecapOptions, note: unknown = null): ShotsPlan {
-  const s: Shape = shape === 'wide' ? 'wide' : 'phone';
+  /* A GROUP THAT SAYS NO SHAPE TAKES ITS FIRST PICTURE'S: a screen wider than it is tall is drawn wide, so a laptop's
+     screenshot is never cut into a phone's frame. */
+  const first = list(items).map((i) => (isObject(i) && isObject(i.picture) ? i.picture : null)).find((p) => p !== null);
+  const wider = first !== undefined && first !== null && typeof first.width === 'number' && typeof first.height === 'number' && first.width > first.height;
+  const s: Shape = shape === 'wide' || (shape !== 'phone' && wider) ? 'wide' : 'phone';
   const all = list(items)
     .map((i) => (isObject(i) ? shotOf(i.picture, o, s, i.label, i.caption) : null))
     .filter((x): x is Shot => x !== null);
@@ -409,7 +415,7 @@ export type Ask = {
 export const askAnchor = (ref: string): string => `pg-ask-${anchorSafe(ref)}`;
 
 function askOf(ref: string, x: Raw | undefined, o: InlineOptions): Ask | null {
-  if (!x || x.kind !== 'question') return null;
+  if (!x || x.kind !== 'ask') return null;
   const options = list(x.options).flatMap((p) => (isObject(p) && typeof p.key === 'string' ? [{ key: p.key, label: String(p.label ?? p.key), rec: p.recommended === true }] : []));
   /* ONE WAY IS THE RED ONE: the recommended, else the first, as Work draws an ask. */
   const pri = Math.max(0, options.findIndex((p) => p.rec));
@@ -438,7 +444,7 @@ export function asksPlan(r: Raw, o: InlineOptions): { head: RecapHead; asks: Ask
 export function openAsks(r: Raw): string[] {
   const resolved = resolvedOf(r);
   const refs = [...refsOf(r.items), ...refsOf(r.asks), ...list(r.items).flatMap((g) => (isObject(g) ? refsOf(g.items) : []))];
-  return [...new Set(refs)].filter((ref) => resolved[ref]?.kind === 'question' && resolved[ref]?.open !== false);
+  return [...new Set(refs)].filter((ref) => resolved[ref]?.kind === 'ask' && resolved[ref]?.open !== false);
 }
 
 export type Step =
@@ -466,7 +472,7 @@ export function nextPlan(r: Raw, o: RecapOptions): NextPlan {
     const steps = list(g.items).flatMap((s): Step[] => {
       if (typeof s === 'string') {
         const x = resolved[s];
-        if (x?.kind === 'question') return [{ kind: 'ask', ref: s, title: String(x.title ?? s), done: x.open === false }];
+        if (x?.kind === 'ask') return [{ kind: 'ask', ref: s, title: String(x.title ?? s), done: x.open === false }];
         if (x?.kind === 'task' && isObject(x.row)) {
           const due = dueOf(x.due, o);
           const done = x.done === true;

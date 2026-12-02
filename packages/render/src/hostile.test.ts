@@ -133,7 +133,7 @@ const SHAPES: Readonly<Record<string, { rows: string[][] }>> = {
 /**
  * `table`, `form` and `kpis` are bound to the record rather than to authored rows, `drawn` is code the host draws in
  * a sandboxed frame and never through a fence, and `project` is a part of a project's shape the host reads for the row
- * its page is about, so none has a fence to be hostile in. A recap's ten kinds are sent as data through the page
+ * its page is about, so none has a fence to be hostile in. The kinds a recap is written in are sent as data through the page
  * write, never typed in a fence: they are swept below, value by value, in what was sent.
  */
 const NO_FENCE = new Set(['table', 'form', 'kpis', 'drawn', 'project', ...RECAP_DRAWN]);
@@ -187,7 +187,7 @@ function poisoned(v: unknown, key = ''): unknown {
    the record answered for the tasks and questions it named, through the host's every hand. A recap kind added tomorrow
    is in this test the day it is declared. */
 test('NO VALUE A RECAP WAS SENT BECOMES MARKUP, in any of its kinds', () => {
-  const question = { kind: 'question', ref: HOSTILE, title: HOSTILE, effect: HOSTILE, asks: 'call', open: true, at: HOSTILE, options: [{ key: HOSTILE, label: HOSTILE, recommended: true }] };
+  const question = { kind: 'ask', ref: HOSTILE, title: HOSTILE, effect: HOSTILE, asks: 'call', open: true, at: HOSTILE, options: [{ key: HOSTILE, label: HOSTILE, recommended: true }] };
   const task = { kind: 'task', ref: HOSTILE, title: HOSTILE, state: HOSTILE, done: false, due: HOSTILE, row: { register: HOSTILE, seq: 1, version: 1 } };
   let drew = 0;
   for (const kind of RECAP_DRAWN) {

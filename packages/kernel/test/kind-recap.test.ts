@@ -80,9 +80,9 @@ test('a recap written right installs, and its tasks and questions are answered a
   const ask = k.block(blocks[3] as unknown as PageBlock);
   assert.deepEqual(ask.refusals, []);
   const q = (ask as { resolved?: Record<string, Resolved> }).resolved?.[sg];
-  assert.equal(q?.kind, 'question');
-  assert.equal(q?.kind === 'question' && q.title, 'Ship the fix?');
-  assert.deepEqual(q?.kind === 'question' && q.options.map((o) => o.label), ['Go', 'Hold']);
+  assert.equal(q?.kind, 'ask');
+  assert.equal(q?.kind === 'ask' && q.title, 'Ship the fix?');
+  assert.deepEqual(q?.kind === 'ask' && q.options.map((o) => o.label), ['Go', 'Hold']);
 
   const next = k.block(blocks[7] as unknown as PageBlock);
   const task = (next as { resolved?: Record<string, Resolved> }).resolved?.['chores#1'];

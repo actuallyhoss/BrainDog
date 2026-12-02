@@ -18,7 +18,7 @@ export const RECAP_SENT: Readonly<Record<RecapDrawn, Readonly<Record<string, unk
     heading: 'This week in numbers',
     items: [
       { label: 'Checkout time', icon: 'clock', from: '4.1', value: '1.8', unit: 's', tone: 'good', chart: 'two', line: 'Down by more than half', source: 'the speed report', read_at: '2026-12-01' },
-      { label: 'Orders', icon: 'layout-list', value: 153, chart: 'bars', bars: [{ label: 'Mon', value: 40 }, { label: 'Tue', value: 52 }, { label: 'Wed', value: 61 }], source: 'the orders list', read_at: '2026-12-02' },
+      { label: 'Orders a day', icon: 'layout-list', value: 153, chart: 'bars', bars: [{ label: 'Mon', value: 40 }, { label: 'Tue', value: 52 }, { label: 'Wed', value: 61 }], source: 'the orders list', read_at: '2026-12-02' },
       { label: 'Checks passing', icon: 'check', value: 3, of: 4, chart: 'dots', dots: ['good', 'good', 'good', 'warn'], source: 'the test run', read_at: '2026-12-02' },
     ],
   },

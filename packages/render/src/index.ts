@@ -319,6 +319,7 @@ export {
   recapOf,
   type RecapDrawn,
   type RecapHost,
+  type RecapOptions,
   type RecapRow,
 } from './recap.ts';
 export { RECAP_SENT } from './recap-examples.ts';

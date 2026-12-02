@@ -1,5 +1,5 @@
 /**
- * A RECAP'S TEN KINDS ARE ONE TREE IN BOTH RENDERERS: `svelte/Recap.svelte` compiled and rendered on the server against
+ * THE KINDS A RECAP IS WRITTEN IN ARE ONE TREE IN BOTH RENDERERS: `svelte/Recap.svelte` compiled and rendered on the server against
  * `recapHTML` through `toHTML`, for every kind, with no host and with one. What a host adds (the answers and the ticks
  * a reader presses) is the whole of the difference, and only where the host can act on them.
  */
@@ -68,7 +68,7 @@ const sha = (c: string): string => c.repeat(64);
 const pic = (c: string, w = 1440, h = 900) => ({ sha256: sha(c), mime: 'image/png', bytes: 1000, name: `${c}.png`, width: w, height: h });
 
 const QUESTION = (title: string, open = true) => ({
-  kind: 'question',
+  kind: 'ask',
   ref: 'q',
   title,
   effect: 'Picks which plan ships first.',
@@ -291,4 +291,19 @@ test('what waits on the reader is every open question a block names, once', () =
 
 test('no recap kind is drawn with a caption over it: its heading is its own', () => {
   for (const k of RECAP_DRAWN satisfies readonly RecapDrawn[]) assert.doesNotMatch(toHTML([seg(RECAP_SENT[k] as Record<string, unknown>)], BASE), /block-head/u, k);
+});
+
+test('A SHOT GROUP THAT SAYS NO SHAPE TAKES ITS FIRST PICTURE\'S, so a laptop screen is never cut into a phone frame', () => {
+  const pic = (width: number, height: number) => ({ picture: { sha256: 'a'.repeat(64), mime: 'image/png', bytes: 1, width, height } });
+  assert.equal(shotsPlan([pic(1280, 800)], undefined, null, {}).shape, 'wide');
+  assert.equal(shotsPlan([pic(390, 760)], undefined, null, {}).shape, 'phone');
+  assert.equal(shotsPlan([pic(1280, 800)], 'phone', null, {}).shape, 'phone', 'a shape the agent said wins');
+  assert.equal(shotsPlan([{ picture: { sha256: 'a'.repeat(64) } }], undefined, null, {}).shape, 'phone', 'with no size, a phone as before');
+});
+
+test('A CAPTION THAT ONLY REPEATS ITS LABEL IS SAID ONCE', () => {
+  const shot = (caption: string) => ({ picture: { sha256: 'b'.repeat(64) }, caption });
+  const plan = comparePlan([{ label: 'Receipt', before: shot('Before'), after: shot('The new layout') }], undefined, false, {});
+  assert.equal(plan.pairs[0]!.before.caption, null);
+  assert.equal(plan.pairs[0]!.after.caption, 'The new layout');
 });
