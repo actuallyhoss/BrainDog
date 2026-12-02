@@ -1,0 +1,490 @@
+/**
+ * THE CONVERSATIONS CONTRACT, AS THE APP READS IT (the rewrite of 2 Dec, BUILD.md "Contract: conversations"). The record
+ * answers `agentsBoard()` and `conversation({ run })` to the owner alone; this file holds their shapes and reads an
+ * answer into them, field by field, so a shape that moved a little draws what it still holds and never throws.
+ *
+ * AND THE SAME SHAPES FROM TODAY'S READS (`boardFromToday`, `conversationFromToday`): a record that does not answer the
+ * two methods yet still has who is open now (`presence`) and what he told agents (`instructionList`), so the board and a
+ * conversation are drawn from those, thinner and saying so (`thin`), rather than not at all.
+ *
+ * PURE, so `node --test` reads every line of it (`convo-shape.test.ts`). The calls are `$lib/record/conversation-live.ts`.
+ */
+
+import { isAtWork, isSilent, type LiveRun, type Project, type Thread } from '../record/instruct.ts';
+import { asksYesNo, lastQuestion, nowOf, oneLine, threadState, threadsOf } from './threads.ts';
+
+/* ── the contract ───────────────────────────────────────────────────────── */
+
+export type SessionState = 'needs_you' | 'working' | 'ready' | 'check' | 'silent' | 'stopped' | 'ended';
+
+export const SESSION_STATES: readonly SessionState[] = ['needs_you', 'working', 'ready', 'check', 'silent', 'stopped', 'ended'];
+
+/** The project a session works on, by its handle (`things#1`), with its mark and hue for the well. */
+export type ProjectRef = { id: string; name: string; mark: string | null; hue: number | null };
+
+/** A question the session asked him that still waits, with what each answer does. */
+export type Asking = { id: string; q: string; effect: string; options: { label: string; value: string }[] };
+
+export type Session = {
+  run: string;
+  name: string;
+  project: ProjectRef | null;
+  state: SessionState;
+  /** The state in his words, worked out by the record ("Recap ready", "Silent for 14 min"). */
+  word: string;
+  /** What it is doing now, one line. */
+  now: string;
+  lastAsk: { at: string; text: string } | null;
+  model: string | null;
+  asks: number | null;
+  steps: number | null;
+  builders: number | null;
+  tokens: number | null;
+  compactions: number | null;
+  lastAt: string | null;
+  where: { host: string | null; cwd: string | null };
+  asking: Asking | null;
+};
+
+export type Span = [from: string, to: string, kind: 'working' | 'idle'];
+export type Lane = { run: string; spans: Span[]; asks: string[]; compactions: string[]; handovers: string[] };
+
+export type RelayKind = 'handover' | 'message' | 'read';
+/** A message between sessions, or one session reading another. `delivered`, `read` and `answered` are times, else null. */
+export type Relay = {
+  id: string;
+  from: { run: string; name: string };
+  to: { run: string; name: string } | null;
+  kind: RelayKind;
+  at: string;
+  text: string;
+  delivered: string | null;
+  read: string | null;
+  answered: string | null;
+};
+
+export type Today = { since: string | null; asks: number | null; steps: number | null; sessions: number | null; builders: number | null; tokens: number | null };
+
+export type Board = {
+  today: Today;
+  sessions: Session[];
+  lanes: Lane[];
+  relay: Relay[];
+  /** Drawn from today's reads, not the record's own board: no steps, sizes, lanes or relay. */
+  thin: boolean;
+};
+
+export type Card =
+  | { kind: 'shot'; sha: string; caption: string }
+  | { kind: 'deploy'; what: string; at: string | null; ok: boolean }
+  | { kind: 'page'; slug: string; title: string; pageKind: string; version: number | null }
+  | { kind: 'draft'; where: string; to: string }
+  | { kind: 'question'; id: string }
+  | { kind: 'relay'; relay: Relay };
+
+export type MarkerKind = 'compact' | 'handover' | 'gap';
+export type Marker = { kind: MarkerKind; at: string | null; text: string };
+
+export type Builder = { name: string; at: string | null; mins: number | null; steps: number | null; report: string | null };
+export type StepGroup = { label: string; count: number; failed: number };
+
+export type Turn = {
+  n: number;
+  at: string;
+  ask: { text: string; at: string; images: { sha: string; mime: string }[] };
+  more: { text: string; at: string }[];
+  work: { mins: number | null; steps: number; files: number; failed: number; groups: StepGroup[]; builders: Builder[] } | null;
+  answer: { at: string; text: string } | null;
+  cards: Card[];
+  markers: Marker[];
+  /** His words were sent from BrainDog, by this instruction (`IN4`), which carries the delivery times. */
+  told?: string | null;
+};
+
+export type Sheet = {
+  now: string;
+  waits: number;
+  plan: { text: string; done: boolean }[];
+  changed: string[];
+  pages: { slug: string; title: string; kind: string; version: number | null }[];
+  tasks: { id: string; title: string; state: string }[];
+  builders: { name: string; steps: number | null; mins: number | null; state: string }[];
+  relay: Relay[];
+  size: { tokens: number | null; compactions: number | null };
+};
+
+export type Conversation = { session: Session; turns: Turn[]; sheet: Sheet; thin: boolean };
+
+/* ── reading an answer ──────────────────────────────────────────────────── */
+
+type O = Record<string, unknown>;
+const obj = (v: unknown): O | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as O) : null);
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
+const words = (v: unknown, or = ''): string => (typeof v === 'string' ? v : or);
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+const whole = (v: unknown): number => count(v) ?? 0;
+/** A time, as the record wrote it, if it reads as one. */
+export const iso = (v: unknown): string | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null);
+/** A delivery mark: a time, or `true` where the record says it happened and not when. */
+const mark = (v: unknown): string | null => iso(v) ?? (v === true ? '' : null);
+
+function projectOf(v: unknown): ProjectRef | null {
+  const o = obj(v);
+  const id = text(o?.id);
+  const name = text(o?.name);
+  if (o === null || id === null || name === null) return null;
+  return { id, name, mark: text(o.mark), hue: typeof o.hue === 'number' && Number.isFinite(o.hue) ? o.hue : null };
+}
+
+function askingOf(v: unknown): Asking | null {
+  const o = obj(v);
+  const id = text(o?.id);
+  const q = text(o?.q);
+  if (o === null || id === null || q === null) return null;
+  const options = arr(o.options)
+    .map(obj)
+    .filter((x): x is O => x !== null && text(x.label) !== null)
+    .map((x) => ({ label: words(x.label), value: text(x.value) ?? words(x.label) }));
+  return { id, q, effect: words(o.effect), options };
+}
+
+const stateOf = (v: unknown): SessionState => (SESSION_STATES.includes(v as SessionState) ? (v as SessionState) : 'ready');
+
+/** One session as the record answered it, or `null` for one with no run. */
+export function sessionOf(v: unknown): Session | null {
+  const o = obj(v);
+  const run = text(o?.run);
+  if (o === null || run === null) return null;
+  const last = obj(o.lastAsk);
+  const where = obj(o.where);
+  return {
+    run,
+    name: text(o.name) ?? projectOf(o.project)?.name ?? 'A session',
+    project: projectOf(o.project),
+    state: stateOf(o.state),
+    word: words(o.word),
+    now: words(o.now),
+    lastAsk: last && text(last.text) !== null ? { at: iso(last.at) ?? '', text: words(last.text) } : null,
+    model: text(o.model),
+    asks: count(o.asks),
+    steps: count(o.steps),
+    builders: count(o.builders),
+    tokens: count(o.tokens),
+    compactions: count(o.compactions),
+    lastAt: iso(o.lastAt),
+    where: { host: text(where?.host), cwd: text(where?.cwd) },
+    asking: askingOf(o.asking),
+  };
+}
+
+const RELAY_KINDS: readonly RelayKind[] = ['handover', 'message', 'read'];
+
+function endOf(v: unknown): { run: string; name: string } | null {
+  const o = obj(v);
+  const run = text(o?.run);
+  return o && run ? { run, name: text(o.name) ?? 'a session' } : null;
+}
+
+export function relayOf(v: unknown): Relay | null {
+  const o = obj(v);
+  const from = endOf(o?.from);
+  const at = iso(o?.at);
+  if (o === null || from === null || at === null) return null;
+  return {
+    id: text(o.id) ?? `${from.run}@${at}`,
+    from,
+    to: endOf(o.to),
+    kind: RELAY_KINDS.includes(o.kind as RelayKind) ? (o.kind as RelayKind) : 'message',
+    at,
+    text: words(o.text),
+    delivered: mark(o.delivered),
+    read: mark(o.read),
+    answered: mark(o.answered),
+  };
+}
+
+const isos = (v: unknown): string[] => arr(v).map(iso).filter((x): x is string => x !== null);
+
+function laneOf(v: unknown): Lane | null {
+  const o = obj(v);
+  const run = text(o?.run);
+  if (o === null || run === null) return null;
+  const spans = arr(o.spans)
+    .map((s) => (Array.isArray(s) && iso(s[0]) && iso(s[1]) ? ([s[0], s[1], s[2] === 'idle' ? 'idle' : 'working'] as Span) : null))
+    .filter((s): s is Span => s !== null);
+  return { run, spans, asks: isos(o.asks), compactions: isos(o.compactions), handovers: isos(o.handovers) };
+}
+
+const some = <T>(list: unknown, of: (v: unknown) => T | null): T[] => arr(list).map(of).filter((x): x is T => x !== null);
+
+/** The board as the record answered `agentsBoard`, or `null` for an answer that is not one. */
+export function boardOf(v: unknown): Board | null {
+  const o = obj(v);
+  if (o === null || !Array.isArray(o.sessions)) return null;
+  const t = obj(o.today) ?? {};
+  return {
+    today: { since: iso(t.since), asks: count(t.asks), steps: count(t.steps), sessions: count(t.sessions), builders: count(t.builders), tokens: count(t.tokens) },
+    sessions: some(o.sessions, sessionOf),
+    lanes: some(o.lanes, laneOf),
+    relay: some(o.relay, relayOf),
+    thin: false,
+  };
+}
+
+function cardOf(v: unknown): Card | null {
+  const o = obj(v);
+  if (o === null) return null;
+  switch (o.kind) {
+    case 'shot':
+      return text(o.sha) ? { kind: 'shot', sha: words(o.sha), caption: words(o.caption) } : null;
+    case 'deploy':
+      return text(o.what) ? { kind: 'deploy', what: words(o.what), at: iso(o.at), ok: o.ok !== false } : null;
+    case 'page': {
+      /* THE CONTRACT NAMES THE PAGE'S KIND `kind` TOO, beside the card's: read where it can be told apart. */
+      const pageKind = text(o.pageKind) ?? text(o.page_kind) ?? text(o.type) ?? 'Page';
+      return text(o.slug) ? { kind: 'page', slug: words(o.slug), title: text(o.title) ?? words(o.slug), pageKind, version: count(o.version) } : null;
+    }
+    case 'draft':
+      return { kind: 'draft', where: words(o.where), to: words(o.to) };
+    case 'question':
+      return text(o.id) ? { kind: 'question', id: words(o.id) } : null;
+    case 'relay': {
+      const relay = relayOf(o.relay);
+      return relay ? { kind: 'relay', relay } : null;
+    }
+    default:
+      return null;
+  }
+}
+
+const MARKERS: readonly MarkerKind[] = ['compact', 'handover', 'gap'];
+
+function turnOf(v: unknown, i: number): Turn | null {
+  const o = obj(v);
+  const ask = obj(o?.ask);
+  const at = iso(o?.at) ?? iso(ask?.at);
+  if (o === null || ask === null || at === null) return null;
+  const work = obj(o.work);
+  const answer = obj(o.answer);
+  return {
+    n: count(o.n) ?? i + 1,
+    at,
+    ask: {
+      text: words(ask.text),
+      at: iso(ask.at) ?? at,
+      images: arr(ask.images)
+        .map(obj)
+        .filter((x): x is O => x !== null && text(x.sha) !== null)
+        .map((x) => ({ sha: words(x.sha), mime: words(x.mime, 'image/png') })),
+    },
+    more: arr(o.more)
+      .map(obj)
+      .filter((x): x is O => x !== null && text(x.text) !== null)
+      .map((x) => ({ text: words(x.text), at: iso(x.at) ?? at })),
+    work: work
+      ? {
+          mins: count(work.mins),
+          steps: whole(work.steps),
+          files: whole(work.files),
+          failed: whole(work.failed),
+          groups: arr(work.groups)
+            .map(obj)
+            .filter((x): x is O => x !== null && text(x.label) !== null)
+            .map((x) => ({ label: words(x.label), count: whole(x.count), failed: whole(x.failed) })),
+          builders: arr(work.builders)
+            .map(obj)
+            .filter((x): x is O => x !== null && text(x.name) !== null)
+            .map((x) => ({ name: words(x.name), at: iso(x.at), mins: count(x.mins), steps: count(x.steps), report: text(x.report) })),
+        }
+      : null,
+    answer: answer && typeof answer.text === 'string' ? { at: iso(answer.at) ?? at, text: answer.text } : null,
+    cards: some(o.cards, cardOf),
+    markers: arr(o.markers)
+      .map(obj)
+      .filter((x): x is O => x !== null && MARKERS.includes(x.kind as MarkerKind))
+      .map((x) => ({ kind: x.kind as MarkerKind, at: iso(x.at), text: words(x.text) })),
+    told: text(o.told),
+  };
+}
+
+const EMPTY_SHEET: Sheet = { now: '', waits: 0, plan: [], changed: [], pages: [], tasks: [], builders: [], relay: [], size: { tokens: null, compactions: null } };
+
+function sheetOf(v: unknown): Sheet {
+  const o = obj(v);
+  if (o === null) return EMPTY_SHEET;
+  const size = obj(o.size);
+  return {
+    now: words(o.now),
+    waits: whole(o.waits),
+    plan: arr(o.plan)
+      .map(obj)
+      .filter((x): x is O => x !== null && text(x.text) !== null)
+      .map((x) => ({ text: words(x.text), done: x.done === true })),
+    changed: arr(o.changed).filter((x): x is string => typeof x === 'string' && x.trim() !== ''),
+    pages: arr(o.pages)
+      .map(obj)
+      .filter((x): x is O => x !== null && text(x.slug) !== null)
+      .map((x) => ({ slug: words(x.slug), title: text(x.title) ?? words(x.slug), kind: words(x.kind, 'Page'), version: count(x.version) })),
+    tasks: arr(o.tasks)
+      .map(obj)
+      .filter((x): x is O => x !== null && text(x.id) !== null && text(x.title) !== null)
+      .map((x) => ({ id: words(x.id), title: words(x.title), state: words(x.state) })),
+    builders: arr(o.builders)
+      .map(obj)
+      .filter((x): x is O => x !== null && text(x.name) !== null)
+      .map((x) => ({ name: words(x.name), steps: count(x.steps), mins: count(x.mins), state: words(x.state) })),
+    relay: some(o.relay, relayOf),
+    size: { tokens: count(size?.tokens), compactions: count(size?.compactions) },
+  };
+}
+
+/** One conversation as the record answered `conversation`, or `null` for an answer that is not one. */
+export function conversationOf(v: unknown): Conversation | null {
+  const o = obj(v);
+  const session = sessionOf(o?.session);
+  if (o === null || session === null) return null;
+  const turns = arr(o.turns)
+    .map((t, i) => turnOf(t, i))
+    .filter((t): t is Turn => t !== null)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return { session, turns, sheet: sheetOf(o.sheet), thin: false };
+}
+
+/* ── the same shapes from today's reads ─────────────────────────────────── */
+
+/** The instructions that went to, were seen by or were taken by one run. */
+const toRun = (t: Thread, run: string): boolean => t.to_run === run || t.taken_by === run || t.seen_by === run || t.seen.some((s) => s.run === run);
+
+/** Where his last word to a run stands, and the agent's question in it when it asks him one. */
+function askingFrom(threads: readonly Thread[]): Asking | null {
+  const groups = threadsOf(threads).filter((g) => threadState(g) === 'needs_you');
+  const g = groups.sort((a, b) => Date.parse(b.latest.updated_at) - Date.parse(a.latest.updated_at))[0];
+  if (!g) return null;
+  const w = [...g.words].reverse().find((x) => x.state === 'needs_you') ?? g.latest;
+  const said = [...(w.replies ?? [])].reverse().find((r) => r.state === 'needs_you')?.said ?? w.reply ?? '';
+  const q = said.trim() === '' ? `About “${oneLine(w.said, 60)}”` : lastQuestion(said);
+  return { id: g.key, q: oneLine(q, 160), effect: '', options: asksYesNo(said) ? [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }] : [] };
+}
+
+function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: ReadonlyMap<string, Project>, now: number): Session {
+  const mine = threads.filter((t) => toRun(t, r.run)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const asking = askingFrom(mine);
+  const p = r.project ? projects.get(r.project) : undefined;
+  const stopped = r.stopped !== null;
+  const silent = !isAtWork(r) && isSilent(r);
+  const state: SessionState = stopped ? 'stopped' : asking || r.asked?.trim() ? 'needs_you' : isAtWork(r) ? 'working' : silent ? 'silent' : 'ready';
+  const quiet = Math.max(0, Math.round((r.quiet_s ?? r.heard_s) / 60));
+  const word =
+    state === 'stopped'
+      ? r.stopped === 'pause'
+        ? 'Paused'
+        : 'Stopped'
+      : state === 'needs_you'
+        ? 'Needs you'
+        : state === 'working'
+          ? 'Working'
+          : state === 'silent'
+            ? `Silent for ${quiet < 60 ? `${String(quiet)} min` : `${String(Math.round(quiet / 60))} h`}`
+            : 'Ready';
+  const last = mine.at(-1);
+  const name = p?.name ?? r.repo?.split('/').at(-1)?.replace(/\.git$/u, '') ?? r.cwd?.split(/[\\/]/u).filter(Boolean).at(-1) ?? 'A session';
+  return {
+    run: r.run,
+    name,
+    project: p ? { id: p.key, name: p.name, mark: null, hue: p.hue } : null,
+    state,
+    word,
+    now: (asking ? `Asks: ${asking.q}` : nowOf(r)) ?? '',
+    lastAsk: last ? { at: last.at, text: last.said } : null,
+    model: null,
+    asks: mine.length > 0 ? mine.length : null,
+    steps: null,
+    builders: r.helpers.length > 0 ? r.helpers.length : null,
+    tokens: null,
+    compactions: null,
+    lastAt: new Date(now - r.heard_s * 1000).toISOString(),
+    where: { host: r.machine, cwd: r.cwd ?? null },
+    asking: asking ?? (r.asked?.trim() ? { id: '', q: oneLine(r.asked, 160), effect: '', options: [] } : null),
+  };
+}
+
+/**
+ * THE BOARD FROM TODAY'S READS: one session a lead run open now (a helper is its run's builder), its state worked out
+ * from its pulse and his threads, his last word to it as its last ask, and today's count of what he told agents. No
+ * steps, sizes, lanes or relay: the record does not keep them yet, and the board says nothing it was not told.
+ */
+export function boardFromToday(rows: readonly LiveRun[], threads: readonly Thread[], projects: ReadonlyMap<string, Project>, now: number, since: string | null): Board {
+  const leads = rows.filter((r) => r.parent === null && r.state !== 'ended' && r.state !== 'gone' && r.looks !== true);
+  const from = since ? Date.parse(since) : now - 24 * 3_600_000;
+  return {
+    today: {
+      since,
+      asks: threads.filter((t) => t.kind === 'tell' && Date.parse(t.at) >= from).length,
+      steps: null,
+      sessions: leads.length,
+      builders: null,
+      tokens: null,
+    },
+    sessions: leads.map((r) => sessionFromToday(r, threads, projects, now)),
+    lanes: [],
+    relay: [],
+    thin: true,
+  };
+}
+
+/**
+ * ONE CONVERSATION FROM TODAY'S READS: his words to the run from BrainDog as its asks, each with the agent's last answer
+ * on it, and what the run is doing now. It says it is thin (`thin`), since everything he typed in the terminal is not here.
+ */
+export function conversationFromToday(run: string, row: LiveRun | null, threads: readonly Thread[], projects: ReadonlyMap<string, Project>, now: number): Conversation | null {
+  const mine = threads.filter((t) => toRun(t, run) && t.kind === 'tell').sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  if (row === null && mine.length === 0) return null;
+  const session: Session = row
+    ? sessionFromToday(row, threads, projects, now)
+    : {
+        run,
+        name: (mine[0]?.project ? projects.get(mine[0].project)?.name : undefined) ?? 'A session',
+        project: null,
+        state: 'ended',
+        word: 'Ended',
+        now: '',
+        lastAsk: mine.at(-1) ? { at: mine.at(-1)!.at, text: mine.at(-1)!.said } : null,
+        model: null,
+        asks: mine.length,
+        steps: null,
+        builders: null,
+        tokens: null,
+        compactions: null,
+        lastAt: mine.at(-1)?.updated_at ?? null,
+        where: { host: null, cwd: null },
+        asking: null,
+      };
+  const turns: Turn[] = mine.map((t, i) => {
+    const replies = t.replies ?? (t.reply !== null ? [{ said: t.reply, state: t.state === 'needs_you' ? 'needs_you' : 'done', at: t.replied_at ?? t.updated_at }] : []);
+    const last = replies.at(-1);
+    return {
+      n: i + 1,
+      at: t.at,
+      ask: { text: t.said, at: t.at, images: [] },
+      more: [],
+      work: null,
+      answer: last ? { at: last.at, text: last.said } : null,
+      cards: last?.state === 'needs_you' ? [{ kind: 'question', id: t.thread ?? t.id }] : [],
+      markers: [],
+      told: t.id,
+    };
+  });
+  const changes = mine.reduce((n, t) => n + (t.receipts?.changes ?? 0), 0);
+  return {
+    session,
+    turns,
+    sheet: {
+      ...EMPTY_SHEET,
+      now: session.now,
+      waits: session.asking ? 1 : 0,
+      changed: changes > 0 ? [`${changes.toLocaleString('en')} ${changes === 1 ? 'change' : 'changes'} in your record`] : [],
+    },
+    thin: true,
+  };
+}
