@@ -55,6 +55,23 @@ export function projectNamed(word: string, projects: CaptureContext['projects'])
   return inner ? inner.seq : null;
 }
 
+/** A web name's ending, which a person leaves off when they say the name: "Acme" for acme.io. */
+const ENDING = /\.(?:gg|app|com|io|ai|xyz|co|net|org|dev|lol|my|link)$/iu;
+
+/**
+ * The project a line names in plain words, with no `#`: its name, its web ending left off, as whole words of the line
+ * ("Fix the Kiln invoice" files under Kiln). A name shorter than three letters is never read, and a line naming two
+ * projects is filed under neither. The words stay in the task's words: they are what it is about.
+ */
+export function projectSaid(typed: string, projects: CaptureContext['projects']): number | null {
+  const words = ` ${typed.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const found = projects.filter((p) => {
+    const name = p.name.trim().replace(ENDING, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return name.replace(/\s/gu, '').length >= 3 && words.includes(` ${name} `);
+  });
+  return found.length === 1 ? found[0]!.seq : null;
+}
+
 function priorityNamed(word: string, priorities: CaptureContext['priorities']): string | null {
   const w = word.toLowerCase();
   if (!priorities || w === '') return null;
