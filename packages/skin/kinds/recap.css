@@ -768,10 +768,15 @@
     color: var(--ink-3);
   }
 
-  .pg-refs span {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  /* ONE LINE OF WORDS A PART, not a flex row: the commas between pull requests are words, and a flex gap stood before
+     each one ("#41 , #42"). The glyph alone keeps its room. */
+  .pg-refs > span {
+    display: inline-block;
+  }
+
+  .pg-refs > span > .pg-gl {
+    margin-inline-end: 6px;
+    vertical-align: -3px;
   }
 
   .pg-refs a,
