@@ -1834,7 +1834,7 @@
       flex: 1 1 100%;
     }
 
-    :global(.page-head .head-main:has(.add-phone) > .head-actions) {
+    :global(.page-head .head-main:has(.add-phone) > .head-end) {
       margin-inline-start: auto;
     }
   }
