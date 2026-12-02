@@ -101,7 +101,7 @@
     if (found !== null) return [{ id: 'found', label: GLYPH_WORDS.found, icon: 'search', names: found }];
     const offered = recent.filter((n) => !marks || pickerIcon(n)?.control === false);
     return [
-      ...(suggested.length > 0 ? [{ id: 'suggested', label: GLYPH_WORDS.suggested, icon: 'lightbulb', names: suggested }] : []),
+      ...(suggested.length > 0 ? [{ id: 'suggestions', label: GLYPH_WORDS.suggested, icon: 'lightbulb', names: suggested }] : []),
       ...(offered.length > 0 ? [{ id: 'recent', label: GLYPH_WORDS.recent, icon: 'history', names: offered }] : []),
       ...categories,
     ];
