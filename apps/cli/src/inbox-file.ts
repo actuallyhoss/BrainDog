@@ -569,7 +569,7 @@ export function toldAtStart(context: unknown): { lines: string[]; told: Told[]; 
  * the start, so the first prompt does not say them again and the next pulse tells the record. The bridge's first pulse
  * replaces the file fifteen seconds on. Never throws: a file not written is a hook that says nothing until then.
  */
-export function seedInbox(env: Env, id: string, host: string, run: string, context: unknown, printed: readonly string[], now: number = Date.now()): void {
+export function seedInbox(env: Env, id: string, host: string, run: string, context: unknown, printed: readonly string[], now: number = Date.now(), prompted: string | null = null): void {
   try {
     const at = toldAtStart(context);
     const before = readInbox(inboxPath(env, id));
@@ -589,6 +589,9 @@ export function seedInbox(env: Env, id: string, host: string, run: string, conte
     const state = readState(statePath(env, id));
     const shown = { ...state.shown };
     for (const sid of printed) shown[sid] ??= 'start';
+    /* THE MESSAGE A RUNNER RESUMED THE SESSION WITH IS ITS PROMPT (`BRAINDOG_STARTED_WITH`): read as one, and never handed
+       again beside itself by the prompt hook. */
+    if (prompted !== null) shown[prompted] ??= 'prompt';
     const said_stop = at.stop !== null && printed.includes(at.stop.id || at.stop.kind) ? at.stop.id || at.stop.kind : state.said_stop;
     const next = { ...state, shown, said_stop };
     writeState(statePath(env, id), next);

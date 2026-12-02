@@ -721,8 +721,10 @@ export async function hookStart(io: Io): Promise<void> {
    * prompt and tool hooks have it before the bridge's first pulse, with each instruction this hook printed marked shown
    * at the start. Only for a session that says its id, which the file is named by.
    */
+  /* THE MESSAGE A RUNNER RESUMED THIS SESSION WITH (`BRAINDOG_STARTED_WITH`, `runner.ts`): it is the prompt, said once. */
+  const startedWith = /^IN[1-9][0-9]*$/u.test(io.env.BRAINDOG_STARTED_WITH ?? '') ? io.env.BRAINDOG_STARTED_WITH! : null;
   const seed = (printed: readonly string[]) => {
-    if (event.client_id !== undefined) seedInbox(io.env, event.client_id, to.key, run.spoken, run.context, printed);
+    if (event.client_id !== undefined) seedInbox(io.env, event.client_id, to.key, run.spoken, run.context, printed, Date.now(), startedWith);
   };
   try {
     /* QUIET ONLY WHEN THE RECORD AGREES it is the run the file remembered, so a resume the record placed elsewhere is told. */
@@ -787,8 +789,7 @@ export async function hookStart(io: Io): Promise<void> {
       return io.write(card.split('\n')[0]!);
     }
     /* ABOVE THE CARD, each line the record's own card does not already carry (by its instruction's name), and never the
-       one a runner resumed this session with (`BRAINDOG_STARTED_WITH`, `runner.ts`): it is the prompt, said once. */
-    const startedWith = /^IN[1-9][0-9]*$/u.test(io.env.BRAINDOG_STARTED_WITH ?? '') ? io.env.BRAINDOG_STARTED_WITH : null;
+       one a runner resumed this session with. */
     const above = heard.lines.filter((l) => {
       const named = /\((IN\d+)\)/u.exec(l)?.[1];
       return named === undefined || (named !== startedWith && !card.includes(`(${named})`));

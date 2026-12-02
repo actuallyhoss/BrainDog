@@ -18,6 +18,7 @@ import {
   flagsPath,
   inboxPath,
   NO_STATE,
+  promptFor,
   pruneInboxes,
   readInbox,
   readState,
@@ -155,6 +156,11 @@ test('THE START HOOK SEEDS THE FILE from the attach, the stop first, and marks w
   seedInbox(env, 'sess-2', HOST, 'S884', { ...context, enforce: { hooks: false, channel: false } }, ['IN3', 'IN2'], NOW);
   assert.equal(readInbox(inboxPath(env, 'sess-2'))!.hooks, false);
   assert.equal(readFileSync(flagsPath(env, 'sess-2'), 'utf8').trim(), '');
+
+  /* RESUMED BY THE RUNNER WITH IN3 AS ITS PROMPT: read as the prompt, and the prompt hook hands it nothing again. */
+  seedInbox(env, 'sess-3', HOST, 'S885', { stamp: 'v13', told: [told('IN3')] }, [], NOW, 'IN3');
+  assert.deepEqual(readState(statePath(env, 'sess-3')).shown, { IN3: 'prompt' });
+  assert.equal(promptFor(readInbox(inboxPath(env, 'sess-3'))!, readState(statePath(env, 'sess-3'))), null);
 });
 
 test('FILES OF SESSIONS QUIET FOR TWELVE HOURS ARE REMOVED, and nothing else in the folder', () => {
