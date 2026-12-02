@@ -9,7 +9,7 @@ import { createClient } from '@braindog/client';
 
 import type { Fetch } from '../record/boot-live.ts';
 import { control, told } from '../record/instruct.ts';
-import type { Session } from './convo-shape.ts';
+import type { Restart, Session } from './convo-shape.ts';
 import { sentMessages, type SentMessage } from './sent.svelte.ts';
 
 export type Sending = { ok: true; message: SentMessage } | { ok: false; fix: string };
@@ -19,7 +19,8 @@ export async function tellSession(base: string, s: Pick<Session, 'run' | 'name' 
   const busy = s.state === 'working';
   const out = await control(base, io).send({ said: text, kind: 'tell', to: 'run', to_run: s.run, when: queued && busy ? 'next' : 'now' });
   if (!out.ok) return out;
-  const message: SentMessage = { id: out.value.id, run: s.run, to: s.name, text, at: out.value.at, queued: queued && busy, fresh: false, busy, host: s.where.host, from };
+  const restart = (out.value as { restart?: Restart }).restart ?? null;
+  const message: SentMessage = { id: out.value.id, run: s.run, to: s.name, text, at: out.value.at, queued: queued && busy, fresh: false, busy, host: s.where.host, from, restart };
   sentMessages.add(message);
   told.say();
   return { ok: true, message };

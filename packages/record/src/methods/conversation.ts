@@ -35,7 +35,7 @@ import {
 import type { CallContext } from '../index.ts';
 import type { RecordDeps } from './index.ts';
 import { OWN_RUN } from './instructions.ts';
-import { AWAKE_MS, restarts } from './restart.ts';
+import { AWAKE_MS, restarts, resumable } from './restart.ts';
 import { STATE_ORDER, dayStart, laneOf, sessionOf, sheetOf, turnsOf, type Lane, type Project, type Relay, type RunFacts, type Session, type Sheet, type Turn } from './conversation-turns.ts';
 
 /** His switch: absent or `true` keeps his agents' conversations, `false` keeps none and stops the hooks sending. */
@@ -289,7 +289,7 @@ export function methods(deps: RecordDeps) {
       const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run, await kernel.jobs.heard(AWAKE_MS));
       const earlier = lines.length > 0 && sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line WHERE run = ? AND seq < ?', e.id, lines[0]!.seq)?.n !== 0;
       const turns = turnsOf(lines, relays, earlier);
-      const session = sessionOf(facts, lines, turns, now);
+      const session = { ...sessionOf(facts, lines, turns, now), ...(resumable(e) ? { resumes: true } : {}) };
       const total = turns.length;
       const to = Math.min(typeof a.to === 'number' ? a.to : total, total);
       const from = Math.max(1, typeof a.from === 'number' ? a.from : to - TURNS_MOST + 1);

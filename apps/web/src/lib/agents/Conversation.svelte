@@ -31,7 +31,7 @@
   import TrackLine from './TrackLine.svelte';
   import TurnView from './TurnView.svelte';
   import { clock, dur, hm, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
-  import type { Conversation } from './convo-shape.ts';
+  import { restartSaid, type Conversation } from './convo-shape.ts';
   import { sendNowInstead, tellNew, tellSession } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
   import { LEVELS, beforeOf, introOf, outcomeOf, positionSaid, stepTo, type Level } from './talk.ts';
@@ -69,6 +69,7 @@
     before: 'Already at work before your first ask here.',
     earlier: (n: number, of: number) => (n === of ? `Show the ${pl(n, 'earlier turn')}` : `Show ${pl(n, 'earlier turn')} of ${of.toLocaleString('en-US')}`),
     endedNew: (project: string) => `It has ended, so this starts a new session on ${project}: the next one that opens there reads it first.`,
+    endedAgain: (host: string | null) => `It has ended. Your message starts it again${host ? ` on ${host}` : ''}, or waits until that machine wakes.`,
   } as const;
 
   const owner = $derived((page.data as { me?: { owner?: boolean } } | undefined)?.me?.owner === true);
@@ -137,7 +138,7 @@
     fault = null;
     try {
       const out =
-        s.state === 'ended' && s.project
+        s.state === 'ended' && s.project && !s.resumes
           ? await tellNew(apiBase(), { key: s.project.id, name: s.project.name }, null, text)
           : await tellSession(apiBase(), s, text, queued, 'conversation');
       if (!out.ok) {
@@ -171,7 +172,7 @@
     }
   }
 
-  const route = $derived(s ? (s.state === 'ended' && s.project ? words.endedNew(s.project.name) : routeLine(s)) : '');
+  const route = $derived(s ? (s.state === 'ended' && s.resumes ? words.endedAgain(s.where.host) : s.state === 'ended' && s.project ? words.endedNew(s.project.name) : routeLine(s)) : '');
   const short = $derived(s ? routeShort(s) : '');
 
   /* ── moving through it ──────────────────────────────────────────────── */
@@ -364,7 +365,7 @@
           <div class="askh"><span>{words.you}</span><span class="no">{m.queued ? words.queued : words.sentHere}</span></div>
           <p class="q" dir="auto">{m.text}</p>
         </div>
-        <TrackLine steps={t.steps} note={t.note} held={t.held} onnow={() => void nowInstead(m)} />
+        <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, hm) : t.note} held={t.held || m.restart?.state === 'held'} onnow={() => void nowInstead(m)} />
       </section>
     {/each}
     <div class="end"></div>

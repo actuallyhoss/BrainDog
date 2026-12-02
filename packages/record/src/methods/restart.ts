@@ -64,6 +64,9 @@ function closedClaude(e: Entry): { session: string; machine: string; seat: strin
   return { session, machine, seat: textOf(e, 'seat') };
 }
 
+/** Whether his message to this run starts it again: a Claude Code session, closed, that says its id and its machine. */
+export const resumable = (e: Entry): boolean => closedClaude(e) !== null;
+
 export function restarts(deps: RecordDeps) {
   const { kernel, sql, clock } = deps;
 

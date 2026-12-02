@@ -48,6 +48,8 @@ export type Session = {
   lastAt: string | null;
   where: { host: string | null; cwd: string | null };
   asking: Asking | null;
+  /** Ended, and a message starts it again on its machine, or waits there until that machine wakes. */
+  resumes?: boolean;
 };
 
 export type Span = [from: string, to: string, kind: 'working' | 'idle'];
@@ -204,6 +206,7 @@ export function sessionOf(v: unknown): Session | null {
     lastAt: iso(o.lastAt),
     where: { host: text(where?.host), cwd: text(where?.cwd) },
     asking: askingOf(o.asking),
+    ...(o.resumes === true ? { resumes: true } : {}),
   };
 }
 

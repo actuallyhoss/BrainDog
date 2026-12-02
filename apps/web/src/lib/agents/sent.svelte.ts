@@ -8,6 +8,7 @@
 import type { Thread } from '../record/instruct.ts';
 import { threadTrack } from '../record/conversation-live.ts';
 import type { Track } from './board.ts';
+import type { Restart } from './convo-shape.ts';
 
 export type SentMessage = {
   /** The instruction it is, `IN12`. */
@@ -27,6 +28,8 @@ export type SentMessage = {
   host: string | null;
   /** Sent from the board's Tell box, or from a conversation's own footer. */
   from: 'board' | 'conversation';
+  /** To a session that was not there: started again, or held until its machine wakes, as the record answered. */
+  restart?: Restart | null;
 };
 
 let list = $state<SentMessage[]>([]);

@@ -39,6 +39,8 @@ export type Project = { id: string; name: string; mark: string | null; hue: numb
 export type Session = {
   run: string;
   name: string | null;
+  /** Ended, and his message starts it again on its machine (`restart.ts`): a Claude Code session that says where it ran. */
+  resumes?: boolean;
   project: Project | null;
   state: SessionState;
   word: string;
