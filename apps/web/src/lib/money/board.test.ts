@@ -1,0 +1,210 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  aboutMoney,
+  accountsOf,
+  besideOf,
+  cashOf,
+  comingOf,
+  daySaid,
+  ladderOf,
+  ladderSaid,
+  listsOf,
+  monthsOf,
+  overTimeOf,
+  plansOf,
+  waitingSaid,
+  type BlockLike,
+} from './board.ts';
+
+const TODAY = '2026-12-02';
+
+/* A made-up record: a home in GBP, a side book in USD, two accounts, one plan, two things coming. */
+const lead: BlockLike = {
+  kind: 'stat',
+  lead: true,
+  cells: [{ label: 'Cash now', note: 'Lasts until {{runs-out}}. Rate {{rate-age}} · [Update](/r/rates)' }, { label: 'In, next 30 days', sign: 'in' }, { label: 'Out, next 30 days', sign: 'out' }],
+  values: { 'runs-out': 'a long while', 'rate-age': 'a day old' },
+  readings: [
+    {
+      label: 'Cash now',
+      note: 'Lasts until {{runs-out}}. Rate {{rate-age}} · [Update](/r/rates)',
+      reading: { value: 1_250_000, unit: 'GBP', rows: 3, as_of: '2026-11-20', fx: { pairs: [{ from: 'USD', rate: 0.79 }] } },
+      trend: [1_000_000, null, 1_100_000, 1_250_000],
+      ahead: { from: TODAY, currency: 'GBP', low: { day: '2027-01-15', value: 400_000 } },
+    },
+    { label: 'In, next 30 days', sign: 'in', reading: { value: 300_000, unit: 'GBP' } },
+    { label: 'Out, next 30 days', sign: 'out', reading: { value: 210_000, unit: 'GBP' } },
+  ],
+};
+
+test('cash now is the lead figure that walks ahead, with its walk, its lowest day, its rates and what it counts', () => {
+  const cash = cashOf([{ kind: 'note' }, { kind: 'stat', readings: [] }, lead])!;
+  assert.deepEqual(cash.now, { minor: 1_250_000, currency: 'GBP' });
+  assert.deepEqual(cash.trend, [1_000_000, 1_100_000, 1_250_000], 'a day with no figure is left out of the walk');
+  assert.deepEqual(cash.low, { day: '2027-01-15', amount: { minor: 400_000, currency: 'GBP' } });
+  assert.deepEqual(cash.rates, [{ from: 'USD', rate: 0.79 }]);
+  assert.equal(cash.accounts, 3);
+  assert.equal(cash.asOf, '2026-11-20');
+  assert.equal(cash.note, 'Lasts until a long while. Rate a day old', 'the note is said with its figures and without its links');
+  assert.deepEqual(
+    cash.beside.map((b) => [b.label, b.amount.minor, b.out]),
+    [
+      ['In, next 30 days', 300_000, false],
+      ['Out, next 30 days', 210_000, true],
+    ],
+  );
+  assert.equal(cashOf([{ kind: 'stat', lead: true, readings: [{ reading: { value: 1, unit: 'GBP' } }] }]), null, 'a lead that does not walk ahead is not cash');
+});
+
+const cards: BlockLike = {
+  kind: 'cards',
+  source: 'register.wallets',
+  stale: { after: '7d', field: 'checked' },
+  columns: [
+    { field: 'label', as: 'title' },
+    { field: 'holds', as: 'figure' },
+    { field: 'sort', as: 'fact' },
+    { field: 'checked', as: 'when' },
+  ],
+  rows: [
+    { seq: 1, fields: { label: 'Northbank current', holds: { amount: 500_000, currency: 'GBP' }, sort: 'bank', checked: '2026-12-01' } },
+    { seq: 2, fields: { label: 'Tin in the drawer', holds: { amount: 4_000, currency: 'GBP' }, sort: 'cash', checked: '2026-09-28' } },
+    { seq: 3, fields: { holds: { amount: 1, currency: 'GBP' } } },
+  ],
+};
+test('an account is read off its book page by the roles its columns are drawn as, with the balance it was confirmed at', () => {
+  const accounts = accountsOf([{ kind: 'note' }, cards], 'wallets', TODAY, (v) => (v === 'bank' ? 'Bank' : v));
+  assert.deepEqual(
+    accounts.map((a) => [a.name, a.kind, a.says, a.confirmed, a.stale]),
+    [
+      ['Northbank current', 'Bank', { minor: 500_000, currency: 'GBP' }, '2026-12-01', false],
+      ['Tin in the drawer', 'cash', { minor: 4_000, currency: 'GBP' }, '2026-09-28', true],
+    ],
+    'a row with no name is not drawn; a balance older than the page allows is stale',
+  );
+  assert.deepEqual(accountsOf([cards], 'other', TODAY), [], 'cards over another list are not accounts');
+});
+
+test("a book's months are the bars its page draws, from the first month anything moved, out as a size", () => {
+  const series: BlockLike = {
+    kind: 'series',
+    bars: {
+      current: '2026-12',
+      keys: ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'],
+      states: ['', '', '', '', 'partial'],
+      values: [
+        [0, 0, 10_000, 20_000, 5_000],
+        [null, 0, -4_000, 9_000, null],
+      ],
+      unit: 'USD',
+    },
+  };
+  const m = monthsOf([series])!;
+  assert.equal(m.unit, 'USD');
+  assert.deepEqual(
+    m.months.map((x) => [x.key, x.in, x.out, x.running]),
+    [
+      ['2026-10', 10_000, 4_000, false],
+      ['2026-11', 20_000, 9_000, false],
+      ['2026-12', 5_000, 0, true],
+    ],
+  );
+  assert.equal(m.now?.key, '2026-12');
+  assert.equal(monthsOf([{ kind: 'series' }]), null);
+});
+
+test('a plan is read by what each cell is: counts, days and money, so the next part is what is left less what is left after it', () => {
+  const g = (pairs: [string, number][]) => pairs.map(([key, value]) => ({ key, value }));
+  const plans = plansOf([
+    { kind: 'progress', source: 'register.budgets', readings: [{ format: 'money', reading: { groups: [] } }] },
+    {
+      kind: 'progress',
+      readings: [
+        { format: 'int', reading: { groups: g([['Flat', 9]]) } },
+        { format: 'int', reading: { groups: g([['Flat', 24]]) } },
+        { format: 'day', reading: { groups: g([['Flat', 20_823]]) } },
+        { format: 'money', reading: { unit: 'GBP', groups: g([['Flat', 1_500_000]]) } },
+        { format: 'money', reading: { unit: 'GBP', groups: g([['Flat', 1_400_000]]) } },
+        { format: 'day', reading: { groups: g([['Flat', 21_200]]) } },
+      ],
+    },
+  ]);
+  assert.equal(plans.length, 1);
+  assert.deepEqual(plans[0], {
+    name: 'Flat',
+    paid: 9,
+    parts: 24,
+    left: { minor: 1_500_000, currency: 'GBP' },
+    next: { minor: 100_000, currency: 'GBP' },
+    nextDue: '2027-01-05',
+    lastDue: '2028-01-17',
+  });
+});
+
+test('what is coming is read by its columns, out where its sign says, linking to the row it comes from', () => {
+  const ahead: BlockLike = {
+    kind: 'timeline',
+    horizon: 14,
+    columns: [{ field: 'day' }, { field: 'title' }, { field: 'amount', sign: { field: 'direction', minus: 'out' } }],
+    rows: [
+      { id: 'a', fields: { list: 'repeats', row: 'repeats#3', title: 'Pay day', day: '2026-12-04', amount: { amount: 250_000, currency: 'GBP' }, direction: 'in' } },
+      { id: 'b', fields: { title: 'Phone bill', day: '2026-12-09', amount: { amount: 1_500, currency: 'GBP' }, direction: 'out' } },
+    ],
+  };
+  assert.deepEqual(comingOf(ahead), [
+    { key: 'a', day: '2026-12-04', title: 'Pay day', amount: { minor: 250_000, currency: 'GBP' }, out: false, href: '/r/repeats/3' },
+    { key: 'b', day: '2026-12-09', title: 'Phone bill', amount: { minor: 1_500, currency: 'GBP' }, out: true, href: null },
+  ]);
+  assert.equal(daySaid('2026-12-04', TODAY), '4 Dec');
+  assert.equal(daySaid('2027-01-05', TODAY), '5 Jan 2027');
+});
+
+test('what you own is the figure drawn over time, and the figures a book page draws beside it', () => {
+  const over = overTimeOf([lead, { kind: 'stat', readings: [{ metric: 'worth', label: 'Net worth', note: 'All of it', reading: { value: 9_000_000, unit: 'GBP' }, trend: [null, 8_000_000, 9_000_000] }] }])!;
+  assert.equal(over.label, 'Net worth');
+  assert.deepEqual(over.trend, [8_000_000, 9_000_000]);
+  const beside = besideOf(
+    [
+      {
+        kind: 'stat',
+        readings: [
+          { metric: 'beyond', label: 'Held beyond cash', note: 'Funds and policies', reading: { value: 2_000_000, unit: 'GBP' } },
+          { metric: 'worth', label: 'Net worth', reading: { value: 9_000_000, unit: 'GBP' } },
+        ],
+      },
+    ],
+    over.metric,
+  );
+  assert.deepEqual(beside, [{ metric: 'beyond', label: 'Held beyond cash', note: 'Funds and policies', amount: { minor: 2_000_000, currency: 'GBP' } }]);
+});
+
+test("a question is about money when it names an amount or one of Money's lists", () => {
+  const lists = listsOf(['register.wallets', 'register.lines', 'metric.x']);
+  assert.deepEqual([...lists], ['wallets', 'lines']);
+  assert.ok(aboutMoney({ money: [{ amount: 999, currency: 'USD' }] }, lists));
+  assert.ok(aboutMoney({ list: 'lines' }, lists));
+  assert.ok(!aboutMoney({ list: 'tasks' }, lists));
+  assert.equal(waitingSaid(0), 'Nothing waiting on your word');
+  assert.equal(waitingSaid(1), '1 proposal waiting');
+  assert.equal(waitingSaid(6), '6 proposals waiting');
+});
+
+test('agents may file alone only where he let them, amounts ask unless everything is let, and moving money is never theirs', () => {
+  const asks = ladderOf(false, ['add tasks'], ['Lines', 'line']);
+  assert.deepEqual(
+    asks.map((r) => r.does),
+    ['Ask me', 'Ask me', 'Never'],
+  );
+  assert.equal(ladderSaid(asks), 'file ask · amounts ask · moving money never');
+  assert.deepEqual(
+    ladderOf(false, ['edit lines'], ['Lines']).map((r) => r.does),
+    ['Alone', 'Ask me', 'Never'],
+  );
+  assert.deepEqual(
+    ladderOf(true, [], ['Lines']).map((r) => r.does),
+    ['Alone', 'Alone', 'Never'],
+    'even with everything let, no agent moves money',
+  );
+});
