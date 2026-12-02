@@ -35,6 +35,7 @@ import { lanes } from './lanes.ts';
 import { form } from './form.ts';
 import { drawn } from './drawn.ts';
 import { project } from './project.ts';
+import { RECAP_DRAWERS } from './recap.ts';
 
 /** What `draw` hands a kind besides its answer. */
 export type DrawOptions = {
@@ -70,6 +71,8 @@ export const BLOCK_KIND_DRAWERS: Record<string, KindDrawer> = {
   form,
   drawn,
   project,
+  /* A RECAP'S TEN KINDS, one drawer each, each the block as sent riding on its segment (`recap.ts`). */
+  ...RECAP_DRAWERS,
 };
 
 /** The drawer for `kind`, or `undefined` for a kind `blocks.ts` draws itself. */
