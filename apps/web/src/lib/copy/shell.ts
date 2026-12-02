@@ -145,7 +145,6 @@ export const shell = {
   copyRefused: 'The browser would not give this page the clipboard.',
 
   /* decide and the gate */
-  openQuestions: 'Open questions',
   /* A LIVE RECORD: what `decide` answered, and the two words a proposal that is not a choice takes. */
   acceptIt: 'Accept',
   rejectIt: 'Reject',
