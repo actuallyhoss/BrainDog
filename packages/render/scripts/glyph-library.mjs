@@ -11,12 +11,21 @@
  * dependency and `pnpm-lock.yaml` does not change. To take newer sets, unpack them and run this again; the tests in
  * `src/glyphs/library.test.ts` say whether what it wrote still holds.
  *
- * WHAT IT WRITES, every file headed GENERATED:
- *   - `src/glyphs/library/catalog.ts`: every icon's name by category, in the order the picker shows them.
+ * WHAT IT WRITES, every file headed GENERATED but the one JSON file, which holds no comment:
+ *   - `src/glyphs/library/catalog.json`: every icon's name by category, in the order the picker shows them, with each
+ *     category's id and heading; `catalog.ts` beside it reads it, typed.
  *   - `src/glyphs/library/words.ts`: each icon's search words (its tags), a line per icon in the catalog's order.
- *   - `src/glyphs/library/shards/<n>.ts` and `src/glyphs/library/table.ts`: the drawings, a few dozen to a file, and the
- *     dynamic imports that fetch one file at a time.
+ *   - `src/glyphs/library/shards/<n>.ts`: the drawings, a few dozen to a file, in the catalog's order and with no name.
+ *   - `src/glyphs/library/dirs/<key>.ts`: each name once, with its place among the drawings.
+ *   - `src/glyphs/library/table.ts`: where each shard's run of places starts, and the dynamic imports that fetch one
+ *     file at a time.
  *   - `packages/kernel/src/glyph-library.ts`: the names alone, the kernel's copy, since the kernel imports no renderer.
+ *
+ * THE NAMES ARE THE SETS' DATA, AND ARE WRITTEN AS DATA. Lucide's and Tabler's names (`bot-message-square`) and
+ * categories (`People`) are whatever their authors called them, so they are never a key or a value in code that
+ * looks like it branches on one: the catalog is a JSON file, a directory holds its names in one string, and a shard
+ * holds drawings alone, each found by its place. That also keeps every name out of the shards, where it was written a
+ * second time for nothing.
  *
  * WHAT CHANGES ON THE WAY IN, and nothing else does:
  *   - Each icon becomes ONE `d` string in the 24 box, the way `core.ts` stores Lucide's: circles, ellipses, rects, lines,
@@ -465,21 +474,25 @@ const browse = CATEGORIES.map(([id, label]) => ({
 const ordered = browse.flatMap((c) => c.icons);
 
 /* THE SHARDS: the picker's order, less what the bundle already draws, cut once a shard holds SHARD_BYTES of drawings or
-   SHARD_MOST icons, whichever comes first, so a filled icon's long drawing makes its shard hold fewer. */
+   SHARD_MOST icons, whichever comes first, so a filled icon's long drawing makes its shard hold fewer. AN ICON'S PLACE is
+   where it stands in that order, from 0: shard `n` holds the drawings of the places from `starts[n]` on, in order, and
+   no name, since a directory says each name's place and so does the catalog's order (`indexCatalog`). */
 const shardable = ordered.filter((i) => !named.has(i.name));
 for (const i of shardable) if (i.d === null) throw new Error(`${i.name} has no drawing`);
 const shards = [];
+const starts = [];
 let open = [];
 let bytes = 0;
-for (const i of shardable) {
+shardable.forEach((i, place) => {
+  if (open.length === 0) starts.push(place);
   open.push(i);
-  bytes += i.name.length + i.d.length;
+  bytes += i.d.length;
   if (bytes >= SHARD_BYTES || open.length >= SHARD_MOST) {
     shards.push(open);
     open = [];
     bytes = 0;
   }
-}
+});
 if (open.length) shards.push(open);
 
 /* ── writing ─────────────────────────────────────────────────────────── */
@@ -493,41 +506,46 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, 'shards'), { recursive: true });
 mkdirSync(join(OUT, 'dirs'), { recursive: true });
 
-/* THE DIRECTORIES: which shard draws a name, by the name's set and its first letter, or its first two where one letter
-   holds more than DIR_MOST names (Tabler's `brand-` icons), so a page that draws one mark fetches a few hundred bytes
-   to find it rather than the whole catalog. `dirOf` in `load.ts` finds a name's directory the same way: its two
+/* THE DIRECTORIES: each name's place, by the name's set and its first letter, or its first two where one letter holds
+   more than DIR_MOST names (Tabler's `brand-` icons), so a page that draws one mark fetches a few hundred bytes to find
+   it rather than the whole catalog. `dirOf` in `library-load.ts` finds a name's directory the same way: its two
    letters' key where there is one, else its one letter's. */
 const DIR_MOST = 400;
 const prefixOf = (name) => /^tbf?-/u.exec(name)?.[0] ?? '';
 const keyOf = (name, letters) => prefixOf(name) + name.slice(prefixOf(name).length, prefixOf(name).length + letters);
 const byLetter = new Map();
-shards.forEach((shard, n) => {
-  for (const i of shard) {
-    const key = keyOf(i.name, 1);
-    if (!byLetter.has(key)) byLetter.set(key, []);
-    byLetter.get(key).push([i.name, n]);
-  }
+shardable.forEach((i, place) => {
+  const key = keyOf(i.name, 1);
+  if (!byLetter.has(key)) byLetter.set(key, []);
+  byLetter.get(key).push([i.name, place]);
 });
 const dirs = new Map();
 for (const [key, entries] of byLetter) {
-  for (const [name, n] of entries) {
+  for (const [name, place] of entries) {
     const at = entries.length > DIR_MOST ? keyOf(name, 2) : key;
     if (!dirs.has(at)) dirs.set(at, []);
-    dirs.get(at).push(`${name.slice(prefixOf(name).length)}:${n.toString(36)}`);
+    dirs.get(at).push(`${name.slice(prefixOf(name).length)}:${place.toString(36)}`);
   }
 }
 const dirKeys = [...dirs.keys()].sort();
 
+/* THE CATALOG, AS JSON: the versions, then a category a line, its id, its heading and its names in one string. */
+writeFileSync(
+  join(OUT, 'catalog.json'),
+  `{\n  "from": ${JSON.stringify({ lucide: lucideVersion, tabler: tablerVersion })},\n  "categories": [\n` +
+    browse.map((c) => `    ${JSON.stringify([c.id, c.label, c.icons.map((i) => i.name).join(' ')])}`).join(',\n') +
+    `\n  ]\n}\n`,
+);
+
 writeFileSync(
   join(OUT, 'catalog.ts'),
   GENERATED(
-    "Every icon the library names, by the picker's category and in the order it shows them: Lucide's by their own\n * names, Tabler's outline icons as `tb-<name>` and its filled ones as `tbf-<name>`. The names of each category are one\n * string, a space between, so the file stays small.",
+    "The catalog, read from `catalog.json`: every icon the library names, by the picker's category and in the order it\n * shows them, Lucide's by their own names, Tabler's outline icons as `tb-<name>` and its filled ones as `tbf-<name>`.\n * The names of each category are one string, a space between, so the file stays small.",
   ) +
-    `/** The sets this was built from. */\nexport const LIBRARY_FROM = { lucide: ${q(lucideVersion)}, tabler: ${q(tablerVersion)} } as const;\n\n` +
-    `/**\n * How many icons each shard holds, in turn: the catalog's order, less the glyphs \`core.ts\` and \`set.ts\` draw, cut into\n * runs of these lengths. Shard \`n\` is \`./shards/<n>.ts\`.\n */\nexport const SHARD_COUNTS: readonly number[] = [${shards.map((x) => x.length).join(', ')}];\n\n` +
-    `/** Each category: its id, its label, and its icons' names. */\nexport const CATALOG: readonly (readonly [id: string, label: string, names: string])[] = [\n` +
-    browse.map((c) => `  [${q(c.id)}, ${q(c.label)}, ${q(c.icons.map((i) => i.name).join(' '))}],\n`).join('') +
-    `];\n`,
+    `import CATALOG_FILE from './catalog.json' with { type: 'json' };\n\n` +
+    `/** The sets this was built from. */\nexport const LIBRARY_FROM: Readonly<{ lucide: string; tabler: string }> = CATALOG_FILE.from;\n\n` +
+    `/** Each category: its id, its heading, and its icons' names. */\n` +
+    `export const CATALOG: readonly (readonly [id: string, label: string, names: string])[] = CATALOG_FILE.categories as [string, string, string][];\n`,
 );
 
 writeFileSync(
@@ -540,8 +558,9 @@ writeFileSync(
 shards.forEach((shard, n) => {
   writeFileSync(
     join(OUT, 'shards', `${n}.ts`),
-    GENERATED(`Shard ${n}: ${shard.length} drawings, one \`d\` each in the 24 box.`) +
-      `const SHARD: Readonly<Record<string, string>> = {\n${shard.map((i) => `  ${q(i.name)}: ${q(i.d)},\n`).join('')}};\n\nexport default SHARD;\n`,
+    GENERATED(
+      `Shard ${n}: the drawings of places ${starts[n]} to ${starts[n] + shard.length - 1}, in the catalog's order, one \`d\` each in the 24 box.\n * A drawing carries no name: its place says whose it is (\`library-load.ts\`).`,
+    ) + `const SHARD: readonly string[] = [\n${shard.map((i) => `  ${q(i.d)},\n`).join('')}];\n\nexport default SHARD;\n`,
   );
 });
 
@@ -549,7 +568,7 @@ for (const key of dirKeys) {
   writeFileSync(
     join(OUT, 'dirs', `${key}.ts`),
     GENERATED(
-      `The directory of \`${key}\`: each name that starts so, without its set's prefix, and the shard that draws it (base 36).`,
+      `The directory of \`${key}\`: each name that starts so, without its set's prefix, and its place among the drawings\n * (base 36), which says the shard that draws it and where.`,
     ) + `export default ${q(dirs.get(key).sort().join(' '))};\n`,
   );
 }
@@ -559,10 +578,13 @@ writeFileSync(
   GENERATED(
     'The shards and the directories, each a dynamic import, so a bundler makes each its own file named by its hash and a\n * page fetches only the ones it draws. Reached only through `../library-load.ts`, itself a dynamic import.',
   ) +
-    `export const SHARDS: readonly (() => Promise<{ default: Readonly<Record<string, string>> }>)[] = [\n` +
+    `/** Where each shard's run of places starts: shard \`n\` draws the places from \`STARTS[n]\` up to the next one's. */\n` +
+    `export const STARTS: readonly number[] = [${starts.join(', ')}];\n\n` +
+    `/** Each shard's drawings in place order, and no name. */\n` +
+    `export const SHARDS: readonly (() => Promise<{ default: readonly string[] }>)[] = [\n` +
     shards.map((_, n) => `  () => import('./shards/${n}.ts'),\n`).join('') +
     `];\n\n` +
-    `/** Each directory by its key, the name's set and first letter or two (\`dirOf\` in \`load.ts\`). No key, no name. */\n` +
+    `/** Each directory by its key, the name's set and first letter or two (\`dirOf\` in \`library-load.ts\`). No key, no name. */\n` +
     `export const DIRS: Readonly<Record<string, () => Promise<{ default: string }>>> = {\n` +
     dirKeys.map((key) => `  ${q(key)}: () => import('./dirs/${key}.ts'),\n`).join('') +
     `};\n`,
@@ -573,7 +595,7 @@ const bySet = (from) => icons.filter((i) => i.from === from && !named.has(i.name
 writeFileSync(
   KERNEL,
   GENERATED(
-    "The library's names and no drawing: THE KERNEL'S COPY of `packages/render/src/glyphs/library/catalog.ts`, since the\n * kernel imports no renderer. `test/marks-unknown.test.ts` holds the two equal name for name. Lucide's names that\n * `core.ts` and `set.ts` already hold are in `marks.ts`'s own list and not repeated here.",
+    "The library's names and no drawing: THE KERNEL'S COPY of `packages/render/src/glyphs/library/catalog.json`, since the\n * kernel imports no renderer. `test/marks-unknown.test.ts` holds the two equal name for name. Lucide's names that\n * `core.ts` and `set.ts` already hold are in `marks.ts`'s own list and not repeated here.",
   ) +
     `/** Lucide's names, then Tabler's outline names without \`tb-\`, then its filled names without \`tbf-\`. */\n` +
     `const LUCIDE = ${q(bySet(0).join(' '))};\nconst TABLER = ${q(bySet(1).join(' '))};\nconst FILLED = ${q(bySet(2).join(' '))};\n\n` +
@@ -581,7 +603,7 @@ writeFileSync(
     "export const LIBRARY_GLYPHS: readonly string[] = [\n  ...LUCIDE.split(' '),\n  ...TABLER.split(' ').map((n) => `tb-${n}`),\n  ...FILLED.split(' ').map((n) => `tbf-${n}`),\n];\n",
 );
 
-const sizes = shards.map((s) => s.reduce((n, i) => n + i.name.length + i.d.length + 8, 0));
+const sizes = shards.map((s) => s.reduce((n, i) => n + i.d.length + 6, 0));
 console.log(
   `glyph library: ${icons.length} icons (${icons.filter((i) => i.from === 0).length} Lucide, ${icons.filter((i) => i.from === 1).length} Tabler outline, ` +
     `${icons.filter((i) => i.from === 2).length} Tabler filled), ${named.size} named by the bundle and the app, ${shards.length} shards ` +

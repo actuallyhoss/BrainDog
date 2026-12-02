@@ -8,7 +8,11 @@
  * Drawings from Lucide, ISC License, and from Tabler Icons, MIT License; see `packages/render/src/glyphs/NOTICE`.
  */
 
-export const SHARDS: readonly (() => Promise<{ default: Readonly<Record<string, string>> }>)[] = [
+/** Where each shard's run of places starts: shard `n` draws the places from `STARTS[n]` up to the next one's. */
+export const STARTS: readonly number[] = [0, 64, 128, 192, 256, 320, 384, 448, 512, 576, 640, 704, 768, 832, 892, 956, 1020, 1084, 1148, 1212, 1271, 1323, 1382, 1440, 1494, 1548, 1598, 1650, 1714, 1778, 1842, 1906, 1970, 2034, 2098, 2162, 2226, 2290, 2354, 2417, 2481, 2525, 2589, 2653, 2717, 2781, 2845, 2909, 2973, 3037, 3101, 3165, 3229, 3293, 3357, 3421, 3485, 3549, 3613, 3677, 3741, 3805, 3869, 3933, 3997, 4061, 4121, 4185, 4249, 4313, 4377, 4429, 4493, 4557, 4621, 4685, 4749, 4813, 4877, 4941, 5005, 5069, 5133, 5181, 5245, 5303, 5367, 5431, 5495, 5549, 5613, 5677, 5741, 5805, 5869, 5930, 5993, 6057, 6121, 6185, 6249, 6313, 6377, 6411, 6457, 6521, 6585, 6649, 6713, 6777, 6841, 6905, 6969, 7033, 7083, 7141, 7196, 7257, 7302, 7362, 7414, 7444, 7474, 7503, 7531, 7558, 7579, 7602, 7618, 7649, 7676, 7701, 7740, 7783, 7823, 7849, 7881, 7919, 7946, 7977, 8005, 8033, 8059, 8085, 8109, 8136, 8164, 8200, 8223, 8258, 8285, 8318, 8354, 8382, 8419, 8441, 8462, 8487, 8514, 8540, 8579, 8599, 8624, 8641, 8663, 8695, 8732, 8767];
+
+/** Each shard's drawings in place order, and no name. */
+export const SHARDS: readonly (() => Promise<{ default: readonly string[] }>)[] = [
   () => import('./shards/0.ts'),
   () => import('./shards/1.ts'),
   () => import('./shards/2.ts'),
@@ -177,13 +181,9 @@ export const SHARDS: readonly (() => Promise<{ default: Readonly<Record<string, 
   () => import('./shards/165.ts'),
   () => import('./shards/166.ts'),
   () => import('./shards/167.ts'),
-  () => import('./shards/168.ts'),
-  () => import('./shards/169.ts'),
-  () => import('./shards/170.ts'),
-  () => import('./shards/171.ts'),
 ];
 
-/** Each directory by its key, the name's set and first letter or two (`dirOf` in `load.ts`). No key, no name. */
+/** Each directory by its key, the name's set and first letter or two (`dirOf` in `library-load.ts`). No key, no name. */
 export const DIRS: Readonly<Record<string, () => Promise<{ default: string }>>> = {
   'a': () => import('./dirs/a.ts'),
   'b': () => import('./dirs/b.ts'),

@@ -83,10 +83,15 @@ export function learnWholeLibrary(names: Iterable<string>): void {
   tell();
 }
 
-/** Keeps the drawings a shard brought. For `library-load.ts`. */
-export function keepDrawings(shard: Readonly<Record<string, string>>): void {
-  for (const name of Object.keys(shard)) drawn.set(name, shard[name]!);
-  tell();
+/** Keeps the drawings a shard brought, each by its name. For `library-load.ts`. */
+export function keepDrawings(drawings: Iterable<readonly [string, string]>): void {
+  let changed = false;
+  for (const [name, d] of drawings) {
+    if (drawn.get(name) === d) continue;
+    drawn.set(name, d);
+    changed = true;
+  }
+  if (changed) tell();
 }
 
 /**

@@ -24,17 +24,16 @@
   import { GLYPH_NAMES } from 'braindog-render/glyphs/names';
   import { learnWholeLibrary } from 'braindog-render/glyphs/library';
   import { indexCatalog } from 'braindog-render/glyphs/library-load';
-  import { SHARD_COUNTS } from 'braindog-render/glyphs/catalog';
   import { pickerNames } from './glyph-pick.ts';
 
-  /* THE PICKER HOLDS THE CATALOG, so the library learns every name and its shard once, the first time it opens. */
+  /* THE PICKER HOLDS THE CATALOG, so the library learns every name and its place once, the first time it opens. */
   let taught = false;
   function teach(): void {
     if (taught) return;
     taught = true;
     const names = pickerNames();
     learnWholeLibrary(names.filter((n) => !GLYPH_NAMES.has(n)));
-    indexCatalog(names, SHARD_COUNTS);
+    indexCatalog(names);
   }
 </script>
 

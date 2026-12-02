@@ -2,10 +2,11 @@
  * The library (`library.ts`, `library-load.ts`, `suggest.ts` and the generated `library/`): every Lucide and Tabler
  * icon by name, fetched in shards.
  *
- * WHAT A GENERATOR COULD GET WRONG WITH NO TYPE ERROR: a shard that does not hold what the catalog's order and the shard
- * counts say it does (the picker would draw the wrong icons, or none); a directory that sends a name to the wrong shard
- * (a mark drawn empty for good); a drawing off the 24 box or one that does not parse; a name the kernel's copy lacks (a
- * project counted as wearing no picture); an alias that shadows an icon of the same name. Each is held here.
+ * WHAT A GENERATOR COULD GET WRONG WITH NO TYPE ERROR: a shard that does not hold the run of places its start says, or a
+ * place that draws another name's icon (the picker would draw the wrong icons, or none); a directory that gives a name
+ * the wrong place (a mark drawn wrong, or empty for good); a drawing off the 24 box or one that does not parse; a name
+ * the kernel's copy lacks (a project counted as wearing no picture); an alias that shadows an icon of the same name; a
+ * name written in a shard, where its place already says it. Each is held here.
  *
  * THE LAST TESTS CHANGE WHAT THE MODULE HAS LEARNT, so they come last: a fetching host first, then one that knows all.
  */
@@ -15,11 +16,11 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 import { ALIASES, canonical } from './aliases.ts';
-import { CATALOG, LIBRARY_FROM, SHARD_COUNTS } from './library/catalog.ts';
+import { CATALOG, LIBRARY_FROM } from './library/catalog.ts';
 import { WORDS } from './library/words.ts';
-import { DIRS, SHARDS } from './library/table.ts';
+import { DIRS, SHARDS, STARTS } from './library/table.ts';
 import { CONTROL_GLYPHS, GLYPH_NAMES, isMark } from './names.ts';
-import { dirOf, indexCatalog, shardFor } from './library-load.ts';
+import { dirOf, indexCatalog, placeFor, shardAt, shardFor } from './library-load.ts';
 import { isFilledGlyph, learnWholeLibrary, libraryHas, libraryLater, libraryPath, libraryShaped, loadLibrary } from './library.ts';
 import { suggestIcons } from './suggest.ts';
 import { glyphName, glyphPaint } from '../inline.ts';
@@ -57,36 +58,45 @@ test('THE CATEGORIES ARE NAMED IN WORDS, a heading each, Brands and Filled last'
 
 /* ── the shards and the directories ───────────────────────────────────────── */
 
-test('EACH SHARD HOLDS THE CATALOG\'S NEXT RUN, less what the bundle draws, as `indexCatalog` reads it', async () => {
-  assert.equal(SHARDS.length, SHARD_COUNTS.length);
-  assert.equal(
-    SHARD_COUNTS.reduce((a, b) => a + b, 0),
-    FETCHED.length,
-  );
-  indexCatalog(LISTED, SHARD_COUNTS);
+test('EACH SHARD HOLDS THE CATALOG\'S NEXT RUN OF PLACES, less what the bundle draws, as `indexCatalog` reads it', async () => {
+  assert.equal(SHARDS.length, STARTS.length);
+  assert.equal(STARTS[0], 0);
+  indexCatalog(LISTED);
   let at = 0;
   for (const [n, load] of SHARDS.entries()) {
     const { default: shard } = await load();
-    const names = Object.keys(shard);
-    assert.deepEqual(names, FETCHED.slice(at, at + SHARD_COUNTS[n]!), `shard ${n}`);
-    for (const name of names) assert.equal(shardFor(name), n, name);
-    at += names.length;
+    assert.ok(Array.isArray(shard) && shard.length > 0, `shard ${n} is a list of drawings`);
+    assert.equal(STARTS[n], at, `shard ${n} starts where the one before it ended`);
+    for (const [i, name] of FETCHED.slice(at, at + shard.length).entries()) {
+      assert.equal(placeFor(name), at + i, name);
+      assert.equal(shardFor(name), n, name);
+      assert.equal(shardAt(at + i), n, name);
+    }
+    at += shard.length;
   }
+  assert.equal(at, FETCHED.length, 'every fetched icon is drawn, and nothing more');
 });
 
-test('EVERY DIRECTORY SENDS EACH NAME TO THE SHARD THAT DRAWS IT, and `dirOf` finds it', async () => {
+test('EVERY DIRECTORY GIVES EACH NAME ITS PLACE, and `dirOf` finds it', async () => {
   const seen = new Set<string>();
   for (const [key, load] of Object.entries(DIRS)) {
     const prefix = /^tbf?-/u.exec(key)?.[0] ?? '';
     for (const entry of (await load()).default.split(' ')) {
-      const [base, shard] = entry.split(':') as [string, string];
+      const [base, place] = entry.split(':') as [string, string];
       const name = prefix + base;
       assert.equal(dirOf(name), key, name);
-      assert.equal(Number.parseInt(shard, 36), shardFor(name), name);
+      assert.equal(Number.parseInt(place, 36), placeFor(name), name);
       seen.add(name);
     }
   }
   assert.equal(seen.size, FETCHED.length, 'a fetched icon no directory lists');
+});
+
+test('A SHARD IS DRAWINGS ALONE: no name is written there, since its place says whose each is', () => {
+  for (const file of readdirSync(new URL('./library/shards/', import.meta.url))) {
+    const text = readFileSync(new URL(`./library/shards/${file}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//u, '');
+    assert.doesNotMatch(text, /'[a-z][a-z0-9-]*':/u, `${file} names an icon`);
+  }
 });
 
 test('A SHARD AND A DIRECTORY ARE SMALL: a mark costs a few kilobytes, never the catalog', () => {
@@ -155,8 +165,9 @@ function points(d: string): [number, number][] {
 
 test('EVERY DRAWING PARSES, opens with an absolute move and sits in the 24 box', async () => {
   const off: string[] = [];
-  for (const load of SHARDS) {
-    for (const [name, d] of Object.entries((await load()).default)) {
+  for (const [n, load] of SHARDS.entries()) {
+    for (const [i, d] of (await load()).default.entries()) {
+      const name = FETCHED[STARTS[n]! + i]!;
       assert.equal(d[0], 'M', `${name} opens with "${d[0]}"`);
       const pts = points(d);
       if (pts.some(([x, y]) => x < -0.6 || x > 24.6 || y < -0.6 || y > 24.6)) off.push(name);
@@ -190,7 +201,7 @@ test('THE LICENCES TRAVEL WITH THE ICONS', () => {
   assert.match(notice, /Tabler Icons/u);
   assert.match(notice, /Copyright \(c\) 2020-2026 Paweł Kuna/u);
   assert.match(notice, /lucide-static 1\.86\.0/u);
-  for (const file of ['catalog.ts', 'words.ts', 'table.ts', 'shards/0.ts']) {
+  for (const file of ['catalog.ts', 'words.ts', 'table.ts', 'shards/0.ts', 'dirs/a.ts']) {
     const head = readFileSync(new URL(`./library/${file}`, import.meta.url), 'utf8').slice(0, 900);
     assert.match(head, /GENERATED/u, file);
     assert.match(head, /Lucide, ISC License, and from Tabler Icons, MIT License/u, file);
@@ -233,9 +244,10 @@ test('A HOST THAT FETCHES draws a name it has not learnt as a glyph arriving, th
   assert.equal(libraryHas('cake'), true);
   assert.equal(libraryHas('qqkoala'), false);
   assert.equal(glyphName('qqkoala'), null);
-  assert.match(libraryPath('cake') ?? '', /^M/u);
-  assert.match(libraryPath('tb-paw') ?? '', /^M/u);
-  assert.match(libraryPath('tbf-heart') ?? '', /^M/u);
+  /* EACH NAME DRAWS ITS OWN ICON, the drawing found by its place: Lucide's cake, Tabler's paw and its filled heart. */
+  assert.match(libraryPath('cake') ?? '', /^M20 21v-8a2 2 0 0 0-2-2H6/u);
+  assert.match(libraryPath('tb-paw') ?? '', /^M14\.7 13\.5c-1\.1 -2/u);
+  assert.match(libraryPath('tbf-heart') ?? '', /^M6\.979 3\.074a6 6 0 0 1 4\.988 1\.425/u);
 });
 
 test('A HOST THAT KNOWS EVERY NAME: the library name wins over a word, and a word nothing draws is a letter', () => {
