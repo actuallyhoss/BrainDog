@@ -122,7 +122,7 @@ export function sectionOf(t: TaskRow, s: Shape, ctx: WhoseContext): Section | nu
 }
 
 /** Each section's tasks, in the order the section draws them. */
-export type Sorted = Record<Section, TaskRow[]>;
+export type Sorted<T extends TaskRow = TaskRow> = Record<Section, T[]>;
 
 /** Soonest due first, then the most urgent, then the newest. */
 function byDay(s: Shape): (a: TaskRow, b: TaskRow) => number {
@@ -144,14 +144,21 @@ function byDay(s: Shape): (a: TaskRow, b: TaskRow) => number {
 const byQuiet = (a: TaskRow, b: TaskRow): number => (a.updated ?? a.created ?? '').localeCompare(b.updated ?? b.created ?? '') || a.seq - b.seq;
 
 /** Every open task in its one section. */
-export function sortWork(tasks: readonly TaskRow[], s: Shape, ctx: WhoseContext): Sorted {
-  const out: Sorted = { needs: [], today: [], week: [], agents: [], waiting: [], later: [] };
+export function sortWork<T extends TaskRow>(tasks: readonly T[], s: Shape, ctx: WhoseContext): Sorted<T> {
+  const out: Sorted<T> = { needs: [], today: [], week: [], agents: [], waiting: [], later: [] };
   for (const t of tasks) {
     const at = sectionOf(t, s, ctx);
     if (at !== null) out[at].push(t);
   }
   const day = byDay(s);
-  out.today.sort(day);
+  /* TODAY'S OWN FIRST, THEN WHAT SLIPPED, the nearest miss first: the oldest at the top made Today a pile of late. */
+  const due = (t: TaskRow): string => dueOf(t, s) || ctx.today;
+  out.today.sort((a, b) => {
+    const da = due(a);
+    const db = due(b);
+    if ((da === ctx.today) !== (db === ctx.today)) return da === ctx.today ? -1 : 1;
+    return da === db ? day(a, b) : da > db ? -1 : 1;
+  });
   out.week.sort(day);
   out.later.sort(day);
   out.waiting.sort(byQuiet);
@@ -171,7 +178,7 @@ export function sortWork(tasks: readonly TaskRow[], s: Shape, ctx: WhoseContext)
 export type Ask = {
   /** Unique across kinds: `q:<id>`, `m:<id>`, `t:<seq>`. */
   key: string;
-  kind: 'question' | 'message' | 'task';
+  kind: 'asked' | 'told' | 'task';
   /** When it was asked, as an instant. */
   at: string;
   /** The session run that asked, when one did and waits on the answer. */
@@ -206,10 +213,6 @@ export function heldBy(ask: Ask, tasks: ReadonlyMap<number, TaskRow>, s: Shape, 
       score += 12 * under;
       said.push([12 * under, under === 1 ? 'holds up 1 task' : `holds up ${under} tasks`]);
     }
-    if (s.priority) {
-      const i = s.priority.values.indexOf(text(task.fields[s.priority.field]));
-      if (i >= 0) score += Math.max(0, (s.priority.values.length - 1 - i) * 10);
-    }
     const due = dueOf(task, s);
     if (due !== '') {
       const n = daysBetween(ctx.today, due);
@@ -226,11 +229,21 @@ export function heldBy(ask: Ask, tasks: ReadonlyMap<number, TaskRow>, s: Shape, 
   return { score, said: said[0]?.[1] ?? null };
 }
 
-/** The asks, the one that holds up most first; the longest waiting breaks a tie. */
+/** On a tie, a question or a decision before a message, and a message before a task to check. */
+const KIND_FIRST: Record<Ask['kind'], number> = { asked: 0, told: 1, task: 2 };
+
+/** The asks, the one that holds up most first; then a question before a task, and the longest waiting. */
 export function rankAsks(asks: readonly Ask[], tasks: ReadonlyMap<number, TaskRow>, s: Shape, ctx: WhoseContext): (Ask & { held: Held })[] {
+  /* PRIORITY ONLY BREAKS A TIE: how much a task matters is not what an answer holds up. */
+  const rank = (a: Ask): number => {
+    const t = a.task === null ? null : tasks.get(a.task);
+    if (!t || !s.priority) return 99;
+    const i = s.priority.values.indexOf(text(t.fields[s.priority.field]));
+    return i < 0 ? 99 : i;
+  };
   return asks
     .map((a) => ({ ...a, held: heldBy(a, tasks, s, ctx) }))
-    .sort((a, b) => b.held.score - a.held.score || a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
+    .sort((a, b) => b.held.score - a.held.score || KIND_FIRST[a.kind] - KIND_FIRST[b.kind] || rank(a) - rank(b) || a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
 }
 
 /* ── The morning sort: every task past its day, with a new day for each ── */
@@ -239,13 +252,14 @@ export type Fate = 'today' | 'week' | 'later' | 'drop';
 export const FATES: readonly Fate[] = ['today', 'week', 'later', 'drop'];
 
 /** A task past its day, with the fate offered for it and why. */
-export type Proposal = { task: TaskRow; was: string; late: number; fate: Fate; why: string };
+export type Proposal<T extends TaskRow = TaskRow> = { task: T; was: string; late: number; fate: Fate; why: string };
 
 /** Every open task whose due day has passed, the latest first, each with a fate to accept or change. */
-export function pastDue(tasks: readonly TaskRow[], s: Shape, ctx: WhoseContext): Proposal[] {
+export function pastDue<T extends TaskRow>(tasks: readonly T[], s: Shape, ctx: WhoseContext): Proposal<T>[] {
   if (!s.due) return [];
   return tasks
-    .filter((t) => !finished(t, s))
+    /* PUT OFF TO A DAY STILL TO COME, IT WAS SORTED ALREADY: it comes back on that day. */
+    .filter((t) => !finished(t, s) && !(lookAgainOf(t, s) > ctx.today))
     .map((t) => ({ t, due: dueOf(t, s) }))
     .filter(({ due }) => due !== '' && due < ctx.today)
     .sort((a, b) => (a.due === b.due ? b.t.seq - a.t.seq : a.due < b.due ? 1 : -1))

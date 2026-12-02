@@ -33,7 +33,7 @@ export type AskAnswer = {
 };
 
 export type AskItem = {
-  kind: 'question' | 'message' | 'task';
+  kind: 'asked' | 'told' | 'task';
   /** The question, short. */
   q: string;
   /** What answering does, or the context it was asked in, in a line or two. */
@@ -49,8 +49,11 @@ export type AskItem = {
   /** Its project, by number, for the mark and name beside it. */
   project: number | null;
   answers: AskAnswer[];
-  /** For a task: its number and the version it was read at, so the change is written over what was read. */
-  task?: { seq: number; version?: number | undefined } | undefined;
+  /**
+   * For a task: its number, the version it was read at, so the change is written over what was read, and what it held
+   * before, so the change can be put back.
+   */
+  task?: { seq: number; version?: number | undefined; was: Fields } | undefined;
 };
 
 /** The recommended answer first, the rest in the order they came. */
@@ -63,17 +66,32 @@ function youOf(q: Pick<QueueQuestion, 'options'> & { money?: unknown }): string 
   return null;
 }
 
-/** A question or decision the record holds. */
-export function askOfQuestion(q: QueueQuestion, sessions: readonly SessionLine[], project: number | null, held: string | null): AskItem {
+const LINK = /\bhttps?:\/\/\S+/u;
+
+/**
+ * A question as its row asks it: its first sentence, with a sentence that only points at a link left out (the panel
+ * and the question's own page hold the link). What it says after that is handed back as `rest`.
+ */
+export function questionOf(text: string): { q: string; rest: string | null } {
+  const plain = text.replace(/\s+/gu, ' ').trim();
+  const sentences = plain.split(/(?<=[.?!])\s+(?=["“(\p{Lu}\d])/u);
+  const kept = sentences.filter((x) => !LINK.test(x));
+  if (kept.length === 0) return { q: plain.replace(new RegExp(LINK.source, 'gu'), '').replace(/[\s:]+$/u, '').trim() || plain, rest: null };
+  return { q: kept[0]!, rest: kept.length > 1 ? kept.slice(1).join(' ') : null };
+}
+
+/** A question or decision the record holds. `asker` names who filed it where no session did ("Claude Code", a person). */
+export function askOfQuestion(q: QueueQuestion, sessions: readonly SessionLine[], project: number | null, held: string | null, asker: string | null = null): AskItem {
   const run = q.run?.id ?? null;
   const session = run === null ? null : (sessions.find((s) => s.run === run) ?? null);
   const pick = q.options.find((o) => o.recommended) ?? null;
-  const effect = (q.does?.trim() || pick?.because?.trim() || q.why?.trim() || '') || null;
+  const asked = questionOf(q.question);
+  const effect = (q.does?.trim() || pick?.because?.trim() || q.why?.trim() || asked.rest || '') || null;
   return {
-    kind: 'question',
-    q: q.question,
+    kind: 'asked',
+    q: asked.q,
     effect,
-    from: session ? { name: session.name, run } : run !== null ? { name: q.run?.name?.trim() || 'An agent', run } : null,
+    from: session ? { name: session.name, run } : run !== null ? { name: asker ?? 'An agent', run } : asker ? { name: asker, run: null } : null,
     at: q.at ?? null,
     you: youOf(q as QueueQuestion & { money?: unknown }),
     held,
@@ -86,7 +104,7 @@ export function askOfQuestion(q: QueueQuestion, sessions: readonly SessionLine[]
 export function askOfMessage(n: ToldNeed, at: string | null, project: number | null, held: string | null): AskItem {
   const quick = n.quick.map((label, i) => ({ key: `q${i}`, label, primary: i === 0 }));
   return {
-    kind: 'message',
+    kind: 'told',
     q: n.line,
     effect: n.about && n.about !== n.line ? n.about : null,
     from: { name: n.who, run: null },
@@ -134,7 +152,7 @@ export function askOfTask(t: TaskRow, s: Shape, held: string | null, project: nu
     held,
     project,
     answers,
-    task: { seq: t.seq, version: t.version },
+    task: { seq: t.seq, version: t.version, was: { [s.state]: state } },
   };
 }
 

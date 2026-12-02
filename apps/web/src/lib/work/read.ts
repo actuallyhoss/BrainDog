@@ -102,8 +102,8 @@ export function wordOfRun(r: Pick<LiveRun, 'for_s' | 'quiet_s'>, state: SessionS
   }
 }
 
-/** The project a run says, by number: `things#3`, or its name. */
-function projectOfRun(said: string | null, names: Names, to: string | null): number | null {
+/** The project a run or a message says, by number: `things#3`, or its name. */
+export function projectOfHandle(said: string | null, names: Names, to: string | null): number | null {
   if (!said || !to) return null;
   const spoken = new RegExp(`^${to}#(\\d+)$`, 'u').exec(said);
   if (spoken) return Number(spoken[1]);
@@ -120,12 +120,13 @@ export function sessionsOf(runs: readonly LiveRun[], names: Names, shape: Shape)
   const to = shape.project?.to ?? null;
   return runs.map((r) => {
     const state = stateOfRun(r);
-    const project = projectOfRun(r.project, names, to);
+    const project = projectOfHandle(r.project, names, to);
     const pname = project !== null && to ? names.get(`${to}#${project}`) : null;
     const task = r.task ? /#(\d+)$/u.exec(r.task) : null;
     return {
       run: r.run,
-      name: pname ? `${pname} session` : r.name?.trim() || (r.agent ? `${r.agent.charAt(0).toUpperCase()}${r.agent.slice(1)} session` : `Session ${r.run}`),
+      /* BY ITS PROJECT, as the rows beside it name their own: "Kiln session". A run's own title is what it is doing. */
+      name: pname ? `${pname} session` : r.agent ? `${r.agent.charAt(0).toUpperCase()}${r.agent.slice(1)} session` : 'A session',
       state,
       word: wordOfRun(r, state),
       task: task ? Number(task[1]) : null,
@@ -137,7 +138,7 @@ export function sessionsOf(runs: readonly LiveRun[], names: Names, shape: Shape)
 /** The queue of open questions, as the record ranks it, drawn as a page it holds nowhere. */
 async function questionsOf(): Promise<{ questions: QueueQuestion[]; asked: number }> {
   const client = createClient({ base: apiBase() });
-  const body = { page: 'work', title: 'Work', blocks: [{ kind: 'queue', heading: 'Needs you', source: 'governance.open', limit: QUESTIONS }] };
+  const body = { page: 'asked-of-you', title: 'Needs you', blocks: [{ kind: 'queue', heading: 'Needs you', source: 'governance.open', limit: QUESTIONS }] };
   const out = await client.call<{ blocks?: unknown }>('previewPage', { body }).catch(() => null);
   if (!out?.ok) return { questions: [], asked: 0 };
   const blocks = (Array.isArray(out.value.blocks) ? out.value.blocks : []) as { kind?: string; queue?: unknown; matched?: unknown }[];

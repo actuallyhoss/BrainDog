@@ -5,7 +5,7 @@ import type { QueueQuestion } from '@braindog/kernel';
 import { REGISTERS as SEED } from '@braindog/seed';
 
 import type { RegisterDecl } from '../record/schema.ts';
-import { askOfMessage, askOfQuestion, askOfTask, firstLine } from './ask.ts';
+import { askOfMessage, askOfQuestion, askOfTask, questionOf, firstLine } from './ask.ts';
 import { shapeOf } from './board.ts';
 
 const shape = shapeOf(SEED.tasks as unknown as RegisterDecl);
@@ -71,7 +71,7 @@ test('a task handed back to check is done or sent back to the agent that had it'
       ['Send back', { state: 'doing' }],
     ],
   );
-  assert.deepEqual(item.task, { seq: 12, version: 3 });
+  assert.deepEqual(item.task, { seq: 12, version: 3, was: { state: 'review' } });
 });
 
 test('a blocked task is unblocked or dropped', () => {
@@ -92,4 +92,16 @@ test('a note says its first line, cut at a sentence', () => {
   assert.equal(firstLine(null), null);
   const long = `${'Word '.repeat(20)}ends here. ${'More '.repeat(30)}`;
   assert.ok(firstLine(long)!.endsWith('ends here.'));
+});
+
+test('a question no session filed is said by who filed it', () => {
+  assert.deepEqual(askOfQuestion(question(), [], null, null, 'Slash').from, { name: 'Slash', run: null });
+  assert.equal(askOfQuestion(question(), [], null, null).from, null);
+});
+
+test('a question is asked in its first sentence, a sentence that only points at a link left out', () => {
+  assert.deepEqual(questionOf('Ship the venue list? It goes out to all four caterers.'), { q: 'Ship the venue list?', rest: 'It goes out to all four caterers.' });
+  assert.deepEqual(questionOf('Sam is waiting on a reply about the lease. Open it in mail: https://mail.example.com/x/1'), { q: 'Sam is waiting on a reply about the lease.', rest: null });
+  assert.deepEqual(questionOf('See https://example.com/a'), { q: 'See', rest: null });
+  assert.deepEqual(questionOf('Go for prod?'), { q: 'Go for prod?', rest: null });
 });

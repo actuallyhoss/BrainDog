@@ -18,7 +18,7 @@ const task = (fields: Fields, extra: Partial<TaskRow> = {}): TaskRow => ({ seq: 
 const session = (over: Partial<SessionLine>): SessionLine => ({ run: 'S1', name: 'A session', state: 'working', word: 'Working', task: null, project: null, ...over });
 
 test('the tasks list says who a task waits on, when to look again, where it came from and what it is part of', () => {
-  assert.deepEqual(shape.waitingOn, { field: 'waiting_on', to: 'people' });
+  assert.deepEqual(shape.waitingOn, { field: 'waits', to: 'people' });
   assert.equal(shape.lookAgain, 'look_again');
   assert.equal(shape.cameFrom, 'came_from');
   assert.equal(shape.parent, 'parent');
@@ -38,9 +38,9 @@ test('each task is in exactly one section, by whose move it is', () => {
   const cases: [string, TaskRow, ReturnType<typeof sectionOf>][] = [
     ['handed back to check, nobody else holds it', task({ state: 'review' }), 'needs'],
     ['blocked and yours to unblock', task({ state: 'blocked', owner: 1 }), 'needs'],
-    ['blocked on somebody', task({ state: 'blocked', waiting_on: 2 }), 'waiting'],
+    ['blocked on somebody', task({ state: 'blocked', waits: 2 }), 'waiting'],
     ['an agent took it', task({ agent: 'claude', by: TODAY }), 'agents'],
-    ['waiting on a person, though late', task({ waiting_on: 2, by: '2026-11-20' }), 'waiting'],
+    ['waiting on a person, though late', task({ waits: 2, by: '2026-11-20' }), 'waiting'],
     ['assigned to somebody else', task({ owner: 2, by: TODAY }), 'waiting'],
     ['assigned to you, due today', task({ owner: 1, by: TODAY }), 'today'],
     ['past its day', task({ by: '2026-11-28' }), 'today'],
@@ -67,14 +67,16 @@ test('a session that says it is on a task puts it with agents, asking first', ()
   assert.equal(sectionOf(t, shape, ctx([session({ task: t.seq, state: 'ended' })])), 'today', 'an ended session holds nothing');
 });
 
-test('sections are ordered: by day and then priority, waiting by how long it has been quiet', () => {
+test('sections are ordered: today\'s own first, by day and then priority, waiting by how long it has been quiet', () => {
   const a = task({ by: '2026-11-30' });
   const b = task({ by: TODAY, priority: 'low' });
   const c = task({ by: TODAY, priority: 'urgent' });
-  const w1 = task({ waiting_on: 2 }, { updated: '2026-11-10T09:00:00Z' });
-  const w2 = task({ waiting_on: 2 }, { updated: '2026-11-01T09:00:00Z' });
+  const w1 = task({ waits: 2 }, { updated: '2026-11-10T09:00:00Z' });
+  const w2 = task({ waits: 2 }, { updated: '2026-11-01T09:00:00Z' });
   const sorted = sortWork([b, w1, a, c, w2], shape, ctx());
-  assert.deepEqual(sorted.today.map((t) => t.seq), [a.seq, c.seq, b.seq]);
+  assert.deepEqual(sorted.today.map((t) => t.seq), [c.seq, b.seq, a.seq], "today's own first, then what slipped");
+  const older = task({ by: '2026-11-20' });
+  assert.deepEqual(sortWork([older, a, b], shape, ctx()).today.map((t) => t.seq), [b.seq, a.seq, older.seq], 'the nearest miss first');
   assert.deepEqual(sorted.waiting.map((t) => t.seq), [w2.seq, w1.seq]);
   const all = Object.values(sorted).flat();
   assert.equal(new Set(all.map((t) => t.seq)).size, all.length, 'no task twice');
@@ -86,11 +88,11 @@ test('Needs you is ranked by what each one holds up: an agent waiting, then task
   const dueToday = task({ by: TODAY });
   const tasks = new Map([parent, ...kids, dueToday].map((t) => [t.seq, t]));
   const asks: Ask[] = [
-    { key: 'q:old', kind: 'question', at: '2026-11-01T00:00:00Z', run: null, task: null, project: null },
-    { key: 'q:kids', kind: 'question', at: '2026-12-01T00:00:00Z', run: null, task: parent.seq, project: null },
-    { key: 'q:agent', kind: 'question', at: '2026-12-02T10:00:00Z', run: 'S9', task: null, project: null },
+    { key: 'q:old', kind: 'asked', at: '2026-11-01T00:00:00Z', run: null, task: null, project: null },
+    { key: 'q:kids', kind: 'asked', at: '2026-12-01T00:00:00Z', run: null, task: parent.seq, project: null },
+    { key: 'q:agent', kind: 'asked', at: '2026-12-02T10:00:00Z', run: 'S9', task: null, project: null },
     { key: 't:today', kind: 'task', at: '2026-12-02T08:00:00Z', run: null, task: dueToday.seq, project: null },
-    { key: 'q:new', kind: 'question', at: '2026-12-02T11:00:00Z', run: null, task: null, project: null },
+    { key: 'q:new', kind: 'asked', at: '2026-12-02T11:00:00Z', run: null, task: null, project: null },
   ];
   const ranked = rankAsks(asks, tasks, shape, ctx([session({ run: 'S9', state: 'needs_you' })]));
   assert.deepEqual(ranked.map((a) => a.key), ['q:agent', 't:today', 'q:kids', 'q:old', 'q:new']);
@@ -98,6 +100,17 @@ test('Needs you is ranked by what each one holds up: an agent waiting, then task
   assert.equal(ranked[1]!.held.said, 'due today');
   assert.equal(ranked[2]!.held.said, 'holds up 2 tasks', 'a finished step holds nothing up');
   assert.equal(ranked[3]!.held.said, null, 'nothing held up says nothing');
+  const check = task({ state: 'review', priority: 'urgent' });
+  const even = rankAsks(
+    [
+      { key: 't:check', kind: 'task', at: '2026-11-01T00:00:00Z', run: null, task: check.seq, project: null },
+      { key: 'q:new', kind: 'asked', at: '2026-12-02T11:00:00Z', run: null, task: null, project: null },
+    ],
+    new Map([[check.seq, check]]),
+    shape,
+    ctx(),
+  );
+  assert.deepEqual(even.map((a) => a.key), ['q:new', 't:check'], 'a question before a task when neither holds anything up');
 });
 
 test('the morning sort offers a day for every task past its day, and drops nothing by itself', () => {
@@ -105,14 +118,15 @@ test('the morning sort offers a day for every task past its day, and drops nothi
   const yesterday = task({ by: '2026-12-01' });
   const slipping = task({ by: '2026-11-24' });
   const old = task({ by: '2026-10-01' });
-  const theirs = task({ by: '2026-11-30', waiting_on: 2 });
+  const theirs = task({ by: '2026-11-30', waits: 2 });
   const agents = task({ by: '2026-11-30', agent: 'claude' });
   const kept = task({ by: '2026-11-30', state: 'backlog' });
   const fine = task({ by: TODAY });
   const done = task({ by: '2026-11-01', state: 'done' });
-  const got = pastDue([urgent, yesterday, slipping, old, theirs, agents, kept, fine, done], shape, ctx());
+  const putOff = task({ by: '2026-11-25', look_again: '2026-12-03' });
+  const got = pastDue([urgent, yesterday, slipping, old, theirs, agents, kept, fine, done, putOff], shape, ctx());
   const fate = new Map(got.map((p) => [p.task.seq, p.fate]));
-  assert.equal(got.length, 7, 'not today, not finished');
+  assert.equal(got.length, 7, 'not today, not finished, not put off to a day to come');
   assert.equal(fate.get(urgent.seq), 'today');
   assert.equal(fate.get(yesterday.seq), 'today');
   assert.equal(fate.get(slipping.seq), 'week');

@@ -5,12 +5,12 @@
  * panel), when it is due in a row's few letters, how long somebody else has had it, the project chips, Later folded by
  * project, the days of the Dates view and the counts in the head.
  *
- * PURE, so `work-view.test.ts` holds each.
+ * PURE, so `view.test.ts` holds each.
  */
 
 import type { Names } from '../record/remote.ts';
 import { addDays, daySaid, daysBetween, dayIn, weekdayOf, type Shape } from './board.ts';
-import { dueOf, lookAgainOf, refNo, type Section, type Sorted, type TaskRow } from './whose.ts';
+import { dueOf, lookAgainOf, refNo, type Proposal, type Section, type Sorted, type TaskRow } from './whose.ts';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -33,8 +33,8 @@ export function whenSaid(day: string, today: string): string {
   return dateSaid(day, today);
 }
 
-/** The longest a row's title runs before it is cut to its first sentence or its first words. */
-export const SHORT_MOST = 90;
+/** The longest a row's title runs before it is cut to its first sentence or its first words: one line of a row. */
+export const SHORT_MOST = 72;
 
 /**
  * A title short enough for a row, and whether it was cut. A title that runs on is cut at the end of its first sentence or
@@ -157,3 +157,29 @@ export const inPick = (t: TaskRow, s: Shape, pick: number | null): boolean => pi
 
 /** "1 task", "3 tasks". */
 export const tasksSaid = (n: number): string => (n === 1 ? '1 task' : `${n} tasks`);
+
+const WORDS = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const numberWord = (n: number): string => WORDS[n] ?? String(n);
+
+/**
+ * The morning sort's bar: how many are past their day, and how many of those are the reader's to do. `null` when none
+ * is, and the bar is not drawn.
+ */
+export function sweepSaid(proposals: readonly Proposal[], sectionOfTask: (seq: number) => Section | null): { head: string; rest: string } | null {
+  const n = proposals.length;
+  if (n === 0) return null;
+  const mine = proposals.filter((p) => {
+    const at = sectionOfTask(p.task.seq);
+    return at !== 'agents' && at !== 'waiting';
+  }).length;
+  const head = n === 1 ? '1 task is past its date.' : `${n} tasks are past their date.`;
+  const rest =
+    mine === n
+      ? n === 1
+        ? 'It is yours to do.'
+        : 'All of them are yours to do.'
+      : mine === 0
+        ? 'None is yours to do: they wait on agents or other people.'
+        : `${numberWord(mine)} ${mine === 1 ? 'is' : 'are'} yours to do. The rest wait on agents or other people.`;
+  return { head, rest: `${rest} One press offers a new day for each.` };
+}

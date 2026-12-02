@@ -8,7 +8,7 @@ import type { Fields, RegisterDecl } from '../record/schema.ts';
 import { shapeOf } from './board.ts';
 import { projectSaid } from './capture.ts';
 import { sortWork, type TaskRow } from './whose.ts';
-import { chipsOf, countsOf, datesOf, laterOf, shortOf, waitSaid, whenSaid } from './work-view.ts';
+import { chipsOf, countsOf, datesOf, laterOf, shortOf, sweepSaid, waitSaid, whenSaid } from './view.ts';
 
 const shape = shapeOf(SEED.tasks as unknown as RegisterDecl);
 const TODAY = '2026-12-02';
@@ -38,7 +38,7 @@ test('a title that runs on is cut for its row, at a sentence where one ends earl
   assert.deepEqual(shortOf(long), { short: 'Send the venue the final numbers', cut: true });
   const run = 'Go through every open invoice from the autumn and write down which of them were paid by card and which by transfer at the bank';
   const got = shortOf(run);
-  assert.ok(got.cut && got.short.endsWith('…') && got.short.length <= 91, got.short);
+  assert.ok(got.cut && got.short.endsWith('…') && got.short.length <= 73, got.short);
   assert.ok(!/\s…$/u.test(got.short), 'no space before the cut');
 });
 
@@ -52,7 +52,7 @@ test('waiting on somebody says when to look again, else how long it has been qui
 });
 
 test('the head counts every open task once, and the chips count them by project', () => {
-  const tasks = [task({ by: TODAY, thing: 1 }), task({ thing: 1 }), task({ thing: 2, agent: 'claude' }), task({ waiting_on: 9 }), task({ state: 'review', thing: 3 })];
+  const tasks = [task({ by: TODAY, thing: 1 }), task({ thing: 1 }), task({ thing: 2, agent: 'claude' }), task({ waits: 9 }), task({ state: 'review', thing: 3 })];
   const counts = countsOf(sortWork(tasks, shape, { today: TODAY, me: new Set([1]), sessions: [] }));
   assert.deepEqual(counts, { yours: 2, agents: 1, waiting: 1, later: 1, all: 5 });
   assert.deepEqual(chipsOf(tasks, shape, names), [
@@ -77,7 +77,7 @@ test('Later folds by project, the fullest first and no project last', () => {
 
 test('Dates draws only real days from today on, by day, the reader first', () => {
   const mine = task({ by: '2026-12-04' });
-  const theirs = task({ by: '2026-12-04', waiting_on: 9 });
+  const theirs = task({ by: '2026-12-04', waits: 9 });
   const late = task({ by: '2026-11-30' });
   const none = task({});
   const soon = task({ by: TODAY, agent: 'claude' });
@@ -119,4 +119,19 @@ test('a line files itself under a project it names in plain words', () => {
   assert.equal(projectSaid('Feed the ox', projects), null, 'a name under three letters is never read');
   assert.equal(projectSaid('Kilnworks visit', projects), null, 'only whole words');
   assert.equal(projectSaid('Move Kiln files to Harbour', projects), null, 'two projects named, neither filed');
+});
+
+test('the sort bar says how many are past their date, and how many are the reader\'s', () => {
+  const p = (seq: number) => ({ task: { seq, fields: {} }, was: '2026-11-30', late: 2, fate: 'today' as const, why: '' });
+  const at = new Map<number, 'today' | 'agents' | 'waiting'>([
+    [1, 'today'],
+    [2, 'agents'],
+    [3, 'waiting'],
+    [4, 'today'],
+  ]);
+  const of = (seq: number) => at.get(seq) ?? null;
+  assert.equal(sweepSaid([], of), null);
+  assert.deepEqual(sweepSaid([p(1), p(2), p(3), p(4)], of), { head: '4 tasks are past their date.', rest: 'Two are yours to do. The rest wait on agents or other people. One press offers a new day for each.' });
+  assert.deepEqual(sweepSaid([p(1)], of), { head: '1 task is past its date.', rest: 'It is yours to do. One press offers a new day for each.' });
+  assert.equal(sweepSaid([p(2), p(3)], of)!.rest.startsWith('None is yours'), true);
 });
