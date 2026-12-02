@@ -13,6 +13,7 @@
   import { HOUSE_FRAME } from '@braindog/theme';
   import { SCALE_CSS } from '@braindog/theme/scale.ts';
 
+  import { RECAP_DRAWERS } from '$lib/page/kinds/recap.ts';
   import Tile from '$lib/ui/Tile.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import Fold from './Fold.svelte';
@@ -24,7 +25,11 @@
   const book = designBook({ look: APP_LOOK, scale: SCALE_CSS });
   /* EACH KIND'S EXAMPLE, READ ONCE, and the drawers they are drawn with waited for (`drawersHeld`, as a page waits): an
      example whose drawer landed after the book drew grew into its tile and moved every tile under it. */
-  const examples = new Map(book.kinds.map((k) => [k.kind, k.example ? parse(k.example, { page: true }) : []] as const));
+  /* A RECAP'S KINDS ARE SENT, NEVER WRITTEN (`sent`): each is drawn by the drawer a page's answer is drawn by, from the
+     block as an agent sends it. Its example pictures name no file the book holds, so each draws its quiet stand-in. */
+  const sentOf = (kind: string, sent: Readonly<Record<string, unknown>>) =>
+    RECAP_DRAWERS[kind]?.draw(sent as never, { home: 'GBP', now: SHEET_NOW, nothing: () => ({ kind: 'no-results', title: '' }) }).segments ?? [];
+  const examples = new Map(book.kinds.map((k) => [k.kind, k.sent ? sentOf(k.kind, k.sent) : k.example ? parse(k.example, { page: true }) : []] as const));
   const drawers = drawersHeld(() => [...examples.values()].flatMap((segments) => segments.flatMap((s) => (s.type === 'block' ? [s.kind] : []))));
   const opts = { now: SHEET_NOW };
   const GROUPS = ['say', 'figure', 'list', 'plan', 'media'] as const;
@@ -49,6 +54,7 @@
     reads: 'Reads',
     narrowest: (n: number) => `Narrowest: ${n} of 12`,
     pageOnly: 'Only on a page',
+    sent: 'Sent by the page write, as data:',
     none: 'Needs a list or a file, so there is no invented example. A page that has one draws it.',
     light: 'Light',
     dark: 'Dark',
@@ -150,7 +156,17 @@
             <p class="meta">
               {words.cells}: {k.cells}{#if k.reads}{' · '}{words.reads}: {k.reads}{/if}{' · '}{words.narrowest(k.narrowest)}{#if k.pageOnly}{' · '}{words.pageOnly}{/if}
             </p>
-            {#if k.example}
+            {#if k.sent}
+              <div class="example">
+                {#each examples.get(k.kind) ?? [] as segment, i (i)}
+                  {#if segment.type === 'block'}<Block block={segment} {opts} />{/if}
+                {/each}
+              </div>
+              <details class="sent">
+                <summary>{words.sent}</summary>
+                <pre>{JSON.stringify(k.sent, null, 2)}</pre>
+              </details>
+            {:else if k.example}
               <div class="example">
                 {#each examples.get(k.kind) ?? [] as segment, i (i)}
                   {#if segment.type === 'block'}<Block block={segment} {opts} />{:else if segment.type === 'degraded'}<Degraded {segment} />{/if}
@@ -284,5 +300,29 @@
     margin-block-start: var(--sp-3);
     min-inline-size: 0;
     overflow-x: auto;
+  }
+
+  .sent {
+    margin-block-start: var(--sp-3);
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
+  .sent summary {
+    cursor: pointer;
+  }
+
+  .sent pre {
+    margin: var(--sp-2) 0 0;
+    padding: var(--sp-3);
+    max-block-size: 320px;
+    overflow: auto;
+    border-radius: var(--r-ctl);
+    background: var(--tile-2);
+    font-family: var(--font-mono);
+    font-size: var(--fs-cap);
+    line-height: 1.5;
+    color: var(--ink-2);
+    white-space: pre-wrap;
   }
 </style>

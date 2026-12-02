@@ -435,6 +435,49 @@ A link or a handle (`list` on `lists`, a `slug`, a row id) is never a column it 
 row with no number links nowhere. So a source added in the kernel or the record draws as a table, list or rows with no
 edit in the app.
 
+### 1.4 · A page written as a document: recaps, plans and reports
+
+An agent writes a recap of what happened, a plan of what will, or a report on one question as a page with a `doc:` and
+blocks of the kinds below, sent as data through one checked call, `writePage` (`act`, [10-MCP](10-MCP.md)). It
+chooses no colour, font or layout: the frame, the charts, the slider, the phone's version and dark mode are BrainDog's
+(`packages/render/src/recap.ts`, `apps/web/src/lib/page/DocView.svelte`). The check is
+`packages/kernel/src/kinds/recap.ts` `recapFaults`, run over the whole page, so a write is refused once with every
+fault named, and nothing is written. Each write is the next version of the run's own page. While the owner keeps
+`agents.write_pages` off it is asked of him instead of published; it is on by default. `docPages` lists them for
+`/pages`.
+
+A NUMBER IS A POINTER. A figure is bound to the record (`{{tasks.open}}`, a figure's id in braces) or says where it was
+read (`source`) and when (`read_at`); a bare typed number is refused. A PICTURE IS A STORED FILE, put in first
+(`braindog shot <file>`, or `putFile`), and named by its `sha256`; the write fills its type, size and name from the
+store, and refuses a hash the store does not hold.
+
+**On the page's `doc:`**
+
+| Key | Type | Default | Required |
+|---|---|---|---|
+| `kind` | `recap \| plan \| report` | — | yes |
+| `project` | the project's name, or `{ ref: projects#3, name }` | — | no |
+| `period` | `{ from, to }`, two days, `from` not after `to` | — | no |
+| `by`, `written`, `made` | the run that sent the page, when, and its name, agent, client and model. Written by the page write from the run; sent by an agent, refused | — | — |
+
+**On the blocks** (every one also takes `key`, `heading`, `body` and `icon`; a key is what a `jump` names)
+
+| Kind | Keys | What it is |
+|---|---|---|
+| `lede` | `body` | The page in at most three sentences. A page opens with it |
+| `numbers` | `items: [{ label, icon?, value, from?, of?, unit?, tone?, line?, chart?, bars?, dots?, jump?, source, read_at }]`, at most 6 | The figures that matter. `chart` is `dots \| bars \| range \| two \| share`; `two` and `range` need `from`, `share` needs `of` |
+| `prose` | `items: [text \| { text, jump }]` | A short list that says it all |
+| `asks` | `items: [SG12 \| tasks#12]` | What waits on the reader, answered in place |
+| `shipped` | `status: { word, tone }`, `since`, `at`, `refs`, `lines`, `shots`, `shots_note`, `compare`, `chart`, `checks: [{ ok, text }]`, `asks`, `side`, `shape`, `like` | One area that shipped, with its proof: refused with none of `refs`, `at`, `shots`, `compare` or a check with `ok: false` |
+| `compare` | `items: [{ label, before: { picture, caption }, after: { picture, caption } }]`, at most 4, `shape`, `like` | Two pictures of one thing: a slider when `like: true`, side by side otherwise, hold to flip on a phone |
+| `shots` | `items: [{ picture, caption?, label? }]`, `shape: phone \| wide`, `show` | A group of pictures with a lightbox; with no `shape`, the first picture's |
+| `next` | `items: [{ who: you \| agents \| others, title, items: [SG12 \| tasks#12 \| { text, due? }] }]` | The work after this, by who acts |
+| `dates` | `items: [{ on, text }]` | Dated events, drawn to scale |
+| `provenance` | `read`, `unchecked`, `read_at`, `read_from`, `next_at` | What was read, what was not checked, and when the next one comes |
+
+A `section` (`heading`, `body`) groups the areas under it. Each kind's example as sent is in the design book
+(`/design`, Blocks and charts).
+
 ---
 
 ## 2 · One grammar, seven consumers
