@@ -17,6 +17,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { apiBase, at } from '$lib/at.ts';
   import { read } from '$lib/data/read.svelte.ts';
@@ -213,6 +214,12 @@
       following = false;
     }
   }
+
+  /* AN AGENT'S TASK LINKS HERE WITH ITS RUN (`?run=S12`, the Work tab's link): that opens the session's conversation. */
+  const askedRun = $derived(/^S\d+$/u.exec(page.url.searchParams.get('run') ?? '')?.[0] ?? null);
+  $effect(() => {
+    if (askedRun !== null) void goto(at(`/agents/${askedRun}`), { replaceState: true });
+  });
 
   onMount(() => {
     const offTold = told.on(() => void board.reread());
