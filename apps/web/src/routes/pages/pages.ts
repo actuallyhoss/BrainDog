@@ -58,6 +58,8 @@ export const PAGES_WORDS = {
 
 /** Who made a page, as a person reads it: the session by its name, a session, or you. */
 export function madeBy(p: Pick<Listed, 'who' | 'by' | 'project'>): string {
+  /* A NAME WITH NO SESSION IS THE RECORD'S OWN: a recap BrainDog wrote itself (`byRecord` in `lib/page/doc.ts`). */
+  if (p.who && !p.by) return p.who;
   if (p.who) return `${p.who} session`;
   if (p.by) return p.project ? `${/^[AEIOU]/iu.test(p.project) ? 'An' : 'A'} ${p.project} session` : 'A session';
   return 'You';

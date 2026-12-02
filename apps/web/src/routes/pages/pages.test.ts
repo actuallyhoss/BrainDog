@@ -45,6 +45,7 @@ test('WHO MADE IT is the session by its name, a session of the project, or you',
   assert.equal(madeBy(PAGES[1]!), 'A Garden session');
   assert.equal(madeBy(page({ who: null, project: 'Orchard' })), 'An Orchard session');
   assert.equal(madeBy(PAGES[2]!), 'You');
+  assert.equal(madeBy(page({ by: null, who: 'BrainDog' })), 'BrainDog', 'a recap the record wrote itself is its own');
 });
 
 test('THE LINE UNDER THE TITLE, and what waits in each row', () => {

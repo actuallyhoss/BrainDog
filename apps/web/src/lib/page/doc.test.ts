@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { areasUnder, docOf, jsonOf, kindsSent, laidOut, outlineOf, periodWords, placeOf, plainDay, provenanceOf, sentOf, waitsOf, writtenWords } from './doc.ts';
+import { areasUnder, docOf, jsonOf, kindsSent, laidOut, outlineOf, periodWords, placeOf, plainDay, provenanceOf, sentOf, waitsOf, writtenWords, byRecord } from './doc.ts';
 
 const ASK = (ref: string, open = true) => ({ kind: 'ask', ref, title: 'Ship it?', effect: null, asks: null, open, at: null, options: [] });
 
@@ -34,6 +34,8 @@ test('A PAGE IS A DOCUMENT BY ITS doc:, and its head is narrowed from it', () =>
     made: { name: 'Shop', agent: 'Claude Code', client: null, model: 'Model 1' },
   });
   assert.deepEqual(docOf({ doc: { kind: 'plan', project: 'Shop' } })?.project, { ref: null, name: 'Shop' });
+  assert.equal(byRecord(head), false, 'a session wrote it');
+  assert.equal(byRecord(docOf({ doc: { kind: 'recap', made: { name: 'BrainDog', record: true } } })), true, 'a name and no session: the record wrote it');
 });
 
 test('THE DAYS A PAGE COVERS ARE SAID PLAINLY, never "today"', () => {

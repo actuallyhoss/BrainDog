@@ -45,6 +45,7 @@
     outlineOf,
     periodWords,
     placeOf,
+    byRecord,
     provenanceOf,
     saidOf,
     sentOf,
@@ -64,7 +65,8 @@
   const sent = $derived(kindsSent(raw));
   const zone = recordZone();
   const project = $derived(head?.project ? (head.project.ref ? knownRow(apiBase(), head.project.ref) : null) : null);
-  const who = $derived(W.session(head?.made.name ?? null));
+  /* THE RECORD'S OWN RECAP IS SENT BY THE RECORD, never by a session of that name. */
+  const who = $derived(byRecord(head) ? 'record' : W.session(head?.made.name ?? null));
   const agent = $derived(agentKindOf(head?.made.agent ?? head?.made.client ?? null));
   const madeLine = $derived([head?.made.model, head?.made.client ?? head?.made.agent].filter((x): x is string => typeof x === 'string' && x !== '').join(' · '));
 
@@ -194,7 +196,15 @@
   {:else}
     <div class="pg-ry none"><Icon name="check" size="s" /><span>{W.nothingWaits}</span></div>
   {/if}
-  {#if head?.by || head?.made.name}
+  {#if byRecord(head)}
+    <div class="pg-rmade">
+      <div class="pg-rh">{W.madeBy}</div>
+      <div class="pg-rmw">
+        <span class="pg-rmk"><Icon name="history" size="s" /></span>
+        <span><b>BrainDog</b><i>{W.recordMade}</i></span>
+      </div>
+    </div>
+  {:else if head?.by || head?.made.name}
     <div class="pg-rmade">
       <div class="pg-rh">{W.madeBy}</div>
       <div class="pg-rmw">
@@ -239,7 +249,9 @@
           <h1>{page.page.title}</h1>
           <div class="pg-by">
             {#if head.period}<span>{periodWords(head.period, zone)}</span><span class="pg-sep" aria-hidden="true">{'·'}</span>{/if}
-            {#if head.by || head.made.name}
+            {#if byRecord(head)}
+              <span>{W.writtenByRecord}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
+            {:else if head.by || head.made.name}
               <span>{W.writtenBy} <a class="lnk" href={inApp('/p/agents')}>{who}</a>{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {:else}
               <span>{W.writtenByYou}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>

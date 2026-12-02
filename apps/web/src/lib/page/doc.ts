@@ -31,6 +31,12 @@ export type DocHead = {
 
 const KINDS: readonly DocKind[] = ['recap', 'plan', 'report'];
 
+/**
+ * WHETHER THE RECORD WROTE THE PAGE ITSELF (the recaps that write themselves): a name on it and no session behind it. The
+ * page tool names a page only from the run that sends it, so a name with no run is BrainDog's own.
+ */
+export const byRecord = (head: Pick<DocHead, 'by' | 'made'> | null): boolean => head !== null && head.by === null && head.made.name !== null;
+
 /** The page's `doc:`, or null when the page is not a document. */
 export function docOf(page: unknown): DocHead | null {
   if (!isObject(page) || !isObject(page.doc)) return null;
@@ -59,6 +65,9 @@ export const DOC_WORDS = {
   session: (name: string | null): string => (name ? `${name} session` : 'session'),
   writtenBy: 'Written by the',
   writtenByYou: 'Written by you',
+  /** A recap the record wrote itself, from what it holds and no model. */
+  writtenByRecord: 'Written by BrainDog',
+  recordMade: 'From the record, with no model',
   version: (n: number): string => `Version ${n}`,
   readFrom: (where: string | null, at: string): string => `Read from ${where ?? 'the record'} at ${at}`,
   onThisPage: 'On this page',
