@@ -232,20 +232,20 @@
           <div class="pg-kick">
             {#if head.project}
               <ProjectWell mark={project?.mark ?? ''} name={head.project.name} hue={project?.hue ?? null} picture={project?.picture ?? null} row={head.project.ref} />
-              <span>{head.project.name}</span><span class="pg-sep" aria-hidden="true">·</span>
+              <span>{head.project.name}</span><span class="pg-sep" aria-hidden="true">{'·'}</span>
             {/if}
             <span>{W.kind[head.kind]}</span>
           </div>
           <h1>{page.page.title}</h1>
           <div class="pg-by">
-            {#if head.period}<span>{periodWords(head.period, zone)}</span><span class="pg-sep" aria-hidden="true">·</span>{/if}
+            {#if head.period}<span>{periodWords(head.period, zone)}</span><span class="pg-sep" aria-hidden="true">{'·'}</span>{/if}
             {#if head.by || head.made.name}
               <span>{W.writtenBy} <a class="lnk" href={inApp('/p/agents')}>{who}</a>{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {:else}
               <span>{W.writtenByYou}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {/if}
-            {#if version !== null}<span class="pg-sep" aria-hidden="true">·</span><span>{W.version(version)}</span>{/if}
-            {#if read.read_at}<span class="pg-sep" aria-hidden="true">·</span><span class="pg-age"><i aria-hidden="true"></i>{W.readFrom(read.read_from, writtenWords(read.read_at, opts).replace(/^today /u, ''))}</span>{/if}
+            {#if version !== null}<span class="pg-sep" aria-hidden="true">{'·'}</span><span>{W.version(version)}</span>{/if}
+            {#if read.read_at}<span class="pg-sep" aria-hidden="true">{'·'}</span><span class="pg-age"><i aria-hidden="true"></i>{W.readFrom(read.read_from, writtenWords(read.read_at, opts).replace(/^today /u, ''))}</span>{/if}
           </div>
         </header>
 

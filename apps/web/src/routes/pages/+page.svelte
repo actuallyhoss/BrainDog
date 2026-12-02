@@ -102,7 +102,7 @@
                 <span class="pl-nk">{p.project ? `${p.project} · ` : ''}{W.kind[kindOf(p)]}</span>
                 <span class="pl-nt">{p.title}</span>
                 {#if p.lede}<span class="pl-ng">{p.lede}</span>{/if}
-                <span class="pl-nmeta"><span>{madeBy(p)}</span><span aria-hidden="true">·</span><span>{W.version(p.version)}</span>{#if p.written}<span aria-hidden="true">·</span><span>{whenOf(p, opts)}</span>{/if}</span>
+                <span class="pl-nmeta"><span>{madeBy(p)}</span><span aria-hidden="true">{'·'}</span><span>{W.version(p.version)}</span>{#if p.written}<span aria-hidden="true">{'·'}</span><span>{whenOf(p, opts)}</span>{/if}</span>
               </span>
               <span class="pl-nend">{@render waitWords(p)}<Icon name="chevron-right" size="s" /></span>
             </a>
