@@ -215,7 +215,7 @@
     </div>
   {/if}
   {#if head?.kind === 'recap' && read.next_at}
-    <div class="pg-rl"><Icon name="repeat" size="s" /><span>{W.nextRecap} <b>{periodWords({ from: read.next_at, to: read.next_at }, zone)}</b>{W.orWhenItEnds}</span></div>
+    <div class="pg-rl"><Icon name="repeat" size="s" /><span>{W.nextRecap} <b>{periodWords({ from: read.next_at, to: read.next_at }, zone)}</b>{byRecord(head) ? W.orWhenOneEnds : W.orWhenItEnds}</span></div>
   {:else if version !== null && head?.kind !== 'recap'}
     <div class="pg-rl"><Icon name="history" size="s" /><span>{W.versionOf(version)}</span></div>
   {/if}
@@ -224,7 +224,7 @@
     <button type="button" class="pg-q" onclick={exportPage}><Icon name="printer" size="s" />{W.exportPage}</button>
   </div>
   <button type="button" class="pg-sw" role="switch" aria-checked={showing} onclick={() => ((showing = !showing), (sheet = false))}
-    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{W.showWritten}</span></button
+    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{byRecord(head) ? W.showRecordWrote : W.showWritten}</span></button
   >
 {/snippet}
 
