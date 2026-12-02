@@ -74,10 +74,14 @@ export type DocPage = {
   project: string | null;
   project_ref: string | null;
   by: string | null;
+  /** The session that wrote it, by its name (`Checkout`), as the page's head says it; `null` for a person. */
+  who: string | null;
   version: number;
   written: string | null;
   period: { from: string; to: string } | null;
   lede: string | null;
+  /** When the page says the next one is written, from its provenance block; `null` where it says none. */
+  next_at: string | null;
   waits: number;
 };
 
@@ -384,7 +388,9 @@ export function methods(deps: RecordDeps) {
         if (slug === null) return no('OUT_OF_BOUNDS', 'Fifty pages of this kind were written for this project today. Name the page with page:.', { at: 'page' });
       }
       const made: Raw = {};
-      if (run !== null) for (const key of ['agent', 'client'] as const) if (isText(run.fields[key], 60)) made[key] = run.fields[key];
+      if (run !== null) for (const key of ['agent', 'client', 'model'] as const) if (isText(run.fields[key], 60)) made[key] = run.fields[key];
+      /* THE SESSION BY ITS NAME, which the page says it was written by: the run's own title (`doing`). */
+      if (run !== null && isText(run.fields.doing, 80)) made.name = run.fields.doing;
       const doc: Raw = {
         kind,
         ...(project === null ? {} : { project }),
@@ -432,6 +438,8 @@ export function methods(deps: RecordDeps) {
         const project = isObject(doc.project) && typeof doc.project.name === 'string' ? doc.project : null;
         const period = isObject(doc.period) && typeof doc.period.from === 'string' && typeof doc.period.to === 'string' ? { from: doc.period.from, to: doc.period.to } : null;
         const lede = Array.isArray(body.blocks) ? body.blocks.find((b) => isObject(b) && b.kind === 'lede') : undefined;
+        const said = Array.isArray(body.blocks) ? [...body.blocks].reverse().find((b) => isObject(b) && b.kind === 'provenance') : undefined;
+        const made = isObject(doc.made) ? doc.made : null;
         return [
           {
             slug,
@@ -440,10 +448,12 @@ export function methods(deps: RecordDeps) {
             project: project === null ? null : String(project.name),
             project_ref: project !== null && typeof project.ref === 'string' ? project.ref : null,
             by: typeof doc.by === 'string' && RUN.test(doc.by) ? doc.by : null,
+            who: made !== null && typeof made.name === 'string' ? made.name : null,
             version: r.version,
             written: typeof doc.written === 'string' ? doc.written : r.created_at,
             period,
             lede: isObject(lede) && typeof lede.body === 'string' ? clip(lede.body.trim(), 160) : null,
+            next_at: isObject(said) && typeof said.next_at === 'string' ? said.next_at : null,
             waits: 0,
           },
         ];
