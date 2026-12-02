@@ -30,6 +30,12 @@ export type Need = { key: string; id: string; item: AskItem; project: number | n
 /** What Today's top is handed to draw Needs you round: whether it is still read, how many, and the rows themselves. */
 export type NeedsView = { reading: boolean; total: number; drawn: number; more: number; rows: import('svelte').Snippet };
 
+/**
+ * HOW MANY NEED YOU, as Work's header says it: every ask and task `needsOf` lists, and the questions the queue holds past
+ * the ones it sent. The one number the sidebar's Work badge, the phone's tab, the dock and Today say (`needs-heard`).
+ */
+export const needsTotal = (read: Pick<WorkRead, 'asked' | 'questions'>, needs: readonly unknown[]): number => needs.length + Math.max(0, read.asked - read.questions.length);
+
 /** A task's number from what an agent's message names, `tasks#12`. */
 const taskNoOf = (said: string): number | null => {
   const m = /#(\d+)$/u.exec(said);

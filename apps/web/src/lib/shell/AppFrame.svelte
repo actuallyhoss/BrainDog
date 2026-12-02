@@ -85,6 +85,7 @@
   import { AGENTS_PAGE, agentsHref, agentsPlace, heldHref, railOf } from '$lib/nav/rail.ts';
   import { TASKS } from '$lib/work/list.ts';
   import { needYouCount, toldReadable } from '$lib/home/need-you.ts';
+  import { heardNeeds, needsDrawn, needsHeard } from '$lib/work/needs-heard.svelte.ts';
   import { answerTakenBack, answerWritten, heardWaits, waitsNow, waitsTicket, workingNow } from '$lib/home/waits.svelte.ts';
   import { outWaiting } from '$lib/record/answers-out.ts';
   import { heardTold, toldNow } from '$lib/home/told-now.svelte.ts';
@@ -361,7 +362,9 @@
      the badge moves with the record and says the number Today's header and the sentence in Needs you say. */
   $effect.pre(() => heardWaits({ waits: data.waits ?? null, working: data.working ?? [] }));
   /* AND WHAT A RUN ANSWERED NEEDS YOU ON, of what he told it (`told-now.svelte.ts`): counted in the same number. */
-  const open = $derived(needYouCount(waitsNow(), data.open, toldNow().needs.length));
+  /* AND ONCE WORK HAS COUNTED IT, WORK'S NUMBER (`needs-heard`): the questions with the tasks handed back to check, the
+     permissions a session waits on and what agents asked back, the number Needs you lists. */
+  const open = $derived(needsHeard() ?? needYouCount(waitsNow(), data.open, toldNow().needs.length));
   /* THE DOCK BADGE FOLLOWS THE NEEDS YOU COUNT (the PWA badge in a browser that has one); 0 clears it. */
   $effect(() => setBadge(open));
   /* THE PHONE'S OWN WAYS ARE LOADED A MOMENT AFTER THE SHELL, so their chunk never holds up a first screen. */
@@ -537,6 +540,21 @@
      row of zeros and empty bands. `index.registers` carries each list's count, which `data.lists` does not; the first
      task brings Work back, and until then the palette and Today's capture line both add one. */
   const holdsTasks = $derived(data.index.registers.some((r) => r.id === TASKS && r.count > 0));
+  /* ON A SCREEN THAT DOES NOT COUNT IT ITSELF, Work's count once the page is quiet and again as the record moves
+     (`needs-count.ts`, its own chunk), so the badge on every screen says what Needs you lists. */
+  $effect(() => {
+    const version = live.version;
+    if (!holdsTasks || needsDrawn()) return;
+    const t = setTimeout(() => {
+      void import('$lib/work/needs-count.ts')
+        .then((m) => m.countNeeds(version))
+        .then((n) => {
+          if (n !== null) heardNeeds(n);
+        })
+        .catch(() => {});
+    }, 1200);
+    return () => clearTimeout(t);
+  });
   /* AND HOW MANY ROWS EACH LIST HOLDS, so Projects takes its slot on a starter's bar by its projects and not its pages
      (RM10). From the shell's own index, never the facts read later, so the bar is drawn once and does not move after. */
   const counts = $derived(listCounts(data.index.registers));

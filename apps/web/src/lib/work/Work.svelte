@@ -57,7 +57,8 @@
   import TaskPanel from './TaskPanel.svelte';
   import { movesOf, pastDue, sectionOf, sessionOf, sortWork, waitingOnOf, ownerOf, type Fate, type Section, type WhoseContext } from './whose.ts';
   import { readWork, type WorkRead } from './read.ts';
-  import { WORK_KEPT, needsOf, type Need } from './needs.ts';
+  import { WORK_KEPT, needsOf, needsTotal, type Need } from './needs.ts';
+  import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
   import { chipsOf, countsOf, datesOf, laterOf, projectOfTask, shortOf, sinceSaid, sweepSaid, waitSaid, whenSaid, type Whose } from './view.ts';
   import Row, { type Later } from './Row.svelte';
 
@@ -182,6 +183,11 @@
   const needsShown = $derived(needs.filter((n) => inPick(n.project)));
   /** Questions the queue holds past the ones it sent. */
   const needsUnread = $derived(read ? Math.max(0, read.asked - read.questions.length) : 0);
+  /* THE SHELL'S BADGE SAYS WHAT THIS HEADER SAYS (`needs-heard`), whichever project is picked, and moves as one is answered. */
+  $effect(() => drawingNeeds());
+  $effect(() => {
+    if (read) heardNeeds(needsTotal(read, needs));
+  });
   let moreNeeds = $state(false);
   const NEEDS = 3;
   const needsDrawn = $derived(moreNeeds ? needsShown : needsShown.slice(0, NEEDS));

@@ -17,7 +17,8 @@
   import type { Entry } from '$lib/record/schema.ts';
   import AskRow from './AskRow.svelte';
   import { dayOf } from './board.ts';
-  import { WORK_KEPT, needsOf, type NeedsView } from './needs.ts';
+  import { WORK_KEPT, needsOf, needsTotal, type NeedsView } from './needs.ts';
+  import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
   import { readWork, type WorkRead } from './read.ts';
   import { sortWork, type WhoseContext } from './whose.ts';
 
@@ -83,7 +84,12 @@
     () => busy > 0,
   );
 
-  const view = $derived<NeedsView>({ reading: read === null && !asked, total: needs.length, drawn: drawn.length, more: mine.length - drawn.length, rows });
+  /* THE SHELL'S BADGE SAYS THIS NUMBER (`needs-heard`), and does not read Work again while this tile is drawn. */
+  $effect(() => drawingNeeds());
+  $effect(() => {
+    if (read) heardNeeds(needsTotal(read, needs));
+  });
+  const view = $derived<NeedsView>({ reading: read === null && !asked, total: read ? needsTotal(read, needs) : 0, drawn: drawn.length, more: mine.length - drawn.length, rows });
 </script>
 
 {#snippet rows()}
