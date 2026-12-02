@@ -119,3 +119,23 @@ test('NOTHING STARTS FOR AN OPEN SESSION, A SESSION’S OWN MESSAGE, OR A JOB MA
   const byHand = (await api.createJob({ kind: 'resume', args: { session: 'c-shut', instruction: 'IN1' } } as never, owner)) as { ok: boolean };
   assert.equal(byHand.ok, false);
 });
+
+test('AN OPEN SESSION IS HELD FOR ITS MACHINE ONLY WHEN ITS BRIDGE PULSED AND WENT QUIET', async () => {
+  const { api, clock } = await record();
+  const bridged = agent('b-bridged');
+  const bare = agent('b-bare');
+  const rb = value<{ spoken: string }>(await api.attach({ source: 'startup', doing: 'Working' }, bridged)).spoken;
+  const rn = value<{ spoken: string }>(await api.attach({ source: 'startup', doing: 'Working' }, bare)).spoken;
+  value(await api.pulse({}, bridged));
+  clock.advance(1_000);
+  assert.equal(value<Told>(await api.instruct({ said: 'Made-up: one.', to_run: rb }, owner)).restart, undefined);
+  clock.advance(5 * MIN);
+  assert.equal(value<Told>(await api.instruct({ said: 'Made-up: two.', to_run: rb }, owner)).restart?.text, undefined);
+  const view = value<Conversation>(await api.conversation({ run: rb }, owner));
+  assert.ok(JSON.stringify(view).includes('Held until the MacBook wakes'), 'a quiet bridge is not said to be asleep');
+  /* NO BRIDGE AT ALL: read at its next call, however long it works without one. */
+  value(await api.instruct({ said: 'Made-up: three.', to_run: rn }, owner));
+  const plain = value<Conversation>(await api.conversation({ run: rn }, owner));
+  assert.ok(!JSON.stringify(plain).includes('wakes'), 'a session with no bridge is said to be asleep');
+});
+

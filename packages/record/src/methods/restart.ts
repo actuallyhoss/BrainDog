@@ -117,12 +117,13 @@ export function restarts(deps: RecordDeps) {
       return { state: 'failed', at: null, text: job.error === null ? `Not started again on ${where}. It reads this when it next runs.` : `Not started again: ${job.error}` };
     }
     if (reached) return null;
-    /* AN OPEN SESSION WHOSE MACHINE HAS GONE QUIET, or a closed one nothing could start: held for it. */
+    /* AN OPEN SESSION WHOSE MACHINE HAS GONE QUIET, or a closed one nothing could start: held for it. Quiet is said only
+       of a session whose bridge pulsed and stopped (every fifteen seconds while it is open), never of one that has no
+       bridge to pulse, which is read at its next BrainDog call however long it works without one. */
     if (!OPEN.includes(e.state ?? '')) return sentBySession(i) || closedClaude(e) === null ? { state: 'held', at: null, text: 'Held until the session runs again' } : null;
-    const f = e.fields as { pulse_at?: unknown; last_seen?: unknown };
-    const last = [f.pulse_at, f.last_seen].find((v): v is string => typeof v === 'string' && v !== '') ?? null;
-    const quiet = last === null || Date.parse(last) < clock.now() - QUIET_MS;
-    return quiet && !awake(heard, machine) ? { state: 'held', at: null, text: `Held until ${machineWord(machine)} wakes` } : null;
+    const pulse = (e.fields as { pulse_at?: unknown }).pulse_at;
+    if (typeof pulse !== 'string' || pulse === '') return null;
+    return Date.parse(pulse) < clock.now() - QUIET_MS && !awake(heard, machine) ? { state: 'held', at: null, text: `Held until ${machineWord(machine)} wakes` } : null;
   };
 
   /**
