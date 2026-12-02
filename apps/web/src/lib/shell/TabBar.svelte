@@ -3,7 +3,7 @@
 
   FOUR PLACES AND MORE (the rewrite of 2 Dec): Today, Work, Agents and Pages (`tabsOf`, or the four picked in Settings ›
   Navigation), then More, the page that holds every other place, the pinned projects, every list and Settings. MORE IS
-  LIT FOR EVERY PAGE THE FOUR ARE NOT, so one tab is lit on every page. Work wears what needs you in the red, Agents who
+  LIT FOR EVERY PAGE THE FOUR ARE NOT, so one tab is lit on every page there is. Work wears what needs you in the red, Agents who
   is at work in the green. Beside the bar, a round button of its own opens search and ask, the palette.
 
   A FLOATING GLASS CAPSULE AND A GLASS CIRCLE, 14 off each side over the home indicator, 62 tall: equal tabs, 22px
@@ -40,7 +40,7 @@
     needs?: number;
     /** How many agents are at work now: Agents wears it in the green. */
     working?: number;
-    /** The address names no page here (`AppFrame`'s `stray`): no tab is lit. */
+    /** The address names no page here (`AppFrame`'s `stray`): no tab is lit, More neither. */
     nowhere?: boolean;
   } = $props();
 
@@ -73,7 +73,7 @@
         {#if dot}<span class="tdot num" data-tone={dot.tone}><span aria-hidden="true">{dot.n > 99 ? '99+' : dot.n}</span><span class="sr-only">{dot.said}</span></span>{/if}
       </a>
     {/each}
-    <a class="tab tap" href={at(menu)} aria-current={lit === null ? 'page' : undefined}>
+    <a class="tab tap" href={at(menu)} aria-current={lit === null && !nowhere ? 'page' : undefined}>
       <Icon name="more" size="m" />
       <span class="tab-name">{words.more}</span>
     </a>
