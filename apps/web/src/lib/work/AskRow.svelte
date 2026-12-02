@@ -28,6 +28,7 @@
   import Icon from '$lib/ui/Icon.svelte';
   import type { AskAnswer, AskItem } from './ask.ts';
   import { TASKS } from './list.ts';
+  import { answerPermit } from './permit.ts';
   import Proj from './Proj.svelte';
 
   let {
@@ -135,6 +136,22 @@
     });
   }
 
+  /* A TOOL PERMISSION: his answer goes to the session's hook (`permitDecide`), and from there to Claude Code. No Undo,
+     since the session acts on it at once. */
+  function permit(a: AskAnswer, note?: string) {
+    void run<unknown>({
+      apply: () => (given = a),
+      revert: () => (given = null),
+      send: () => answerPermit(apiBase(), id, a.key, note),
+      settle: () => {
+        typing = false;
+        words = '';
+        onanswered?.(a.key);
+      },
+      said: a.said ?? (item.from ? `Sent to ${item.from.name}.` : 'Sent.'),
+    });
+  }
+
   function press(a: AskAnswer) {
     if (a.typed) {
       typing = true;
@@ -142,6 +159,7 @@
     }
     if (item.kind === 'asked') answerQuestionWith(a);
     else if (item.kind === 'told') reply(a, a.label);
+    else if (item.kind === 'permit') permit(a);
     else moveTask(a);
   }
 
@@ -157,7 +175,8 @@
       return;
     }
     const a = item.answers.find((x) => x.typed) ?? { key: 'reply', label: 'Reply' };
-    reply(a, note);
+    if (item.kind === 'permit') permit(a, note);
+    else reply(a, note);
   }
 </script>
 
@@ -166,7 +185,7 @@
     <div class="given">
       <Icon name="check" size="s" />
       <span class="given-q">{item.q}</span>
-      <span class="given-a">{item.kind === 'told' && given.typed ? 'Replied' : given.label}</span>
+      <span class="given-a">{item.kind === 'told' && given.typed ? 'Replied' : item.kind === 'permit' && given.typed ? 'Told it' : given.label}</span>
     </div>
   {:else}
     {#if !headless}<div class="q">{item.q}</div>{/if}
@@ -183,7 +202,7 @@
     {#if item.effect}<div class="effect">{item.effect}</div>{/if}
     {#if typing || reason}
       <form class="reply" onsubmit={send}>
-        <textarea bind:value={words} rows="2" aria-label={reason ? 'Why' : 'Your reply'} placeholder={reason ? 'Say why, in a line' : 'Your reply'}></textarea>
+        <textarea bind:value={words} rows="2" aria-label={reason ? 'Why' : item.kind === 'permit' ? 'What it should do instead' : 'Your reply'} placeholder={reason ? 'Say why, in a line' : item.kind === 'permit' ? 'What it should do instead' : 'Your reply'}></textarea>
         <div class="answers">
           <Button weight="primary" size="sm" type="submit" disabled={words.trim() === ''}>Send</Button>
           <Button size="sm" onclick={() => ((typing = false), (reason = null))}>Cancel</Button>
@@ -192,7 +211,7 @@
     {:else}
       <div class="answers">
         {#each item.answers as a (a.key)}
-          <Button weight={a === primary ? 'primary' : 'quiet'} size="sm" data-answer="" onclick={() => press(a)}>{a.label}</Button>
+          <Button weight={a === primary ? 'primary' : 'quiet'} size="sm" onclick={() => press(a)}>{a.label}</Button>
         {/each}
       </div>
     {/if}

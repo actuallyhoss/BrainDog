@@ -1,9 +1,10 @@
 /**
  * One thing waiting on the reader's word, in the one shape Needs you draws and answers in place (`AskRow.svelte`).
  *
- * THREE KINDS, ONE ROW. A question or a decision the record holds (`governance.open`), answered with one of its options
+ * FOUR KINDS, ONE ROW. A question or a decision the record holds (`governance.open`), answered with one of its options
  * (`decide`); a message an agent sent back that needs the reader (an instruction answered `needs_you`), answered with a
- * reply; and a task handed back to check or blocked, answered by moving its state. Each says the question, who asked
+ * reply; a task handed back to check or blocked, answered by moving its state; and a tool permission a session waits on
+ * (`permit.ts`), answered to that session's hook and never a decision. Each says the question, who asked
  * and when, what answering does, and the answers, the one it would take by default first.
  *
  * PLAIN DATA, so a page can hand an `AskItem` to the same row (Lane P's pages reuse it): nothing here reads the network.
@@ -33,7 +34,7 @@ export type AskAnswer = {
 };
 
 export type AskItem = {
-  kind: 'asked' | 'told' | 'task';
+  kind: 'asked' | 'told' | 'task' | 'permit';
   /** The question, short. */
   q: string;
   /** What answering does, or the context it was asked in, in a line or two. */

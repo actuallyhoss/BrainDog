@@ -6,6 +6,9 @@
   - What BrainDog did by itself today: "BrainDog handled 15 itself today. Review", opening Needs you's Handled.
   - What an agent asked him back, of what he told it (agents and MCP plan §7.2): the question on one line, who asks and
     on which project, and the answer in place (`AgentAsk`); these count in Needs you's number.
+  - A tool permission a session waits on (`PermitRow`): what it would do, which session, and Allow once, Always in this
+    project, Tell it what to do or Deny, answered in place; it counts in Needs you's number, first, since a session is
+    stopped on it.
   - What agents finished of what he told them today: "Claude finished what you told it. Review", opening Handled.
   - What he has shared out, as one quiet line opening People & sharing: a share made today
     by its own words, "You shared Kiln with priya@studio.co. Not you? Stop it", and otherwise how many it is with,
@@ -25,6 +28,8 @@
   import { WORK } from '$lib/nav.ts';
   import type { ToldNeed } from '$lib/record/told-live.ts';
   import AgentAsk from '$lib/agents/AgentAsk.svelte';
+  import PermitRow from '$lib/work/PermitRow.svelte';
+  import type { PermitOpen } from '$lib/record/permits-live.ts';
   import { sharedLine, type SharedOut } from './shared-line.ts';
 
   let {
@@ -33,6 +38,7 @@
     late = null,
     handled = 0,
     told = [],
+    permits = [],
     finished = [],
     shared,
     calm,
@@ -49,6 +55,8 @@
     handled?: number;
     /** What agents asked him back, of what he told them. */
     told?: readonly ToldNeed[];
+    /** The tool permissions his sessions wait on now. */
+    permits?: readonly PermitOpen[];
     /** Who finished what he told them today, by agent name, one per instruction. */
     finished?: readonly string[];
     /** What he has shared out, as `boot` says it: an owner's alone. */
@@ -74,12 +82,12 @@
   } as const;
 
   const sharedSaid = $derived(shared === undefined ? null : sharedLine(shared));
-  const any = $derived((late !== null && late.count > 0) || handled > 0 || told.length > 0 || finished.length > 0 || sharedSaid !== null);
+  const any = $derived((late !== null && late.count > 0) || handled > 0 || told.length > 0 || permits.length > 0 || finished.length > 0 || sharedSaid !== null);
   /* WHAT WAITS ON HIM IS NOT CALM: with only an agent's question, the tile holds that and not "Nothing needs you". */
-  const calmNow = $derived(alone && told.length === 0);
+  const calmNow = $derived(alone && told.length === 0 && permits.length === 0);
 </script>
 
-{#if line && alone && !any && told.length === 0}
+{#if line && alone && !any}
   <!-- ONE LINE ON A FIRST TODAY (T8): the tile was a full row for two lines of nothing. Named for a reader, as the tile is. -->
   <section class="needs-foot" data-needs-foot data-line aria-label={heading}>
     <p class="nf-one"><Icon name="inbox" size="s" /><span><span class="nf-one-calm">{calm}.</span> {words.waits}</span></p>
@@ -92,12 +100,15 @@
     {#if alone}
       <header class="nf-head">
         <IconWell name="inbox" size="m" />
-        <h2 class="nf-title">{heading}{#if told.length > 0}<span class="nf-count num">{told.length}</span>{/if}</h2>
+        <h2 class="nf-title">{heading}{#if told.length + permits.length > 0}<span class="nf-count num">{told.length + permits.length}</span>{/if}</h2>
       </header>
       {#if calmNow}<p class="nf-calm"><IconWell name="check" size="l" tone="good" /><span>{calm}</span></p>{#if calmWhy && !any}<p class="nf-why">{calmWhy}</p>{/if}{/if}
     {/if}
     {#if any}
       <ul class="nf-lines">
+        {#each permits as p (`${p.key}:${p.at}`)}
+          <li class="nf-ask" data-permit><PermitRow permit={p} /></li>
+        {/each}
         {#each told as t (t.key)}
           <!-- AN AGENT'S QUESTION, ANSWERED HERE (`AgentAsk`): the question on one line, who asks and where, and Yes, No or a
                box; the thread it lands in is on the Agents page, where the record holds it (`heldPage`). -->

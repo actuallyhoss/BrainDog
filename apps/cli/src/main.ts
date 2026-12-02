@@ -39,6 +39,7 @@ import { mark } from './hook-trace.ts';
 import { HOOK_MS, heldHere, hookBudget, hookEnd, hookFlush, hookStart, hookWork, parentOf, unreachable, type Upkeep } from './hooks.ts';
 import { hookBeat } from './beat.ts';
 import { codexSession, fileId, INBOX_ENTRY, notifyHook, runHook, sessionsDir, watchHook } from './inbox-file.ts';
+import { hookPermit } from './permit.ts';
 import { say as sayConvo } from './convo.ts';
 import { statusline, statusOut } from './statusline.ts';
 import { readBeat, sendBeat } from './statusline-beat.ts';
@@ -465,8 +466,6 @@ const fullUsage = () =>
     "  Put a page on a task, a project, a question or a decision, so it shows inside BrainDog where that thing shows. The pictures it names beside it go up with it. Attached again under the same title, it is the next version. It answers a receipt and the line that takes it back: braindog attach --undo <batch>.",
     'braindog picture <project, organisation or person> <file or https link> [--said "<what the owner told you>"] [--host <host>]',
     "  Save a project's or an organisation's logo or a person's photo as the picture they are drawn by: named by their name or their row (things#3). On a Mac it is made square and small first, from a PNG, JPEG, WebP, HEIC, SVG or ICO. A picture already there is the owner's to replace, so an agent's change is asked of him, unless --said carries his words. It answers the line that takes it back: braindog picture --undo <batch>.",
-    'braindog shot <file> [--name <name>] [--host <host>]',
-    "  Put a screenshot in BrainDog for a page to show: a PNG, JPEG, GIF, WebP or AVIF. It prints the picture to name in a page as one line of JSON, its sha256, type, size, name and, for a PNG, JPEG or GIF, its width and height.",
     'braindog today [add "<what it shows>" [--size small|wide|tall|large|full]] [--host <host>]',
     "  Say what Today opens on (what is late, due and waiting) and its widgets, or put one there made from your words: BrainDog's own rules first, the model only when they cannot. A sign-in that may not arrange Today puts it there as a draft for the owner to keep or throw away.",
     'braindog widget share <name> [--out <folder>] [--host <host>]',
@@ -490,8 +489,8 @@ const fullUsage = () =>
     '  What Claude Code runs when a session starts and ends, after each tool call, on each prompt, before each tool call and when a turn ends, with its event on standard input. Once a day the start hook also says when this command is older than the host needs; it never updates by itself. On a machine that has joined setup sync, end and the day\'s first start begin braindog sync push in the background and never wait for it. prompt adds what you told the run in BrainDog, tool denies every tool but BrainDog\'s while you have stopped or paused it, and stop holds a turn once while it owes you a reply; all three read only the file the MCP server keeps fresh. notify is what Codex runs when a turn ends: when the run has not taken something you told it, this machine shows one notice saying so.',
     'braindog statusline [--beat-only]',
     "  What Claude Code runs to draw its status line, with its status on standard input: one short line with the model, the folder's name, how much of the 5 hour and 7 day limits is used and when they reset. At most every five minutes it also sends those figures, by profile name and machine, to the Profiles plugin in the background; nothing waits on it, and nothing else leaves. --beat-only sends the same figures and prints nothing, for a status line of your own to pipe its status to.",
-    'braindog install [--apply] [--replace <replace.json>] [--config-dir <folder>] [--settings <file>] [--mcp-json <file>] [--no-rewake]',
-    "  Show the hooks it would add to Claude Code's settings (a profile folder, or one settings file such as a project's .claude/settings.local.json), and write them only with --apply. It adds the watcher that wakes an idle session when you send it something, unless --no-rewake. It also places BrainDog's Agent Skill in each profile's skills/braindog/. With --replace it also takes out the hooks, MCP servers and skills the replace file names as an old tool's, and says which, and from a .mcp.json only when it is named with --mcp-json and is outside any repository.",
+    'braindog install [--apply] [--replace <replace.json>] [--config-dir <folder>] [--settings <file>] [--mcp-json <file>] [--no-rewake] [--no-permit]',
+    "  Show the hooks it would add to Claude Code's settings (a profile folder, or one settings file such as a project's .claude/settings.local.json), and write them only with --apply. It adds the watcher that wakes an idle session when you send it something, unless --no-rewake, and the hook that asks you in BrainDog for a tool a session is not allowed, unless --no-permit. It also places BrainDog's Agent Skill in each profile's skills/braindog/. With --replace it also takes out the hooks, MCP servers and skills the replace file names as an old tool's, and says which, and from a .mcp.json only when it is named with --mcp-json and is outside any repository.",
     'braindog doctor [--replaced <replace.json>] [--under <folder>] [--config-dir <folder>] [--json]',
     "  Read this machine and list, by file and entry, what still names a tool BrainDog replaced, what holds something shaped like a key, and each profile missing BrainDog's server or a hook. It changes nothing and shows no value, and exits 1 when anything is listed.",
     'braindog env diff [--config-dir <folder>] [--host <host>] [--json]',
@@ -598,7 +597,6 @@ const GROUPS: [string, [string, string][]][] = [
     ['page pull|push|check', 'Fetch, propose or validate a page as a .dog file'],
     ['attach <file.html> --on <thing>', 'Put a page on a task, project or decision'],
     ['picture <who> <file or link>', "Save a logo or a person's photo as their picture"],
-    ['shot <file>', 'Put a screenshot in for a page to show'],
     ['starter <verb>', 'Export, check, install or publish a starter'],
     ['automations list|show', 'Say the automations and how their runs went'],
     ['actions run <name>', 'Run a scheduled action now'],
@@ -909,7 +907,7 @@ async function keysCommand(args: string[]): Promise<void> {
  * the same `AgentIo`, so swapping where `out` goes is the whole of the flag: not one line in a command
  * body asks whether it was given.
  */
-async function agentCommand(which: 'attach' | 'picture' | 'shot' | 'skills' | 'tools' | 'page' | 'usecase' | 'pack' | 'kennel' | 'import' | 'context' | 'session' | 'automations' | 'scripts' | 'verify' | 'people' | 'understand' | 'signs' | 'tidy' | 'feed' | 'private-terms' | 'actions' | 'today' | 'widget', args: string[]): Promise<void> {
+async function agentCommand(which: 'attach' | 'picture' | 'skills' | 'tools' | 'page' | 'usecase' | 'pack' | 'kennel' | 'import' | 'context' | 'session' | 'automations' | 'scripts' | 'verify' | 'people' | 'understand' | 'signs' | 'tidy' | 'feed' | 'private-terms' | 'actions' | 'today' | 'widget', args: string[]): Promise<void> {
   const cwd = process.cwd();
   const io = {
     env: process.env,
@@ -927,7 +925,7 @@ async function agentCommand(which: 'attach' | 'picture' | 'shot' | 'skills' | 't
      `import { DatabaseSync } from 'node:sqlite'`, and a static import at the top of this file would load
      it, and Node's `ExperimentalWarning`, before every command this CLI runs, not only these four. */
   const code =
-    which === 'attach' ? await (await import('./attach.ts')).attachCommand(args, io) : which === 'picture' ? await (await import('./picture.ts')).pictureCommand(args, io) : which === 'shot' ? await (await import('./shot.ts')).shotCommand(args, io) : which === 'today' ? await (await import('./today.ts')).todayCommand(args, io) : which === 'widget' ? await (await import('./today.ts')).widgetCommand(args, io) : which === 'actions' ? await (await import('./actions-run.ts')).actionsCommand(args, io) : which === 'feed' ? await (await import('./feed.ts')).feedCommand(args, io) : which === 'private-terms' ? await privateTermsCommand(args, io) : which === 'signs' ? await signsCommand(args, io) : which === 'tidy' ? await (await import('./tidy.ts')).tidyCommand(args, io) : which === 'people' ? await peopleCommand(args, io) : which === 'understand' ? await understandCommand(args, io) : which === 'context' ? await context(args, io) : which === 'session' ? await session(args, io) : which === 'import' ? await (await import('./import.ts')).importCommand(args, io) : which === 'skills' ? await skills(args, io) : which === 'tools' ? await tools(args, { ...io, cli }) : which === 'usecase' ? await (await import('./usecase.ts')).usecase(args, io) : which === 'pack' ? await (await import('./catalogue.ts')).pack(args, io) : which === 'kennel' ? await (await import('./kennel.ts')).kennel(args, io) : which === 'automations' ? await automations(args, io) : which === 'scripts' ? await scripts(args, io) : which === 'verify' ? await verify(args, io) : await pageCommand(args, io);
+    which === 'attach' ? await (await import('./attach.ts')).attachCommand(args, io) : which === 'picture' ? await (await import('./picture.ts')).pictureCommand(args, io) : which === 'today' ? await (await import('./today.ts')).todayCommand(args, io) : which === 'widget' ? await (await import('./today.ts')).widgetCommand(args, io) : which === 'actions' ? await (await import('./actions-run.ts')).actionsCommand(args, io) : which === 'feed' ? await (await import('./feed.ts')).feedCommand(args, io) : which === 'private-terms' ? await privateTermsCommand(args, io) : which === 'signs' ? await signsCommand(args, io) : which === 'tidy' ? await (await import('./tidy.ts')).tidyCommand(args, io) : which === 'people' ? await peopleCommand(args, io) : which === 'understand' ? await understandCommand(args, io) : which === 'context' ? await context(args, io) : which === 'session' ? await session(args, io) : which === 'import' ? await (await import('./import.ts')).importCommand(args, io) : which === 'skills' ? await skills(args, io) : which === 'tools' ? await tools(args, { ...io, cli }) : which === 'usecase' ? await (await import('./usecase.ts')).usecase(args, io) : which === 'pack' ? await (await import('./catalogue.ts')).pack(args, io) : which === 'kennel' ? await (await import('./kennel.ts')).kennel(args, io) : which === 'automations' ? await automations(args, io) : which === 'scripts' ? await scripts(args, io) : which === 'verify' ? await verify(args, io) : await pageCommand(args, io);
   if (json) emit(json.envelope(code));
   /* LEFT TO END ON ITS OWN, for the reason `hook` gives. */
   process.exitCode = code;
@@ -1132,6 +1130,19 @@ async function hook(args: string[]): Promise<void> {
     if (said !== '') writeFileSync(1, `${said}\n`);
     return;
   }
+  /* THE PERMISSION ASK (`permit.ts`): its own bounded wait for his answer, up to the hook entry's ten minutes, so it is
+     never held to the nine seconds below. One JSON line when he answered, nothing otherwise, so the terminal asks. */
+  if (which === 'permit' && more.length === 0) {
+    let stdin = '';
+    try {
+      if (!process.stdin.isTTY) stdin = readFileSync(0, 'utf8');
+    } catch {
+      /* No stdin is an event naming no tool. */
+    }
+    process.exitCode = 0;
+    await hookPermit({ env: process.env, stdin, cwd: process.cwd(), write: (text) => writeFileSync(1, `${text}\n`) }).catch(() => 'off');
+    return;
+  }
   /* THE CONVERSATION'S LINE FOR ONE EVENT (`convo.ts`), for a hook script that hands the word to the command rather than
      to the hook entry: the same line, and the same send started when no bridge is sending. Says nothing. */
   if (which === 'say' && more.length <= 1) {
@@ -1184,7 +1195,7 @@ async function hook(args: string[]): Promise<void> {
     process.exit(0);
   }, Math.max(0, HOOK_MS - performance.now())).unref();
   if ((which !== 'start' && which !== 'end' && which !== 'beat') || more.length > 0) {
-    say('braindog hook takes start, end, beat, prompt, tool, stop, watch, say, flush or notify, and nothing else. Claude Code runs it with the event on standard input, and Codex runs notify with the event as its last argument.');
+    say('braindog hook takes start, end, beat, prompt, tool, stop, watch, permit, say, flush or notify, and nothing else. Claude Code runs it with the event on standard input, and Codex runs notify with the event as its last argument.');
     return process.exit(0);
   }
   /*
@@ -1340,7 +1351,7 @@ async function syncActCommand(verb: string, args: string[]): Promise<void> {
 }
 
 function install(args: string[]): void {
-  let values: { apply?: boolean | undefined; replace?: string | undefined; 'config-dir'?: string[] | undefined; settings?: string[] | undefined; 'mcp-json'?: string[] | undefined; rewake?: boolean | undefined };
+  let values: { apply?: boolean | undefined; replace?: string | undefined; 'config-dir'?: string[] | undefined; settings?: string[] | undefined; 'mcp-json'?: string[] | undefined; rewake?: boolean | undefined; permit?: boolean | undefined };
   try {
     ({ values } = parseArgs({
       args,
@@ -1351,12 +1362,13 @@ function install(args: string[]): void {
         settings: { type: 'string', multiple: true },
         'mcp-json': { type: 'string', multiple: true },
         rewake: { type: 'boolean' },
+        permit: { type: 'boolean' },
       },
       allowNegative: true,
       strict: true,
     }));
   } catch {
-    return stop('braindog install takes --apply, --replace <replace.json>, --config-dir <folder>, --settings <file>, --mcp-json <file> and --no-rewake, and nothing else.');
+    return stop('braindog install takes --apply, --replace <replace.json>, --config-dir <folder>, --settings <file>, --mcp-json <file>, --no-rewake and --no-permit, and nothing else.');
   }
   const scripts = hookScripts();
   /* THE FILE IS READ BEFORE ANYTHING ELSE IS, so a replace file that does not read changes nothing anywhere. */
@@ -1369,7 +1381,7 @@ function install(args: string[]): void {
     }
   }
   /* THE WATCHER UNLESS TURNED OFF (`--no-rewake`): tried on a signed-in session on 2 Dec 2026. `--rewake` still reads. */
-  const options = { apply: values.apply === true, replace, scripts, rewake: values.rewake !== false };
+  const options = { apply: values.apply === true, replace, scripts, rewake: values.rewake !== false, permit: values.permit !== false };
   const dirs = values['config-dir'] ?? [];
   const files = values.settings ?? [];
   const mcpFiles = values['mcp-json'] ?? [];
@@ -1427,7 +1439,7 @@ function install(args: string[]): void {
  * program reads from stdout, and the first prints for a person while its first step may wait for six digits
  * (`setupCommand`, `48 §5.15`, `§5.16`). Both refuse the flag through their own strict `parseArgs`.
  */
-const JSON_COMMANDS = new Set(['--version', '-v', 'help', '--help', '-h', 'login', 'logout', 'attach', 'picture', 'shot', 'skills', 'tools', 'page', 'usecase', 'pack', 'kennel', 'import', 'export', 'token', 'context', 'session', 'automations', 'scripts', 'install', 'verify', 'runner', 'people', 'understand', 'signs', 'tidy', 'private-terms', 'doctor', 'env', 'sync', 'actions', 'today', 'widget']);
+const JSON_COMMANDS = new Set(['--version', '-v', 'help', '--help', '-h', 'login', 'logout', 'attach', 'picture', 'skills', 'tools', 'page', 'usecase', 'pack', 'kennel', 'import', 'export', 'token', 'context', 'session', 'automations', 'scripts', 'install', 'verify', 'runner', 'people', 'understand', 'signs', 'tidy', 'private-terms', 'doctor', 'env', 'sync', 'actions', 'today', 'widget']);
 
 /* `pack` IS THE OLD NAME OF `addon`, AND `usecase` OF `starter`, kept working: each pair is the one handler, with the same
    subcommands. */
@@ -1489,7 +1501,7 @@ try {
   /* AN ADAPTER IMPORT TAKES TWO WORDS OR AN OPTION OF ITS OWN, and any other `import` is a .brainl put back
      (`isAdapterImport`). Asked of the whole line rather than of a position, because both take `--host <h>` anywhere. */
   else if (command === 'import' && !(await import('./import.ts')).isAdapterImport(args)) await brainfileCommand('import', args);
-  else if (command === 'attach' || command === 'picture' || command === 'shot' || command === 'skills' || command === 'tools' || command === 'page' || command === 'usecase' || command === 'pack' || command === 'kennel' || command === 'import' || command === 'context' || command === 'session' || command === 'automations' || command === 'scripts' || command === 'verify' || command === 'people' || command === 'understand' || command === 'signs' || command === 'tidy' || command === 'feed' || command === 'private-terms' || command === 'actions' || command === 'today' || command === 'widget') await agentCommand(command, args);
+  else if (command === 'attach' || command === 'picture' || command === 'skills' || command === 'tools' || command === 'page' || command === 'usecase' || command === 'pack' || command === 'kennel' || command === 'import' || command === 'context' || command === 'session' || command === 'automations' || command === 'scripts' || command === 'verify' || command === 'people' || command === 'understand' || command === 'signs' || command === 'tidy' || command === 'feed' || command === 'private-terms' || command === 'actions' || command === 'today' || command === 'widget') await agentCommand(command, args);
   else if (command === 'hook') await hook(rest);
   else if (command === 'statusline') await statuslineCommand(rest);
   else if (command === 'install') install(args);

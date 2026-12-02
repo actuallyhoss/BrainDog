@@ -18,6 +18,7 @@ import type { Names } from '../record/remote.ts';
 import type { Entry, RegisterDecl } from '../record/schema.ts';
 import { readToldBack, type ToldBack } from '../record/told-live.ts';
 import { addDays, dayIn, shapeOf, type Shape } from './board.ts';
+import { readPermits, type PermitOpen } from './permit.ts';
 import { TASKS } from './list.ts';
 import { refNo, type SessionLine, type SessionState } from './whose.ts';
 
@@ -36,6 +37,8 @@ export type WorkRead = {
   questions: QueueQuestion[];
   asked: number;
   told: ToldBack | null;
+  /** The tool permissions his sessions wait on now, one per ask (`permit.ts`). */
+  permits: PermitOpen[];
 };
 
 /** How many pages of open tasks one read walks: fifteen hundred tasks. */
@@ -162,7 +165,7 @@ export async function readWork(today: string): Promise<WorkRead | null> {
     shape.state && shape.tickTo
       ? { filters: [{ field: shape.state, op: 'in', values: [shape.tickTo] }], q: '', ...(shape.finished ? { sort: { field: shape.finished, dir: 'desc' as const } } : {}) }
       : null;
-  const [openRead, doneRead, me, runs, asked, told] = await Promise.all([
+  const [openRead, doneRead, me, runs, asked, told, permits] = await Promise.all([
     allOpen(TASKS, notDone),
     doneAsk ? src.page(TASKS, doneAsk, null).catch(() => null) : Promise.resolve(null),
     meOf(shape),
@@ -171,6 +174,7 @@ export async function readWork(today: string): Promise<WorkRead | null> {
       .catch(() => null),
     questionsOf(),
     readToldBack(apiBase()).catch(() => null),
+    readPermits(apiBase()),
   ]);
   if (openRead === null) return null;
   const weekAgo = addDays(today, -7);
@@ -190,6 +194,7 @@ export async function readWork(today: string): Promise<WorkRead | null> {
     questions: asked.questions,
     asked: asked.asked,
     told,
+    permits,
   };
 }
 

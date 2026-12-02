@@ -1,0 +1,196 @@
+/**
+ * `braindog hook permit`, Claude Code's PermissionRequest (`permit.ts`). Every word here is made up.
+ *
+ * WHAT IS HELD: the ask carries the tool, a short label and a hash and nothing the tool was handed; his four answers
+ * come back as the decision Claude Code reads; no answer in time prints nothing and says the ask is gone, so the terminal
+ * asks; and every way the session is not one of his (signed out, no run, another session's file, BrainDog's own tool,
+ * the wait set to 0) asks nothing and prints nothing.
+ */
+
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { sessionPath, writeSession } from '../src/hooks.ts';
+import { decisionOf, hookPermit, permitKey, permitLabel, permitWait, PERMIT_WAIT_MOST_S, PERMIT_WAIT_S } from '../src/permit.ts';
+
+const scratch = mkdtempSync(join(tmpdir(), 'braindog-hook-permit-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+let n = 0;
+const folder = (name: string) => {
+  const dir = join(scratch, `${name}${String(n++)}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+type Seen = { method: string; body: Record<string, unknown>; session: string | undefined };
+
+/** A host that takes the ask, then answers `answer` (and `text`) from the `after`th poll on; `null` never answers. */
+async function stub(t: { after: (fn: () => Promise<void>) => void }, answer: string | null, text: string | null = null, pollsBefore = 1) {
+  const seen: Seen[] = [];
+  let polls = 0;
+  const server = createServer((req, res) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk: string) => (body += chunk));
+    req.on('end', () => {
+      const method = new URL(req.url ?? '/', 'http://stub').pathname.replace(/^\/api\//u, '');
+      const args = body === '' ? {} : (JSON.parse(body) as Record<string, unknown>);
+      seen.push({ method, body: args, session: req.headers['x-braindog-session'] as string | undefined });
+      const value =
+        method === 'permitAsk'
+          ? { id: '01JZZZZZZZZZZZZZZZZZZZZZZZ', run: 'S7' }
+          : method === 'permitAnswer'
+            ? ++polls > pollsBefore && answer !== null
+              ? { answer, text, gone: false }
+              : { answer: null, text: null, gone: false }
+            : { gone: true };
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, value }));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise<void>((done) => (server.closeAllConnections(), server.close(() => done()))));
+  return { base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, seen };
+}
+
+const ID = '7d1e2f3a-4b5c-4d6e-8f90-0a1b2c3d4e5f';
+const SUGGESTED = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up' }], behavior: 'allow', destination: 'session' }];
+const event = (cwd: string, more: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    session_id: ID,
+    cwd,
+    hook_event_name: 'PermissionRequest',
+    tool_name: 'Bash',
+    tool_input: { command: 'make deploy-made-up --token-file ./never-sent.txt', description: 'Deploy the made-up site' },
+    permission_suggestions: SUGGESTED,
+    ...more,
+  });
+
+/** A machine signed in to `base`, with the start hook's file for run S7 unless `run` is false; a fake clock and sleep. */
+function machine(base: string, run = true, wait = '6') {
+  const home = folder('home');
+  const cwd = folder('work');
+  const env = { XDG_CONFIG_HOME: join(home, '.config'), BRAINDOG_HOST: base, BRAINDOG_TOKEN: 'rec_test-permit-never-printed', BRAINDOG_PERMIT_WAIT: wait };
+  if (run) writeSession(sessionPath(env, cwd, ID), { host: base, spoken: 'S7', client_id: ID, head_at_start: null, at: new Date().toISOString() });
+  const printed: string[] = [];
+  let clock = 1_000_000;
+  const io = (stdin = event(cwd), more: Partial<{ env: Record<string, string> }> = {}) => ({
+    env: more.env ?? env,
+    stdin,
+    cwd,
+    home,
+    write: (line: string) => printed.push(line),
+    now: () => clock,
+    sleep: async (ms: number) => void (clock += ms),
+  });
+  return { home, cwd, env, io, printed };
+}
+
+test('THE WAIT: 45 seconds unless said, 0 is off, and never past the hook entry’s ten minutes', () => {
+  assert.equal(permitWait({}), PERMIT_WAIT_S);
+  assert.equal(permitWait({ BRAINDOG_PERMIT_WAIT: '0' }), 0);
+  assert.equal(permitWait({ BRAINDOG_PERMIT_WAIT: '540' }), 540);
+  assert.equal(permitWait({ BRAINDOG_PERMIT_WAIT: '9999' }), PERMIT_WAIT_MOST_S);
+  assert.equal(permitWait({ BRAINDOG_PERMIT_WAIT: 'soon' }), PERMIT_WAIT_S);
+});
+
+test('THE KEY IS THE ASK: the same tool and input from any session is one card, anything else another', () => {
+  const a = permitKey('Bash', { command: 'make test-made-up' });
+  assert.match(a, /^[0-9a-f]{32}$/u);
+  assert.equal(permitKey('Bash', { command: 'make test-made-up' }), a);
+  assert.notEqual(permitKey('Bash', { command: 'make lint-made-up' }), a);
+  assert.notEqual(permitKey('PowerShell', { command: 'make test-made-up' }), a);
+});
+
+test('THE LABEL ASKS IN PLAIN WORDS, from the conversation’s own short step', () => {
+  const cwd = '/w/made-up';
+  assert.match(permitLabel('Bash', { command: 'npm test', description: 'Run the tests' }, cwd), /^Run /u);
+  assert.match(permitLabel('Edit', { file_path: '/w/made-up/notes.md', old_string: 'a', new_string: 'b' }, cwd), /^Edit /u);
+  assert.equal(permitLabel('mcp__madeup__do_thing', {}, cwd), 'Use mcp__madeup__do_thing');
+  assert.ok(permitLabel('Bash', { command: 'x'.repeat(500) }, cwd).length <= 160);
+});
+
+test('HIS FOUR ANSWERS, as Claude Code reads them', () => {
+  const input = { command: 'make deploy-made-up' };
+  assert.deepEqual(decisionOf('once', null, 'Bash', input, SUGGESTED), { behavior: 'allow' });
+  /* ALWAYS IS THE SESSION'S OWN SUGGESTIONS, kept in the project's local settings, never checked in. */
+  const always = decisionOf('always', null, 'Bash', input, SUGGESTED);
+  assert.deepEqual(always, { behavior: 'allow', updatedPermissions: [{ ...SUGGESTED[0], destination: 'localSettings' }] });
+  /* Or, when it suggested none, one rule for this command. */
+  assert.deepEqual(decisionOf('always', null, 'Bash', input, undefined), {
+    behavior: 'allow',
+    updatedPermissions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up' }], behavior: 'allow', destination: 'localSettings' }],
+  });
+  const said = decisionOf('say', 'Run the made-up dry run first.', 'Bash', input, SUGGESTED);
+  assert.equal(said?.behavior, 'deny');
+  assert.match((said as { message: string }).message, /Run the made-up dry run first\./u);
+  assert.equal(decisionOf('deny', null, 'Bash', input, SUGGESTED)?.behavior, 'deny');
+  assert.equal(decisionOf('maybe', null, 'Bash', input, SUGGESTED), null);
+});
+
+test('ASKED, ANSWERED: the ask carries a label and a hash, never the command, and his answer is printed once', async (t) => {
+  const host = await stub(t, 'always');
+  const m = machine(host.base);
+  assert.equal(await hookPermit(m.io()), 'decided');
+  assert.equal(m.printed.length, 1);
+  const out = JSON.parse(m.printed[0]!) as { hookSpecificOutput: { hookEventName: string; decision: { behavior: string; updatedPermissions: unknown[] } } };
+  assert.equal(out.hookSpecificOutput.hookEventName, 'PermissionRequest');
+  assert.equal(out.hookSpecificOutput.decision.behavior, 'allow');
+  assert.equal((out.hookSpecificOutput.decision.updatedPermissions[0] as { destination: string }).destination, 'localSettings');
+
+  const ask = host.seen.find((s) => s.method === 'permitAsk')!;
+  assert.equal(ask.session, 'S7');
+  assert.deepEqual(Object.keys(ask.body).sort(), ['always', 'key', 'label', 'tool']);
+  assert.equal(ask.body.tool, 'Bash');
+  const sent = JSON.stringify(host.seen.map((s) => s.body));
+  for (const word of ['never-sent.txt', '--token-file', 'rec_test-permit-never-printed']) assert.equal(sent.includes(word), false, `the ask sent ${word}`);
+  /* ANSWERED, IT IS NOT ALSO SAID GONE: the record already holds his answer. */
+  assert.deepEqual(
+    host.seen.map((s) => s.method),
+    ['permitAsk', 'permitAnswer', 'permitAnswer'],
+  );
+});
+
+test('TELL IT WHAT TO DO: his words go back to the session as the reason', async (t) => {
+  const host = await stub(t, 'say', 'Use the made-up staging target instead.');
+  const m = machine(host.base);
+  assert.equal(await hookPermit(m.io()), 'decided');
+  const d = (JSON.parse(m.printed[0]!) as { hookSpecificOutput: { decision: { behavior: string; message: string } } }).hookSpecificOutput.decision;
+  assert.equal(d.behavior, 'deny');
+  assert.match(d.message, /Use the made-up staging target instead\./u);
+});
+
+test('NO ANSWER IN TIME: nothing printed, the ask is said gone, and the terminal asks', async (t) => {
+  const host = await stub(t, null);
+  const m = machine(host.base, true, '6');
+  assert.equal(await hookPermit(m.io()), 'terminal');
+  assert.equal(m.printed.length, 0);
+  assert.equal(host.seen.at(-1)!.method, 'permitGone');
+  assert.equal(host.seen.filter((s) => s.method === 'permitAnswer').length, 4);
+});
+
+test('NOT ONE OF HIS SESSIONS, OR TURNED OFF: nothing asked, nothing printed', async (t) => {
+  const host = await stub(t, 'once');
+  const off = machine(host.base, true, '0');
+  assert.equal(await hookPermit(off.io()), 'off');
+  const none = machine(host.base, false);
+  assert.equal(await hookPermit(none.io()), 'off');
+  const signedOut = machine(host.base);
+  assert.equal(await hookPermit(signedOut.io(undefined, { env: { XDG_CONFIG_HOME: signedOut.env.XDG_CONFIG_HOME, BRAINDOG_HOST: host.base } })), 'off');
+  const own = machine(host.base);
+  assert.equal(await hookPermit(own.io(event(own.cwd, { tool_name: 'mcp__braindog__update' }))), 'off');
+  assert.equal(await hookPermit(own.io(event(own.cwd, { tool_name: 'mcp__plugin_braindog_braindog__context' }))), 'off');
+  /* A QUESTION OR A PLAN FOR HIM IS A DECISION, never a tool permission: the terminal asks it as it is. */
+  assert.equal(await hookPermit(own.io(event(own.cwd, { tool_name: 'AskUserQuestion' }))), 'off');
+  assert.equal(await hookPermit(own.io(event(own.cwd, { tool_name: 'ExitPlanMode' }))), 'off');
+  const other = machine(host.base);
+  assert.equal(await hookPermit(other.io(event(other.cwd, { session_id: 'another-made-up-session' }))), 'off');
+  assert.equal(await hookPermit(other.io('not json')), 'off');
+  assert.equal(host.seen.length, 0);
+  for (const m of [off, none, signedOut, own, other]) assert.equal(m.printed.length, 0);
+});

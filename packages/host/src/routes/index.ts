@@ -79,7 +79,7 @@ import { ROUTES as WIDGETS } from './widgets.ts';
 import { ROUTES as board } from './board.ts';
 import { ROUTES as ATTACHMENTS } from './attachments.ts';
 import { ROUTES as CONVERSATION } from './conversation.ts';
-import { ROUTES as PAGE_WRITE } from './page-write.ts';
+import { ROUTES as PERMITS } from './permits.ts';
 /* END ROUTES */
 
 export const EXTRA_ROUTES: readonly Route[] = [
@@ -150,6 +150,6 @@ export const EXTRA_ROUTES: readonly Route[] = [
   ...WIDGETS,
   ...ATTACHMENTS,
   ...CONVERSATION,
-  ...PAGE_WRITE,
+  ...PERMITS,
   /* END ROUTES */
 ];

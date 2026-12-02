@@ -176,9 +176,9 @@ export function sortWork<T extends TaskRow>(tasks: readonly T[], s: Shape, ctx: 
 
 /** Something waiting on the reader's word: a question or a decision, a message an agent sent, or a task to check. */
 export type Ask = {
-  /** Unique across kinds: `q:<id>`, `m:<id>`, `t:<seq>`. */
+  /** Unique across kinds: `q:<id>`, `m:<id>`, `t:<seq>`, `p:<key>`. */
   key: string;
-  kind: 'asked' | 'told' | 'task';
+  kind: 'asked' | 'told' | 'task' | 'permit';
   /** When it was asked, as an instant. */
   at: string;
   /** The session run that asked, when one did and waits on the answer. */
@@ -200,7 +200,11 @@ export function heldBy(ask: Ask, tasks: ReadonlyMap<number, TaskRow>, s: Shape, 
   let score = 0;
   const said: [number, string][] = [];
   const asking = ask.run === null ? null : (ctx.sessions.find((x) => x.run === ask.run) ?? null);
-  if (asking !== null && asking.state === 'needs_you') {
+  /* A TOOL PERMISSION HOLDS A SESSION UP THIS MINUTE, and only for a short while before its terminal asks instead. */
+  if (ask.kind === 'permit') {
+    score += 200;
+    said.push([200, 'a session is stopped on it']);
+  } else if (asking !== null && asking.state === 'needs_you') {
     score += 100;
     said.push([100, 'an agent waits on it']);
   } else if (ask.run !== null) {
@@ -230,7 +234,7 @@ export function heldBy(ask: Ask, tasks: ReadonlyMap<number, TaskRow>, s: Shape, 
 }
 
 /** On a tie, a question or a decision before a message, and a message before a task to check. */
-const KIND_FIRST: Record<Ask['kind'], number> = { asked: 0, told: 1, task: 2 };
+const KIND_FIRST: Record<Ask['kind'], number> = { permit: -1, asked: 0, told: 1, task: 2 };
 
 /** The asks, the one that holds up most first; then a question before a task, and the longest waiting. */
 export function rankAsks(asks: readonly Ask[], tasks: ReadonlyMap<number, TaskRow>, s: Shape, ctx: WhoseContext): (Ask & { held: Held })[] {

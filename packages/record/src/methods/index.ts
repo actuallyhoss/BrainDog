@@ -99,7 +99,7 @@ import { methods as widgetsMethods } from './widgets.ts';
 import { methods as zone } from './zone.ts';
 import { methods as attachmentsMethods } from './attachments.ts';
 import { methods as conversationMethods } from './conversation.ts';
-import { methods as pageWriteMethods } from './page-write.ts';
+import { methods as permitsMethods } from './permits.ts';
 /* END METHODS */
 
 /**
@@ -356,7 +356,7 @@ export function methods(deps: RecordDeps) {
     ...zone(deps),
     ...attachmentsMethods(deps),
     ...conversationMethods(deps),
-    ...pageWriteMethods(deps),
+    ...permitsMethods(deps),
     /* END METHODS */
   };
 }

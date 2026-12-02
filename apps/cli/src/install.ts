@@ -116,6 +116,14 @@ const EVENTS = [
 ] as const;
 const WATCH = { event: 'Stop', which: 'watch', timeout: 3600, status: null } as const;
 /*
+ * AND THE PERMISSION ASK (`permit`, on unless `--no-permit`; `permit.ts`): Claude Code's `PermissionRequest` hook, which
+ * hands a tool its settings do not allow to BrainDog and waits a bounded time for his answer (45 seconds, or
+ * `BRAINDOG_PERMIT_WAIT`), saying so on the status line, before the terminal asks as it always did. Ten minutes of
+ * `timeout`, the most a job's wait needs.
+ */
+export const PERMIT_STATUS = 'Asking you in BrainDog...';
+const PERMIT = { event: 'PermissionRequest', which: 'permit', timeout: 600, status: PERMIT_STATUS } as const;
+/*
  * AND THE CONVERSATION (`convo.ts`, 2 Dec 2026): one `say` hook on each event a session is kept from, which Claude Code
  * runs in the background (`async`, "If true, hook runs in background without blocking" in Claude Code 2.1.334's own hook
  * schema), so a session never waits on it. Each writes one small line from what the event hands it, cut of keys,
@@ -148,11 +156,11 @@ export const SAY_EVENTS = [
 /** The tools whose start is said: a question for him, a plan to approve, a command running. */
 export const SAY_BEFORE = 'AskUser.*|ExitPlanMode|Bash|PowerShell';
 const SAYS = SAY_EVENTS.map((event) => ({ event, which: 'say' as const, timeout: 10, status: null, async: true, ...(event === 'PreToolUse' ? { matcher: SAY_BEFORE } : {}) }));
-type Which = (typeof EVENTS)[number]['which'] | typeof WATCH.which | 'say';
+type Which = (typeof EVENTS)[number]['which'] | typeof WATCH.which | typeof PERMIT.which | 'say';
 type Event = { event: string; which: Which; timeout: number; status: string | null; async?: boolean; matcher?: string };
 
-/** The hook entries a run writes: the six, the conversation's, and the watcher when `rewake` asks for it (the command does unless `--no-rewake`). */
-const eventsOf = (options: Options): Event[] => [...EVENTS, ...SAYS, ...(options.rewake === true ? [WATCH] : [])];
+/** The hook entries a run writes: the six, the conversation's, the watcher when `rewake` asks for it and the permission ask when `permit` does (the command asks for both unless `--no-rewake`, `--no-permit`). */
+const eventsOf = (options: Options): Event[] => [...EVENTS, ...SAYS, ...(options.rewake === true ? [WATCH] : []), ...(options.permit === true ? [PERMIT] : [])];
 
 /** The words a settings file says when it already runs every hook below as written. */
 export const HOOKS_HELD = 'already runs every BrainDog hook';
@@ -410,7 +418,7 @@ export function keepCopy(file: string): string | null {
   return kept;
 }
 
-type Options = { apply: boolean; scripts: string; platform?: string; replace?: Replace | undefined; home?: string; checkout?: string; rewake?: boolean | undefined };
+type Options = { apply: boolean; scripts: string; platform?: string; replace?: Replace | undefined; home?: string; checkout?: string; rewake?: boolean | undefined; permit?: boolean | undefined };
 
 /** One file's change, read and decided before anything is written: the lines to print, and what to write. */
 type Write = { file: string; had: boolean; value: unknown };
