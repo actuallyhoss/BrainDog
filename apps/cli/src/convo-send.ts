@@ -47,7 +47,7 @@ export const LOCK_MS = 60_000;
 /** A claimed file older than this is given up, and said as a gap. */
 export const STALE_MS = 3 * 24 * 60 * 60_000;
 
-const sendingPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.sending`);
+const claimedPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.claimed`);
 const lockPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.lock`);
 
 const quiet = (fn: () => void): void => {
@@ -66,7 +66,7 @@ export function waiting(dir: string): { fid: string; id: string; cwd: string }[]
   } catch {
     return [];
   }
-  const fids = new Set(names.flatMap((n) => ((m) => (m ? [m[1]!] : []))(/^(.+)\.convo\.(?:jsonl|sending)$/u.exec(n))));
+  const fids = new Set(names.flatMap((n) => ((m) => (m ? [m[1]!] : []))(/^(.+)\.convo\.(?:jsonl|claimed)$/u.exec(n))));
   return [...fids].flatMap((fid) => {
     try {
       const w = JSON.parse(readFileSync(wherePath(dir, fid), 'utf8')) as { id?: unknown; cwd?: unknown };
@@ -84,7 +84,7 @@ export function waiting(dir: string): { fid: string; id: string; cwd: string }[]
  */
 export async function flushConvo(dir: string, fid: string, send: Send, now: number = Date.now()): Promise<{ sent: number; left: number; off: boolean }> {
   /* NOTHING WAITING, NOTHING TOUCHED: a pulse with no new line costs three looks at the folder. */
-  if (!existsSync(spoolPath(dir, fid)) && !existsSync(sendingPath(dir, fid)) && !existsSync(droppedPath(dir, fid))) return { sent: 0, left: 0, off: false };
+  if (!existsSync(spoolPath(dir, fid)) && !existsSync(claimedPath(dir, fid)) && !existsSync(droppedPath(dir, fid))) return { sent: 0, left: 0, off: false };
   const lock = lockPath(dir, fid);
   let fd: number;
   try {
@@ -106,7 +106,7 @@ export async function flushConvo(dir: string, fid: string, send: Send, now: numb
   }
   closeSync(fd);
   try {
-    const claimed = sendingPath(dir, fid);
+    const claimed = claimedPath(dir, fid);
     let gap = 0;
     if (existsSync(claimed) && now - statSync(claimed).mtimeMs > STALE_MS) {
       gap += readFileSync(claimed, 'utf8').split('\n').filter((l) => l.trim() !== '').length;
