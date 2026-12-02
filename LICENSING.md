@@ -24,8 +24,10 @@ it acquires is a finding.
 
 **Third-party path data.** `packages/render/src/glyphs/core.ts` and `set.ts` carry icon path data from
 Lucide (https://lucide.dev), ISC License, Copyright (c) 2026 Lucide Icons and Contributors, including a
-few glyphs from Feather, MIT, Copyright (c) 2013-present Cole Bemis. The full notices are in
-`packages/render/src/glyphs/NOTICE`.
+few glyphs from Feather, MIT, Copyright (c) 2013-present Cole Bemis. The icon library under
+`packages/render/src/glyphs/library/` (and its names in `packages/kernel/src/glyph-library.ts`) carries the rest of
+Lucide and all of Tabler Icons (https://tabler.io/icons), MIT License, Copyright (c) 2020-2026 Paweł Kuna. The full
+notices are in `packages/render/src/glyphs/NOTICE`.
 
 **Third-party fonts.** The fonts the apps and the site ship are under the SIL Open Font License 1.1 and stay under it;
 neither licence above relicenses them. The licence text is `OFL-GeistMono.txt` in
