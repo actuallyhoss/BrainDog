@@ -2124,7 +2124,7 @@
         aria-controls="palette-list"
         aria-activedescendant={activeId}
         aria-label={copy.paletteLabel}
-        placeholder={slashHere ? threadWords.findOrAsk : copy.paletteFind}
+        placeholder={slashHere ? (beside.current ? threadWords.findOrAsk : threadWords.findOrAskShort) : copy.paletteFind}
         spellcheck="false"
         autocomplete="off"
       />

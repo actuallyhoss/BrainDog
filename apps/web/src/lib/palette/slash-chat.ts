@@ -92,6 +92,8 @@ export const threadWords = {
   freshLabel: 'Start a new conversation',
   find: 'Find',
   findOrAsk: 'Search, ask, or type a command',
+  /* AND ON A PHONE, WHERE THE WHOLE LINE DOES NOT FIT BESIDE CANCEL. */
+  findOrAskShort: 'Search or ask',
   askMode: 'Ask',
   askLabel: 'Ask Slash, ⌘J',
   findLabel: 'Back to find and go',
