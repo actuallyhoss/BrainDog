@@ -273,10 +273,11 @@ export default function closedLists(
    * a parser of English, and it does not try to catch every phrasing (`kinds.ts`'s own "Twenty-five,
    * counted." names no word "kind" at all and this gate cannot see it either).
    *
-   * NUMBER WORDS ONLY GO TO FORTY-NINE. The block kinds passed forty with `kpis` (forty-one), and the largest
-   * spelled-out count of anything else called "kinds" anywhere in the corpus is `event-kinds`' own
-   * thirty-nine, a different list entirely. The forties cover every real sentence without this table
-   * pretending to parse English numbers in general.
+   * NUMBER WORDS ONLY GO TO FIFTY-NINE. The block kinds passed forty with `kpis` (forty-one) and fifty with the
+   * kinds a recap is written in (fifty-three), and the largest spelled-out count of anything else called "kinds"
+   * anywhere in the corpus is `event-kinds`' own thirty-nine, a different list entirely. The fifties cover every
+   * real sentence without this table pretending to parse English numbers in general. A word past the table is not
+   * missed quietly: `fifty-three` was read as `three` at the hyphen until the fifties were added, and said as wrong.
    */
   const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   const TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
@@ -290,6 +291,7 @@ export default function closedLists(
     [20, 'twenty'],
     [30, 'thirty'],
     [40, 'forty'],
+    [50, 'fifty'],
   ]) {
     NUMBER_WORDS.set(tens, base);
     ONES.forEach((w, i) => {
