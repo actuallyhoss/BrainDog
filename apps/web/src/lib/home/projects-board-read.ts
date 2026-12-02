@@ -277,6 +277,7 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
                   state: text(f.state),
                   closedAs: text(f.closed_as),
                   handed: text(f.next) !== '' || (Array.isArray(f.notes) && f.notes.length > 0),
+                  day: Number.isFinite(Date.parse(at)) ? localDay(Date.parse(at)) : undefined,
                 },
               ]
             : [];

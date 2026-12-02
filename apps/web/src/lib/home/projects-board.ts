@@ -71,6 +71,8 @@ export type BoardRun = {
   state: string;
   closedAs: string;
   handed: boolean;
+  /** The record's own day it was last heard on, where the reader worked it out: what "today" counts it by. */
+  day?: string | undefined;
 };
 /** A key number a project leads with, as the board draws it. */
 export type BoardKpi = {
@@ -131,10 +133,46 @@ export type BoardInput = {
 
 export type Chip = { tone: 'late' | 'warn' | 'plain'; text: string } | null;
 export type NumberCell =
-  | { kind: 'kpi'; figure: string; sub: string; stale: boolean; points: readonly number[] }
+  | {
+      kind: 'kpi';
+      figure: string;
+      sub: string;
+      stale: boolean;
+      points: readonly number[];
+      /** What it measures, how it moved ("up 4% since 1 Dec") and which period the figure is of ("Nov", "secured"), each as the record says it. */
+      label: string;
+      move: string | null;
+      when: string;
+      /** The day of its newest reading, so a figure gone stale says since when. */
+      since: string | null;
+    }
   | { kind: 'aim'; said: string; sub: string }
   | { kind: 'none'; said: string };
 export type WorkCell = { agent: string | null; said: string; sub: string | null; none: boolean };
+/**
+ * WHAT A ROW'S ONE LINE IS SAID FROM (`projects-rows.ts` `lineOf`): the counts the board worked out for it, and nothing
+ * the record does not hold. Late and open work, the first late task's days, the questions about it and the first one,
+ * its runs today and this week, the first day something falls due, its numbers feed gone quiet and since when, and
+ * what renews soonest.
+ */
+export type RowFacts = {
+  open: number;
+  late: number;
+  lateDays: number;
+  asks: number;
+  ask: string | null;
+  runsToday: number;
+  runsWeek: number;
+  due: { day: string; text: string } | null;
+  quiet: boolean;
+  quietDays: number;
+  feedSince: string | null;
+  renews: { name: string; day: string } | null;
+  /** Made in the last week. */
+  fresh: boolean;
+  /** What one of its work and many of it are called mid-sentence ("task", "tasks"). */
+  called: { one: string; many: string };
+};
 export type BoardRow = {
   key: string;
   name: string;
@@ -158,6 +196,7 @@ export type BoardRow = {
   moving: boolean;
   number: NumberCell;
   work: WorkCell;
+  facts: RowFacts;
 };
 /** The page's three sections, by what a person does about them. */
 export type BoardSection = { id: 'needs' | 'moving' | 'quiet'; rows: BoardRow[] };
@@ -168,7 +207,7 @@ export type WeekTile = { count: number; said: string; lines: WeekLine[]; more: n
 export type EarnLine = { name: string; hue: number | null; minor: number; said: string; status: string; warn: boolean; left: boolean; href: string };
 /** What the earning projects bring in a month. `count` is every project earning, money linked or not, as the list counts them. */
 export type Earning = { total: string | null; year: string | null; currency: string | null; count: number; lines: EarnLine[]; empty: string | null; also: string | null };
-export type Parked = { name: string; mark: string; hue: number | null; href: string; due: string | null; key: string; picture: string | null };
+export type Parked = { name: string; mark: string; hue: number | null; href: string; due: string | null; key: string; picture: string | null; laneWord?: string };
 export type Board = {
   date: string;
   headline: string;
@@ -301,6 +340,7 @@ type Facts = {
   lastRun: BoardRun | null;
   lastMove: string | null;
   runsWeek: number;
+  runsToday: number;
 };
 
 const EVERY_DAYS: Readonly<Record<string, number>> = { '1h': 1, '1d': 1, '1w': 7, '1m': 31 };
@@ -425,6 +465,7 @@ function factsOf(input: BoardInput): Facts[] {
       lastRun: rs[0] ?? null,
       lastMove: ms.at(-1) ?? null,
       runsWeek: rs.filter((r) => Date.parse(r.at) >= weekBack).length,
+      runsToday: rs.filter((r) => (r.day ?? r.at.slice(0, 10)) === today).length,
     };
   });
 }
@@ -449,7 +490,7 @@ function numberOf(f: Facts): NumberCell {
     const shape = monthOfMoney(k);
     const when = shape === 'secured' ? 'secured' : shape === 'last30' ? '' : monthOrAge(k);
     const sub = f.kpiStale ? `${f.kpiAge} days old` : (k.move ?? (when !== '' ? `${k.name}, ${when}` : k.name));
-    return { kind: 'kpi', figure: k.figure, sub, stale: f.kpiStale, points: k.points };
+    return { kind: 'kpi', figure: k.figure, sub, stale: f.kpiStale, points: k.points, label: k.name, move: f.kpiStale ? null : k.move, when, since: k.latestAt ? k.latestAt.slice(0, 10) : null };
   }
   if (k?.aim) return { kind: 'aim', said: 'Not measured yet', sub: `aim ${k.aim.said}${k.aim.by ? ` by ${k.aim.by}` : ''}` };
   return { kind: 'none', said: 'No key number' };
@@ -667,6 +708,22 @@ export function boardOf(input: BoardInput): Board {
     moving: moving(f, input.now),
     number: numberOf(f),
     work: workOf(f, input.now),
+    facts: {
+      open: f.open,
+      late: f.late.length,
+      lateDays: f.lateDays,
+      asks: f.asks.length,
+      ask: f.asks[0]?.question ?? null,
+      runsToday: f.runsToday,
+      runsWeek: f.runsWeek,
+      due: f.due[0] ? { day: f.due[0].day, text: f.due[0].text } : null,
+      quiet: f.quiet,
+      quietDays: f.quietDays,
+      feedSince: f.feedSince,
+      renews: f.renews[0] ? { name: f.renews[0].name, day: f.renews[0].day } : null,
+      fresh: typeof f.p.made === 'string' && Date.parse(f.p.made) >= input.now - WEEK_DAYS * DAY,
+      called: input.called,
+    },
   });
   const earningFs = ordered(live.filter((f) => f.p.lane === EARNING_LANE));
   const building = live.filter((f) => f.p.lane !== EARNING_LANE);
@@ -752,11 +809,11 @@ export function boardOf(input: BoardInput): Board {
         const r = f.renews[0];
         const t = f.due[0] ?? null;
         const due = r ? `${r.name} renews ${dayChip(r.day).slice(4)}` : f.late.length > 0 ? lateWords(f.lateDays) : t ? `due ${dayChip(t.day)}` : f.asks.length > 0 ? questionsSaid(f.asks.length) : null;
-        return { name: f.p.name, mark: f.p.mark, hue: f.p.hue, href: f.p.href, due, key: f.p.spoken, picture: f.p.picture ?? null };
+        return { name: f.p.name, mark: f.p.mark, hue: f.p.hue, href: f.p.href, due, key: f.p.spoken, picture: f.p.picture ?? null, laneWord: laneSaid(input.laneLabels, f.p.lane) };
       })
       .sort((a, b) => Number(b.due !== null) - Number(a.due !== null) || a.name.localeCompare(b.name)),
     finished: { count: finished.length, names: finished.map((f) => f.p.name).sort() },
-    closed: finished.map((f) => ({ name: f.p.name, mark: f.p.mark, hue: f.p.hue, href: f.p.href, due: null, key: f.p.spoken, picture: f.p.picture ?? null })).sort((a, b) => a.name.localeCompare(b.name)),
+    closed: finished.map((f) => ({ name: f.p.name, mark: f.p.mark, hue: f.p.hue, href: f.p.href, due: null, key: f.p.spoken, picture: f.p.picture ?? null, laneWord: laneSaid(input.laneLabels, f.p.lane) })).sort((a, b) => a.name.localeCompare(b.name)),
     said: { earning: earningSaid, parked: parkedSaid, finished: finishedSaid },
   };
 }

@@ -185,7 +185,7 @@ test('no money linked to an earning project says so in a line', () => {
 
 test('the parked ask nothing unless something of theirs is due, and the finished are a count', () => {
   const b = boardOf(base({ renewals: [{ project: 'things#5', name: 'moss.example', day: '2026-11-20', href: '/r/services/9' }] }));
-  assert.deepEqual(b.parked, [{ name: 'Moss', mark: '', hue: null, href: '/p/moss', due: 'moss.example renews 20 Nov' }]);
+  assert.deepEqual(b.parked, [{ name: 'Moss', mark: '', hue: null, href: '/p/moss', due: 'moss.example renews 20 Nov', key: 'things#5', picture: null, laneWord: 'Parked' }]);
   assert.deepEqual(b.finished, { count: 1, names: ['Fern'] });
   assert.equal(b.week.renewals.count, 1);
   assert.equal(b.headline.includes('moss.example renews in 24 days'), true);
