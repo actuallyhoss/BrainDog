@@ -205,7 +205,8 @@ export default async function keys(root = join(import.meta.dirname, '..', '..'))
         if (await page.evaluate(test)) return;
       }
     };
-    const onQuestion = onTodayRow(() => document.querySelector('[data-row-cursor] .queue-act') !== null);
+    /* A QUESTION'S OPTIONS ON A QUEUE CARD, or its answers where Today's top draws it as Work does (`AskRow`, 2 Dec). */
+    const onQuestion = onTodayRow(() => document.querySelector('[data-row-cursor] .queue-act, [data-row-cursor] [data-answer]') !== null);
     const onTask = onTodayRow(() => document.querySelector('[data-row-cursor] [role="checkbox"]') !== null);
     /* AND ON `/decide`, THE CURSOR ON A QUESTION'S CARD, which is what Decide's own keys act on (`questionUnder`). */
     const onCard = onTodayRow(() => document.querySelector('.qa[data-row^="q:"][data-row-cursor]') !== null);

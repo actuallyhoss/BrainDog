@@ -1034,12 +1034,15 @@
   /** The page's keys that write, held while the screen is a saved copy. */
   const HELD_KEYS = new Set(['x', 'e', 'm', 'd', 'Delete', 'Backspace']);
   const ROW = '[data-row], .block .list > li.item';
+  /* TODAY'S TOP (`TodayTop.svelte`) STANDS OVER A HOME'S BOARD, outside this body: its rows are walked first, so `j`
+     reaches what needs you there and a number answers it, as on the board. */
+  const topOf = (): HTMLElement | null => (mode === 'home' ? document.querySelector<HTMLElement>('[data-home-top]') : null);
 
   /** Every row the page draws now, in reading order, each with the key the cursor holds it by. */
   function rowsNow(): { el: HTMLElement; key: string; whole?: true }[] {
     if (!pageEl) return [];
     /* A BLOCK FADING OUT (`recompose.ts`) has left the page, and its rows with it. */
-    const all = [...pageEl.querySelectorAll<HTMLElement>(ROW)].filter((el) => !el.closest('[data-leaving]'));
+    const all = [...(topOf()?.querySelectorAll<HTMLElement>(ROW) ?? []), ...pageEl.querySelectorAll<HTMLElement>(ROW)].filter((el) => !el.closest('[data-leaving]'));
     const outer = all.filter((el) => !all.some((o) => o !== el && o.contains(el)));
     const keys = rowKeys(outer.map((el) => ({ slot: el.closest('.block-slot')?.id ?? '', row: el.dataset.row })));
     const rows: { el: HTMLElement; key: string; whole?: true }[] = outer.map((el, i) => ({ el, key: keys[i]! }));
@@ -1058,7 +1061,7 @@
   /** Draws the cursor on the row it holds, or on the row that took its place, and takes focus there when asked. */
   function markRow(focus: boolean) {
     if (!pageEl) return;
-    for (const el of pageEl.querySelectorAll('[data-row-cursor]')) el.removeAttribute('data-row-cursor');
+    for (const el of [...(topOf()?.querySelectorAll('[data-row-cursor]') ?? []), ...pageEl.querySelectorAll('[data-row-cursor]')]) el.removeAttribute('data-row-cursor');
     if (rowKey === null) return;
     const rows = rowsNow();
     let at = rows.findIndex((r) => r.key === rowKey);
@@ -1242,7 +1245,8 @@
       default: {
         /* THE OPTION BY ITS NUMBER, pressed, so the answer is the one the card's own button sends. */
         const n = optionOf(e.key);
-        const option = n === null ? null : row?.querySelectorAll<HTMLElement>('.queue-act')[n];
+        /* A QUEUE CARD'S OPTIONS, or an ask's answers as Work draws them (`AskRow`, `data-answer`). */
+        const option = n === null ? null : row?.querySelectorAll<HTMLElement>('.queue-act, [data-answer]')[n];
         if (!option) return;
         option.click();
       }

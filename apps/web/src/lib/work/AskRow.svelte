@@ -192,7 +192,7 @@
     {:else}
       <div class="answers">
         {#each item.answers as a (a.key)}
-          <Button weight={a === primary ? 'primary' : 'quiet'} size="sm" onclick={() => press(a)}>{a.label}</Button>
+          <Button weight={a === primary ? 'primary' : 'quiet'} size="sm" data-answer="" onclick={() => press(a)}>{a.label}</Button>
         {/each}
       </div>
     {/if}

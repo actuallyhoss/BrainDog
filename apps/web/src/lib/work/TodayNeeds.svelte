@@ -89,7 +89,8 @@
 {#snippet rows()}
   <div class="needs-list">
     {#each drawn as n (n.key)}
-      <div class="need">
+      <!-- A ROW OF THE PAGE'S CURSOR (`PageBody`, `data-home-top`): `j` stops here and a number answers it. -->
+      <div class="need" data-row={n.key}>
         <AskRow
           id={n.id}
           item={n.item}
@@ -127,5 +128,12 @@
 
   .need > :global(.ask) {
     flex: 1;
+  }
+
+  /* THE ROW CURSOR'S RING, as the page draws it on the board's rows. */
+  .need:global([data-row-cursor]) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: var(--r-xs);
   }
 </style>

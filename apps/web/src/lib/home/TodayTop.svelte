@@ -198,7 +198,8 @@
   {/if}
 {/snippet}
 
-<div class="top">
+<!-- `data-home-top`: the page's row cursor walks the rows here before the board's (`PageBody`). -->
+<div class="top" data-home-top>
   {#if tiles.length > 0}
     <div class="nums" aria-label="Your numbers">
       {#each tiles as t (t.key)}
