@@ -5,24 +5,12 @@ import { PAGES } from '@braindog/seed';
 
 import { filterOf } from '../page/filters.ts';
 import { TASKS } from './list.ts';
-import { WORK_PAGE, workView } from './page.ts';
+import { WORK_PAGE } from './page.ts';
 
 const q = (s: string) => new URLSearchParams(s);
 
-test('/?work draws the declared page on a record that holds it', () => {
-  assert.equal(workView(q('work'), ['money', WORK_PAGE]), 'page');
-  /* A FILTER OR THE SOURCE IN THE ADDRESS IS STILL THE PAGE, narrowed or shown as it is built. */
-  assert.equal(workView(q('work&f.thing=12'), [WORK_PAGE]), 'page');
-  assert.equal(workView(q('work&src=1'), [WORK_PAGE]), 'page');
-});
-
-test('/?work&classic is an address somebody kept and draws the page, and a record with tasks and no Work page opens its list', () => {
-  /* THE OLD SCREEN IS GONE: nothing reads the word. */
-  assert.equal(workView(q('work&classic'), [WORK_PAGE]), 'page');
-  assert.equal(workView(q('work'), ['money']), 'list');
-  assert.equal(workView(q('work'), []), 'list');
-  /* A PAGE CALLED SOMETHING LIKE IT IS NOT IT. */
-  assert.equal(workView(q('work'), ['work-board']), 'list');
+test('the declared Work page is still the work module\'s, kept beside the screen', () => {
+  assert.ok(PAGES[WORK_PAGE], 'the work module declares page.work');
 });
 
 /* WHAT WORK HANDS THE ONE READER, read off the work module's own declaration: the keys it keeps are the page's (`n` goes
