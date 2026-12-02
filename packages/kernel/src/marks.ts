@@ -1,3 +1,5 @@
+import { LIBRARY_GLYPHS } from './glyph-library.ts';
+
 /**
  * The names the frame uses as controls, which a row may never wear as its mark.
  *
@@ -36,52 +38,60 @@ export function isControlMark(name: unknown): boolean {
 /* ── the names a mark can be drawn by ──────────────────────── */
 
 /**
- * Every name the set draws, and every word that stands for one: THE KERNEL'S COPY of `GLYPH_NAMES` in
- * `packages/render/src/glyphs/names.ts` with the keys of `ALIASES` in `glyphs/aliases.ts` beside them, held for the
- * reason `CONTROLS` is. `test/marks-unknown.test.ts` reads the renderer's two files and holds this list to them name for
- * name, so a glyph drawn there and missing here is a red test rather than a project counted as wearing no picture.
+ * Every name the set draws, the library's beside it, and every word that stands for one: THE KERNEL'S COPY of
+ * `GLYPH_NAMES` in `packages/render/src/glyphs/names.ts`, then the library's names (`glyph-library.ts`, generated beside
+ * the renderer's catalog), then the keys of `ALIASES` in `glyphs/aliases.ts`, held for the reason `CONTROLS` is.
+ * `test/marks-unknown.test.ts` reads the renderer's files and holds this list to them name for name, so a glyph drawn
+ * there and missing here is a red test rather than a project counted as wearing no picture.
  *
- * AN ALIAS IS A MEMBER HERE, unlike there: this side holds no alias table, and `cake` is a picture a row may wear
- * because the drawer turns it into `gift`. Which glyph a word becomes is the drawer's business; that it becomes one is
+ * AN ALIAS IS A MEMBER HERE, unlike there: this side holds no alias table, and `shop` is a picture a row may wear
+ * because the drawer turns it into `store`. Which glyph a word becomes is the drawer's business; that it becomes one is
  * all the record asks.
  */
-export const MARK_GLYPHS = [
+const DRAWN = [
   'home', 'decide', 'inbox', 'search', 'packs', 'vault', 'settings', 'plus', 'chevron', 'chevronDown', 'close',
   'check', 'filter', 'copy', 'link', 'clock', 'alert', 'sun', 'moon', 'monitor', 'arrow', 'back', 'external', 'stop',
   'play', 'money', 'calendar', 'board', 'rows', 'obligation', 'service', 'thing', 'people', 'task', 'doc', 'tag',
-  'bell', 'session', 'drag', 'arrowUp', 'arrowDown', 'grid', 'edit', 'trash', 'archive', 'eye', 'download', 'refresh',
-  'star', 'ban', 'info', 'ask', 'more', 'keyboard', 'code', 'observe', 'history', 'lock', 'key', 'learning', 'skill',
-  'plug', 'globe', 'mail', 'pin', 'today', 'work', 'projects', 'activity', 'slash', 'house', 'split', 'blocks', 'shield',
-  'sliders-horizontal', 'chevron-right', 'chevron-down', 'x', 'funnel', 'triangle-alert', 'arrow-right', 'arrow-left',
-  'external-link', 'square', 'banknote', 'kanban', 'rows-3', 'receipt', 'concierge-bell', 'box', 'users',
-  'square-check', 'file-text', 'bot', 'grip-vertical', 'arrow-up', 'arrow-down', 'layout-grid', 'pencil', 'trash-2',
-  'rotate-cw', 'circle-question-mark', 'ellipsis', 'lightbulb', 'zap', 'list-todo', 'flag', 'milestone', 'target',
-  'calendar-days', 'calendar-check', 'hourglass', 'timer', 'repeat', 'circle-check', 'circle-dot', 'pause', 'rocket',
-  'wrench', 'package', 'truck', 'list-checks', 'list-ordered', 'list', 'square-kanban', 'flag-triangle-right', 'goal',
-  'clipboard-list', 'clipboard-check', 'receipt-text', 'wallet', 'landmark', 'credit-card', 'coins', 'piggy-bank',
-  'percent', 'calculator', 'scale', 'trending-up', 'trending-down', 'arrow-down-left', 'arrow-up-right', 'hand-coins',
-  'badge-pound-sterling', 'badge-dollar-sign', 'badge-euro', 'pound-sterling', 'dollar-sign', 'euro',
-  'chart-no-axes-column', 'calendar-clock', 'calendar-plus', 'calendar-x', 'calendar-range', 'alarm-clock',
-  'clock-alert', 'clock-arrow-up', 'user', 'user-plus', 'user-check', 'user-x', 'contact', 'handshake', 'briefcase',
-  'building', 'building-2', 'store', 'factory', 'loader-circle', 'lock-open', 'shield-check', 'shield-alert',
-  'octagon-alert', 'circle-x', 'circle-alert', 'circle-pause', 'circle-play', 'circle-stop', 'circle-slash',
-  'circle-dashed', 'circle-plus', 'circle-minus', 'circle', 'file', 'file-spreadsheet', 'file-image', 'file-plus',
-  'file-check', 'file-x', 'paperclip', 'folder', 'folder-open', 'image', 'files', 'mail-open',
-  'message-square', 'message-circle', 'messages-square', 'phone', 'send', 'at-sign', 'bell-off', 'reply', 'forward',
-  'megaphone', 'server', 'database', 'cloud', 'cpu', 'terminal', 'git-branch', 'git-pull-request', 'git-merge',
-  'git-commit-horizontal', 'hard-drive', 'chart-line', 'chart-column', 'chart-pie', 'gauge', 'chart-area',
-  'chart-bar', 'chart-no-axes-combined', 'minus', 'chevron-left', 'chevron-up', 'chevrons-up-down', 'arrow-up-down',
-  'move', 'laptop', 'smartphone', 'tags', 'layout-list', 'eye-off', 'upload', 'rotate-ccw', 'refresh-cw',
-  'ellipsis-vertical', 'map-pin', 'map', 'compass', 'navigation', 'bookmark', 'heart', 'thumbs-up', 'thumbs-down',
-  'link-2', 'hash', 'list-filter', 'arrow-up-narrow-wide', 'arrow-down-wide-narrow', 'cog', 'settings-2',
-  'log-in', 'log-out', 'menu', 'panel-left', 'share', 'share-2', 'printer', 'save', 'undo-2', 'redo-2', 'maximize-2',
-  'minimize-2', 'expand', 'shrink', 'music', 'video', 'camera', 'mic', 'headphones', 'book', 'book-open',
-  'notebook-pen', 'graduation-cap', 'heart-pulse', 'stethoscope', 'car', 'plane', 'train-front', 'bike',
-  'shopping-cart', 'shopping-bag', 'gift', 'ticket', 'utensils', 'coffee', 'dumbbell', 'leaf', 'sprout', 'tree-pine',
-  'invoice', 'card', 'message', 'help', 'alarm', 'loader', 'unlock', 'keychain', 'cake', 'shop', 'cube', 'site', 'website', 'web',
-  'chart', 'graph', 'cart', 'bag', 'food', 'idea', 'robot', 'photo', 'film', 'app', 'computer', 'chat', 'email',
-  'bank', 'school', 'health', 'plant', 'tree', 'train', 'office',
+  'bell', 'session', 'drag', 'arrowUp', 'arrowDown', 'grid', 'edit', 'trash', 'archive', 'eye', 'download',
+  'refresh', 'star', 'ban', 'info', 'ask', 'more', 'keyboard', 'code', 'observe', 'history', 'lock', 'key',
+  'learning', 'skill', 'plug', 'globe', 'mail', 'pin', 'today', 'work', 'projects', 'activity', 'slash', 'house',
+  'split', 'blocks', 'shield', 'sliders-horizontal', 'chevron-right', 'chevron-down', 'x', 'funnel',
+  'triangle-alert', 'arrow-right', 'arrow-left', 'external-link', 'square', 'banknote', 'kanban', 'rows-3',
+  'receipt', 'concierge-bell', 'box', 'users', 'square-check', 'file-text', 'bot', 'grip-vertical', 'arrow-up',
+  'arrow-down', 'layout-grid', 'pencil', 'trash-2', 'rotate-cw', 'circle-question-mark', 'ellipsis', 'lightbulb',
+  'zap', 'list-todo', 'flag', 'milestone', 'target', 'calendar-days', 'calendar-check', 'hourglass', 'timer',
+  'repeat', 'circle-check', 'circle-dot', 'pause', 'rocket', 'wrench', 'package', 'truck', 'list-checks',
+  'list-ordered', 'list', 'square-kanban', 'flag-triangle-right', 'goal', 'clipboard-list', 'clipboard-check',
+  'receipt-text', 'wallet', 'landmark', 'credit-card', 'coins', 'piggy-bank', 'percent', 'calculator', 'scale',
+  'trending-up', 'trending-down', 'arrow-down-left', 'arrow-up-right', 'hand-coins', 'badge-pound-sterling',
+  'badge-dollar-sign', 'badge-euro', 'pound-sterling', 'dollar-sign', 'euro', 'chart-no-axes-column',
+  'calendar-clock', 'calendar-plus', 'calendar-x', 'calendar-range', 'alarm-clock', 'clock-alert', 'clock-arrow-up',
+  'user', 'user-plus', 'user-check', 'user-x', 'contact', 'handshake', 'briefcase', 'building', 'building-2',
+  'store', 'factory', 'loader-circle', 'lock-open', 'shield-check', 'shield-alert', 'octagon-alert', 'circle-x',
+  'circle-alert', 'circle-pause', 'circle-play', 'circle-stop', 'circle-slash', 'circle-dashed', 'circle-plus',
+  'circle-minus', 'circle', 'file', 'file-spreadsheet', 'file-image', 'file-plus', 'file-check', 'file-x',
+  'paperclip', 'folder', 'folder-open', 'image', 'files', 'mail-open', 'message-square', 'message-circle',
+  'messages-square', 'phone', 'send', 'at-sign', 'bell-off', 'reply', 'forward', 'megaphone', 'server', 'database',
+  'cloud', 'cpu', 'terminal', 'git-branch', 'git-pull-request', 'git-merge', 'git-commit-horizontal', 'hard-drive',
+  'chart-line', 'chart-column', 'chart-pie', 'gauge', 'chart-area', 'chart-bar', 'chart-no-axes-combined', 'minus',
+  'chevron-left', 'chevron-up', 'chevrons-up-down', 'arrow-up-down', 'move', 'laptop', 'smartphone', 'tags',
+  'layout-list', 'eye-off', 'upload', 'rotate-ccw', 'refresh-cw', 'ellipsis-vertical', 'map-pin', 'map', 'compass',
+  'navigation', 'bookmark', 'heart', 'thumbs-up', 'thumbs-down', 'link-2', 'hash', 'list-filter',
+  'arrow-up-narrow-wide', 'arrow-down-wide-narrow', 'cog', 'settings-2', 'log-in', 'log-out', 'menu', 'panel-left',
+  'share', 'share-2', 'printer', 'save', 'undo-2', 'redo-2', 'maximize-2', 'minimize-2', 'expand', 'shrink', 'music',
+  'video', 'camera', 'mic', 'headphones', 'book', 'book-open', 'notebook-pen', 'graduation-cap', 'heart-pulse',
+  'stethoscope', 'car', 'plane', 'train-front', 'bike', 'shopping-cart', 'shopping-bag', 'gift', 'ticket',
+  'utensils', 'coffee', 'dumbbell', 'leaf', 'sprout', 'tree-pine',
 ] as const;
+
+/** The keys of the renderer's `ALIASES` that are not names of their own, in its order. */
+const SAID = [
+  'invoice', 'card', 'message', 'help', 'alarm', 'unlock', 'keychain', 'shop', 'cube', 'site', 'website', 'web',
+  'chart', 'graph', 'cart', 'bag', 'food', 'idea', 'robot', 'photo', 'app', 'chat', 'email', 'bank', 'health',
+  'plant', 'tree', 'train', 'office',
+] as const;
+
+export const MARK_GLYPHS: readonly string[] = [...DRAWN, ...LIBRARY_GLYPHS, ...SAID];
 
 /* AS WRITTEN, NOT LOWER-CASED: the drawer looks a name up as it is spelled, so `Rocket` draws nothing and is said so. */
 const GLYPH_SET: ReadonlySet<string> = new Set<string>(MARK_GLYPHS);

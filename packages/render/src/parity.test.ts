@@ -1132,12 +1132,12 @@ for (const [name, { src, gone, kept }] of Object.entries(NOUGHTS)) {
 /* ── a row's mark is a picture ───────────────────────────────────── */
 
 test('A CARD\'S MARK THAT NAMES A PICTURE IS THE PICTURE IN BOTH RENDERERS, and never the first letter of its name', () => {
-  const block = page('```cards\nmark: Icon | title: Project\ncake | Oxbow.gg\nKiln | Kiln\nclose | Lanternfish\n```');
-  for (const opts of [{}, { icon: (name: string) => (name === 'gift' ? 'M4 20h16' : null) }]) {
+  const block = page('```cards\nmark: Icon | title: Project\nshop | Oxbow.gg\nKiln | Kiln\nclose | Lanternfish\n```');
+  for (const opts of [{}, { icon: (name: string) => (name === 'store' ? 'M4 20h16' : null) }]) {
     const [svelte, html] = both(block, opts);
     assert.equal(svelte, html);
     const marks = [...html.matchAll(/<span aria-hidden="true" class="cards-mark"( data-glyph="[^"]*")?>(.*?)<\/span>/gu)].map((m) => [m[1] ?? '', m[2]!.startsWith('<svg') ? 'svg' : m[2]]);
-    assert.deepEqual(marks, [[' data-glyph="gift"', 'icon' in opts ? 'svg' : ''], ['', 'K'], ['', 'L']], html);
+    assert.deepEqual(marks, [[' data-glyph="store"', 'icon' in opts ? 'svg' : ''], ['', 'K'], ['', 'L']], html);
   }
 });
 

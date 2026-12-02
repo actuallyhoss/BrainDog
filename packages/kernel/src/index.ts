@@ -781,6 +781,7 @@ export type { Claimed as KeyClaimed, EntityList, KeyList, ProjectList, SameList,
 export { clashes, foldPlan as sameFoldPlan, sameListOf, sameRuleOf } from './same.ts';
 export type { FoldGroup, FoldWrite, SameDecl, SameGroup } from './same.ts';
 export { isMarkGlyph, isUnknownMark } from './marks.ts';
+export { LIBRARY_GLYPHS } from './glyph-library.ts';
 export { GLYPH_LIST, glyphFault } from './glyph-names.ts';
 export { PANEL_TABLE, PANELS } from './kinds/words.ts';
 export { CEILING, CLIENT_KINDS, SCOPES, ceilingOf, DEFAULT_DAYS as TOKEN_DAYS } from './token.ts';

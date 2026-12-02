@@ -26,12 +26,12 @@ const value = <T>(r: unknown): T => {
   return x.value;
 };
 
-test('A MARK NAMES A GLYPH by the set\'s name or by a word real records use, and a control is no picture', () => {
-  for (const name of ['rocket', 'gift', 'cake', 'shop', 'home', 'key', 'invoice', ' rocket ']) {
+test('A MARK NAMES A GLYPH by the set\'s name, the library\'s or a word real records use, and a control is no picture', () => {
+  for (const name of ['rocket', 'gift', 'cake', 'shop', 'home', 'key', 'invoice', ' rocket ', 'sword', 'tb-paw', 'tbf-heart']) {
     assert.equal(isMarkGlyph(name), true, `${name} is drawn`);
     assert.equal(isUnknownMark(name), false, `${name} was counted`);
   }
-  for (const name of ['koala', 'paw', 'sword', 'dice', 'Rocket', 'constructor', 'close', 'pencil']) {
+  for (const name of ['koala', 'paw', 'tb-koala', 'Rocket', 'constructor', 'close', 'pencil', 'tb-x', 'tb-cake-cake-cake-cake-cake-cake']) {
     assert.equal(isMarkGlyph(name), false, `${name} is not drawn as a mark`);
     assert.equal(isUnknownMark(name), true, `${name} was not counted`);
   }
@@ -44,14 +44,19 @@ test('AN EMPTY MARK IS NOT AN UNKNOWN ONE: nothing was chosen, so there is nothi
   }
 });
 
-test('THE KERNEL\'S COPY IS THE RENDERER\'S SET: every glyph name and every alias, and the two answer alike', async () => {
+test('THE KERNEL\'S COPY IS THE RENDERER\'S SET: every glyph name, every library name and every alias, and the two answer alike', async () => {
   const at = (file: string): string => new URL(`../../render/src/glyphs/${file}`, import.meta.url).href;
   const names = (await import(at('names.ts'))) as { GLYPH_NAMES: ReadonlySet<string>; isMark: (name: string) => boolean };
   const aliases = (await import(at('aliases.ts'))) as { ALIASES: Readonly<Record<string, string>> };
-  const drawn = [...new Set([...names.GLYPH_NAMES, ...Object.keys(aliases.ALIASES)])].sort();
+  const catalog = (await import(at('library/catalog.ts'))) as { CATALOG: readonly (readonly [string, string, string])[] };
+  const library = (await import(at('library.ts'))) as { learnWholeLibrary: (names: Iterable<string>) => void };
+  const listed = catalog.CATALOG.flatMap(([, , n]) => n.split(' '));
+  /* THE RENDERER KNOWING EVERY NAME, as the record does, so its answer for a word nothing draws is no rather than not yet. */
+  library.learnWholeLibrary(listed.filter((n) => !names.GLYPH_NAMES.has(n)));
+  const drawn = [...new Set([...names.GLYPH_NAMES, ...listed, ...Object.keys(aliases.ALIASES)])].sort();
   assert.deepEqual([...MARK_GLYPHS].sort(), drawn, 'a glyph was added to one side and not the other');
   assert.equal(new Set(MARK_GLYPHS).size, MARK_GLYPHS.length, 'a name is listed twice');
-  for (const name of [...drawn, 'koala', 'paw', 'Rocket', '', ' cake ']) {
+  for (const name of [...drawn, 'koala', 'paw', 'tb-koala', 'Rocket', '', ' cake ', ' tb-paw ']) {
     assert.equal(isMarkGlyph(name), names.isMark(name), `${name}: the record and the drawer disagree`);
   }
 });
@@ -100,7 +105,7 @@ test('MARKS-UNKNOWN COUNTS THE ROWS OF EVERY LIST WITH AN IDENTITY whose mark na
   /* A WORD THE SET DOES NOT DRAW IS COUNTED, on every such list, by the field that list names. */
   make('things', { name: 'Driftwood', mark: 'koala' });
   make('things', { name: 'Portage', mark: 'paw' });
-  make('clients', { name: 'Marlow', badge: 'sword', mark: 'rocket' });
+  make('clients', { name: 'Marlow', badge: 'wombat', mark: 'rocket' });
   make('clients', { name: 'Fenn', badge: 'gift', mark: 'koala' });
   const gone = make('things', { name: 'Old', mark: 'dice' });
   assert.deepEqual([read().value, read().met], [4, false]);

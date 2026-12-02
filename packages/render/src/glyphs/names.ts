@@ -20,6 +20,7 @@
  */
 
 import { canonical } from './aliases.ts';
+import { libraryHas } from './library.ts';
 import type { CoreGlyph } from './core.ts';
 import type { SetGlyph } from './set.ts';
 
@@ -125,12 +126,13 @@ export const CONTROLS = [
 export const CONTROL_GLYPHS: ReadonlySet<string> = new Set<string>(CONTROLS);
 
 /**
- * Whether `name` may be a row's mark: it names a glyph, as written or through an alias, and that glyph
- * is no control under any of its names. `cake` is a mark (an alias of `gift`); `close`, `x` and `pencil`
- * are not, and neither is a word the set does not draw.
+ * Whether `name` may be a row's mark: it names a glyph, as written, through an alias or in the library
+ * (`library.ts`), and that glyph is no control under any of its names. `rocket`, `shop` (an alias of
+ * `store`) and `tb-paw` are marks; `close`, `x` and `pencil` are not, and neither is a word nothing
+ * draws. A library name whose directory has not answered yet is taken for one, as every drawer takes it.
  */
 export function isMark(name: string): boolean {
   const n = name.trim();
-  const known = GLYPH_NAMES.has(n) ? n : GLYPH_NAMES.has(canonical(n)) ? canonical(n) : null;
+  const known = GLYPH_NAMES.has(n) ? n : GLYPH_NAMES.has(canonical(n)) ? canonical(n) : libraryHas(n) !== false ? n : null;
   return known !== null && !CONTROL_GLYPHS.has(known) && !CONTROL_GLYPHS.has(canonical(known));
 }

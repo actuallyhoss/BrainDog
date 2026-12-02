@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
   import { FOLD_HIDE, FOLD_SHOW, counted, inline, sectionTone, text, type Block, type RenderOptions } from '../src/index.ts';
-  import { glyphPath, glyphWaits } from '../src/inline.ts';
+  import { glyphPaint, glyphPath, glyphWaits } from '../src/inline.ts';
   import Text from './Text.svelte';
 
   let { block, opts = {} }: { block: Block; opts?: RenderOptions } = $props();
@@ -46,7 +46,7 @@
               stroke="currentColor"
               stroke-width="1.75"
               stroke-linecap="round"
-              stroke-linejoin="round"><path {d} /></svg
+              stroke-linejoin="round"><path {d} {...glyphPaint(glyph)} /></svg
             >{/if}</span
         >{/if}<Text
         nodes={inline(block.heading, opts)}

@@ -11,7 +11,7 @@
 -->
 <script lang="ts">
   import { MISSING, hrefFor, inline, text, type Block, type RenderOptions } from '../src/index.ts';
-  import { glyphPath } from '../src/inline.ts';
+  import { glyphPaint, glyphPath } from '../src/inline.ts';
   import { LINKS_NONE, linkPlan } from '../src/links.ts';
   import Text from './Text.svelte';
 
@@ -21,8 +21,8 @@
 </script>
 
 <!-- A GLYPH AS `glyphSvg` IN `src/html.ts` DRAWS ONE: one 24 box, stroked in the words' colour. -->
-{#snippet art(d: string)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-    ><path {d}></path></svg
+{#snippet art(d: string, name: string)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+    ><path {d} {...glyphPaint(name)}></path></svg
   >{/snippet}
 
 {#if lines.length === 0}
@@ -34,11 +34,11 @@
       {@const d = l.icon ? glyphPath(l.icon, opts) : null}
       {@const chevron = l.icon && l.inApp ? glyphPath('chevron-right', opts) : null}
       <li class="item"
-        >{#if l.icon}<span class="link-well" aria-hidden="true">{#if d}{@render art(d)}{/if}</span>{/if}{#if l.href}<a class="item-title" href={hrefFor(opts, l.href)} rel={l.away ? 'noreferrer' : undefined}>{words}</a
+        >{#if l.icon}<span class="link-well" aria-hidden="true">{#if d}{@render art(d, l.icon)}{/if}</span>{/if}{#if l.href}<a class="item-title" href={hrefFor(opts, l.href)} rel={l.away ? 'noreferrer' : undefined}>{words}</a
           >{:else}<span class="item-title">{words}</span>{/if}{#if l.host}<span class="item-detail link-host">{l.host}</span
           >{/if}{#if l.note}<span class="item-meta link-note"><Text nodes={inline(l.note, opts)} {opts} /></span>{/if}{#if chevron}<span
             class="link-chevron"
-            aria-hidden="true">{@render art(chevron)}</span
+            aria-hidden="true">{@render art(chevron, 'chevron-right')}</span
           >{/if}</li
       >
     {/each}

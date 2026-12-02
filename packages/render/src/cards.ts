@@ -7,6 +7,7 @@
 
 import { canonical } from './glyphs/aliases.ts';
 import { CONTROL_GLYPHS, GLYPH_NAMES, isMark } from './glyphs/names.ts';
+import { libraryHas } from './glyphs/library.ts';
 
 /**
  * What a column IS on a card. Closed, because each one is drawn differently.
@@ -394,12 +395,14 @@ export function markOf(value: string, title?: string): string | null {
   /* `Cake` and `Close` are the picture's name with a capital, as the kernel reads them, and never a "C". `Kiln` names no picture. */
   const v =
     [trimmed.slice(0, 1).toLowerCase() + trimmed.slice(1), trimmed.toLowerCase()].find(
-      (c) => c !== trimmed && ICON_WORD.test(c) && (GLYPH_NAMES.has(c) || canonical(c) !== c),
+      (c) => c !== trimmed && ICON_WORD.test(c) && (GLYPH_NAMES.has(c) || canonical(c) !== c || libraryHas(c) === true),
     ) ?? trimmed;
   const named = (): string | null => (title === undefined ? null : initialOf(title));
   if (!v || CONTROL_GLYPHS.has(v) || CONTROL_GLYPHS.has(canonical(v))) return named();
   if (ICON_WORD.test(v)) {
-    const glyph = GLYPH_NAMES.has(v) ? v : GLYPH_NAMES.has(canonical(v)) ? canonical(v) : null;
+    /* A LIBRARY NAME NOT YET ANSWERED IS A PICTURE ARRIVING (`libraryHas` is `null`): drawn empty for a moment, never
+       as the letter of a word that is about to be a picture. */
+    const glyph = GLYPH_NAMES.has(v) ? v : GLYPH_NAMES.has(canonical(v)) ? canonical(v) : libraryHas(v) !== false ? v : null;
     return glyph !== null && isMark(glyph) ? glyph : named();
   }
   const first = [...v][0]!;
@@ -423,7 +426,7 @@ const firstGrapheme = (v: string): string => {
 
 /** The glyph a mark from `markOf` draws, or null when the mark is a letter. Every glyph name is longer than one letter. */
 export const markGlyphOf = (mark: string | null): string | null =>
-  mark !== null && mark.length > 1 && GLYPH_NAMES.has(mark) ? mark : null;
+  mark !== null && mark.length > 1 && (GLYPH_NAMES.has(mark) || libraryHas(mark) !== false) ? mark : null;
 
 /**
  * What a host says about the run a card is for, when the block's rows are runs (`sessions.live`): the run as it signs

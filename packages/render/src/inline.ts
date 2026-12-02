@@ -16,6 +16,7 @@
 import { MISSING, TYPED, formatTyped, magnitudeOf, type TypedForm } from './format.ts';
 import { canonical } from './glyphs/aliases.ts';
 import { GLYPH_NAMES } from './glyphs/names.ts';
+import { isFilledGlyph, libraryHas } from './glyphs/library.ts';
 
 export type Inline =
   | { type: 'text'; text: string }
@@ -102,15 +103,25 @@ export type InlineOptions = {
  * The name a glyph is drawn by, for a name a document wrote, or `null` when there is no such glyph.
  *
  * THE NAME AS WRITTEN WINS when the set holds it, so `home` stays the app's own drawing rather than
- * becoming the core's `house`; only a name the set does not hold is looked up as an alias. Both steps
- * ask a `Set` and an `Object.hasOwn`, never `in`, so `constructor` is no glyph at all.
+ * becoming the core's `house`; only a name the set does not hold is looked up as an alias, and then in
+ * the library (`glyphs/library.ts`), where a name whose directory has not answered yet is taken for a
+ * glyph still arriving. Each step asks a `Set` or a `Map` and an `Object.hasOwn`, never `in`, so
+ * `constructor` is no glyph at all.
  */
 export function glyphName(name: string): string | null {
   const n = name.trim();
   if (GLYPH_NAMES.has(n)) return n;
   const alias = canonical(n);
-  return GLYPH_NAMES.has(alias) ? alias : null;
+  if (GLYPH_NAMES.has(alias)) return alias;
+  return libraryHas(n) === false ? null : n;
 }
+
+/**
+ * The paint a glyph's one path takes beside the drawer's stroke: Tabler's filled icons (`tbf-`) are shapes to fill,
+ * every other glyph a line. Spread onto the `<path>`, whose own attributes win over its `<svg>`'s.
+ */
+export const glyphPaint = (name: string): { fill?: 'currentColor'; stroke?: 'none' } =>
+  isFilledGlyph(name) ? { fill: 'currentColor', stroke: 'none' } : {};
 
 /**
  * The path data to draw `name` with, or `null` when it names no glyph or the host has no drawing for

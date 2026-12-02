@@ -11,6 +11,11 @@
     "./svelte": "./svelte/index.ts",
     "./glyphs": "./src/glyphs/index.ts",
     "./glyphs/names": "./src/glyphs/names.ts",
+    "./glyphs/library": "./src/glyphs/library.ts",
+    "./glyphs/library-load": "./src/glyphs/library-load.ts",
+    "./glyphs/catalog": "./src/glyphs/library/catalog.ts",
+    "./glyphs/words": "./src/glyphs/library/words.ts",
+    "./glyphs/suggest": "./src/glyphs/suggest.ts",
     "./widget-compose": "./src/widget-compose.ts",
     "./kinds-for": "./src/kinds-for.ts",
     "./drawers-wait": "./svelte/drawers-wait.svelte.ts"
@@ -23,7 +28,9 @@
     "exports": {
       ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
       "./glyphs": { "types": "./dist/glyphs/index.d.ts", "default": "./dist/glyphs/index.js" },
-      "./glyphs/names": { "types": "./dist/glyphs/names.d.ts", "default": "./dist/glyphs/names.js" }
+      "./glyphs/names": { "types": "./dist/glyphs/names.d.ts", "default": "./dist/glyphs/names.js" },
+      "./glyphs/library": { "types": "./dist/glyphs/library.d.ts", "default": "./dist/glyphs/library.js" },
+      "./glyphs/suggest": { "types": "./dist/glyphs/suggest.d.ts", "default": "./dist/glyphs/suggest.js" }
     }
   },
   "files": ["dist", "src/glyphs/NOTICE"],

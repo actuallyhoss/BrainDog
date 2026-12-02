@@ -9,7 +9,7 @@
   import { MISSING, holeLabel, hrefFor } from '../src/index.ts';
   /* From the module and not the root, because it is the drawers' shared question and not something a
      host asks: the host answers `opts.icon` and never calls this. */
-  import { glyphPath } from '../src/inline.ts';
+  import { glyphPaint, glyphPath } from '../src/inline.ts';
   /* A typed amount is the one writer's where the host says the record's home, as `renderInline` draws it. */
   import { typedText } from '../src/html.ts';
   import Self from './Text.svelte';
@@ -78,7 +78,7 @@
         stroke="currentColor"
         stroke-width="1.75"
         stroke-linecap="round"
-        stroke-linejoin="round"><path {d} /></svg
+        stroke-linejoin="round"><path {d} {...glyphPaint(node.name)} /></svg
       >{:else}<span class="glyph-inline" data-glyph={node.name} role="img" aria-label={node.name}></span>{/if}
   {:else if node.type === 'unresolved'}<span class="unresolved">{node.text}</span>{/if}
 {/each}

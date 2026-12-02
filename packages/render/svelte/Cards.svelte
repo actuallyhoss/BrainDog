@@ -31,7 +31,7 @@
   } from '../src/index.ts';
   /* From the module and not the root, which does not export it: the word is this drawer's and `html.ts`'s alone. */
   import { CARDS_NEXT, RUN_OPEN, cardTrend, helpersOf, isDimmed, markGlyphOf, runFaceOf, runMarkOf, type Helpers, type RunCell, type RunFace } from '../src/cards.ts';
-  import { cellNamesNothing, glyphPath, glyphWaits } from '../src/inline.ts';
+  import { cellNamesNothing, glyphPaint, glyphPath, glyphWaits } from '../src/inline.ts';
   import { hueOf } from '../src/cards.ts';
   import { pictureSrc } from '../src/gallery.ts';
   import { hrefFor, runSlotStyle, trendNewest, written } from '../src/html.ts';
@@ -357,7 +357,7 @@
   <!-- AS MANY COLUMNS AS FIT, AND NEVER MORE THAN THERE ARE CARDS (`cardsCount`), so three cards fill the row. -->
   <ul class="cards-grid" data-cards={cardsCount(drawnCards.length)}>
     {#each drawnCards as r, n (cardKeys[n])}
-      {@const mark = L.mark >= 0 ? markOf(said(r, L.mark), said(r, L.name)) : null}
+      {@const mark = L.mark >= 0 ? (void landed, markOf(said(r, L.mark), said(r, L.name))) : null}
       {@const markGlyph = markGlyphOf(mark)}
       {@const run = L.name >= 0 || L.who >= 0 ? runFaceOf(said(r, L.nameIsWho ? L.name : L.who), opts.runs?.[n], isQuiet(L, r.cells)) : null}
       {@const face = L.nameIsWho ? initialOf(said(r, L.name)) : null}
@@ -407,7 +407,7 @@
                     stroke="currentColor"
                     stroke-width="1.75"
                     stroke-linecap="round"
-                    stroke-linejoin="round"><path {d}></path></svg
+                    stroke-linejoin="round"><path {d} {...glyphPaint(markGlyph)}></path></svg
                   >{/if}{:else}{mark}{/if}</span
             >
           {:else if L.nameIsWho && run}{@render runFace(run)}

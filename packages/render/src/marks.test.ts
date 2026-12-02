@@ -29,16 +29,16 @@ test('A GLYPH IS THE MARK, by its own name', () => {
   assert.equal(markGlyphOf(markOf('music', 'Lanternfish')), 'music');
 });
 
-test('AN ALIAS IS THE MARK, drawn as the glyph it stands for: cake is the gift', () => {
-  assert.equal(canonical('cake'), 'gift');
-  assert.equal(markOf('cake', 'Oxbow.gg'), 'gift');
-  assert.equal(markOf('shop', 'Quietcart'), 'store');
+test('AN ALIAS IS THE MARK, drawn as the glyph it stands for: shop is the store', () => {
+  assert.equal(canonical('shop'), 'store');
+  assert.equal(markOf('shop', 'Oxbow.gg'), 'store');
+  assert.equal(markOf('chart', 'Quietcart'), 'chart-column');
   assert.equal(markOf('site', 'Harbour site'), 'globe');
   assert.equal(markOf('cube', 'Harbour'), 'box');
 });
 
 test("A PICTURE'S NAME WITH A CAPITAL IS STILL THE PICTURE, never its first letter", () => {
-  assert.equal(markOf('Cake', 'Oxbow.gg'), 'gift');
+  assert.equal(markOf('Shop', 'Oxbow.gg'), 'store');
   assert.equal(markOf('Music', 'Lanternfish'), 'music');
   assert.equal(markOf('Close', 'Oxbow.gg'), 'O');
   assert.equal(markOf(' Pencil '), null);
@@ -132,19 +132,19 @@ const marks = (html: string): string[] =>
     m[0].replace(/\s+/gu, ' '),
   );
 
-const CARDS = '```cards\ntitle | mark: Picture\nOxbow.gg | cake\nBrainDog | paw\nLanternfish | music\nKiln | close\nStudio | Kiln\n```';
+const CARDS = '```cards\ntitle | mark: Picture\nOxbow.gg | shop\nBrainDog | paw\nLanternfish | music\nKiln | close\nStudio | Kiln\n```';
 
 test("BOTH DRAWERS DRAW THE SAME MARKS: the picture where it names one, else the title's letter", () => {
   /* A card grid is a page's block, never one written in a note's fence, so it is read as a page reads it. */
   const [block] = parse(CARDS, { page: true });
   assert.equal(block?.type, 'block');
   if (block?.type !== 'block') return;
-  const opts = { icon: (name: string) => (name === 'gift' || name === 'music' ? 'M4 4h16v16H4z' : null) };
+  const opts = { icon: (name: string) => (name === 'store' || name === 'music' ? 'M4 4h16v16H4z' : null) };
   const html = marks(toHTML([block], opts));
   const svelte = marks(render(Block, { props: { block, opts } }).body);
   assert.equal(html.length, 5);
   assert.deepEqual(svelte, html);
-  assert.match(html[0]!, /data-glyph="gift".*<path d="M4 4h16v16H4z"><\/path>/u);
+  assert.match(html[0]!, /data-glyph="store".*<path d="M4 4h16v16H4z"><\/path>/u);
   assert.match(html[1]!, />B<\/span>$/u);
   assert.match(html[2]!, /data-glyph="music"/u);
   assert.match(html[3]!, />K<\/span>$/u);
@@ -159,11 +159,11 @@ test('A CELL NAMING A PROJECT IS SAID IN THE CARD\'S META LINE: "on", the projec
     everywhere: 'Everywhere',
     glyph: null,
     marks: new Map([
-      ['Oxbow.gg', { mark: 'cake', hue: 20 }],
+      ['Oxbow.gg', { mark: 'shop', hue: 20 }],
       ['BrainDog', { mark: 'paw', hue: 200 }],
     ]),
   };
-  const opts = { scope, icon: (name: string) => (name === 'gift' ? 'M4 4h16v16H4z' : null) };
+  const opts = { scope, icon: (name: string) => (name === 'store' ? 'M4 4h16v16H4z' : null) };
   const body = render(Block, { props: { block, opts } }).body.replace(/<!--[\s\S]*?-->/gu, '');
   const lines = [...body.matchAll(/<p class="cards-scope[^"]*">(.*?)<\/p>/gu)].map((m) => m[1]!);
   assert.equal(lines.length, 3);

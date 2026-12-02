@@ -53,7 +53,7 @@
     timelineTitle,
     timelineUnder,
   } from '../../src/timeline.ts';
-  import { glyphName, glyphPath, glyphWaits } from '../../src/inline.ts';
+  import { glyphName, glyphPaint, glyphPath, glyphWaits } from '../../src/inline.ts';
   import { rowAt, rowKey, rowKeys } from '../../src/cursor.ts';
   import Lazy from '../Lazy.svelte';
   import Feed from '../Feed.svelte';
@@ -384,7 +384,7 @@
                 stroke="currentColor"
                 stroke-width="1.75"
                 stroke-linecap="round"
-                stroke-linejoin="round"><path d={art}></path></svg
+                stroke-linejoin="round"><path d={art} {...glyphPaint((own ?? look?.glyph) ?? '')}></path></svg
               >{:else}{chip.unfiled ? '?' : chip.letter}{/if}</span
           >
           <span class="item-title"

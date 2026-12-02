@@ -77,7 +77,6 @@ export const SPELLINGS = {
   message: 'message-square',
   help: 'circle-question-mark',
   alarm: 'alarm-clock',
-  loader: 'loader-circle',
   unlock: 'lock-open',
   /* The Keychain's own name for the shield `vault` draws, kept beside it so an old mark still draws. */
   keychain: 'shield',
@@ -85,14 +84,15 @@ export const SPELLINGS = {
 
 /**
  * THE WORDS REAL RECORDS GIVE A ROW AS ITS MARK, where the set draws the thing under another name. Read
- * from the marks records hold (the owner's projects among them: `cake`, `shop`, `cube`, `site`, `chart`),
- * so a project shows its picture rather than a letter. A word with no fair picture in the set (`paw`,
- * `koala`, `sword`, `dice`) has no entry: the row shows the first letter of its own name instead, which
- * says more than a picture of something else.
+ * from the marks records hold (`shop`, `cube`, `site`, `chart`), so a project shows its picture rather
+ * than a letter. A word with no fair picture (`koala`) has no entry: the row shows the first letter of
+ * its own name instead, which says more than a picture of something else.
+ *
+ * NEVER A NAME THE LIBRARY DRAWS (`library.ts`). The name as written wins, so once the library drew a
+ * cake, a film, a computer, a school and a loader of their own, the words that stood them in for a gift,
+ * a video, a laptop, a cap and a circle went. `glyphs.test.ts` holds every key here to that.
  */
 export const MARK_WORDS = {
-  /* A cake is a celebration first; the set has no cake, and the wrapped gift is the nearest picture. */
-  cake: 'gift',
   shop: 'store',
   cube: 'box',
   site: 'globe',
@@ -106,13 +106,10 @@ export const MARK_WORDS = {
   idea: 'lightbulb',
   robot: 'bot',
   photo: 'image',
-  film: 'video',
   app: 'smartphone',
-  computer: 'laptop',
   chat: 'message-circle',
   email: 'mail',
   bank: 'landmark',
-  school: 'graduation-cap',
   health: 'heart-pulse',
   plant: 'sprout',
   tree: 'tree-pine',

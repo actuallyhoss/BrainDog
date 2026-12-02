@@ -12,7 +12,7 @@
 -->
 <script lang="ts">
   import { TONES, valueWord, type Block, type RenderOptions } from '../../src/index.ts';
-  import { glyphPath, inline } from '../../src/inline.ts';
+  import { glyphPaint, glyphPath, inline } from '../../src/inline.ts';
   import { drawnRows, emptied } from '../../src/html.ts';
   import Text from '../Text.svelte';
 
@@ -41,7 +41,7 @@
             stroke="currentColor"
             stroke-width="1.75"
             stroke-linecap="round"
-            stroke-linejoin="round"><path {d} /></svg
+            stroke-linejoin="round"><path {d} {...glyphPaint(row.cells[0] ?? '')} /></svg
           >{/if}</span
       >
       <span class="pill-figure num"><Text nodes={inline(row.cells[1] ?? '', opts)} {opts} /></span>

@@ -25,6 +25,7 @@ import { SPARKLINE_POINT, TONES, sectionTone, type KindSpec } from './kinds.ts';
 import { kindSpec } from './kind-spec.ts';
 import { cellNamesNothing, inline, magnitudeOfCell, text as plain, type Inline, type InlineOptions } from './inline.ts';
 import { glyphPath } from './inline.ts';
+import { isFilledGlyph } from './glyphs/library.ts';
 import { MISSING, barFigure, barFigures, day, figureChars, headlineFigure, leadingCode, symbolFigure, symbolText, valueWord } from './format.ts';
 import { CARDS_NEXT, CARDS_NONE, cardsCount, helpersOf, type Helpers, FOLD_HIDE, FOLD_SHOW, RUN_OPEN, TREND, agentMarkFill, cardLayout, cardTrend, counted, type AgentMark, initialOf, isDimmed, isQuiet, markGlyphOf, markOf, ringDash, ringOf, runFaceOf, runMarkOf, runTokens, trendOf, trendAhead, trendKept, TREND_TODAY, TREND_WAIT, type RunCell, type RunFace } from './cards.ts';
 import { FEED_DAY, FEED_EARLIER, feedBurst, feedCasedNodes, feedFold, feedNew, feedPlan } from './feed.ts';
@@ -264,8 +265,10 @@ const magnitude = (v: number): string => Math.max(0, Math.min(1, v)).toFixed(2);
  * text and the slot's size in a slot, because a literal size is how a glyph stops following the type.
  * `Text.svelte`, `Section.svelte` and `p/Inline.svelte` draw the same element with the same attributes.
  */
-const glyphSvg = (d: string, attrs = ''): string =>
-  `<svg${attrs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${escape(d)}"></path></svg>`;
+const glyphSvg = (d: string, attrs = '', name = ''): string =>
+  `<svg${attrs} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${escape(d)}"${
+    isFilledGlyph(name) ? ' fill="currentColor" stroke="none"' : ''
+  }></path></svg>`;
 
 /**
  * A glyph slot's drawing, or nothing: the host's art for a name the set holds, else the slot stays
@@ -275,7 +278,7 @@ const glyphSvg = (d: string, attrs = ''): string =>
  */
 const slotArt = (name: string, o: RenderOptions): string => {
   const d = glyphPath(name, o);
-  return d ? glyphSvg(d) : '';
+  return d ? glyphSvg(d, '', name) : '';
 };
 
 /**
@@ -334,7 +337,7 @@ function renderInline(nodes: Inline[], opts: RenderOptions): string {
           // art it is the same named span with nothing in it, so the words around it never move.
           const d = glyphPath(n.name, opts);
           const named = ` class="glyph-inline" role="img" aria-label="${escape(n.name)}"`;
-          return d ? glyphSvg(d, named) : `<span class="glyph-inline" data-glyph="${escape(n.name)}" role="img" aria-label="${escape(n.name)}"></span>`;
+          return d ? glyphSvg(d, named, n.name) : `<span class="glyph-inline" data-glyph="${escape(n.name)}" role="img" aria-label="${escape(n.name)}"></span>`;
         }
         case 'unresolved':
           return `<span class="unresolved">${escape(n.text)}</span>`;
@@ -1330,7 +1333,7 @@ function cards(b: Block, o: RenderOptions & { runs?: readonly (RunCell | null)[]
       const nameMark = L.nameIsWho ? markFor(o, said(r, L.name)) : null;
       const lead = mark
         ? `<span class="cards-mark"${markGlyph ? ` data-glyph="${escape(markGlyph)}"` : ''} aria-hidden="true">${
-            markGlyph ? ((d) => (d ? glyphSvg(d, ' width="100%" height="100%"') : ''))(glyphPath(markGlyph, o)) : escape(mark)
+            markGlyph ? ((d) => (d ? glyphSvg(d, ' width="100%" height="100%"', markGlyph) : ''))(glyphPath(markGlyph, o)) : escape(mark)
           }</span>`
         : L.nameIsWho && run
           ? runFaceHtml(run, o)
@@ -2254,7 +2257,7 @@ function links(b: Block, o: RenderOptions): string {
          well that stays in this BrainDog ends in a chevron, as a settings row does. The well is drawn for a glyph
          the host has no art for, empty, so the titles still line up; the chevron only with the host's art. */
       const d = l.icon ? glyphPath(l.icon, o) : null;
-      const well = l.icon ? `<span class="link-well" aria-hidden="true">${d ? glyphSvg(d) : ''}</span>` : '';
+      const well = l.icon ? `<span class="link-well" aria-hidden="true">${d ? glyphSvg(d, '', l.icon) : ''}</span>` : '';
       const chevron = l.icon && l.inApp ? glyphPath('chevron-right', o) : null;
       const end = chevron ? `<span class="link-chevron" aria-hidden="true">${glyphSvg(chevron)}</span>` : '';
       return `<li class="item">${well}${title}${host}${note}${end}</li>`;

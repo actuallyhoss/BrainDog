@@ -4,7 +4,7 @@
   ledger's chip waits on it; a host with no drawing keeps the first letter. Decoration only: the row says the name.
 -->
 <script lang="ts">
-  import { glyphPath, glyphWaits } from '../../src/inline.ts';
+  import { glyphPaint, glyphPath, glyphWaits } from '../../src/inline.ts';
   import type { RenderOptions } from '../../src/index.ts';
 
   let { glyph, slot, letter = '', opts = {} }: { glyph: string; slot: string | null; letter?: string; opts?: RenderOptions } = $props();
@@ -18,6 +18,6 @@
 
 <span class="item-chip part-chip" data-slot={slot ?? undefined} aria-hidden="true"
   >{#if d}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
-      ><path {d}></path></svg
+      ><path {d} {...glyphPaint(glyph)}></path></svg
     >{:else}{letter}{/if}</span
 >
