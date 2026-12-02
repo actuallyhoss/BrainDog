@@ -23,7 +23,8 @@
 
 import { SPARKLINE_POINT, TONES, sectionTone, type KindSpec } from './kinds.ts';
 import { recapHTML, type HtmlKit, type RecapHost } from './recap.ts';
-import { isRecapKind } from './recap-kinds.ts';
+import { isPlanKind, isRecapKind } from './recap-kinds.ts';
+import { planHTML } from './plan.ts';
 import { kindSpec } from './kind-spec.ts';
 import { cellNamesNothing, inline, magnitudeOfCell, text as plain, type Inline, type InlineOptions } from './inline.ts';
 import { glyphPath } from './inline.ts';
@@ -465,6 +466,8 @@ const recapKit = (o: RenderOptions): HtmlKit => ({ escape, words: (s) => renderI
 
 function panel(b: Block, o: RenderOptions): string {
   /* A RECAP'S BLOCK IS ITS OWN DRAWING, laid out from one plan with `svelte/Recap.svelte` (`src/recap.ts`). */
+  /* A PLAN'S OWN KINDS ARE DRAWN BY `plan.ts`, in the recap's frame and words. */
+  if (isPlanKind(b.kind)) return planHTML(b.kind, b, recapKit(o), o);
   if (isRecapKind(b.kind)) return recapHTML(b.kind, b, recapKit(o), o);
   if (b.kind === 'section') return section(b, o);
   if (b.kind === 'capture') return capture(b, o);

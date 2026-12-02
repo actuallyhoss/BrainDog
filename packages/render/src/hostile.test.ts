@@ -204,7 +204,7 @@ test('NO VALUE A RECAP WAS SENT BECOMES MARKUP, in any of its kinds', () => {
     assert.equal(html.includes(BROKE_OUT), false, `${kind} let a value out of its attribute`);
     drew += 1;
   }
-  assert.equal(drew, 10);
+  assert.equal(drew, 17);
 });
 
 /**

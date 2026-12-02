@@ -72,6 +72,13 @@ export const KIND_LINES: Readonly<Record<Kind, KindLine>> = {
   next: { for: "what's next, grouped by who has to act, ticked where Work ticks it", cells: 'parts: groups of tasks and questions by handle, or lines', reads: 'the tasks and questions it names' },
   dates: { for: 'the days that matter, to scale', cells: 'parts: a day and what happens on it' },
   provenance: { for: 'what a recap was read from, and what nobody checked yet', cells: 'read, unchecked, read_at' },
+  decisions: { for: "a plan's numbered decisions, each answered in place and replaced, never edited", cells: 'parts: n, call, says, why, unless, ask, replaces', reads: 'the questions it names' },
+  stages: { for: "a plan's stages on a road to scale, each with what it passes on and its go-or-stop day", cells: 'parts: name, on, marks, what, fail, picture', reads: 'the figures its marks read' },
+  costs: { for: 'what a plan costs, each part a range from low to high, with the whole', cells: 'parts: label, low, high; whole; where it was read' },
+  risks: { for: 'how a plan could fail, the first sign of it and what happens then', cells: 'parts: text, sign, then' },
+  leftout: { for: 'what a plan leaves out, and why', cells: 'parts: the lines, each with why' },
+  unknowns: { for: 'what a plan has not settled yet, and by when', cells: 'parts: text, why, ask, by', reads: 'the questions it names' },
+  carried: { for: 'what carried over from the plan before: changed, moved, dropped, new or kept', cells: 'parts: how, was, now; also' },
 };
 
 /** The ten lines of what to reach for, in the order a page is usually built. */

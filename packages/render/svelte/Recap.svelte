@@ -5,7 +5,7 @@
   light and in dark (`packages/skin/kinds/recap.css`).
 
   What a reader can do on the page (answer an ask, tick a step) is the host's to say (`opts.recap`): with nothing
-  handed, the page is drawn as printed.
+  handed, the page is drawn as printed. A plan's own kinds are drawn by `Plan.svelte`, in the same frame.
 -->
 <script lang="ts">
   import { inline } from '../src/inline.ts';
@@ -37,6 +37,7 @@
   import Compare from './recap/Compare.svelte';
   import Shots from './recap/Shots.svelte';
   import Next from './recap/Next.svelte';
+  import Plan from './Plan.svelte';
 
   let { block, opts = {} }: { block: Block; opts?: RenderOptions } = $props();
 
@@ -107,5 +108,5 @@
             </ul>{:else}<p class="pg-none">{RECAP_WORDS.nothingUnchecked}</p>{/if}
         </div></section
       ></div
-    >{/if}
+    >{:else}<Plan {block} {opts} />{/if}
 {/if}

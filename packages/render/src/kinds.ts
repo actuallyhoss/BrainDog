@@ -1,5 +1,5 @@
 /**
- * The eight primitives, the fifty-three kinds, and the four intent words.
+ * The eight primitives, the sixty kinds, and the four intent words.
  *
  * A block set is a SYSTEM, not a catalogue. Every kind draws from the same eight primitives and the
  * same tokens, and no kind introduces a colour, a font or a spacing value (05 §1).
@@ -373,6 +373,17 @@ const TABLE = {
   next: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'plan' },
   dates: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'plan' },
   provenance: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
+  /* THE KINDS ONLY A PLAN IS WRITTEN IN (the kernel's `kinds/plan.ts`, drawn from `src/plan.ts` in the recap's frame):
+     page-only and on the panel for the same reasons. The numbered decisions he answers in place, the stages on a road
+     to scale with what each passes on, what it costs as ranges, how it could fail, what is left out, what is still
+     open, and what carried over from the plan before. */
+  decisions: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'list' },
+  stages: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'plan' },
+  costs: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'figure' },
+  risks: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
+  leftout: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
+  unknowns: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'list' },
+  carried: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
 } as const satisfies Record<string, KindSpec>;
 
 export type Kind = keyof typeof TABLE;

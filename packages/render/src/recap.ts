@@ -53,6 +53,11 @@ export type RecapHost = {
   answer?: (ref: string, key: string) => Promise<boolean>;
   /** Ticks or unticks a task named on the page. Resolves true when the record took it. */
   tick?: (ref: string, row: RecapRow, done: boolean) => Promise<boolean>;
+  /**
+   * Answers one decision of a plan (`src/plan.ts`): agree, change with his words, or `null` to take the answer back.
+   * `ask` is the question the decision is, with the way his answer picks, where it is one. Resolves true when kept.
+   */
+  decide?: (n: number, word: 'agree' | 'change' | null, said: string | null, ask: { ref: string; key: string } | null) => Promise<boolean>;
 };
 
 export type RecapOptions = InlineOptions & { recap?: RecapHost };
@@ -193,7 +198,7 @@ export function readWords(iso: string, o: InlineOptions): string {
 /** A part's heading over its tile: the words, a count beside them, a link at the end, a line under them. */
 export type RecapHead = { heading: string; count: string | null; body: string | null; work: string | null } | null;
 
-function headOf(r: Raw, count: string | null = null, work: string | null = null): RecapHead {
+export function headOf(r: Raw, count: string | null = null, work: string | null = null): RecapHead {
   const heading = str(r.heading);
   return heading === null ? null : { heading, count, body: str(r.body), work };
 }
@@ -216,7 +221,7 @@ export type Shot = { src: string | null; alt: string; label: string | null; capt
 
 const SHAPE_RATIO: Record<Shape, string> = { phone: '9/16', wide: '16/10' };
 
-function shotOf(v: unknown, o: RecapOptions, shape: Shape, label: unknown = null, caption: unknown = null): Shot | null {
+export function shotOf(v: unknown, o: RecapOptions, shape: Shape, label: unknown = null, caption: unknown = null): Shot | null {
   if (!isObject(v) || typeof v.sha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(v.sha256)) return null;
   const w = typeof v.width === 'number' && v.width > 0 ? Math.round(v.width) : 0;
   const h = typeof v.height === 'number' && v.height > 0 ? Math.round(v.height) : 0;
@@ -415,7 +420,7 @@ export type Ask = {
 
 export const askAnchor = (ref: string): string => `pg-ask-${anchorSafe(ref)}`;
 
-function askOf(ref: string, x: Raw | undefined, o: InlineOptions): Ask | null {
+export function askOf(ref: string, x: Raw | undefined, o: InlineOptions): Ask | null {
   if (!x || x.kind !== 'ask') return null;
   const options = list(x.options).flatMap((p) => (isObject(p) && typeof p.key === 'string' ? [{ key: p.key, label: String(p.label ?? p.key), rec: p.recommended === true }] : []));
   /* ONE WAY IS THE RED ONE: the recommended, else the first, as Work draws an ask. */
@@ -687,7 +692,7 @@ const attrTone = (t: Tone | 'mute' | null): string => (t ? ` data-tone="${t}"` :
 const idAttr = (k: HtmlKit, id: string | null): string => (id ? ` id="${k.escape(id)}"` : '');
 const gl = (k: HtmlKit, name: string, cls = 'pg-gl'): string => `<span class="${cls}" aria-hidden="true">${k.glyph(name)}</span>`;
 
-function headHTML(h: RecapHead, k: HtmlKit): string {
+export function headHTML(h: RecapHead, k: HtmlKit): string {
   if (h === null) return '';
   const count = h.count ? `<span class="n">${k.escape(h.count)}</span>` : '';
   const work = h.work ? `<a class="pg-hl" href="${k.escape(h.work)}">${k.escape(RECAP_WORDS.openWork)}${gl(k, RECAP_GLYPHS.open)}</a>` : '';
@@ -761,7 +766,7 @@ function shotHTML(s: Shot, shape: Shape, k: HtmlKit): string {
   return `<figure class="pg-shot">${th}${s.caption ? `<figcaption>${k.escape(s.caption)}</figcaption>` : ''}</figure>`;
 }
 
-function foldHTML(label: string, body: string, k: HtmlKit): string {
+export function foldHTML(label: string, body: string, k: HtmlKit): string {
   return `<details class="pg-fold"><summary class="pg-more">${gl(k, RECAP_GLYPHS.fold)}<span class="pg-ml">${k.escape(label)}</span><span class="pg-fl">${k.escape(RECAP_WORDS.fewer)}</span></summary>${body}</details>`;
 }
 
@@ -944,5 +949,8 @@ export function recapHTML(kind: string, block: object, k: HtmlKit, o: RecapOptio
       return datesHTML(r, k, o);
     case 'provenance':
       return provenanceHTML(r, k, o);
+    default:
+      /* A plan's own kinds are drawn by `plan.ts` (`html.ts` sends them there). */
+      return '';
   }
 }

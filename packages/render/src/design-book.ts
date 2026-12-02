@@ -148,6 +148,14 @@ const EXAMPLES: Readonly<Record<Exclude<Kind, (typeof SHEET_KINDS)[number]>, str
   next: null,
   dates: null,
   provenance: null,
+  /* A PLAN'S OWN KINDS ARE SENT THE SAME WAY, and their examples are what is sent too. */
+  decisions: null,
+  stages: null,
+  costs: null,
+  risks: null,
+  leftout: null,
+  unknowns: null,
+  carried: null,
 };
 
 const decomment = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//gu, '');

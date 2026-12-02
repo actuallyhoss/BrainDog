@@ -273,16 +273,16 @@ export default function closedLists(
    * a parser of English, and it does not try to catch every phrasing (`kinds.ts`'s own "Twenty-five,
    * counted." names no word "kind" at all and this gate cannot see it either).
    *
-   * NUMBER WORDS ONLY GO TO FIFTY-NINE. The block kinds passed forty with `kpis` (forty-one) and fifty with the
-   * kinds a recap is written in (fifty-three), and the largest spelled-out count of anything else called "kinds"
-   * anywhere in the corpus is `event-kinds`' own thirty-nine, a different list entirely. The fifties cover every
-   * real sentence without this table pretending to parse English numbers in general. A word past the table is not
-   * missed quietly: `fifty-three` was read as `three` at the hyphen until the fifties were added, and said as wrong.
+   * NUMBER WORDS ONLY GO TO SIXTY-NINE. The block kinds passed forty with `kpis` (forty-one), fifty with the
+   * kinds a recap is written in (fifty-three) and sixty with the kinds only a plan is written in, and the largest
+   * spelled-out count of anything else called "kinds" anywhere in the corpus is `event-kinds`' own thirty-nine, a
+   * different list entirely. The sixties cover every real sentence without this table pretending to parse English
+   * numbers in general. A word past the table is not missed quietly: `fifty-three` was read as `three` at the hyphen until the fifties were added, and said as wrong.
    */
   const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   const TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
   /* EACH WORD IS WORTH ITS PLACE, so no value is written as a number here: `twenty` is the first ten past the teens. */
-  const TENS = ['twenty', 'thirty', 'forty', 'fifty'];
+  const TENS = ['twenty', 'thirty', 'forty', 'fifty', 'sixty'];
   const TEN = TEENS.length;
 
   const NUMBER_WORDS = new Map();
