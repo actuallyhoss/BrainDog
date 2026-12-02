@@ -98,20 +98,20 @@
     {#if kind === 'agent'}
       <span class="rs">
         <span class="sdot" data-dot={dot} aria-hidden="true"></span>
-        {#if session}<span>{session.name}</span><span class="sep" aria-hidden="true">·</span><span class="state" data-tone={tone}>{session.word}</span
-          >{:else if project}<span>{project.name}</span><span class="sep" aria-hidden="true">·</span><span>No {project.name} session is open</span
+        {#if session}<span>{session.name}</span><span class="sep" aria-hidden="true">{' · '}</span><span class="state" data-tone={tone}>{session.word}</span
+          >{:else if project}<span>{project.name}</span><span class="sep" aria-hidden="true">{' · '}</span><span>No {project.name} session is open</span
           >{:else}<span>No session is open</span>{/if}
       </span>
     {:else if kind === 'other'}
       <span class="rs">
         {#if who}<span>{who}</span>{/if}
-        {#if project}{#if who}<span class="sep" aria-hidden="true">·</span>{/if}<Proj name={project.name} identity={project.identity} />{/if}
-        {#if since}<span class="sep" aria-hidden="true">·</span><span>{since}</span>{/if}
+        {#if project}{#if who}<span class="sep" aria-hidden="true">{' · '}</span>{/if}<Proj name={project.name} identity={project.identity} />{/if}
+        {#if since}<span class="sep" aria-hidden="true">{' · '}</span><span>{since}</span>{/if}
       </span>
     {:else if project || quiet}
       <span class="rs">
         {#if project}<Proj name={project.name} identity={project.identity} />{/if}
-        {#if quiet}{#if project}<span class="sep" aria-hidden="true">·</span>{/if}<span>{quiet}</span>{/if}
+        {#if quiet}{#if project}<span class="sep" aria-hidden="true">{' · '}</span>{/if}<span>{quiet}</span>{/if}
       </span>
     {/if}
   </span>

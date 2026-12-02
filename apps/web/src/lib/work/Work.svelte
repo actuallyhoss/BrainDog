@@ -41,7 +41,9 @@
   import { toldNeedOf } from '$lib/record/told-live.ts';
   import { rowsAsCards } from '$lib/ui/body.svelte.ts';
   import Button from '$lib/ui/Button.svelte';
+  import AgentMark from '$lib/ui/AgentMark.svelte';
   import Face from '$lib/ui/Face.svelte';
+  import { agentKindOf } from '$lib/ui/face.ts';
   import HandSheet from '$lib/ui/HandSheet.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import PageHead from '$lib/ui/PageHead.svelte';
@@ -516,7 +518,10 @@
   const laterRows = $derived(sorted ? shown(sorted.later) : []);
   const notTicked = (list: readonly Entry[]): number => list.filter((r) => ticked[r.seq] === undefined).length;
   const laterGroups = $derived(shape ? laterOf(laterRows, shape, names) : []);
-  let laterOpen = $state(false);
+  /* LATER OPENS ITSELF WHERE THE COLUMN BESIDE IT RUNS ON: folded under a short right column, the board kept a hole
+     beside a long Today. A press either way is kept. */
+  let laterPressed = $state<boolean | null>(null);
+  const laterOpen = $derived(laterPressed ?? notTicked(todayRows) + weekRows.length > agentRows.length + waitRows.length + 6);
   const dates = $derived.by(() => {
     if (!sorted || !shape) return [];
     const placed: { task: Entry; section: Section }[] = [];
@@ -528,6 +533,9 @@
   const line = $derived(counts ? `${counts.yours} yours · ${counts.agents} with agents · ${counts.waiting} waiting on others` : '');
 
   /* ── keys ─────────────────────────────────────────────────────────────── */
+
+  /** The state a dropped task is left in: the list's closed state that is not Done. */
+  const dropOf = (s: { done: readonly string[]; tickTo: string | null }): string | null => s.done.find((v) => v !== s.tickTo) ?? null;
 
   let cursor = $state<number | null>(null);
   function onkey(e: KeyboardEvent) {
@@ -544,6 +552,7 @@
     else if (e.key === 'x' && t && shape && sectionOf(t, shape, ctx) !== 'agents' && sectionOf(t, shape, ctx) !== 'waiting') tickTask(t);
     else if ((e.key === 'e' || e.key === 'd' || e.key === 'm') && t) openTask(t.seq);
     else if (e.key === 'n') addInput?.focus();
+    else if (e.key === 'Delete' && t && shape?.state && dropOf(shape) !== null) write(t, { [shape.state]: dropOf(shape)! }, `Dropped: ${titleOf(t)}`);
     else return;
     e.preventDefault();
   }
@@ -823,7 +832,10 @@
 {#snippet laterTile(always: boolean)}
   {#if laterRows.length > 0}
     <section class="tile later" aria-label="Later">
-      <details open={always || laterOpen} ontoggle={(e) => (laterOpen = (e.currentTarget as HTMLDetailsElement).open)}>
+      <details open={always || laterOpen} ontoggle={(e) => {
+        const open = (e.currentTarget as HTMLDetailsElement).open;
+        if (open !== laterOpen) laterPressed = open;
+      }}>
         <summary class="wh">
           {@render tileHead('clock', 'Later', laterRows.length)}
           {#if !phone}<span class="quiet aside">no day yet, nothing waits on them</span>{/if}
@@ -851,12 +863,12 @@
     <span class="rt">{titleOf(t)}</span>
     <span class="rs">
       {#if whose === 'agent'}
-        {#if s}<span>{s.name}</span><span class="sep">·</span><span data-tone={s.state === 'needs_you' ? 'bad' : undefined}>{s.word}</span>{:else if p}<Proj name={p.name} identity={p.identity} /><span class="sep">·</span><span>not started</span>{:else}<span>not started</span>{/if}
+        {#if s}<span>{s.name}</span><span class="sep">{' · '}</span><span data-tone={s.state === 'needs_you' ? 'bad' : undefined}>{s.word}</span>{:else if p}<Proj name={p.name} identity={p.identity} /><span class="sep">{' · '}</span><span>not started</span>{:else}<span>not started</span>{/if}
       {:else if whose === 'other'}
-        <span>{whoOf(t) ?? 'Somebody else'}</span>{#if sinceSaid(t, today)}<span class="sep">·</span><span>{sinceSaid(t, today)}</span>{/if}
+        <span>{whoOf(t) ?? 'Somebody else'}</span>{#if sinceSaid(t, today)}<span class="sep">{' · '}</span><span>{sinceSaid(t, today)}</span>{/if}
       {:else}
         {#if p}<Proj name={p.name} identity={p.identity} />{/if}
-        {#if dueOf(t)}{#if p}<span class="sep">·</span>{/if}<span data-tone={dueOf(t) < today ? 'bad' : undefined}>{whenSaid(dueOf(t), today)}</span>{/if}
+        {#if dueOf(t)}{#if p}<span class="sep">{' · '}</span>{/if}<span data-tone={dueOf(t) < today ? 'bad' : undefined}>{whenSaid(dueOf(t), today)}</span>{/if}
       {/if}
     </span>
   </button>
@@ -881,7 +893,7 @@
         {@const p = proj(n.project)}
         <div class="card ask">
           <span class="rt">{n.item.q}</span>
-          <span class="rs">{#if p}<Proj name={p.name} identity={p.identity} /><span class="sep">·</span>{/if}<span>needs your answer</span></span>
+          <span class="rs">{#if p}<Proj name={p.name} identity={p.identity} /><span class="sep">{' · '}</span>{/if}<span>needs your answer</span></span>
         </div>
       {/each}
       {#each mineShown as t (t.seq)}{@render card(t, 'you')}{/each}
@@ -894,7 +906,7 @@
         {@const day = shape?.finished ? String(t.fields[shape.finished] ?? '').slice(0, 10) : ''}
         <div class="card done">
           <span class="rt">{titleOf(t)}</span>
-          <span class="rs">{#if p}<Proj name={p.name} identity={p.identity} />{/if}{#if day}{#if p}<span class="sep">·</span>{/if}<span>{whenSaid(day, today).replace(' over', ' ago')}</span>{/if}</span>
+          <span class="rs">{#if p}<Proj name={p.name} identity={p.identity} />{/if}{#if day}{#if p}<span class="sep">{' · '}</span>{/if}<span>{whenSaid(day, today).replace(' over', ' ago')}</span>{/if}</span>
         </div>
       {/each}
     {/snippet}
@@ -916,7 +928,7 @@
               {#each d.items as i (i.task.seq)}
                 {@const p = proj(projectOfTask(i.task, shape!))}
                 <div class="drow" data-task={i.task.seq}>
-                  {#if i.whose === 'agent'}<span class="ico" aria-hidden="true"><Icon name="session" size="s" /></span>{:else if i.whose === 'other'}<span class="ico" aria-hidden="true"><Icon name="user-check" size="s" /></span>{:else}<span class="face" aria-hidden="true"><Face name={data.me?.person || 'You'} you size="m" /></span>{/if}
+                  {#if i.whose === 'agent'}<span class="ico" aria-hidden="true"><AgentMark kind={agentKindOf((shape?.agent ? String(i.task.fields[shape.agent] ?? '') : '') || 'claude')} size="s" /></span>{:else if i.whose === 'other'}<span class="ico" aria-hidden="true"><Icon name="user-check" size="s" /></span>{:else}<span class="face" aria-hidden="true"><Face name={data.me?.person || 'You'} you size="m" /></span>{/if}
                   <button type="button" class="open" data-whose={i.whose} onclick={() => openTask(i.task.seq)}>{titleOf(i.task)}</button>
                   {#if p}<span class="rs"><Proj name={p.name} identity={p.identity} /></span>{/if}
                 </div>

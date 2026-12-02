@@ -64,7 +64,7 @@
           <span class="main">
             <span class="rt">{shortOf(String(p.task.fields[shape.title] ?? '')).short}</span>
             <span class="rs">
-              {#if project}<Proj name={project.name} identity={project.identity} /><span class="sep" aria-hidden="true">·</span>{/if}
+              {#if project}<Proj name={project.name} identity={project.identity} /><span class="sep" aria-hidden="true">{' · '}</span>{/if}
               <span>was due {dateSaid(p.was, today)}</span>
             </span>
             <span class="why">{chosen[p.task.seq] ? 'Changed by you' : p.why}</span>

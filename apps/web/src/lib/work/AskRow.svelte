@@ -168,14 +168,14 @@
   {:else}
     <div class="q">{item.q}</div>
     <div class="meta">
-      {#if project}<Proj name={project.name} identity={project.identity} /><span class="sep" aria-hidden="true">·</span>{/if}
+      {#if project}<Proj name={project.name} identity={project.identity} /><span class="sep" aria-hidden="true">{' · '}</span>{/if}
       {#if item.from}
         {#if item.from.run}<a class="lnk" href={inApp(sessionPath(item.from.run))}>{item.from.name}</a>{:else}<span>{item.from.name}</span>{/if}
-        <span class="sep" aria-hidden="true">·</span>
+        <span class="sep" aria-hidden="true">{' · '}</span>
       {/if}
       {#if item.at}<span>asked {since(item.at)}</span>{/if}
-      {#if item.held}<span class="sep" aria-hidden="true">·</span><span>{item.held}</span>{/if}
-      {#if item.you}<span class="sep" aria-hidden="true">·</span><span>{item.you}</span>{/if}
+      {#if item.held}<span class="sep" aria-hidden="true">{' · '}</span><span>{item.held}</span>{/if}
+      {#if item.you}<span class="sep" aria-hidden="true">{' · '}</span><span>{item.you}</span>{/if}
     </div>
     {#if item.effect}<div class="effect">{item.effect}</div>{/if}
     {#if typing || reason}
