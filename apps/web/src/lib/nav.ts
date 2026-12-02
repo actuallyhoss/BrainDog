@@ -11,7 +11,6 @@
  * mistake `+layout.ts` already has a paragraph about.
  */
 
-import { LATE, PLACES, isPlaceKey, projectsLate, starterItems } from './nav/rail.ts';
 export { isPlaceKey, placeKey } from './nav/rail.ts';
 import { TASKS } from './work/list.ts';
 import { WORK_PAGE } from './work/page.ts';
@@ -335,69 +334,29 @@ export function isHere(item: Pick<FlatItem, 'near' | 'exact'>, path: string): bo
   return item.near.some((h) => path === h || (!item.exact && path.startsWith(`${h}/`)));
 }
 
-/**
- * THE FIVE PLACES OF 19 OCTOBER, after Today and Needs you, by the section's plain name: Projects, Money, Agents (his
- * call 2, 20 October). Work lives in Projects and on Today, and everything else is under More. A shop's Orders come
- * first, as on the rail (`lib/nav/rail.ts`): they are what a shop opens the app for.
- */
-const FIVE = PLACES.filter((name) => name !== 'work' && name !== 'people');
-
-/** Where each of the five sits when its pages declare no place, the numbers their own modules declare. */
-const FIVE_AT: Readonly<Record<string, number>> = { orders: 20, shop: 20, projects: 30, money: 40, agents: 60 };
-
 /** A place's plain name, its section's or its own key's. */
 const placeName = (i: FlatItem): string => plainOf(i.key.replace(/^section:/u, ''));
 
-/**
- * Where a place sits on the bar. ON A STARTER'S RECORD PROJECTS COMES LAST (audit 31 Oct l, AL3): Projects is no place
- * until the first project is kept, and ranked by its 30 it then stepped in ahead of Money, so a Founder's Money moved a
- * slot and his Dashboard fell into Menu. After the starter's own place and the rest, it takes the next free slot or
- * waits in Menu, and nothing he already had moves. UNTIL IT HOLDS MORE THAN THE STARTER'S OWN PLACE DOES (RL6, RM10):
- * his own record is on Solo founder, whose Dashboard declares its place, and holds twenty-odd projects, so it keeps
- * Projects at its 30, on the bar as it always was (`projectsLate`). `starter` is how many things the starter's own
- * place holds, `null` on a record with none.
- */
-export function atOf(item: FlatItem, starter: number | null): number {
-  if (projectsLate(item, placeName(item), starter)) return LATE;
-  return item.place ?? FIVE_AT[placeName(item)] ?? (renamedWork(item) ? WORK_AT : 100);
-}
-
-/** Where Work sits among the places, as the rail ranks it (`PLACE_AT` in `nav/rail.ts`). */
-const WORK_AT = 10;
+/** The phone's four, after which comes More (the rewrite of 2 Dec): Today, Work, Agents and Pages. */
+export const TABS = ['today', 'work', 'agents', 'pages'];
 
 /**
- * WORK IN A STARTER'S OWN WORD IS THAT STARTER'S PLACE (audit 31 Oct m, AM6): a team's Tickets, the board it asked for,
- * stood second on the rail and only in Menu on the phone, while an empty Agents had the slot. Work itself stays off the
- * bar, where his call of 20 October put it.
+ * The phone's tabs: Today, Work, Agents and Pages, then More. A record without one of them fills its slot with its next
+ * place in the rail's order, so the bar is never short while the record has places to show. The rest are on More.
+ * `main` is the rail's places, Today first (`railOf`).
  */
-const renamedWork = (i: FlatItem): boolean => i.key === 'work' && plainOf(i.label) !== plainOf(WORK_WORD);
-
-/**
- * The five places, on the phone's tab bar and in the top bar: Today, Needs you, Projects, Money and Agents. A record
- * without one of the three fills its slot with its next place in the rail's order, so the bar is never short while
- * the record has places to show. The rest are behind More with everything else.
- */
-export function tabsOf(main: readonly FlatItem[], most = 5, chosen: readonly string[] = [], order: readonly string[] = []): FlatItem[] {
-  /* HIS FIVE WIN: Today first, then the pages he put on the bar in his order. A pick that is gone from the rail is
+export function tabsOf(main: readonly FlatItem[], most = 4, chosen: readonly string[] = []): FlatItem[] {
+  /* HIS PICK WINS: Today first, then the pages he put on the bar in his order. A pick that is gone from the rail is
      skipped, and none left at all is the default below. */
   const picked = chosen.flatMap((href) => main.filter((i) => i.href === href && i !== main[0]));
   if (picked.length > 0 && main[0]) return [main[0], ...picked].slice(0, most);
-  const decide = main.find((i) => i.key === 'decide');
-  const rest = main.filter((i) => i !== decide && i.key !== 'activity');
-  const [lead, ...tail] = rest;
-  if (lead === undefined) return [];
-  /* HIS ORDER OF PLACES (`nav.order`'s `section:` keys, P1): the rail is already drawn in it (`railOf`), and the bar
-     takes its places as the rail has them. */
-  if (order.some(isPlaceKey)) return [lead, ...(decide ? [decide] : []), ...tail].slice(0, most);
-  /* A STARTER'S OWN PLACE IS ON THE BAR AS IT IS ON THE RAIL (audit 31 Oct h, AH13 and FB4): Products, Goals, Studies, a
-     team's Sprints and a founder's Dashboard declare where they sit (`nav.place`, before Projects), and ranked after the
-     five they fell into Menu while the rail drew them. Each of the five and each such place goes by that number, a
-     place that says none by where the five put it. */
-  const own = tail.filter((i) => (!PLACES.includes(placeName(i)) && typeof i.place === 'number' && i.lifted !== true) || renamedWork(i));
-  const named = [...FIVE.flatMap((name) => tail.filter((i) => placeName(i) === name)), ...own]
-    .map((item, i) => ({ item, at: atOf(item, own.length > 0 ? starterItems(own) : null), i }))
-    .sort((a, b) => a.at - b.at || a.i - b.i)
-    .map((x) => x.item);
-  const others = tail.filter((i) => !named.includes(i));
-  return [lead, ...(decide ? [decide] : []), ...named, ...others].slice(0, most);
+  const rest = main.filter((i) => i.key !== 'activity' && i.key !== 'decide');
+  /* A MISSING ONE'S SLOT GOES TO THE NEXT PLACE THAT IS NONE OF THE FOUR: a shop's Orders stands where Work would. */
+  const spare = rest.filter((i) => !TABS.includes(placeName(i)));
+  const out: FlatItem[] = [];
+  for (const name of TABS) {
+    const hit = rest.find((i) => placeName(i) === name) ?? spare.shift();
+    if (hit && !out.includes(hit)) out.push(hit);
+  }
+  return [...out, ...spare].slice(0, most);
 }

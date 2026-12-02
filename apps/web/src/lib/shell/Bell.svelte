@@ -51,7 +51,9 @@
     return icon && isGlyph(icon) ? icon : undefined;
   };
 
-  let { phone = false }: { phone?: boolean } = $props();
+  /* `side`: in the sidebar's head (the rewrite of 2 Dec), bare and 32 square, its panel hung from its start edge over the
+     work. */
+  let { phone = false, side = false }: { phone?: boolean; side?: boolean } = $props();
   const uid = $props.id();
 
   const words = {
@@ -369,7 +371,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <!-- NO BELL FOR SOMEBODY WHO MAY ONLY ADD (collab pass 3): the record refuses her its news, and an open bell asked for it. -->
 {#if !addOnly}
-<div class="bell" data-phone={phone ? '' : undefined} bind:this={root} onfocusout={onFocusOut} {@attach ownMenu((a) => (bellMenu = a))}>
+<div class="bell" data-phone={phone ? '' : undefined} data-side={side ? '' : undefined} bind:this={root} onfocusout={onFocusOut} {@attach ownMenu((a) => (bellMenu = a))}>
   <button
     bind:this={button}
     type="button"
@@ -443,7 +445,7 @@
     transition: background var(--d-state) var(--ease-out);
   }
 
-  .bell[data-phone] .bell-trigger {
+  .bell:is([data-phone], [data-side]) .bell-trigger {
     background: none;
     box-shadow: none;
     -webkit-backdrop-filter: none;
@@ -473,6 +475,30 @@
     inline-size: var(--tap);
     block-size: var(--tap);
     color: var(--ink);
+  }
+
+  .bell[data-side] .bell-face {
+    inline-size: 32px;
+    block-size: 32px;
+    color: var(--ink-2);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .bell[data-side] .bell-trigger:hover {
+      background: var(--row-wash);
+    }
+  }
+
+  .bell[data-side] .bell-count {
+    inset-block-start: 1px;
+    inset-inline-end: -3px;
+    box-shadow: none;
+  }
+
+  /* FROM THE SIDEBAR IT HANGS FROM ITS START EDGE, over the work beside it. */
+  .bell[data-side] .bell-pop {
+    inset-inline: 0 auto;
+    transform-origin: 0 0;
   }
 
   /* THE COUNT OF WHAT IS UNREAD: 16 tall, 11 at 600, in the ink with the board's colour for its figure, cut out of the

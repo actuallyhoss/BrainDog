@@ -45,7 +45,7 @@ export const shownName = (name: string): string => {
 /** The sidebar's width on a desk, dragged between these, and where it starts. */
 export const SIDE_MIN = 220;
 export const SIDE_MAX = 320;
-export const SIDE_START = 248;
+export const SIDE_START = 244;
 
 /** A width as the drag or the device gave it, kept inside the two ends; anything unreadable is the start. */
 export const widthOf = (n: unknown): number => {
@@ -199,6 +199,8 @@ export type NavPlace = {
   exact?: true | undefined;
   /** An agent is at work: the place wears the live dot. */
   live?: boolean | undefined;
+  /** What needs the person here, said in the red: Work carries Needs you's count. */
+  needs?: number | undefined;
 };
 
 /** What a list's declaration says about where it belongs, once the record has said it. */

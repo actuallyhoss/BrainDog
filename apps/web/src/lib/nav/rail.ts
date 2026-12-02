@@ -1,17 +1,17 @@
 /**
  * The rail, in three runs: the places, then the things a place holds, then the rest.
  *
- * THE PLACES ARE THE SEVEN A DAY RUNS THROUGH, Today and Decide first and then the declared sections in the order a
- * founder reaches for them (Work, a shop's Orders, Projects, Money, People, Agents), every other section after them in
- * the reader's order. Decide is a place whether or not anything waits: it is where a question goes, and a row that
- * comes and goes moves every row under it. Past seven, a place is under More with Activity.
+ * THE PLACES ARE THE SHELL'S (the rewrite of 2 Dec): Today, Work, Agents, Pages, Projects, People and Money, in that
+ * order on every record, each where the record has it, a shop's Orders after Work, and after Money the pages a person
+ * made places of their own (`nav.places`) or named in his order of places (`nav.order`). Needs you is no place any more:
+ * Work's first section holds it, and `/decide` lights Work. Inbox is a tool, on the More page. Every other section, a
+ * starter's own (Goals, Dashboard) among them, is on the More page with Activity, in the order its pages declare.
  *
  * THE THINGS ARE A SECTION'S OWN ROWS, never its views. Projects holds a page per project (each `row`, a page made about
  * one thing), and each is drawn under the section's name. Work's other pages, Work page and Board, are views of Work,
  * so the rail does not draw them as places too: no place is in the rail twice.
  *
- * A VIEW IS DRAWN UNDER ITS PLACE, WHILE THAT PLACE IS HERE, as a saved view is under its list. Left out altogether,
- * Board and a section's second page (Team's Agent work) had no way in from the rail or the sidebar. The Work
+ * A VIEW BELONGS TO ITS PLACE, as a saved view is its list's: the More page lists it under the place. The Work
  * screen's own page (`WORK_PAGE`) is the screen it opens, so it is no view of it, and a tabbed section's strip already
  * switches between its pages (`lib/page/tabs.ts`).
  *
@@ -21,59 +21,42 @@ import type { Flat, FlatItem } from '../nav.ts';
 import { WORK_PAGE } from '../work/page.ts';
 
 /**
- * The places in the order the rail draws them, by the section's plain name. Any other section follows, in its order.
+ * The sections that are places, in the order the rail draws them, by the section's plain name.
  *
- * A SHOP'S ORDERS COME STRAIGHT AFTER DECIDE (use case 6, step 7): they are what a shop opens the app for, and the
- * phone's bar is the rail's first five, so ranked after the founder's places they fell off it into More. The shop use
- * case names its section Shop today and Orders once it folds; both are here, so neither moves the other's rail. A
- * record with neither (his own) reads exactly as before.
+ * A SHOP'S ORDERS COME STRAIGHT AFTER WORK (use case 6, step 7): they are what a shop opens the app for. The shop use
+ * case names its section Shop today and Orders once it folds; both are here, so neither moves the other's rail.
  */
-export const PLACES = ['work', 'orders', 'shop', 'projects', 'money', 'people', 'agents'];
+export const PLACES = ['work', 'orders', 'shop', 'agents', 'projects', 'people', 'money'];
 
-/** How many places the rail draws, Today and Decide included. */
-export const RAIL_MOST = 7;
+/** How many places the rail draws, Today and Pages included: past it, a place is under More. */
+export const RAIL_MOST = 12;
 
-/** Where Projects ranks on a starter's record (AL3): after every place that declares or is given a number. */
-export const LATE = 999;
-
-/** A phone bar's worth of places: the fewest projects that ever make Projects a place of its own on a starter's record. */
-export const BAR_WORTH = 5;
-
-/** How many projects Projects holds: the rows of its list (`holds`), else its project pages, since a project need not have one. */
-const projectsOf = (item: FlatItem): number => item.holds ?? item.rows ?? 0;
-
-/** How many things one place holds: the rows of the list it is named for, else its pages about one thing, else its pages. */
-const itemsOf = (item: FlatItem): number => item.holds ?? item.rows ?? item.near.length;
-
-/** How many things the starter's own places hold, the most of them: what Projects must outgrow to take a slot before them. */
-export const starterItems = (own: readonly FlatItem[]): number => Math.max(0, ...own.map(itemsOf));
-
-/**
- * WHETHER PROJECTS WAITS ITS TURN (AL3, RL6, RM10): on a starter's record, until the record holds a bar's worth of
- * projects and more projects than the starter's own place holds things, counted by the Projects list's rows and not its
- * pages. A fresh starter's first projects move nothing on its bar, and a Founder record with twenty projects (his own)
- * keeps Projects where the five put it. His own pick of the bar (`chosen`) is never ranked at all. `starter` is
- * `starterItems` of the starter's own places, `null` on a record with none.
- */
-export const projectsLate = (item: FlatItem, name: string, starter: number | null): boolean =>
-  starter !== null && name === 'projects' && (projectsOf(item) < BAR_WORTH || projectsOf(item) <= starter);
+/** The Pages place: every page the record holds, the newest for you first (`routes/pages`). */
+export const PAGES = '/pages';
+export const PAGES_WORD = 'Pages';
 
 /** The rail, as it is drawn. */
 export type Rail<T> = {
-  /** Today, Decide, then the sections, seven at most. */
+  /** Today, then the places in the shell's order, Pages among them. */
   places: FlatItem[];
   /** Each section's own rows (a project's page per project), under the section's name. */
   things: [string, T[]][];
-  /** The places past seven, then Activity, drawn under More at the rail's foot. */
+  /** The sections that are no place, then Activity, drawn on the More page. */
   rest: FlatItem[];
-  /** Each place's views by its key (Board under Work), drawn under the place while it is here. */
+  /** Each place's views by its key (Board under Work), listed under the place on the More page. */
   views: Readonly<Record<string, T[]>>;
 };
 
 const plainOf = (s: string): string => s.trim().toLowerCase();
 
-/** Where each named place sits, the numbers their own modules declare (`nav.place`), for a section that says none. */
-const PLACE_AT: Readonly<Record<string, number>> = { work: 10, orders: 20, shop: 20, projects: 30, money: 40, people: 50, agents: 60 };
+/**
+ * Where each named place sits, whatever number its pages declare: the shell's order. Pages is the frame's and sits
+ * between Agents and Projects. A page made a place of its own comes after Money (`LIFTED_AT`). On the More page a
+ * starter's own section keeps the order its pages declare (`STARTER_AT`, then its own number).
+ */
+const PLACE_AT: Readonly<Record<string, number>> = { work: 10, orders: 20, shop: 20, agents: 26, pages: 28, projects: 30, people: 40, money: 50 };
+const STARTER_AT = 51;
+const LIFTED_AT = 60;
 
 /**
  * WHERE A PLACE IS NAMED IN `nav.order` (P1, 24 Nov): `section:` and the place's name, as a section's key says it. The
@@ -89,46 +72,46 @@ export const isPlaceKey = (entry: string): boolean => entry.startsWith('section:
 const NAMED = -10_000;
 
 /**
- * The rank a section is drawn at: the place its pages declare (`nav.place`), else the named place's own number, else
- * after them all. A STARTER'S OWN PLACE (Goals, Products, Studies, a team's Sprints, a founder's Dashboard) declares 20
- * or 25, so it sits after Work as the record orders it (`packages/record/src/places.ts`), and the phone's bar, which
- * takes its places in the same numbers (`tabsOf`), draws it too (FB4).
+ * The rank a section is drawn at: where he named it in `nav.order`, else the shell's own place for it (`PLACE_AT`), else
+ * after Money. A STARTER'S OWN SECTION (Goals, Products, Studies, a team's Sprints, a founder's Dashboard) keeps the
+ * order its pages declare (`packages/record/src/places.ts`) among the others like it on the More page.
  */
-function rankOf(item: FlatItem, starter: number | null, order: readonly string[] = []): number {
+function rankOf(item: FlatItem, order: readonly string[] = []): number {
   const named = order.indexOf(placeKey(item));
   if (named >= 0) return NAMED + named;
   const name = plainOf(item.key === 'work' ? 'work' : item.key.replace(/^section:/u, ''));
-  /* ON A STARTER'S RECORD A NEW PROJECTS COMES AFTER THE PLACES THAT RANK (AL3), as on the phone's bar (`atOf` in
-     `nav.ts`): it is no place until the first project, and stepping in at 30 then moved Money and pushed the starter's
-     own place past the seventh. A record whose projects outgrow the starter's own place keeps it at 30 (RL6, RM10). */
-  if (projectsLate(item, name, starter)) return LATE;
-  return item.place ?? PLACE_AT[name] ?? 1000;
+  const at = PLACE_AT[name];
+  if (at !== undefined) return at;
+  if (item.lifted === true) return LIFTED_AT;
+  return typeof item.place === 'number' ? STARTER_AT + Math.min(Math.max(item.place, 0), 899) / 100 : 1000;
 }
 
-/**
- * How many things the record's starter's own places hold (`starterItems`), or `null` for a record with none: a section
- * that declares where it sits and is none of `PLACES`.
- */
-const starterOf = (items: readonly FlatItem[]): number | null => {
-  const own = items.filter((i) => i.key.startsWith('section:') && typeof i.place === 'number' && i.lifted !== true && !PLACES.includes(plainOf(i.key.replace(/^section:/u, ''))));
-  return own.length > 0 ? starterItems(own) : null;
-};
+/** Whether a section is a place of the rail: named by the shell, named in his order, or lifted by him. */
+const isPlace = (item: FlatItem, order: readonly string[]): boolean =>
+  item.key === 'work' || item.key === 'pages' || item.lifted === true || order.includes(placeKey(item)) || PLACES.includes(plainOf(item.key.replace(/^section:/u, '')));
 
 /**
- * The rail, from the flat nav (`flatNav`): its rows and the rows it put under More are one list again, ordered by
- * `PLACES`, and its groups keep only a page about one thing.
+ * The rail, from the flat nav (`flatNav`): its rows and the rows it put under More are one list again, the places
+ * ordered by `PLACES` and the rest after them, and its groups keep only a page about one thing.
+ *
+ * TODAY, AGENTS AND PAGES ARE ALWAYS PLACES. Today and Pages are the frame's; Agents is the section the agents pack
+ * declares, else a row to `agents` (where agents are connected, `agentsPlace`), since every BrainDog has agents.
  */
-export function railOf<T extends { href: string; row?: boolean | undefined; tabs?: boolean | undefined }>(flat: Flat<T>, decideWord: string, order: readonly string[] = []): Rail<T> {
+export function railOf<T extends { href: string; row?: boolean | undefined; tabs?: boolean | undefined }>(
+  flat: Flat<T>,
+  order: readonly string[] = [],
+  { agents = AGENTS_SETTINGS }: { agents?: string } = {},
+): Rail<T> {
   const all = [...flat.main, ...flat.more];
   const today = all.find((i) => i.key === 'today');
   const activity = all.find((i) => i.key === 'activity');
-  const decide: FlatItem = all.find((i) => i.key === 'decide') ?? { key: 'decide', href: '/decide', label: decideWord, icon: 'decide', near: ['/decide'] };
+  const pages: FlatItem = { key: 'pages', href: PAGES, label: PAGES_WORD, icon: 'pages', near: [PAGES] };
+  const held = all.some((i) => plainOf(i.key.replace(/^section:/u, '')) === 'agents' || i.href === AGENTS_PAGE);
+  const agentsRow: FlatItem[] = held ? [] : [{ key: 'section:Agents', href: agents, label: 'Agents', icon: 'agents', near: [agents] }];
   /* A STABLE SORT, so the sections none of the places name keep the reader's order among themselves. */
-  const starter = starterOf(all);
-  const sections = all
-    .filter((i) => i.key === 'work' || i.key.startsWith('section:'))
+  const sections = [...all.filter((i) => i.key === 'work' || i.key.startsWith('section:')), ...agentsRow, pages]
     .map((item, i) => ({ item, i }))
-    .sort((a, b) => rankOf(a.item, starter, order) - rankOf(b.item, starter, order) || a.i - b.i)
+    .sort((a, b) => rankOf(a.item, order) - rankOf(b.item, order) || a.i - b.i)
     .map((x) => x.item);
   const things = flat.groups.flatMap(([section, list]): [string, T[]][] => {
     const rows = list.filter((e) => e.row === true);
@@ -143,10 +126,10 @@ export function railOf<T extends { href: string; row?: boolean | undefined; tabs
     const near = [...new Set([...item.near, ...(views.get(item.label) ?? []).map((e) => e.href)])].filter((h) => !own.has(h));
     return near.length === item.near.length && near.every((h, i) => h === item.near[i]) ? item : { ...item, near };
   };
-  const lead = [...(today ? [today] : []), decide];
-  const room = Math.max(0, RAIL_MOST - lead.length);
-  const places = [...lead, ...sections.slice(0, room).map(placed)];
-  const rest = [...sections.slice(room).map(placed), ...(activity ? [activity] : [])];
+  const named = sections.filter((s) => isPlace(s, order));
+  const room = Math.max(0, RAIL_MOST - (today ? 1 : 0));
+  const places = [...(today ? [today] : []), ...named.slice(0, room).map(placed)];
+  const rest = [...[...named.slice(room), ...sections.filter((s) => !isPlace(s, order))].map(placed), ...(activity ? [activity] : [])];
   const drawn = Object.fromEntries(
     sections.flatMap((item): [string, T[]][] => {
       const list = (views.get(item.label) ?? []).filter((e) => e.tabs !== true && !(item.key === 'work' && e.href === `/p/${WORK_PAGE}`));
@@ -156,7 +139,6 @@ export function railOf<T extends { href: string; row?: boolean | undefined; tabs
   return { places, things, rest, views: drawn };
 }
 
-/** Where the agents work is read, when the record has no Agents place: the page the agents pack declares. */
 export const AGENTS_PAGE = '/p/agents';
 
 /** Where agents are connected and set, on every BrainDog: Settings › Agents. */

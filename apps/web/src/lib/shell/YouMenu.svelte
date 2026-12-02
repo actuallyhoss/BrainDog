@@ -1,6 +1,10 @@
 <!--
-  The face, top-right: the person's letter, and under it the records they can open (the one they are in ticked), then
-  Settings, then what is theirs as a person: how they sign in, the keyboard keys and Sign out. Settings is also at the sidebar's foot.
+  The face: the person's letter, and under it the records they can open (the one they are in ticked), then Settings,
+  then what is theirs as a person: how they sign in, the keyboard keys and Sign out.
+
+  FOUR PLACES, ONE MENU. At the sidebar's foot (`side`) it is a row, the face and the name, as the rewrite of 2 Dec draws
+  it; on the rail (`rail`) the face alone; on a phone (`phone`) the 32 face at the page head's end; and on the
+  one-button shape's bar the face as it always was.
 -->
 <script lang="ts">
   import { BASE, at } from '../at.ts';
@@ -12,7 +16,7 @@
   import { toasts } from '../ui/toast.svelte.ts';
   import { frame } from './frame.svelte.ts';
 
-  let { phone = false }: { phone?: boolean } = $props();
+  let { phone = false, side = false, rail = false }: { phone?: boolean; side?: boolean; rail?: boolean } = $props();
 
   const words = { you: 'You', account: 'Account', keys: 'Keyboard keys', signing: 'Signing in', settings: 'Settings' } as const;
   const name = $derived(frame.person || words.you);
@@ -33,10 +37,14 @@
   }
 </script>
 
-<div class="you" data-menu-host data-phone={phone ? '' : undefined}>
-  <Menu label={name} align="end">
+<div class="you" data-menu-host data-phone={phone ? '' : undefined} data-side={side ? '' : undefined} data-rail={rail ? '' : undefined}>
+  <Menu label={name} align={side || rail ? 'start' : 'end'}>
     {#snippet trigger()}
-      <span class="you-hit"><span class="you-face"><span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span class="sr-only">{words.account}</span></span></span>
+      {#if side}
+        <span class="you-row"><span class="you-face" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span class="you-name">{name}</span></span>
+      {:else}
+        <span class="you-hit"><span class="you-face"><span aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span class="sr-only">{words.account}</span></span></span>
+      {/if}
     {/snippet}
     <!-- THE RECORDS: the one you are in, ticked, then the others to open. -->
     {#if frame.record}
@@ -93,6 +101,69 @@
     color: var(--ink);
     font-size: var(--fs-meta);
     font-weight: var(--fw-semi);
+  }
+
+  /* ON A PHONE'S PAGE HEAD: the 32 face, on its 44 target. */
+  .you[data-phone] .you-face {
+    inline-size: 32px;
+    block-size: 32px;
+    background: var(--soft-fill);
+    box-shadow: none;
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+
+  /* AT THE SIDEBAR'S FOOT, A ROW: the face at 26 and the name, as the place rows above it are drawn. */
+  .you[data-side],
+  .you[data-side] :global(.menu-trigger) {
+    display: block;
+    inline-size: 100%;
+  }
+
+  .you[data-side] :global(.menu-trigger) {
+    border-radius: var(--r-ctl);
+  }
+
+  .you-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    block-size: 36px;
+    padding-inline: 10px;
+    border-radius: var(--r-ctl);
+    color: var(--ink-2);
+    font-size: var(--fs-body);
+    text-align: start;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .you-row:hover {
+      background: var(--row-wash);
+    }
+  }
+
+  .you-name {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .you:is([data-side], [data-rail]) .you-face {
+    inline-size: 26px;
+    block-size: 26px;
+    background: var(--soft-fill-hover);
+    box-shadow: none;
+    color: var(--ink-2);
+    font-size: var(--fs-cap);
+    font-weight: var(--fw-semi);
+  }
+
+  .you[data-rail] .you-hit {
+    inline-size: 40px;
+    block-size: 40px;
   }
 
   .you-mi {

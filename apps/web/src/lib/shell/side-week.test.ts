@@ -41,9 +41,10 @@ test('the money figures are asked once for the same projects within the hold, an
   }
 });
 
-test('the sidebar asks its week once the screen has rested', () => {
+test('the sidebar asks no week since the rewrite of 2 Dec, and tells the project pages only once the screen has rested', () => {
   const bar = readFileSync(new URL('./SideBar.svelte', import.meta.url), 'utf8');
-  assert.match(bar, /await rested\(\);\s+if \(n !== asked\) return;\s+const w = await readWeek\(/u);
+  assert.doesNotMatch(bar, /readWeek\(/u, 'a project row says its name and whether an agent is on it, no week');
+  assert.match(bar, /await rested\(\);\s+if \(n === asked\) knowProjects\(/u);
 });
 
 function store(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { held: Map<string, string> } {

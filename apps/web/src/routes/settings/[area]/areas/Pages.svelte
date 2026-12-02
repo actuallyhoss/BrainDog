@@ -31,7 +31,6 @@
   import { copy } from '$lib/copy.ts';
   import { WORK, arrange, flatNav, lifted } from '$lib/nav.ts';
   import { agentsHref, isPlaceKey, placeKey, railOf, type Rail } from '$lib/nav/rail.ts';
-  import { sideOrder } from '$lib/shell/side.ts';
   import { said as voiced } from '$lib/voice.svelte.ts';
   import { TASKS } from '$lib/work/list.ts';
   import { LABEL_MOST, navPrefs, type Saved } from '$lib/nav-prefs.svelte.ts';
@@ -200,23 +199,22 @@
    */
   const holdsTasks = $derived(shell.index.registers.some((r) => r.id === TASKS));
   /**
-   * THE SIDEBAR'S PLACES IN ITS OWN ORDER (`railOf`): Today, Needs you, the places with Agents after Money, then Projects,
-   * then what it folds under More lists. WHERE HE PUT THE PLACES IN AN ORDER OF HIS OWN (`nav.order`'s `section:` keys, P1)
-   * they are drawn in it as they stand, Projects among them, as the sidebar draws them (`AppFrame` `projectsAfter`).
+   * THE SIDEBAR'S PLACES IN ITS OWN ORDER (`railOf`): Today, Work, Agents, Pages, Projects, People, Money and the pages
+   * he lifted, or his own order of them where he gave one (`nav.order`'s `section:` keys, P1), Projects where the rail
+   * puts it, as the sidebar draws them (`AppFrame` `projectsAfter`); then what the More page holds.
    */
   const railed = $derived.by(() => {
     const flat = flatNav(sections, 1, { today: copy.today, activity: copy.audit, decide: voiced('decide') }, { work: holdsTasks ? WORK : null });
-    const rail: Rail<(typeof sections)[number][1][number]> = railOf(flat, voiced('decide'), navPrefs.order);
+    const rail: Rail<(typeof sections)[number][1][number]> = railOf(flat, navPrefs.order);
     const own = navPrefs.order.some(isPlaceKey);
     const all = [...rail.places, ...rail.rest];
     const plain = (i: { key: string }): string => i.key.replace(/^section:/u, '').trim().toLocaleLowerCase();
     const projectsAt = all.find((i) => rail.things.some(([section]) => section === i.label)) ?? all.find((i) => plain(i) === 'projects') ?? null;
     const agentsKey = all.find((i) => i.href === agentsHref(all))?.key ?? null;
-    const moneyKey = all.find((i) => plain(i) === 'money')?.key ?? null;
     const placed = all.filter((i) => i !== projectsAt && i.key !== 'activity' && (rail.places.includes(i) || i.key === agentsKey));
-    const seq = own ? placed : sideOrder(placed, { agents: agentsKey, money: moneyKey });
+    const seq = [...placed];
     if (projectsAt) {
-      const after = new Set(own ? all.slice(all.indexOf(projectsAt) + 1).map((i) => i.key) : []);
+      const after = new Set(all.slice(all.indexOf(projectsAt) + 1).map((i) => i.key));
       const at = seq.findIndex((i) => after.has(i.key));
       seq.splice(at < 0 ? seq.length : at, 0, projectsAt);
     }

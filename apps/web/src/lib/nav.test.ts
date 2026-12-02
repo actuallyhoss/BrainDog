@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { railOf } from './nav/rail.ts';
-import { WORK, arrange, flatNav, isHere, listCounts, orderLists, placeOf, tabsOf, withOrder } from './nav.ts';
+import { WORK, arrange, flatNav, isHere, orderLists, placeOf, tabsOf, withOrder } from './nav.ts';
 
 type Entry = { section: string; href: string; order: number };
 
@@ -156,12 +156,14 @@ test('A RECORD WITH TASKS AND NO WORK SECTION STILL GETS THE ROW', () => {
   assert.deepEqual(flat.pages, []);
 });
 
-test('THE PHONE`S TABS ARE THE FIVE OF 19 OCTOBER, Projects and Money first and the next place where Agents is missing', () => {
-  assert.deepEqual(tabsOf(flatNav(FOUNDER, 0, WORDS).main).map((i) => i.label), ['Today', 'Projects', 'Money', 'Work', 'People']);
-  assert.deepEqual(tabsOf(flatNav(FOUNDER, 2, WORDS).main).map((i) => i.label), ['Today', 'Needs you', 'Projects', 'Money', 'Work']);
+test("THE PHONE'S TABS ARE TODAY, WORK, AGENTS AND PAGES (the rewrite of 2 Dec), whatever else the record holds", () => {
+  for (const open of [0, 2]) {
+    const rail = railOf(flatNav(FOUNDER, open, WORDS, { work: WORK }));
+    assert.deepEqual(tabsOf(rail.places).map((i) => i.label), ['Today', 'Work', 'Agents', 'Pages']);
+  }
 });
 
-test("A STARTER'S OWN PLACE IS ON THE PHONE'S BAR AS ON THE RAIL, by the place its page declares (FB4)", () => {
+test("A STARTER'S OWN SECTION IS NO TAB: it is on the More page, and a missing Work's slot goes to the next place", () => {
   const placed = (title: string, href: string, place: number) => ({ ...page(title, href), place });
   const personal = [
     ['Projects', [placed('Projects', '/p/projects', 30)]],
@@ -169,39 +171,12 @@ test("A STARTER'S OWN PLACE IS ON THE PHONE'S BAR AS ON THE RAIL, by the place i
     ['People', [placed('People', '/p/people', 50)]],
     ['Goals', [placed('Goals', '/p/goals', 20)]],
   ] as const;
-  assert.deepEqual(tabsOf(flatNav(personal, 1, WORDS).main, 4).map((i) => i.label), ['Today', 'Needs you', 'Goals', 'Money']);
+  const rail = railOf(flatNav(personal, 1, WORDS));
+  assert.deepEqual(rail.places.map((i) => i.label), ['Today', 'Agents', 'Pages', 'Projects', 'People', 'Money']);
+  assert.deepEqual(tabsOf(rail.places).map((i) => i.label), ['Today', 'Projects', 'Agents', 'Pages']);
 });
 
-test("THE FIRST PROJECT MOVES NOTHING ON A STARTER'S BAR (AL3): Projects takes the slot after the founder's own places", () => {
-  const placed = (title: string, href: string, place: number) => ({ ...page(title, href), place });
-  const before = [
-    ['Money', [placed('Money', '/p/money', 40)]],
-    ['Dashboard', [placed('Dashboard', '/p/dashboard', 70)]],
-  ] as const;
-  const after = [['Projects', [placed('Projects', '/p/projects', 30)]], ...before] as const;
-  const bar = (sections: typeof before | typeof after) => tabsOf(railOf(flatNav(sections, 1, WORDS), 'Needs you').places, 4).map((i) => i.label);
-  assert.deepEqual(bar(before), ['Today', 'Needs you', 'Money', 'Dashboard']);
-  assert.deepEqual(bar(after), ['Today', 'Needs you', 'Money', 'Dashboard']);
-});
-
-test("A FOUNDER RECORD WITH TWENTY PROJECTS KEEPS PROJECTS ON ITS BAR (RL6), and a fresh starter's first project still waits", () => {
-  const placed = (title: string, href: string, place: number) => ({ ...page(title, href), place });
-  const projects = (n: number) => [placed('Projects', '/p/projects', 30), ...Array.from({ length: n }, (_, i) => page(`Project ${String(i + 1)}`, `/p/project-${String(i + 1)}`, true))];
-  const founder = (n: number) =>
-    [
-      ['Projects', projects(n)],
-      ['Money', [placed('Money', '/p/money', 40)]],
-      ['Agents', [placed('Agents', '/p/agents', 60)]],
-      ['Dashboard', [placed('Dashboard', '/p/dashboard', 70)]],
-    ] as const;
-  const rail = (n: number) => railOf(flatNav(founder(n), 1, WORDS), 'Needs you');
-  assert.deepEqual(tabsOf(rail(20).places, 5).map((i) => i.label), ['Today', 'Needs you', 'Projects', 'Money', 'Agents']);
-  assert.equal(rail(20).places.findIndex((i) => i.label === 'Projects'), 2);
-  /* A fresh Founder record's first project moves nothing it already had (AL3). */
-  assert.deepEqual(tabsOf(rail(1).places, 5).map((i) => i.label), ['Today', 'Needs you', 'Money', 'Agents', 'Dashboard']);
-});
-
-test("A TEAM'S TICKETS ARE ON ITS PHONE BAR (AM6): Work in a starter's own word is its place, and an empty Agents goes to Menu", () => {
+test("A TEAM'S TICKETS ARE ITS WORK TAB (AM6): Work in a starter's own word is still Work", () => {
   const placed = (title: string, href: string, place: number) => ({ ...page(title, href), place });
   const team = [
     ['Tickets', [page('Work', '/p/work')]],
@@ -209,39 +184,14 @@ test("A TEAM'S TICKETS ARE ON ITS PHONE BAR (AM6): Work in a starter's own word 
     ['People', [placed('People', '/p/people', 50)]],
     ['Agents', [page('Agent work', '/p/agent-work')]],
   ] as const;
-  const bar = tabsOf(railOf(flatNav(team, 1, WORDS, { work: WORK }), 'Needs you').places, 4).map((i) => i.label);
-  assert.deepEqual(bar, ['Today', 'Needs you', 'Tickets', 'Sprints']);
-});
-
-test("PROJECTS IS COUNTED BY ITS PROJECTS, NOT ITS PAGES, AND OUTGROWS THE STARTER'S OWN PLACE BEFORE IT TAKES A SLOT (RM10)", () => {
-  const placed = (title: string, href: string, place: number) => ({ ...page(title, href), place });
-  const list = (id: string, name: string, count: number) => ({ id, name, count });
-  const founder = [
-    ['Projects', [placed('Projects', '/p/projects', 30)]],
-    ['Money', [placed('Money', '/p/money', 40)]],
-    ['Agents', [placed('Agents', '/p/agents', 60)]],
-    ['Dashboard', [placed('Dashboard', '/p/dashboard', 70)]],
-  ] as const;
-  const bar = (sections: readonly (readonly [string, readonly Page[]])[], counts: Record<string, number>) =>
-    tabsOf(railOf(flatNav(sections, 1, WORDS, { counts }), 'Needs you').places, 5).map((i) => i.label);
-  /* His Solo founder record: twenty projects, none with a page of its own. */
-  assert.deepEqual(bar(founder, listCounts([list('projects', 'Projects', 20)])), ['Today', 'Needs you', 'Projects', 'Money', 'Agents']);
-  /* A fresh Founder record's first projects move nothing it already had (AL3). */
-  assert.deepEqual(bar(founder, listCounts([list('projects', 'Projects', 3)])), ['Today', 'Needs you', 'Money', 'Agents', 'Dashboard']);
-  /* A Personal record with twelve goals and six projects keeps Goals and Money where they were. */
-  const personal = [
-    ['Projects', [placed('Projects', '/p/projects', 30)]],
-    ['Money', [placed('Money', '/p/money', 40)]],
-    ['Goals', [placed('Goals', '/p/goals', 20)]],
-  ] as const;
-  assert.deepEqual(bar(personal, listCounts([list('projects', 'Projects', 6), list('goals', 'Goals', 12)])).slice(0, 4), ['Today', 'Needs you', 'Goals', 'Money']);
-  assert.deepEqual(bar(personal, listCounts([list('projects', 'Projects', 13), list('goals', 'Goals', 12)])).slice(0, 4), ['Today', 'Needs you', 'Goals', 'Projects']);
+  const bar = tabsOf(railOf(flatNav(team, 1, WORDS, { work: WORK })).places).map((i) => [i.label, i.href]);
+  assert.deepEqual(bar, [['Today', '/'], ['Tickets', WORK], ['Agents', '/p/agent-work'], ['Pages', '/pages']]);
 });
 
 test('HIS PHONE BAR WINS: Today, then the pages he put on it in his order, and a gone page is skipped', () => {
-  const main = flatNav(FOUNDER, 2, WORDS).main;
+  const main = railOf(flatNav(FOUNDER, 2, WORDS, { work: WORK })).places;
   const money = main.find((i) => i.label === 'Money')!;
   const projects = main.find((i) => i.label === 'Projects')!;
   assert.deepEqual(tabsOf(main, 5, [money.href, '/p/gone', projects.href]).map((i) => i.label), ['Today', 'Money', 'Projects']);
-  assert.deepEqual(tabsOf(main, 5, ['/p/gone']).map((i) => i.label), ['Today', 'Needs you', 'Projects', 'Money', 'Work']);
+  assert.deepEqual(tabsOf(main, 4, ['/p/gone']).map((i) => i.label), ['Today', 'Work', 'Agents', 'Pages']);
 });

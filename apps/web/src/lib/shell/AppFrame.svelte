@@ -79,11 +79,10 @@
   import { frameGone, pageOpened } from '$lib/shell/first-frame.ts';
   import { goOnPress, pressLanded } from '$lib/motion/press.ts';
   import { KEYS_REGISTER } from '$lib/record/keys-register.ts';
-  import { FACTS_KEY, IN_MORE, moneyLead, crumbOf, factsKept, homesOf, litOf, litOfUp, rowsAsLists, sideModel, sideOrder, upFirst, type NavPlace, type SideLink, type SideList } from '$lib/shell/side.ts';
+  import { FACTS_KEY, IN_MORE, moneyLead, crumbOf, factsKept, homesOf, litOf, litOfUp, rowsAsLists, sideModel, upFirst, type NavPlace, type SideLink, type SideList } from '$lib/shell/side.ts';
   import { openRecord } from '$lib/record/switcher.ts';
-  import { MENU, WORK, arrange, flatNav, isHere, lifted, listCounts, orderLists, placeOf, tabsOf, type FlatItem } from '$lib/nav.ts';
-  import { byUse, keptUses, noteUse } from '$lib/shell/tab-use.ts';
-  import { AGENTS_PAGE, agentsHref, agentsPlace, heldHref, isPlaceKey, railOf } from '$lib/nav/rail.ts';
+  import { MENU, WORK, arrange, flatNav, lifted, listCounts, orderLists, placeOf, tabsOf, type FlatItem } from '$lib/nav.ts';
+  import { AGENTS_PAGE, agentsHref, agentsPlace, heldHref, railOf } from '$lib/nav/rail.ts';
   import { TASKS } from '$lib/work/list.ts';
   import { needYouCount, toldReadable } from '$lib/home/need-you.ts';
   import { answerTakenBack, answerWritten, heardWaits, waitsNow, waitsTicket, workingNow } from '$lib/home/waits.svelte.ts';
@@ -422,6 +421,8 @@
   /* ADMIN, THE OPERATOR'S ALONE, AT THE FOOT ABOVE INBOX (`lib/admin/operator.svelte.ts`): asked of the Cloud once a tab. */
   $effect(() => operator.ask(data.me.person, data.host === 'cloud'));
   const foot = $derived<SideLink[]>([
+    /* ACTIVITY, WHAT HAPPENED ON THE RECORD: no place, so it is the More page's first tool. */
+    { href: '/audit', label: copy.audit, icon: 'activity' },
     ...(operator.yes ? [{ ...ADMIN } as SideLink] : []),
     ...(spine.includes('inbox') && !navPrefs.isHidden('/inbox') ? [{ href: '/inbox', label: said('inbox'), icon: 'inbox' }] : []),
     /* ADD-ONS AND USAGE ARE THE OWNER'S (collab pass, 2 Nov): a colleague can install nothing and pays for nothing. */
@@ -543,13 +544,11 @@
     flatNav(grouped, open, { today: copy.today, activity: copy.audit, decide: said('decide') }, { work: holdsTasks ? WORK : null, counts }),
   );
   /**
-   * THE RAIL'S SECTIONS (`railOf`): the seven places, each section's own things under its name, and the
-   * rest under More. One reading for the rail, the tab bar and the sidebar, so a place is in the same spot on each.
+   * THE RAIL'S PLACES (`railOf`): Today, Work, Agents, Pages, Projects, People, Money and the pages he lifted, each
+   * section's own things under its name, and the rest on the More page. One reading for the sidebar, the tab bar and
+   * the More page, so a place is in the same spot on each. IN HIS ORDER OF PLACES WHERE HE GAVE ONE (P1).
    */
-  /* IN HIS ORDER OF PLACES WHERE HE GAVE ONE (`nav.order`'s `section:` keys, P1). */
-  const rail = $derived(railOf(flat, said('decide'), navPrefs.order));
-  /** Whether he put the places in an order of his own, which the sidebar then draws as it is (P1). */
-  const ownOrder = $derived(navPrefs.order.some(isPlaceKey));
+  const rail = $derived(railOf(flat, navPrefs.order, { agents: agentsPlace(data.pages) }));
   /* A BAR HAS NO ROW FOR KILN, SO ON KILN'S PAGE ITS SECTION IS WHERE YOU ARE: the rail marks Kiln under Projects
      (`railOf`), and the top bar and the tab bar, which draw no Kiln, mark Projects in its ink block. */
   const withThings = (items: FlatItem[]): FlatItem[] =>
@@ -623,29 +622,13 @@
   const keepsNoProject = $derived(
     projectsPlace !== null && !rail.things.some(([section]) => section === projectsPlace.label) && !sideLists.some((l) => l.facts?.projects === true && l.count > 0),
   );
-  /* THE PHONE'S FOUR, and Menu after them (`TabBar.svelte`): Today, Needs you, Projects, Money, or the four picked. WITH
-     NONE PICKED THEY FOLLOW WHAT HE OPENS MOST (`tab-use.ts`, plan F7), read once as the shell opens so the bar holds
-     still through a session; Today stays first. */
-  const tabUses = typeof window === 'undefined' ? [] : keptUses();
-  const tabs = $derived.by(() => {
-    const main = withThings(keepsNoProject ? rail.places.filter((p) => p !== projectsPlace) : rail.places);
-    const chosen = tabsOf(main, 4, navPrefs.tabs, navPrefs.order);
-    return navPrefs.tabs.length > 0 ? chosen : byUse(main, chosen, tabUses);
-  });
-  /** The place of the rail a page sits in, past Today: its own address, its section's pages, or a list under it. */
-  const placeAt = (path: string): FlatItem | undefined =>
-    withThings(rail.places)
-      .slice(1)
-      .find((p) => {
-        if (p.key === 'activity') return false;
-        if (isHere(p, path)) return true;
-        const own = model.places.find((m) => m.key === p.key)?.kids ?? (projectsPlace?.key === p.key ? (model.projects?.kids ?? []) : []);
-        return own.some((k) => path === k.href || path.startsWith(`${k.href}/`));
-      });
-  /* ON A PHONE THE MENU TAB IS THE SIDEBAR AS A PAGE, at its own address (`MENU`); the desk draws Today there. */
-  const phoneMenu = $derived(narrow && placeOf(here(page.url.pathname), page.url.searchParams) === MENU);
+  /* THE PHONE'S FOUR, and More after them (`TabBar.svelte`): Today, Work, Agents and Pages, or the four he picked. */
+  const tabs = $derived(tabsOf(withThings(keepsNoProject ? rail.places.filter((p) => p !== projectsPlace) : rail.places), 4, navPrefs.tabs));
+  /* THE MORE PAGE, at its own address (`MENU`) at every width: on a phone the More tab, on a desk the sidebar's More row.
+     Every place, list, add-on page and tool the sidebar does not draw is there, so nothing is out of reach. */
+  const morePage = $derived(placeOf(here(page.url.pathname), page.url.searchParams) === MENU);
   $effect(() => {
-    if ((sideOn || railOn || overOn || phoneMenu) && SideBar === null) void import('$lib/shell/SideBar.svelte').then((m) => (SideBar = m.default));
+    if ((sideOn || railOn || overOn || morePage) && SideBar === null) void import('$lib/shell/SideBar.svelte').then((m) => (SideBar = m.default));
   });
 
   /* THE PROJECTS AN AGENT IS AT WORK ON, by name, for the sidebar's green dots. */
@@ -723,10 +706,10 @@
   const agentsAt = $derived(agentsHref([...rail.places, ...rail.rest], data.pages));
 
   /**
-   * THE SIDEBAR, ONE MODEL (`side.ts` `sideModel`): Today, Needs you and the record's places, each with its count and the
-   * lists that are its own (`homesOf`); the projects' part; the sections and lists with no place under More lists; and
-   * the foot. EACH PLACE COUNTS ONE THING, said the same wherever it is said: what needs you on Needs you, who is at work
-   * on Agents, the open tasks on Work and the people on People (read by the sidebar, `side-read.ts`).
+   * THE SIDEBAR, ONE MODEL (`side.ts` `sideModel`): the rail's places, each with what it carries and the lists that are
+   * its own (`homesOf`); the projects' part; the sections and lists with no place, for the More page; and the tools. EACH
+   * PLACE CARRIES ONE THING, said the same wherever it is said: what needs you on Work, who is at work on Agents, what is
+   * new on Pages and what is in play on Projects (`SideBar.svelte`).
    */
   const placed = $derived.by(() => {
     const all = [...rail.places, ...rail.rest];
@@ -734,16 +717,18 @@
     const money = all.find((i) => i.key.replace(/^section:/u, '').trim().toLowerCase() === 'money')?.key ?? null;
     const at = { agents, money };
     const working = workingNow().length;
+    /* WORK CARRIES WHAT NEEDS YOU, IN THE RED (the rewrite of 2 Dec): Needs you is Work's first section now, so
+       `/decide` is one of Work's addresses. Agents carries who is at work, with the live dot. */
     const places: NavPlace[] = all
       .filter((i) => i !== projectsPlace && i.key !== 'activity' && (rail.places.includes(i) || i.key === agents))
-      .map((i) => (i.key === 'decide' ? { ...i, count: open } : i.key === agents ? { ...i, count: working, live: working > 0 } : i));
+      .map((i) => (i.key === 'work' ? { ...i, needs: open, near: [...i.near, '/decide'] } : i.key === agents ? { ...i, count: working, live: working > 0 } : i));
     const others: NavPlace[] = rail.rest.filter((i) => i !== projectsPlace && i.key !== 'activity' && i.key !== agents);
-    return { at, places: ownOrder ? places : sideOrder(places, at), others };
+    return { at, places, others };
   });
-  /* THE PROJECTS' PART STANDS WHERE HE PUT PROJECTS (P1, 24 Nov): drawn after every place, it stayed under Work and Money
-     whatever order he chose. The places that come after it, by key; none where he chose no order. */
+  /* THE PROJECTS' PART STANDS WHERE THE RAIL PUTS PROJECTS: after Pages, or where he put it (P1, 24 Nov). The places that
+     come after it, by key. */
   const projectsAfter = $derived.by((): string[] => {
-    if (!ownOrder || projectsPlace === null) return [];
+    if (projectsPlace === null) return [];
     const all = [...rail.places, ...rail.rest];
     const at = all.indexOf(projectsPlace);
     return at < 0 ? [] : all.slice(at + 1).map((i) => i.key);
@@ -839,7 +824,7 @@
   const sidePen = $derived(penWaits > 0 ? { label: suggested(penWaits), href: '/settings/navigation#suggestions' } : null);
 
   /* WHERE THE PALETTE'S "GO TO" LEADS WITH NOTHING TYPED: the sidebar's places, the projects, and Settings. */
-  const sidePlaces = $derived<FlatItem[]>([...model.places.map((p) => ({ key: p.key, href: p.href, label: p.label, icon: p.icon, near: p.near })), ...(projectsPlace ? [projectsPlace] : [])]);
+  const sidePlaces = $derived<FlatItem[]>([...rail.places, ...(projectsPlace && !rail.places.includes(projectsPlace) ? [projectsPlace] : [])].filter((p) => p.key !== 'activity'));
   const goPlaces = $derived([...sidePlaces, { key: 'settings', href: '/settings', label: copy.settings, icon: 'settings', near: ['/settings'] }]);
 
   /**
@@ -1102,9 +1087,6 @@
   /* WHERE HE WENT, KEPT ON THIS DEVICE for the empty palette's Recent. The first screen counts too. */
   afterNavigate((nav) => {
     if (nav.to) noteOpened(`${nav.to.url.pathname}${nav.to.url.search}`, PRODUCT);
-    /* AND WHICH PLACE IT WAS IN, for the phone's four (`tab-use.ts`). */
-    const went = nav.to ? placeAt(placeOf(here(nav.to.url.pathname), nav.to.url.searchParams)) : undefined;
-    if (went) noteUse(went.href);
     /* THE RECORD FORMING (`$lib/motion`): a screen's first second draws still, so what was already there never flies in.
        ONLY A NEW SCREEN (skills pass follow-up, 2 Nov): a changed `?view=`, `?tab=` or filter is the same screen
        answering a press, and hushing it too stopped every Swap and arrival on a same-page switch (0 animations measured
@@ -1563,8 +1545,10 @@
     frame.news = data.whatsNew ?? [];
     frame.asks = open;
     frame.upTo = data.upTo ?? null;
-    /* EVERY SHAPE DRAWS THE TOP BAR, so the bar says the page's name on every shape. */
-    frame.crumbed = true;
+    /* NO TOP BAR ON THE SIDEBAR SHAPE (the rewrite of 2 Dec): each page's own head says its name. The one-button shape
+       keeps its bar, which says the name there. */
+    frame.crumbed = shape === 'menu';
+    frame.ios = ios;
   });
   /* WHAT THE BELL SAID THAT HE HAS SINCE OPENED, as the record keeps it (`bell.opened`), over what this tab read by
      opening since: a boot kept from before never takes a line opened here back to new. Read untracked, so writing it
@@ -1824,15 +1808,12 @@
           {/if}
         </div>
       {/if}
-      {#if !ios}
+      {#if !ios && shape === 'menu'}
+      <!-- NO TOP BAR BESIDE THE SIDEBAR (the rewrite of 2 Dec): each page's head says its name, the sidebar holds search,
+           the bell and the face. THE ONE-BUTTON SHAPE KEEPS ITS BAR, with no sidebar: where you are, search, the bell and
+           the face, and the button opens every place as a panel. -->
       <div class="bar-slot" inert={overOn}>
-        {#if shape === 'bar'}
-          <TopBar {crumb} onfind={openPalette} />
-        {:else}
-          <!-- THE MENU SHAPE IS THE SAME BAR WITH ONE BUTTON AT ITS START, and no sidebar: where you are, search, the bell
-               and the face stay where they always are, and the button opens every place as a panel. -->
-          <TopBar {crumb} onfind={openPalette} onmenu={() => void toggleSide()} menuOpen={overOn} waiting={open} />
-        {/if}
+        <TopBar {crumb} onfind={openPalette} onmenu={() => void toggleSide()} menuOpen={overOn} waiting={open} />
       </div>
       {/if}
       {#if overOn}
@@ -1890,9 +1871,10 @@
       {/if}
       <!-- THE BANNERS, here on a desk and under the page's own bar on a phone (`frame.banners`, collab pass 2). -->
       {#if !(narrow && frame.heads > 0)}{@render shellBanners()}{/if}
-      {#if phoneMenu}
-        <!-- ON A PHONE THE MENU TAB IS THE SIDEBAR AS A PAGE: every place, the projects, every list and Settings. -->
-        {#if SideBar}<SideBar mode="phone" base={apiBase(page.url)} lists={data.lists} {model} lit={sideLit} working={workingOn} version={live.version} pen={sidePen} placed={listsPlaced} tabbed={phoneTabs.map((t) => t.href)} />{/if}
+      {#if morePage}
+        <!-- THE MORE PAGE: the places the tab bar does not carry, the pinned projects, every list, add-on page and tool,
+             and Settings. -->
+        {#if SideBar}<SideBar mode="more" base={apiBase(page.url)} lists={data.lists} {model} lit={sideLit} working={workingOn} version={live.version} pen={sidePen} placed={listsPlaced} tabbed={phoneTabs.map((t) => t.href)} />{/if}
       {:else if appendOnly}
         <!-- SOMEBODY WHO MAY ONLY ADD IS REFUSED `boot`, and every page under it then asked the record for what she cannot
              read (collab pass 3: Today, each project, Activity, Search, People; a 403 each). The record's sentence and
@@ -2062,6 +2044,7 @@
   :global(html[data-shell='ios']) .shell {
     display: block;
     block-size: auto;
+    padding-block-start: 0;
     overflow: visible;
   }
 
@@ -2095,6 +2078,16 @@
     overscroll-behavior: contain;
   }
 
+  /* THE STATUS BAR'S ROOM ON A PHONE, PAID ONCE, OVER THE SCROLLER (the rewrite of 2 Dec): no band is pinned at the top
+     any more, so the work scrolls up to the clock and no further. The iPhone app's own bar pays it in the app, and a
+     surface with no shell pays its own (`/s`, sign-in). */
+  @media (width < 900px) {
+    .shell {
+      box-sizing: border-box;
+      padding-block-start: env(safe-area-inset-top, 0px);
+    }
+  }
+
   /**
    * ONE BOARD, AND ON IT THE RAIL AND THE WORK.
    *
@@ -2115,9 +2108,14 @@
     overflow: hidden;
   }
 
-  /* BOTH SHAPES ARE THE BAR OVER THE WORK, and the strip is `auto` for the same reason the rail's column is: its height is
-     its own declaration. The bar shape then gives the sidebar a column from 900px; the menu shape's stays 0. */
-  .shell[data-shape='bar'],
+  /* THE SIDEBAR SHAPE IS THE SIDEBAR AND THE WORK, NO BAR OVER IT (the rewrite of 2 Dec): one row, the sidebar's column
+     from 900px. The one-button shape is its bar over the work, the strip `auto` for the same reason the rail's column
+     is: its height is its own declaration. */
+  .shell[data-shape='bar'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
   .shell[data-shape='menu'] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -2133,7 +2131,6 @@
   /* THE TOP BAR RUNS ACROSS THE WORK'S COLUMN ONLY, from the sidebar's edge, on the nav's surface with one hairline
      under it, on the line of the hairline under the sidebar's head: the two are one surface, in light and in dark. The
      Mac app's title bar is paid here, once: the work under the bar pays none. */
-  .shell[data-shape='bar'] .bar-slot,
   .shell[data-shape='menu'] .bar-slot {
     position: relative;
     z-index: var(--z-palette);
@@ -2147,7 +2144,12 @@
     border-block-end: 0;
   }
 
-  .shell[data-shape='bar'] .body,
+  /* THE ONE-BUTTON SHAPE'S BAR PAYS THE MAC APP'S TITLE BAR; on the sidebar shape the page's own head pays it, and the
+     sidebar's column holds the traffic lights. */
+  .shell[data-shape='bar'] .body {
+    --shell-lead: 0px;
+  }
+
   .shell[data-shape='menu'] .body {
     --shell-inset: 0px;
     --shell-lead: 0px;
@@ -2162,12 +2164,15 @@
       grid-template-columns: var(--side-col, 0px) minmax(0, 1fr);
     }
 
-    .shell[data-shape='bar'] .bar-slot,
     .shell[data-shape='menu'] .bar-slot {
       grid-column: 2 / -1;
     }
 
-    .shell[data-shape='bar'] .body,
+    .shell[data-shape='bar'] .body {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
     .shell[data-shape='menu'] .body {
       grid-column: 2;
       grid-row: 2;
@@ -2194,10 +2199,15 @@
     padding-block-start: 68px;
   }
 
-  /* A DOCKED PANEL STANDS UNDER THE BAR, not under its edge. On a phone it is the bottom sheet (`Panel.svelte`,
-     `PHONE`), which hangs from the screen's foot and is left alone. */
+  /* A DOCKED PANEL STANDS UNDER THE BAR on the one-button shape, not under its edge, and the window's inset from the top
+     beside the sidebar, as the sidebar's card does. On a phone it is the bottom sheet (`Panel.svelte`, `PHONE`), which
+     hangs from the screen's foot and is left alone. */
   @media (width >= 900px) {
-    .shell[data-shape='bar'] :global(dialog.dock),
+    .shell[data-shape='bar'] :global(dialog.dock) {
+      inset-block: calc(var(--shell-inset, 0px) + var(--window-inset)) var(--window-inset);
+      block-size: auto;
+    }
+
     .shell[data-shape='menu'] :global(dialog.dock) {
       inset-block: calc(56px + var(--shell-inset, 0px) + var(--inset)) var(--inset);
       block-size: auto;
@@ -2301,7 +2311,6 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .shell[data-shape='bar'],
     .shell[data-shape='menu'] {
       grid-template-rows: minmax(0, 1fr);
     }

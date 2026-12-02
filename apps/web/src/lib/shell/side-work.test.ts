@@ -25,11 +25,12 @@ test('the states kept for later are read off the declaration: the live ones list
   assert.deepEqual(laterOf({ state: 'state', fields: [{ id: 'state', values: ['a', 'b'] }] }), [], 'no starting state, nothing kept for later');
 });
 
-test('the sidebar reads each place’s count by what its list declares, and draws the kept number while it reads', () => {
+test('the sidebar’s places carry what the rewrite of 2 Dec gives them: Work what needs you in the red, Agents who is at work, Pages what is new, Projects what is in play', () => {
   const bar = readFileSync(new URL('./SideBar.svelte', import.meta.url), 'utf8');
-  const read = readFileSync(new URL('./side-read.ts', import.meta.url), 'utf8');
-  assert.match(bar, /folk \? await readFolk\(b, list\) : await readOpenWork\(b, list\)/u);
-  assert.match(bar, /counts\[p\.key\] \?\? p\.count/u, 'a place says its read count, else the shell’s');
-  assert.match(bar, /counts = untrack\(\(\) => keptCounts\(base\)\)/u, 'the kept count is drawn before any read');
-  assert.match(read, /openOf\(out\.value, \[\.\.\.\(d\.done \?\? \[\]\), \.\.\.laterOf\(d\)\]\)/u, 'Work’s count leaves out the done and the later');
+  const frame = readFileSync(new URL('./AppFrame.svelte', import.meta.url), 'utf8');
+  assert.match(frame, /i\.key === 'work' \? \{ \.\.\.i, needs: open, near: \[\.\.\.i\.near, '\/decide'\] \}/u, 'Work says Needs you’s count and lights on /decide');
+  assert.match(bar, /if \(r\.needs !== undefined\) return r\.needs > 0 \? \{ needs: r\.needs \} : \{\};/u);
+  assert.match(bar, /const n = pagesNew\(\);/u);
+  assert.match(bar, /if \(r\.projects\) return inPlay > 0/u);
+  assert.doesNotMatch(bar, /readOpenWork|readFolk/u, 'no place reads a count of its own list');
 });

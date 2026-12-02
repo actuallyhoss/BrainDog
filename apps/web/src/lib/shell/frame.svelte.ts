@@ -64,13 +64,17 @@ export const frame = $state({
   actions: null as Snippet | null,
   /** How many page heads are drawn now: with one on a phone, it draws the banners and the shell does not. */
   heads: 0,
+  /** In the iPhone app, whose native bar says the page's name (`inIosApp`, set once by the shell). */
+  ios: false,
 });
 
-/** Below 900px a page's head draws the phone's bar, which says where you are at its start. */
+/** Below 900px: the phone's layout, the tab bar and each page's head with the bell and the face. */
 export const narrow = new MediaQuery('(width < 900px)', false);
 
 /**
- * WHETHER THE BAR SAYS THE PAGE'S NAME, which is then not said a second time on the page (29 October, his word: "the
- * title showing twice"). On a phone the head's own bar always does; on a desk the top bar does, on either navigation.
+ * WHETHER A BAR SAYS THE PAGE'S NAME, which is then not said a second time on the page (29 October, his word: "the
+ * title showing twice"). Only the one-button shape's top bar on a desk (`frame.crumbed`) and the iPhone app's native
+ * bar do (`ios`, set by the shell from `inIosApp`). Beside the sidebar and on a phone in a browser each page's own head
+ * says its name (the rewrite of 2 Dec).
  */
-export const barTitled = (): boolean => narrow.current || frame.crumbed;
+export const barTitled = (): boolean => (frame.crumbed && !narrow.current) || frame.ios;
