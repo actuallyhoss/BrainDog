@@ -1070,6 +1070,10 @@ const signalsOf = (id: FirstPartyId): readonly string[] =>
  * - money-core 3.42.2 (24 Nov, the founder's Today): the Coming up widget looks 30 days ahead, where it looked 14, as a
  *   founder's default Today does (`apps/web/src/lib/home/default-home.ts`), and says so in its line and its empty words.
  *   A widget only, so no declaration moves and the fingerprint is 3.42.1's; a patch step that keeps every row.
+ * - work 1.27.0 (2 Dec, the rewrite: Work sorts by whose move it is): `register.tasks` gains three optional fields, Waiting on
+ *   (a person, a link like Owner, so a record without People goes without it), Look again (a day it is snoozed until, not a
+ *   deadline) and Came from (where the task came from, in words). Three fields added and none taken away, a minor step
+ *   that keeps every row; nothing else is declared differently.
  */
 export const FIRST_PARTY_VERSIONS: Readonly<Record<FirstPartyId, string>> = {
   core: '1.3.1',
@@ -1077,7 +1081,7 @@ export const FIRST_PARTY_VERSIONS: Readonly<Record<FirstPartyId, string>> = {
   people: '4.8.0',
   'money-core': '3.42.2',
   estate: '2.8.1',
-  work: '1.26.2',
+  work: '1.27.0',
 };
 
 type Body = Record<string, unknown>;
@@ -1096,8 +1100,9 @@ type Body = Record<string, unknown>;
    points at People's organisations since money-core 3.10.0, where a bill's still points at its people. AND WHICH PROJECT
    A BILL, A PAYMENT OR A REPEATING LINE IS FOR (`thing`, audit 31 Oct m, AM4), as Work's tasks say it: Money turned on
    from a money line on a Student's Today was refused, "money-core points at the things list ... which is not here". */
-/* AND WHO A TASK IS FOR (`client`, work 1.23.0), an organisation of People's, so a homework list still installs Work. */
-const LINKS: Partial<Record<FirstPartyId, readonly string[]>> = { people: ['projects'], 'money-core': ['party', 'thing'], work: ['owner', 'thing', 'client'] };
+/* AND WHO A TASK IS FOR (`client`, work 1.23.0), an organisation of People's, so a homework list still installs Work. AND WHO
+   A TASK WAITS ON (`waiting_on`, work 1.27.0), a person, the same way. */
+const LINKS: Partial<Record<FirstPartyId, readonly string[]>> = { people: ['projects'], 'money-core': ['party', 'thing'], work: ['owner', 'thing', 'client', 'waiting_on'] };
 
 /**
  * The id a declaration in a document is filed under: its kind's key.

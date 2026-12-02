@@ -1,9 +1,9 @@
 {
   "pack": "work",
-  "version": "1.26.2",
+  "version": "1.27.0",
   "title": "Work",
   "summary": "Tasks, the threads of work they belong to, and how each thread is going.",
-  "changes": "With no People on the record, Work draws Late, Your work this week, After this week and No due day again. Tasks with a day were on none of its lists.",
+  "changes": "A task can say who it waits on, the day to look at it again, and where it came from. Work sorts by whose move it is with them.",
   "author": "BrainDog",
   "license": "MIT",
   "requires": { "format": 1, "primitives": 1, "packs": {} },
@@ -162,6 +162,15 @@
         { "id": "track", "label": "Thread", "type": "ref", "to": "tracks", "index": true },
         { "id": "effort", "type": "duration", "unit": "d" },
         { "id": "note", "type": "document" },
+        {
+          "id": "waiting_on",
+          "label": "Waiting on",
+          "type": "ref",
+          "to": "people",
+          "when": { "holds": [ "people" ] }
+        },
+        { "id": "look_again", "label": "Look again", "type": "day" },
+        { "id": "came_from", "label": "Came from", "type": "text" },
         { "id": "tags", "type": "list", "of": "text" }
       ]
     },

@@ -323,6 +323,16 @@ export const WORK_REGISTERS: Record<string, WorkRegister> = {
       { id: 'track', label: 'Thread', type: 'ref', to: 'tracks', index: true },
       { id: 'effort', type: 'duration', unit: 'd' },
       { id: 'note', type: 'document' },
+      /* WHOSE MOVE IT IS WHEN IT IS NOT YOURS, SINCE work 1.27.0 (the rewrite of 2 Dec): a person who owes an answer or a
+         piece of work before this can go on. Work draws it under Waiting on others, with how long it has waited, and
+         never as your late task. A link, like Owner, so Work installs on a record with no People and leaves it out. */
+      { id: 'waiting_on', label: 'Waiting on', type: 'ref', to: 'people' },
+      /* SNOOZED UNTIL, SINCE work 1.27.0: off your list until this day, then back. Not a deadline, so a day here is
+         never late; it is after Done on, so a list's own page keeps Done on as its day column. */
+      { id: 'look_again', label: 'Look again', type: 'day' },
+      /* WHERE IT CAME FROM, SINCE work 1.27.0: the session run, the mail, the meeting or the page that made it, in a few
+         words, with a run (S12) or a web address in them when there is one, so the task can be traced back. */
+      { id: 'came_from', label: 'Came from', type: 'text' },
     ],
   },
 };

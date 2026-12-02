@@ -312,7 +312,7 @@ test('ITS VERSION IS THE MODULE\'S, ABOVE THE RELEASED ONE, and it says what cha
   assert.ok(released().version < live, 'the frozen file is older than what is served');
   const numbers = (v: string): number[] => v.split('.').map(Number);
   assert.ok(numbers(doc.version)[1]! > numbers(live)[1]!, `${live} was released, so the file is past it and not that one`);
-  assert.equal(doc.version, '1.26.2');
+  assert.equal(doc.version, '1.27.0');
   const changes = doc.changes;
   assert.ok(typeof changes === 'string' && changes.trim() !== '', 'the file says what this version changed');
   assert.ok(changes.length <= 500 && !/[\r\n]/u.test(changes), 'one note, on one line, 500 characters at most');
@@ -324,7 +324,7 @@ test('ITS VERSION IS THE MODULE\'S, ABOVE THE RELEASED ONE, and it says what cha
   assert.equal(firstPartyDocument('work')!.config, undefined);
 });
 
-test('PROJECTS AND PEOPLE ARE ASKED FOR ONLY WHERE THEY ARE READ: twenty-eight parts wait, each on one neighbour', () => {
+test('PROJECTS AND PEOPLE ARE ASKED FOR ONLY WHERE THEY ARE READ: twenty-nine parts wait, each on one neighbour', () => {
   /* WHAT IS YOURS WAITS ON NOBODY SINCE 1.26.2: with no Owner the clause goes and the bands and their six figures stay. */
   const doc = file();
   assert.deepEqual(doc.requires, { format: 1, primitives: 1, packs: {} }, 'Work installs on a record with no other add-on');
@@ -335,6 +335,8 @@ test('PROJECTS AND PEOPLE ARE ASKED FOR ONLY WHERE THEY ARE READ: twenty-eight p
     { at: '"Tasks", "Project"', holds: [PROJECTS] },
     /* WHO A TASK IS FOR, AN ORGANISATION OF PEOPLE'S (work 1.23.0). */
     { at: '"Tasks", "Client"', holds: [ORGANISATIONS] },
+    /* WHO A TASK WAITS ON, A PERSON (work 1.27.0), as Assigned to. */
+    { at: '"Tasks", "Waiting on"', holds: [PEOPLE] },
     { at: '"Work", "thing"', holds: [PROJECTS] },
     /* EVERY TASK SAYS ITS PROJECT AND CLIENT UNDER IT (proj F10), and each column waits for its own. THE BANDS OF YOUR OWN
        WORK ARE DRAWN ON A FIGURE THAT READS THE ASSIGNEE, so they wait for People with it (1.21.0, 4d5f2fe2e). */
@@ -363,7 +365,7 @@ test('PROJECTS AND PEOPLE ARE ASKED FOR ONLY WHERE THEY ARE READ: twenty-eight p
   ]);
   /* EVERY PART THAT NAMES THE PROJECT OR THE OWNER WAITS, and nothing else does: no column, field or figure over either
      is there unconditionally, so nothing the record lacks is ever drawn. */
-  const LINKED: Readonly<Record<string, string>> = { thing: PROJECTS, owner: PEOPLE, client: ORGANISATIONS };
+  const LINKED: Readonly<Record<string, string>> = { thing: PROJECTS, owner: PEOPLE, client: ORGANISATIONS, waiting_on: PEOPLE };
   for (const d of doc.declarations) {
     for (const f of (d.fields as Body[] | undefined) ?? []) {
       if (LINKED[String(f.id)]) assert.deepEqual([f.type, f.to, f.required ?? false, f.when], ['ref', LINKED[String(f.id)], false, { holds: [LINKED[String(f.id)]] }]);
