@@ -289,6 +289,11 @@ export function introOf(c: Conversation, at: (iso: string) => string): string {
   const part = first !== undefined && first.n > 1;
   const head = first ? `${part ? 'From' : 'Started'} ${at(first.at)}. ` : '';
   const body = `${messagesSaid(asks)} from you in ${pl(c.turns.length, 'turn')}${part ? ` of ${num(c.total)}` : ''}.`;
+  /* NOTHING TO COUNT IS SAID AS NOTHING, not as "0 messages in 0 turns". */
+  if (c.turns.length === 0)
+    return c.thin
+      ? 'Nothing you sent from BrainDog to this session yet. This BrainDog does not keep whole conversations yet, so what was typed in its own window is not here.'
+      : 'Nothing is kept for this session yet. Its asks and answers show here as they come.';
   return c.thin
     ? `${head}${body} Only what you sent from BrainDog is here: this BrainDog does not keep conversations yet.`
     : `${head}${body} Your words are shown as you typed them; answers show their first lines.`;

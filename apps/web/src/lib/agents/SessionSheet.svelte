@@ -136,7 +136,7 @@
   <div class="sn1"><StateWord tone={toneOf(s)} word={wordOf(s)} /><span class="when">{busy && s.lastAsk ? words.inFor(minsBetween(s.lastAsk.at, now)) : words.last(at_(s.lastAt))}</span></div>
   {#if sheet.now || s.now}<p class="p" dir="auto">{sheet.now || s.now}</p>{/if}
   {#if where || model}
-    <p class="quiet where">{#if where}<Icon name="laptop" /><span>{where}</span>{/if}{#if model}<AgentMark kind="claude" size="s" /><span>{model}</span>{/if}</p>
+    <p class="quiet where">{#if where}<span class="wp"><Icon name="laptop" /><span>{where}</span></span>{/if}{#if model}<span class="wp"><AgentMark kind="claude" size="s" /><span>{model}</span></span>{/if}</p>
   {/if}
 </section>
 
@@ -316,16 +316,26 @@
     overflow-wrap: anywhere;
   }
 
+  /* A MACHINE'S LONG NAME WRAPS BESIDE ITS ICON, never leaving the icon alone on a line. */
   .where {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 6px;
+    align-items: flex-start;
+    gap: 4px 10px;
     margin: 6px 0 0;
   }
 
-  .where > :global(.icon) {
+  .wp {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .wp > :global(.icon),
+  .wp > :global(svg) {
     flex: none;
+    margin-block-start: 2px;
   }
 
   .plan {

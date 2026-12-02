@@ -140,6 +140,7 @@ test('the intro counts his messages and says plainly when only BrainDog’s are 
   const c: Conversation = { session, turns: [turn({ more: [{ text: 'and', at: '2026-09-03T09:01:00Z' }] }), turn()], total: 2, sheet: { now: '', waits: 0, plan: [], changed: [], pages: [], tasks: [], builders: [], relay: [], size: { tokens: null, compactions: null } }, thin: false };
   assert.equal(introOf(c, () => '09:00'), 'Started 09:00. 3 messages from you in 2 turns. Your words are shown as you typed them; answers show their first lines.');
   assert.match(introOf({ ...c, thin: true }, () => '09:00'), /Only what you sent from BrainDog is here/);
+  assert.match(introOf({ ...c, turns: [], total: 0, thin: true }, () => '09:00'), /^Nothing you sent from BrainDog to this session yet\./);
 });
 
 test('the size rows leave out what was not counted', () => {

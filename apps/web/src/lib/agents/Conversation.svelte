@@ -411,12 +411,12 @@
         <SessionMark project={s.project} size={28} />
         <div class="ttl"><h1>{s.name}</h1><StateWord tone={toneOf(s)} word={wordOf(s)} /></div>
         <div class="topr">
-          {@render levels()}
-          <div class="nav">
+          {#if turns.length > 0}{@render levels()}{/if}
+          {#if turns.length > 0}<div class="nav">
             <button type="button" class="circ sm" aria-label={words.prev} disabled={cur <= 0} onclick={() => goTurn(stepTo(cur, -1, turns.length))}><Icon name="chevron-up" /></button>
             <button type="button" class="capg" aria-expanded={asksOpen} aria-label={words.asks} onclick={() => (asksOpen = !asksOpen)}><Icon name="list" /><span>{positionSaid((turns[cur]?.n ?? cur + 1) - 1, c?.total ?? turns.length)}</span></button>
             <button type="button" class="circ sm" aria-label={words.next} disabled={cur >= turns.length - 1} onclick={() => goTurn(stepTo(cur, 1, turns.length))}><Icon name="chevron-down" /></button>
-          </div>
+          </div>{/if}
         </div>
       </div>
       {#if asksOpen}
@@ -439,10 +439,10 @@
       <div class="pbar">
         <a class="circ" href={at(home)} aria-label={words.back}><Icon name="chevron-left" /></a>
         <div class="ptitle"><SessionMark project={s.project} size={20} /><h1>{s.name}</h1><StateWord tone={toneOf(s)} word={wordOf(s)} /></div>
-        <button type="button" class="circ" aria-label={words.asks} aria-haspopup="dialog" onclick={() => (sheetOpen = false, asksOpen = true)}><Icon name="list" /></button>
+        {#if turns.length > 0}<button type="button" class="circ" aria-label={words.asks} aria-haspopup="dialog" onclick={() => (sheetOpen = false, asksOpen = true)}><Icon name="list" /></button>{/if}
         <button type="button" class="circ" aria-label={words.sheet} aria-haspopup="dialog" onclick={() => (asksOpen = false, sheetOpen = true)}><Icon name="layout-list" /></button>
       </div>
-      {@render levels()}
+      {#if turns.length > 0}{@render levels()}{/if}
     </div>
     {@render theDoc(c)}
     <div class="pfoot">{@render foot(c)}</div>
