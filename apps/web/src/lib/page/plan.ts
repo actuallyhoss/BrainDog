@@ -130,13 +130,13 @@ export const SINCE_WORDS = {
   /** "version 2, yesterday" */
   read: (v: number, when: string | null): string => (when ? `version ${v}, ${when}` : `version ${v}`),
   how: { changed: 'Changed', added: 'New', dropped: 'Dropped', moved: 'Moved', decided: 'Decided' } as Readonly<Record<string, string>>,
-  count: { changed: 'changed', added: 'new', dropped: 'dropped', moved: 'moved', decided: 'decided' } as Readonly<Record<string, string>>,
+  count: { changed: 'changed', added: 'new', dropped: 'dropped', moved: 'dates moved', decided: 'decided', kept: 'kept' } as Readonly<Record<string, string>>,
   every: (n: number): string => `Every change, ${n} in all`,
   fewer: 'Show fewer',
   decision: (n: number, call: string): string => `Decision ${n}, ${call}`,
   replacing: (n: number, call: string, was: number): string => `Decision ${n}, ${call}, in place of decision ${was}`,
   stage: (name: string): string => `The ${name} stage`,
-  stageMoved: (name: string, was: string, now: string): string => `The ${name} stage, from ${was} to ${now}`,
+  stageMoved: (name: string, was: string, now: string): string => `${name} moved from ${was} to ${now}.`,
   part: (label: string): string => label,
   decidedAs: (n: number, call: string, word: string): string => `Decision ${n}, ${call}: ${word}`,
   agreed: 'you agreed',
@@ -145,7 +145,7 @@ export const SINCE_WORDS = {
 } as const;
 
 const TONE: Readonly<Record<string, string | null>> = { changed: 'info', added: 'good', dropped: 'bad', moved: 'warn', decided: 'good' };
-/** The order the counts are said in. */
+/** The order the counts are said in; `kept` is the blocks the two versions say the same. */
 const COUNTED = ['changed', 'added', 'moved', 'dropped', 'decided'] as const;
 /** How many rows show before the rest fold under "Every change". */
 export const SINCE_SHOWN = 6;
@@ -185,7 +185,7 @@ export function sinceOf(plan: PlanState | null, raw: readonly Raw[], o: RecapOpt
     const place = placeFor(c, raw);
     if (c.on === 'decision') row(c.how, c.replaces ? SINCE_WORDS.replacing(c.n ?? 0, c.label, c.replaces) : SINCE_WORDS.decision(c.n ?? 0, c.label), place);
     else if (c.on === 'stage') row(c.how, c.how === 'moved' ? SINCE_WORDS.stageMoved(c.label, dayShort(c.was), dayShort(c.now)) : SINCE_WORDS.stage(c.label), place);
-    else row(c.how, SINCE_WORDS.part(c.label), place);
+    else row(c.how, SINCE_WORDS.part(c.label === c.kind ? (DOC_WORDS.outlineOf[c.kind] ?? c.label) : c.label), place);
   }
   /* THE DECISIONS ANSWERED SINCE, in Work or elsewhere: answered now and not when they last read. */
   const done = new Set(plan.done);
@@ -199,11 +199,16 @@ export function sinceOf(plan: PlanState | null, raw: readonly Raw[], o: RecapOpt
     }
   }
   if (rows.length === 0) return null;
-  const counts = COUNTED.flatMap((how) => {
-    const n = rows.filter((r) => r.how === how).length;
-    return n === 0 ? [] : [{ n, word: SINCE_WORDS.count[how]! }];
-  });
   const read = plan.versions.find((v) => v.version === plan.read);
+  const live = plan.versions.find((v) => v.version === plan.version);
+  const kept = read && live ? compareRows(read.blocks, live.blocks).filter((r) => r.same).length : 0;
+  const counts = [
+    ...COUNTED.flatMap((how) => {
+      const n = rows.filter((r) => r.how === how).length;
+      return n === 0 ? [] : [{ n, word: SINCE_WORDS.count[how]! }];
+    }),
+    ...(kept > 0 ? [{ n: kept, word: SINCE_WORDS.count.kept! }] : []),
+  ];
   const fold = rows.length > SINCE_SHOWN + 1;
   return {
     title: SINCE_WORDS.title,
@@ -213,6 +218,20 @@ export function sinceOf(plan: PlanState | null, raw: readonly Raw[], o: RecapOpt
     rest: fold ? rows.slice(SINCE_SHOWN) : [],
     more: SINCE_WORDS.every(rows.length),
   };
+}
+
+/* ── the rail's version line ───────────────────────────────────────────── */
+
+const SAID = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+/**
+ * "Version 3 of three today.": which version this is, of how many, and "today" when every one was written today. The
+ * version's number is said apart, so the frame can set it in bold.
+ */
+export function versionLine(version: number, versions: readonly PlanVersion[], today: (iso: string) => boolean): { n: string; rest: string } {
+  const of = versions.length;
+  const all = of > 0 && versions.every((v) => today(v.at));
+  return { n: String(version), rest: `of ${SAID[of - 1] ?? String(of)}${all ? ' today' : ''}.` };
 }
 
 /* ── two versions side by side ─────────────────────────────────────────── */
@@ -242,9 +261,17 @@ export function compareRows(before: readonly Raw[], after: readonly Raw[]): Comp
   });
 }
 
-/** A block of an older version, drawn as the live page draws it: with what the record answers today for what it names. */
+/**
+ * A block of an older version, drawn as the live page draws it: with what the record answers today for what it names,
+ * and his answers on its decisions. With no place of its own, so the two sides lend the page no second set of anchors.
+ */
 export function asOfToday(block: Raw, live: readonly Raw[]): Raw {
   const resolved: Record<string, unknown> = {};
-  for (const b of live) if (isObject(b.resolved)) Object.assign(resolved, b.resolved);
-  return { ...block, resolved };
+  let replies: unknown;
+  for (const b of live) {
+    if (isObject(b.resolved)) Object.assign(resolved, b.resolved);
+    if (b.kind === 'decisions' && isObject(b.replies)) replies = b.replies;
+  }
+  const { anchor: _anchor, ...rest } = block;
+  return { ...rest, resolved, ...(block.kind === 'decisions' && replies !== undefined ? { replies } : {}) };
 }

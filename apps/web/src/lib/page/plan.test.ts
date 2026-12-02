@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readingOrder } from './doc.ts';
-import { answeredNow, compareRows, decisionsTally, planStateOf, sinceOf, withAnswers, type PlanState } from './plan.ts';
+import { answeredNow, compareRows, decisionsTally, planStateOf, sinceOf, versionLine, withAnswers, type PlanState } from './plan.ts';
 
 const O = { now: Date.parse('2026-12-03T12:00:00Z'), zone: 'UTC' };
 const when = (iso: string): string => iso.slice(0, 10);
@@ -53,18 +53,40 @@ test('SINCE YOU LAST READ says each change in its word, jumps to it, and adds wh
     since.shown.map((r) => [r.word, r.text, r.place]),
     [
       ['New', 'Decision 3, Two prices, in place of decision 2', 'pg-d-3'],
-      ['Moved', 'The Beta stage, from 30 Jan to 14 Feb', 'pg-beta'],
+      ['Moved', 'Beta moved from 30 Jan to 14 Feb.', 'pg-beta'],
       ['Dropped', 'How it could fail', null],
       ['Decided', 'Decision 1, Web first: you agreed', 'pg-d-1'],
     ],
   );
   assert.deepEqual(
     since.counts.map((c) => `${c.n} ${c.word}`),
-    ['1 new', '1 moved', '1 dropped', '1 decided'],
+    ['1 new', '1 dates moved', '1 dropped', '1 decided'],
   );
   assert.equal(sinceOf(state({ done: [1] }), raw, O, when)!.shown.length, 3, 'an answer he had already seen is not new');
   assert.equal(sinceOf(state({ read: null }), raw, O, when), null, 'a first read has nothing since');
   assert.equal(sinceOf(state({ read: 3 }), raw, O, when), null, 'the live version read has nothing since');
+});
+
+test('WHAT STAYED THE SAME IS COUNTED AS KEPT, block by block between the version read and the live one', () => {
+  const v2 = [{ kind: 'lede', body: 'One.' }, stages, { kind: 'leftout', parts: ['Accounts'] }];
+  const v3 = [{ kind: 'lede', body: 'One.' }, stages, { kind: 'leftout', parts: ['Accounts', 'Gift cards'] }];
+  const s = state({
+    changes: [{ how: 'changed', on: 'block', label: 'Left out', kind: 'leftout', key: 'leftout:' }],
+    versions: [
+      { version: 3, at: '2026-12-03T08:00:00Z', by: 'S4', live: true, blocks: v3 },
+      { version: 2, at: '2026-12-02T08:00:00Z', by: 'S4', live: false, blocks: v2 },
+    ],
+  });
+  assert.deepEqual(
+    sinceOf(s, v3, O, when)!.counts.map((c) => `${c.n} ${c.word}`),
+    ['1 changed', '2 kept'],
+  );
+});
+
+test('THE RAIL SAYS WHICH VERSION OF HOW MANY, and today when all were', () => {
+  const vs = state().versions;
+  assert.deepEqual(versionLine(3, vs, () => true), { n: '3', rest: 'of two today.' });
+  assert.deepEqual(versionLine(3, vs, (iso) => iso.startsWith('2026-12-03')), { n: '3', rest: 'of two.' });
 });
 
 test('PAST THE FIRST SIX, THE REST FOLD under how many changed in all, and one extra is never folded', () => {

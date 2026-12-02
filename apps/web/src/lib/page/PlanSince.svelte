@@ -31,7 +31,7 @@
   <div class="pg-srows">{#each since.shown as r, i (i)}{@render row(r)}{/each}</div>
   {#if since.rest.length}
     <details class="pg-fold pg-sfold">
-      <summary class="pg-more"><span class="pg-ml">{since.more}</span><span class="pg-fl">{SINCE_WORDS.fewer}</span><Icon name="chevron-down" size="s" /></summary>
+      <summary class="pg-more"><span class="pg-ml">{since.more}</span><span class="pg-fl">{SINCE_WORDS.fewer}</span><Icon name="chevron-right" size="s" /></summary>
       <div class="pg-srows">{#each since.rest as r, i (i)}{@render row(r)}{/each}</div>
     </details>
   {/if}

@@ -128,9 +128,8 @@ export const DOC_WORDS = {
   /** The rail's line for a plan's decisions: "3 of 12" in bold, then the words. */
   decisionsOf: (of: number): string => (of === 1 ? 'decision answered' : 'decisions answered'),
   /** The rail's line for a plan's versions, and the way to two of them side by side. */
-  versionOfAll: (n: number, of: number): string => `Version ${n} of ${of}.`,
+  versionWord: 'Version',
   whatChanged: 'What changed',
-  changeSent: 'Your change went to the session that wrote the plan.',
 };
 
 /** `Mon 30 Nov`: a day said plainly, never "today", for the dates a page covers. */

@@ -481,7 +481,7 @@ store, and refuses a hash the store does not hold.
 |---|---|---|
 | `decisions` | `parts: [{ n, call, says, why, unless, ask?: SG12, replaces? }]`, at most 40, `show` | The numbered ledger. He agrees or asks for a change in place; `ask` binds the decision to the question in Work, so both show one answer. A decision is never edited or dropped: the next version keeps it word for word or writes a new one with `replaces: n` |
 | `stages` | `parts: [{ name, on, start?, state?: planned \| running \| done \| stopped, what?, picture?, marks, fail?, key? }]`, at most 8 | The road, drawn to scale with today on it. `on` is the go-or-stop day, in order. A mark is a line (his call, `ask?`) or `{ text, pass, aim?: more \| less, of?, unit?, stop?, reading?, note? }`; a stage passes on at least one number, and a mark with no `reading` is drawn as a target |
-| `costs` | `parts: [{ label, low, high, on?, line? }]`, at most 8, `whole: { low, high, was? }`, `currency`, `basis: { source, read_at }` | Range bars on one scale. Each number is bound or read somewhere at some time: on the row, or once for all in `basis` |
+| `costs` | `parts: [{ label, low, high, on?, line? }]`, at most 8, `whole: { label, low, high, was?: { label, low, high } }`, `currency`, `basis: { source, read_at }` | Range bars on one scale. Each number is bound or read somewhere at some time: on the row, or once for all in `basis` |
 | `risks` | `parts: [{ text, sign, then }]`, `show` | How it fails, the first sign, and what happens then |
 | `leftout` | `parts: [text \| { text, why? }]` | What the plan leaves out |
 | `unknowns` | `parts: [text \| { text, why?, ask?: SG12, by? }]` | Still open, by a day or on a question in Work |

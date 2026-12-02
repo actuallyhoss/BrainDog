@@ -32,6 +32,11 @@
   const left = $derived(versions.find((v) => v.version === a) ?? null);
   const right = $derived(versions.find((v) => v.version === b) ?? null);
   let changedOnly = $state(true);
+  /* NOTHING IS ANSWERED FROM HERE: the two sides are what each version said, so no button acts. */
+  const still: RenderOptions = $derived.by(() => {
+    const { recap: _host, ...rest } = opts;
+    return rest;
+  });
 
   const rows = $derived(left && right ? compareRows(left.blocks, right.blocks) : []);
   const shown = $derived(changedOnly ? rows.filter((r) => !r.same) : rows);
@@ -48,7 +53,7 @@
     <p class="pg-vtag">{tag}</p>
     {#if block === null}<div class="pg-vnone">{W.none}</div>
     {:else if block.kind === 'section'}<div class="pg-h"><div class="pg-hr"><h2>{String(block.heading ?? '')}</h2></div>{#if typeof block.body === 'string'}<p>{block.body}</p>{/if}</div>
-    {:else}{@const segs = segmentsOf(block)}{#if segs.length}{#each segs as s, j (j)}{#if s.type === 'block'}<Block block={s} {opts} />{/if}{/each}{:else}<div class="pg-vnone">{String(block.kind)}</div>{/if}{/if}
+    {:else}{@const segs = segmentsOf(block)}{#if segs.length}{#each segs as s, j (j)}{#if s.type === 'block'}<Block block={s} opts={still} />{/if}{/each}{:else}<div class="pg-vnone">{String(block.kind)}</div>{/if}{/if}
   </div>{/snippet}
 
 <section class="pg-vc" aria-labelledby="pg-vc-h">

@@ -19,7 +19,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { Block } from 'braindog-render/svelte';
-  import type { RecapHost } from 'braindog-render';
+  import { dayWords, type RecapHost } from 'braindog-render';
   import { apiBase, at as inApp } from '$lib/at.ts';
   import { WORK } from '$lib/nav.ts';
   import { draw } from '$lib/record/blocks.ts';
@@ -42,7 +42,7 @@
   import BlockSlot from './BlockSlot.svelte';
   import PlanSince from './PlanSince.svelte';
   import VersionCompare from './VersionCompare.svelte';
-  import { answerDecision, answeredNow, decisionsTally, markRead, planState, sinceOf, withAnswers, type PlanState, type Since } from './plan.ts';
+  import { answerDecision, answeredNow, decisionsTally, markRead, planState, sinceOf, versionLine, withAnswers, type PlanState, type Since } from './plan.ts';
   import {
     DOC_WORDS as W,
     docOf,
@@ -69,7 +69,10 @@
   const blocks = $derived(withAnswers(laidOut(page.blocks), plan?.answers ?? {}));
   const raw = $derived(saidOf(blocks));
   const version = $derived(typeof page.page.declared_version === 'number' ? page.page.declared_version : null);
-  const outline = $derived(outlineOf(raw));
+  /* THE ORDER IT READS IN (`doc.ts` `readingOrder`): a plan's one thing from him comes up under its opening lines. The
+     outline follows it, so the rail and the page agree. */
+  const order = $derived(head ? readingOrder(head.kind, raw) : raw.map((_, i) => i));
+  const outline = $derived(outlineOf(order.map((i) => raw[i]!)));
   const waits = $derived(waitsOf(raw));
   const read = $derived(provenanceOf(raw));
   const sent = $derived(kindsSent(raw));
@@ -119,7 +122,6 @@
 
   /* ── a plan ── */
   const isPlan = $derived(head?.kind === 'plan');
-  const order = $derived(head ? readingOrder(head.kind, raw) : raw.map((_, i) => i));
   /* WHAT CHANGED SINCE HE LAST READ is worked out once, as the page opens: reading it is what marks it read. */
   let since = $state<Since | null>(null);
   let sinceFor = $state<string | null>(null);
@@ -152,7 +154,7 @@
      goes to the session that wrote the plan. The page is read again with it, and marked read with it answered. */
   host.decide = async (n, word, said, ask) => {
     if (ask && word !== null) {
-      const out = await answerQuestion(apiBase(), ask.ref, ask.key).catch(() => null);
+      const out = await answerQuestion(apiBase(), ask.ref, ask.key, word === 'change' && said ? said : undefined).catch(() => null);
       if (out?.from !== 'written') {
         toasts.push(out ? out.fix : 'BrainDog could not be reached, so the answer was not kept.', { intent: 'warn' });
         return false;
@@ -165,7 +167,6 @@
     }
     const got = await loadPlan();
     if (got) void markRead(apiBase(), slug, got.version, answeredNow(saidOf(withAnswers(laidOut(page.blocks), got.answers)), opts));
-    if (word === 'change') toasts.push(W.changeSent);
     reread?.();
     return true;
   };
@@ -278,7 +279,7 @@
   {:else if isPlan && version !== null && (plan?.versions.length ?? 0) > 1}
     <div class="pg-rl">
       <Icon name="history" size="s" /><span
-        >{W.versionOfAll(version, plan?.versions.length ?? version)}
+        >{#if plan}{@const line = versionLine(version, plan.versions, (iso) => dayWords(iso, opts) === 'today')}{W.versionWord} <b>{line.n}</b> {line.rest}{/if}
         <button type="button" class="lnk pg-rlb" onclick={() => ((comparing = true), (sheet = false), window.scrollTo({ top: 0 }))}>{W.whatChanged}</button></span
       >
     </div>
@@ -704,6 +705,7 @@
     flex: none;
   }
   .pg-rlb {
+    display: block;
     padding: 0;
     border: 0;
     background: none;
