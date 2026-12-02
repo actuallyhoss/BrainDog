@@ -15,6 +15,7 @@ import Gallery from './Gallery.svelte';
 import Embed from './Embed.svelte';
 import Inputs from './Inputs.svelte';
 import Agents from './Agents.svelte';
+import Recap from './Recap.svelte';
 import type { Drawer, Drawers, LazyKind } from './lazy.ts';
 
 export const held: Drawers['held'] = {
@@ -30,6 +31,7 @@ export const held: Drawers['held'] = {
   embed: Embed,
   inputs: Inputs,
   agents: Agents,
+  recap: Recap,
 } satisfies Record<LazyKind, Drawer>;
 
 export const fetched: Drawers['fetched'] = {};

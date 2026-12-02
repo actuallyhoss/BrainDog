@@ -19,4 +19,5 @@ export const fetched: Drawers['fetched'] = {
   embed: () => import('./Embed.svelte'),
   inputs: () => import('./Inputs.svelte'),
   agents: () => import('./Agents.svelte'),
+  recap: () => import('./Recap.svelte'),
 } satisfies Record<LazyKind, () => Promise<{ default: Drawer }>>;

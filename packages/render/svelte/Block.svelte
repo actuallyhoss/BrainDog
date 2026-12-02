@@ -11,6 +11,7 @@
   import { TONES, captioned, inline, type Block, type RenderOptions, type Row } from '../src/index.ts';
   import { kindSpec } from '../src/kind-spec.ts';
   import { emptied } from '../src/html.ts';
+  import { isRecapKind } from '../src/recap-kinds.ts';
   import Text from './Text.svelte';
   import Panel from './p/Panel.svelte';
   import Grid from './p/Grid.svelte';
@@ -201,6 +202,9 @@
          field's id as its label and its label as its value. `Inputs` draws the spec itself, in `Rows`' classes. -->
     <Lazy kind="inputs" props={{ block, opts, oninput }} />
   {:else if block.kind === 'form'}<Lazy kind="form" props={{ block, opts, act }} />
+  {:else if isRecapKind(block.kind)}
+    <!-- A RECAP'S KINDS, one drawer for the ten, before the panel they sit on (`src/recap.ts`). -->
+    <Lazy kind="recap" props={{ block, opts }} />
   {:else if block.kind === 'calendar'}
     <!-- CALENDAR, LANES, LINK, GALLERY AND EMBED, EACH WITH A DRAWER OF ITS OWN, and the path, BY KIND AND BEFORE THE
          PRIMITIVES, for `inputs`' reason: each sits on a primitive other kinds share, and asking here keeps a

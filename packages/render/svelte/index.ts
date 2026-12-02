@@ -1,5 +1,5 @@
 /**
- * `braindog-render/svelte`: the same forty-three kinds, drawn as components.
+ * `braindog-render/svelte`: the same fifty-three kinds, drawn as components.
  *
  * This subpath ships NO stylesheet. The markup contract is the whole of what a host draws against:
  * every block is one `<figure>` carrying its kind, its primitive and its tone as data attributes,
@@ -48,6 +48,7 @@ export { default as Embed } from './Embed.svelte';
 export { default as Path } from './Path.svelte';
 export { default as Filters } from './Filters.svelte';
 export { default as Actions } from './Actions.svelte';
+export { default as Recap } from './Recap.svelte';
 /* A project's key numbers and Today's few (`src/kpis.ts` plans them): drawn from the block's `kpis`, not its rows. */
 export { default as Kpis } from './Kpis.svelte';
 export type { KpiInput, KpiPoint, KpiView } from './types.ts';

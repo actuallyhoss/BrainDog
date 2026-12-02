@@ -16,11 +16,12 @@
  */
 import type { Component } from 'svelte';
 import { fetched, held } from '#drawers';
+import { isRecapKind } from '../src/recap-kinds.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Drawer = Component<any>;
 
-export const LAZY_KINDS = ['forecast', 'series', 'lines', 'split', 'bridge', 'calendar', 'form', 'lanes', 'gallery', 'embed', 'inputs', 'agents'] as const;
+export const LAZY_KINDS = ['forecast', 'series', 'lines', 'split', 'bridge', 'calendar', 'form', 'lanes', 'gallery', 'embed', 'inputs', 'agents', 'recap'] as const;
 export type LazyKind = (typeof LAZY_KINDS)[number];
 const LAZY: ReadonlySet<string> = new Set(LAZY_KINDS);
 
@@ -69,7 +70,8 @@ export function drawer(kind: LazyKind): Promise<Drawer> {
  */
 export function preloadKinds(kinds: Iterable<string>): Promise<void> | null {
   const waits: Promise<unknown>[] = [];
-  for (const k of new Set(kinds)) {
+  /* THE TEN KINDS A RECAP IS WRITTEN IN ARE ONE DRAWER, `recap`, asked for by any of them. */
+  for (const k of new Set([...kinds].map((kind) => (isRecapKind(kind) ? 'recap' : kind)))) {
     if (!LAZY.has(k) || landed.has(k as LazyKind) || missed.has(k as LazyKind)) continue;
     waits.push(drawer(k as LazyKind).catch(() => undefined));
   }
