@@ -10,7 +10,7 @@
 
 import type { Result } from '@braindog/ports';
 import { ok } from '@braindog/ports';
-import { INSTRUCTIONS, SEEN_HOW, agentOf, liveStateOf, sessionDeclaration, type ArrivalSettled, type Entry, type LiveState, type Patch, type SeenHow, type Stop, type WriteContext } from '@braindog/kernel';
+import { INSTRUCTIONS, SEEN_HOW, agentOf, deliveredInstructions, liveStateOf, sessionDeclaration, type ArrivalSettled, type Entry, type LiveState, type Patch, type SeenHow, type Stop, type WriteContext } from '@braindog/kernel';
 
 import type { CallContext } from '../index.ts';
 import type { RecordDeps } from './index.ts';
@@ -406,6 +406,8 @@ export function methods(deps: RecordDeps) {
          one seen by naming it. */
       const open = kernel.instructionFor({}, run);
       const handed = toldTo(readable, ctx, open);
+      /* WHAT IT IS HANDED IS DELIVERED, the first time a pulse hands it (migration 49): Sent, Delivered, Read, Answered. */
+      deliveredInstructions(sql, handed.map((i) => i.row), run, clock.now());
       const mine = new Set(handed.map((i) => i.id));
       for (const id of shown) if (mine.has(id) || readable(ctx, INSTRUCTIONS) === null) kernel.seenInstruction(id, run, how);
       const delta = kernel.changedSince(run, was);

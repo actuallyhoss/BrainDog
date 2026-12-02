@@ -1,0 +1,304 @@
+/**
+ * Claude Code sessions kept as conversations (agents rewrite, 2 Dec 2026): the hooks' lines in, and the owner's two reads
+ * out, the Agents board and one conversation, and his "Forget this conversation".
+ *
+ * IN: `conversationAdd`, a token's call from the session's own command line, as `pulse` is: the lines its hooks wrote
+ * since the last call, each from what Claude Code handed the hook on standard input. The transcript file is never read,
+ * on his machine or here. The record finds the caller's run as `pulse` finds it, reads every line field by field and cuts
+ * every text again (`convoLineOf`), and keeps each once by its id. Only an owner's agents' lines are kept, and only while
+ * his switch (`agents.keep_conversations`, absent is on) says so: off, the answer says `off` and the hooks stop sending.
+ *
+ * OUT: `agentsBoard` and `conversation`, the owner's alone, in a browser. No token, no agent working on his word and no
+ * other member is handed a line: `admin` and then a person, every time. The state of each session is worked out here
+ * from its lines and its run (`conversation-turns.ts`), never on a screen.
+ */
+
+import type { Refusal, Result } from '@braindog/ports';
+import { ok } from '@braindog/ports';
+import {
+  CONVO_SEND_MOST,
+  INSTRUCTIONS,
+  convoLineOf,
+  convoOf,
+  convoRuns,
+  forgetConvo,
+  instructionOf,
+  keepConvo,
+  liveStateOf,
+  sessionDeclaration,
+  type Entry,
+  type Instr,
+  type KeptLine,
+} from '@braindog/kernel';
+
+import type { CallContext } from '../index.ts';
+import type { RecordDeps } from './index.ts';
+import { OWN_RUN } from './instructions.ts';
+import { STATE_ORDER, dayStart, laneOf, sessionOf, sheetOf, turnsOf, type Lane, type Project, type Relay, type RunFacts, type Session, type Sheet, type Turn } from './conversation-turns.ts';
+
+/** His switch: absent or `true` keeps his agents' conversations, `false` keeps none and stops the hooks sending. */
+export const KEEP_CONVERSATIONS_PREF = 'agents.keep_conversations';
+
+/** The kernel's own list of runs, whose rows are spoken `S47`. */
+const RUN = sessionDeclaration().body as unknown as { id: string; seq_prefix: string; title: string };
+
+/** The most turns one read of a conversation hands back, the latest; `from` and `to` page further. */
+export const TURNS_MOST = 40;
+/** The most sessions the board names. */
+export const BOARD_MOST = 40;
+
+const ADD_TAKES = ['lines'] as const;
+const READ_TAKES = ['run', 'from', 'to'] as const;
+
+export type ConversationAdded = { run: string | null; kept: number; dropped: number; off: boolean };
+export type AgentsBoard = {
+  today: { since: string; asks: number; steps: number; sessions: number; builders: number; tokens: number | null };
+  sessions: Session[];
+  lanes: Lane[];
+  relay: Relay[];
+};
+export type Conversation = { session: Session; turns: Turn[]; total: number; sheet: Sheet };
+
+export function methods(deps: RecordDeps) {
+  const { kernel, sql, guard, admin, no, clock, tail } = deps;
+
+  /** A person, never a token or an agent on his word: what the owner's reads hold to after `admin`. */
+  const personOnly = (ctx: CallContext): Refusal | null =>
+    ctx.principal.kind === 'person' && ctx.onWord === undefined && ctx.ordered === undefined && ctx.pressedIn === undefined
+      ? null
+      : { code: 'NEEDS_BROWSER_SESSION', fix: 'Conversations are read by you, in the app; no agent is handed one.', at: 'principal' };
+
+  const text = (f: Record<string, unknown>, key: string): string | null => (typeof f[key] === 'string' && (f[key] as string).trim() !== '' ? (f[key] as string) : null);
+  const spokenOf = (e: Entry): string => `${RUN.seq_prefix}${String(e.seq)}`;
+  const zone = (): string => sql.one<{ tz: string | null }>('SELECT tz FROM record LIMIT 1')?.tz ?? 'UTC';
+
+  /** A run's name by its spoken id, or the id when it has none. */
+  const runName = (spoken: string): string => {
+    const e = kernel.get(spoken);
+    return (e && text(e.fields as Record<string, unknown>, RUN.title)) ?? spoken;
+  };
+
+  /** The project a run is on, as the board draws it, or `null`. */
+  const projectOf = (said: string | null): Project | null => {
+    if (said === null) return null;
+    const e = kernel.get(said);
+    if (!e) return { id: said, name: said, mark: null, hue: null };
+    const f = e.fields as Record<string, unknown>;
+    const hue = typeof f.hue === 'number' ? f.hue : null;
+    return { id: kernel.nameOf(e.id), name: kernel.titleOfRow(e.id) ?? said, mark: text(f, 'mark') ?? text(f, 'icon') ?? text(f, 'glyph'), hue };
+  };
+
+  /** What he told the runs, and what one run handed the next, since `since`; for one run, only its own. */
+  const relaysOf = (ctx: CallContext, since: string, run: string | null): Relay[] => {
+    const rows = sql.all<{ id: string }>(
+      `SELECT e.id FROM entry e WHERE e.register = ? AND e.deleted_at IS NULL AND e.created_at >= ? AND (? IS NULL
+         OR json_extract(e.fields, '$.to_run') = ? OR json_extract(e.fields, '$.taken_by') = ? OR json_extract(e.fields, '$.seen_by') = ?
+         OR e.id IN (SELECT instruction FROM instruction_seen WHERE run = ?) OR e.id IN (SELECT instruction FROM instruction_delivered WHERE run = ?))
+       ORDER BY e.created_at DESC LIMIT 100`,
+      INSTRUCTIONS,
+      since,
+      run,
+      run,
+      run,
+      run,
+      run,
+      run,
+    );
+    const out: Relay[] = rows
+      .map((r) => instructionOf(sql, r.id))
+      .filter((i): i is Instr => i !== null)
+      .map((i) => {
+        const to = i.to_run ?? i.taken_by;
+        return {
+          id: i.id,
+          from: i.by !== null && /^S[1-9][0-9]*$/u.test(i.by) ? { run: i.by, name: runName(i.by) } : { run: null, name: i.by === null || i.by === ctx.principal.id ? 'You' : 'Someone on the record' },
+          to: to === null ? null : { run: to, name: runName(to) },
+          kind: 'message' as const,
+          at: i.at,
+          text: i.said,
+          delivered: i.delivered_at,
+          read: i.seen_at,
+          answered: i.replied_at,
+        };
+      });
+    /* A RUN THAT HANDED OVER, to the run that took it or to whoever comes next. */
+    const handed = sql.all<{ id: string; seq: number; fields: string }>(
+      `SELECT id, seq, fields FROM entry WHERE register = ? AND deleted_at IS NULL AND (state = 'handoff' OR json_extract(fields, '$.closed_as') = 'handoff')
+         AND json_extract(fields, '$.closed_at') >= ? ORDER BY json_extract(fields, '$.closed_at') DESC LIMIT 100`,
+      RUN.id,
+      since,
+    );
+    for (const h of handed) {
+      const f = JSON.parse(h.fields) as Record<string, unknown>;
+      const from = `${RUN.seq_prefix}${String(h.seq)}`;
+      const taker = text(f, 'taken_by');
+      if (run !== null && from !== run && taker !== run) continue;
+      out.push({
+        id: `handover:${from}`,
+        from: { run: from, name: text(f, RUN.title) ?? from },
+        to: taker === null ? null : { run: taker, name: runName(taker) },
+        kind: 'handover',
+        at: text(f, 'closed_at') ?? since,
+        text: text(f, 'next') ?? '',
+        delivered: null,
+        read: text(f, 'took') ?? null,
+        answered: null,
+      });
+    }
+    return out.sort((a, z) => a.at.localeCompare(z.at));
+  };
+
+  /** The newest question of the record's each run asked that still waits, by the run's spoken id. */
+  const askedBy = (): Map<string, { id: string; q: string }> => {
+    const asked = new Map<string, { id: string; q: string }>();
+    const open = deps.everyOpen?.() ?? kernel.openSuggestions({ apart: 'with' });
+    if (!open.ok) return asked;
+    for (const s of [...open.value].sort((a, b) => String(a.opened_at ?? '').localeCompare(String(b.opened_at ?? '')))) {
+      const by = typeof s.opened_by === 'string' ? s.opened_by : '';
+      const q = /^S[1-9][0-9]*$/u.test(by) ? kernel.question(String(s.id)) : null;
+      if (q) asked.set(by, { id: String(s.id), q });
+    }
+    return asked;
+  };
+
+  /** A run's facts as `sessionOf` reads them. */
+  const factsOf = (e: Entry, asked: Map<string, { id: string; q: string }>, now: number): RunFacts => {
+    const f = e.fields as Record<string, unknown>;
+    const run = spokenOf(e);
+    const live = liveStateOf(e as unknown as Parameters<typeof liveStateOf>[0], now);
+    return {
+      run,
+      name: text(f, RUN.title),
+      project: projectOf(text(f, 'project')),
+      host: text(f, 'host'),
+      cwd: text(f, 'cwd'),
+      live,
+      closed: live === 'ended',
+      stopped: f.stopped === 'stop' || f.stopped === 'pause' ? f.stopped : null,
+      heard: [text(f, 'last_seen'), text(f, 'pulse_at')].filter((v): v is string => v !== null).sort().at(-1) ?? null,
+      asked: asked.get(run) ?? null,
+    };
+  };
+
+  return {
+    /**
+     * The lines a session's hooks wrote since the last call (`apps/cli/src/convo.ts`), kept for the caller's own run.
+     * A token's call needing `propose`, as `pulse` is. Answers how many were new, how many were not lines, and `off`
+     * when his switch keeps none, which the hooks read as "stop writing".
+     */
+    async conversationAdd(args: { lines?: unknown[] } | undefined, ctx: CallContext): Promise<Result<ConversationAdded>> {
+      const stop = guard(ctx, 'propose', OWN_RUN);
+      if (stop) return { ok: false, refusal: stop };
+      const p = ctx.principal;
+      if (p.kind !== 'token') return no('FORBIDDEN', 'conversationAdd is how an agent’s own hooks keep its session, and a person is never a run.', { at: 'principal' });
+      const a = (args ?? {}) as Record<string, unknown>;
+      const stray = Object.keys(a).find((k) => !(ADD_TAKES as readonly string[]).includes(k));
+      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something conversationAdd takes. It takes lines.`, { at: stray, allowed: [...ADD_TAKES] });
+      if (!Array.isArray(a.lines) || a.lines.length > CONVO_SEND_MOST)
+        return no('VALUE_MALFORMED', `lines is a list of at most ${String(CONVO_SEND_MOST)} lines, each { id, t, k, ... }.`, { at: 'lines' });
+      const found = kernel.findRun(ctx.session ?? {}, p.id);
+      if (found === null) return ok({ run: null, kept: 0, dropped: a.lines.length, off: false });
+      const run = kernel.nameOf(found.id);
+      /* HIS ONLY: an owner's agents, while his switch is on. A member's session, or his switch off, keeps nothing. */
+      const off =
+        p.level !== 'owner' ||
+        sql.one<{ value: string }>('SELECT value FROM pref WHERE person_id = ? AND key = ?', p.person, KEEP_CONVERSATIONS_PREF)?.value === 'false';
+      if (off) return ok({ run, kept: 0, dropped: a.lines.length, off: true });
+      const now = clock.now();
+      const lines = a.lines.map((l) => convoLineOf(l, now)).filter((l): l is NonNullable<typeof l> => l !== null);
+      const kept = keepConvo(sql, found.id, lines);
+      const out = ok({ run, kept, dropped: a.lines.length - lines.length, off: false });
+      return kept > 0 ? tail(out) : out;
+    },
+
+    /**
+     * The Agents board: today's counts, every session open now or heard from today with its state in one word and its
+     * line for now, each session's lane on the day, and what he told them and they handed each other. The owner's, in a
+     * browser, and nobody else's.
+     */
+    async agentsBoard(args: Record<string, never> | undefined, ctx: CallContext): Promise<Result<AgentsBoard>> {
+      const stop = admin(ctx, 'read his agents’ conversations') ?? personOnly(ctx);
+      if (stop) return { ok: false, refusal: stop };
+      const stray = Object.keys((args ?? {}) as Record<string, unknown>)[0];
+      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something agentsBoard takes. It takes nothing.`, { at: stray, allowed: [] });
+      const now = clock.now();
+      const nowIso = new Date(now).toISOString();
+      const since = dayStart(now, zone());
+      const asked = askedBy();
+      /* THE SESSIONS: every run open now, and every run that kept a line today. */
+      const ids = new Set<string>();
+      for (const r of kernel.presentRuns()) ids.add(r.id);
+      for (const r of convoRuns(sql, since)) ids.add(r.run);
+      const relays = relaysOf(ctx, since, null);
+      const today = { since, asks: 0, steps: 0, sessions: 0, builders: 0, tokens: null as number | null };
+      const shown: { session: Session; lane: Lane }[] = [];
+      for (const id of ids) {
+        const e = kernel.get(id);
+        if (!e || e.register !== RUN.id) continue;
+        const lines = convoOf(sql, e.id, { from: since });
+        const all = lines.length > 0 ? convoOf(sql, e.id) : lines;
+        const facts = factsOf(e, asked, now);
+        const mine = relays.filter((r) => r.from.run === facts.run || r.to?.run === facts.run);
+        const turns = turnsOf(all, mine);
+        const session = sessionOf(facts, all, turns, now);
+        if (lines.length > 0) today.sessions++;
+        for (const l of lines) {
+          if (l.kind === 'ask') today.asks++;
+          if (l.kind === 'step' && typeof l.body.a !== 'string') today.steps++;
+          if (l.kind === 'bstart') today.builders++;
+          if (typeof l.body.btok === 'number') today.tokens = (today.tokens ?? 0) + l.body.btok;
+        }
+        shown.push({ session, lane: laneOf(facts.run, turnsOf(lines, mine), lines, mine, since, nowIso) });
+      }
+      shown.sort((a, z) => STATE_ORDER[a.session.state] - STATE_ORDER[z.session.state] || String(z.session.lastAt).localeCompare(String(a.session.lastAt)));
+      const kept = shown.slice(0, BOARD_MOST);
+      return ok({ today, sessions: kept.map((s) => s.session), lanes: kept.map((s) => s.lane), relay: relays });
+    },
+
+    /**
+     * One session as a conversation: its head (the board's card for it), its turns, the latest `TURNS_MOST` unless
+     * `from` and `to` (turn numbers, from 1) say which, how many turns it has, and its sheet. The owner's, in a browser.
+     */
+    async conversation(args: { run?: string; from?: number; to?: number } | undefined, ctx: CallContext): Promise<Result<Conversation>> {
+      const stop = admin(ctx, 'read his agents’ conversations') ?? personOnly(ctx);
+      if (stop) return { ok: false, refusal: stop };
+      const a = (args ?? {}) as Record<string, unknown>;
+      const stray = Object.keys(a).find((k) => !(READ_TAKES as readonly string[]).includes(k));
+      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something conversation takes. It takes run, from and to.`, { at: stray, allowed: [...READ_TAKES] });
+      for (const k of ['from', 'to'] as const)
+        if (a[k] !== undefined && (typeof a[k] !== 'number' || !Number.isInteger(a[k]) || (a[k] as number) < 1))
+          return no('VALUE_MALFORMED', `${k} is a turn's number, from 1.`, { at: k });
+      const said = typeof a.run === 'string' ? a.run.trim() : '';
+      const e = said === '' ? null : kernel.get(said);
+      if (!e || e.register !== RUN.id) return no('REF_UNKNOWN', 'Name a session by its run, such as S12.', { at: 'run' });
+      const now = clock.now();
+      const facts = factsOf(e, askedBy(), now);
+      const lines: KeptLine[] = convoOf(sql, e.id);
+      const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run);
+      const earlier = lines.length > 0 && sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line WHERE run = ? AND seq < ?', e.id, lines[0]!.seq)?.n !== 0;
+      const turns = turnsOf(lines, relays, earlier);
+      const session = sessionOf(facts, lines, turns, now);
+      const total = turns.length;
+      const to = Math.min(typeof a.to === 'number' ? a.to : total, total);
+      const from = Math.max(1, typeof a.from === 'number' ? a.from : to - TURNS_MOST + 1);
+      const f = e.fields as Record<string, unknown>;
+      const task = text(f, 'task');
+      const held = task === null ? null : kernel.get(task);
+      const tasks = task === null ? [] : [{ id: task, title: held ? kernel.titleOfRow(held.id) : null, state: held?.state ?? null }];
+      return ok({ session, turns: turns.slice(from - 1, Math.max(from - 1, to)), total, sheet: sheetOf(session, lines, turns, relays, tasks) });
+    },
+
+    /** "Forget this conversation": every line of one session taken away, for good. The owner's, in a browser. */
+    async conversationForget(args: { run?: string } | undefined, ctx: CallContext): Promise<Result<{ run: string; forgot: number }>> {
+      const stop = admin(ctx, 'forget a conversation') ?? personOnly(ctx);
+      if (stop) return { ok: false, refusal: stop };
+      const a = (args ?? {}) as Record<string, unknown>;
+      const stray = Object.keys(a).find((k) => k !== 'run');
+      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something conversationForget takes. It takes run.`, { at: stray, allowed: ['run'] });
+      const said = typeof a.run === 'string' ? a.run.trim() : '';
+      const e = said === '' ? null : kernel.get(said);
+      if (!e || e.register !== RUN.id) return no('REF_UNKNOWN', 'Name a session by its run, such as S12.', { at: 'run' });
+      return tail(ok({ run: spokenOf(e), forgot: forgetConvo(sql, e.id) }));
+    },
+  };
+}

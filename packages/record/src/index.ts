@@ -1339,6 +1339,7 @@ export const PREF_KEYS = [
   'name.asked',
   'bell.opened',
   'agents.self_update',
+  'agents.keep_conversations',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 /** The most pages one person makes places of their own (`nav.places`). */
@@ -1499,6 +1500,8 @@ export type Prefs = {
   'name.asked'?: boolean;
   /** Whether the command on this person's machines keeps itself, its hooks and its skill up to date (`SELF_UPDATE_PREF`). Absent is off. */
   'agents.self_update'?: boolean;
+  /** Whether his Claude Code sessions are kept as conversations, his to read alone (`methods/conversation.ts`). Absent is on. */
+  'agents.keep_conversations'?: boolean;
   /**
    * WHAT THE BELL SAID THAT THIS PERSON HAS SINCE OPENED (9 Nov, his words: "if i open the page related to the
    * notification, it should automatically clear it"): each address a bell line opens, record-relative (`/r/tasks/526`,
@@ -15882,6 +15885,15 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
         if (value === 'on' && ctx.provedAt !== undefined && clock.now() - ctx.provedAt > kernel.lockAfter() * 60_000)
           return no('NEEDS_BROWSER_SESSION', 'Sign in again to let agents do everything without asking.', { at: 'proof' });
         kept = value as 'on' | 'off' | null;
+      } else if (key === 'agents.keep_conversations') {
+        /* "KEEP MY AGENTS' CONVERSATIONS" IS THE OWNER'S, IN A BROWSER, as his other switches for agents are. AN AGENT MAY
+           TURN IT OFF, NEVER ON, so no session starts keeping what he stopped keeping. */
+        const owner = admin(ctx, "keep or stop keeping your agents' conversations");
+        if (owner) return { ok: false as const, refusal: owner };
+        if (value !== null && typeof value !== 'boolean') return no('VALUE_MALFORMED', `${key} is true or false, or null to take it away.`, { at: 'value' });
+        if (value === true && agentBehind(ctx))
+          return no('NEEDS_BROWSER_SESSION', `Only you turn on "Keep my agents' conversations", in Settings > Agents.`, { at: 'principal' });
+        kept = value as boolean | null;
       } else if (key === SELF_UPDATE_PREF) {
         /* "KEEP BRAINDOG'S COMMAND LINE, HOOKS AND SKILL UP TO DATE BY ITSELF" IS THE OWNER'S, IN A BROWSER: with it on, the
            command on his machines puts in a newer build that nobody pressed for, so it is held to `admin`'s door as his
