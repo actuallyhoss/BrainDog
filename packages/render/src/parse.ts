@@ -17,6 +17,7 @@
  */
 
 import { BAR_HOLE, TONE_ALIAS, TONES, type DegradeCode, type KindSpec, type Tone } from './kinds.ts';
+import { isRecapKind } from './recap-kinds.ts';
 import { isPackKind, kindSpec, type BlockKind } from './kind-spec.ts';
 import { cardFault } from './cards.ts';
 import { feedFault } from './feed.ts';
@@ -58,7 +59,7 @@ export type Row = { cells: string[]; tone?: Tone; hole?: boolean; done?: boolean
 
 export type Block = {
   type: 'block';
-  /** One of the forty-three, or `block.<id>` for a kind a pack declared; `kindSpec` reads either. */
+  /** One of the fifty-three, or `block.<id>` for a kind a pack declared; `kindSpec` reads either. */
   kind: BlockKind;
   /** The word after the kind in the fence, one of `KINDS[kind].forms`: ` ```stat lead ` is `lead`. */
   form?: string;
@@ -300,7 +301,7 @@ export function parse(src: string, opts: ParseOptions = {}): Segment[] {
 
     /* A FENCE THAT NAMES NO KIND OF OURS IS ORDINARY CODE: ` ```ts `, ` ```bash `, ` ```dockerfile `, or no word at all.
        A skill or a project note carries code the way every README does, and telling its author that "ts" is not one of
-       the forty-three kinds sent them to fix a fence that was right, and counted it as a fault on the page. It is drawn
+       the fifty-three kinds sent them to fix a fence that was right, and counted it as a fault on the page. It is drawn
        as a `code` block, the word kept as its language. What still degrades is a fence that reads as a block of ours
        gone wrong: a pack's kind not installed, a word with a `|` heading after it, or a kind word with more after it. */
     if (!spec && !isPackKind(kind) && !info.includes('|')) {
@@ -329,7 +330,7 @@ export function parse(src: string, opts: ParseOptions = {}): Segment[] {
         fix: isPackKind(kind)
           ? `"${written}" is a block kind no installed pack declares. Install the pack that declares it. The block is shown as you wrote it.`
           : written
-          ? `"${written}" is not one of the forty-three kinds. The block is shown as you wrote it.`
+          ? `"${written}" is not one of the fifty-three kinds. The block is shown as you wrote it.`
           : 'A fence with no kind is shown as you wrote it.',
         raw,
         info,
@@ -392,6 +393,9 @@ export function parse(src: string, opts: ParseOptions = {}): Segment[] {
                     `"inputs" edits a row of a list from a page, so a write-up cannot carry one. Use "spec" for the values. The block is shown as you wrote it.`
                   : kind === 'embed'
                     ? `"embed" frames a video, a design or a map on a page, so a write-up cannot carry one. Link to it instead. The block is shown as you wrote it.`
+                  : isRecapKind(kind)
+                    ? /* A RECAP'S KINDS ARE SENT AS DATA through the one checked page write, never typed in a fence. */
+                      `"${kind}" is sent as data when a recap or a plan is written, so a fence cannot carry one. Write the page with the page write. The block is shown as you wrote it.`
                   : `"${kind}" draws a register on a page, so it takes nothing written in a fence. Use "comparison". The block is shown as you wrote it.`,
         raw,
         info,
@@ -517,7 +521,7 @@ export function parse(src: string, opts: ParseOptions = {}): Segment[] {
 
     out.push({
       type: 'block',
-      /* `kindSpec` answered, so the name is one of the forty-three or an installed `block.<id>`. */
+      /* `kindSpec` answered, so the name is one of the fifty-three or an installed `block.<id>`. */
       kind: kind as BlockKind,
       ...(form && lang === undefined ? { form } : {}),
       ...(heading ? { heading } : {}),

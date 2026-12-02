@@ -22,6 +22,8 @@
  */
 
 import { SPARKLINE_POINT, TONES, sectionTone, type KindSpec } from './kinds.ts';
+import { recapHTML, type HtmlKit, type RecapHost } from './recap.ts';
+import { isRecapKind } from './recap-kinds.ts';
 import { kindSpec } from './kind-spec.ts';
 import { cellNamesNothing, inline, magnitudeOfCell, text as plain, type Inline, type InlineOptions } from './inline.ts';
 import { glyphPath } from './inline.ts';
@@ -107,6 +109,11 @@ import { moreSaid, mostOf, type MostKeys } from './most.ts';
 import { statChange } from './hero.ts';
 
 export type RenderOptions = InlineOptions & {
+  /**
+   * WHAT A RECAP'S BLOCKS ASK OF THE HOST (`src/recap.ts`): where a stored picture is served, where Work and a task
+   * open, and the answer and the tick a reader gives on the page. Left out, a recap is the page as printed.
+   */
+  recap?: RecapHost;
   /**
    * The record's home currency, which the one writer of an amount spells every figure against (`money.ts`): `null` for
    * a record that has none, and left out by a host that does not say, which keeps each figure as its cell wrote it.
@@ -453,7 +460,12 @@ const latePattern = (id: string, w: number, h: number): string =>
 
 /* ── the eight primitives ─────────────────────────────────────────────────── */
 
+/** What a recap's twin is handed: the one escape, the one inline writer and the one glyph slot this file draws with. */
+const recapKit = (o: RenderOptions): HtmlKit => ({ escape, words: (s) => renderInline(inline(s, o), o), glyph: (name) => slotArt(name, o) });
+
 function panel(b: Block, o: RenderOptions): string {
+  /* A RECAP'S BLOCK IS ITS OWN DRAWING, laid out from one plan with `svelte/Recap.svelte` (`src/recap.ts`). */
+  if (isRecapKind(b.kind)) return recapHTML(b.kind, b, recapKit(o), o);
   if (b.kind === 'section') return section(b, o);
   if (b.kind === 'capture') return capture(b, o);
   if (b.kind === 'embed') return embed(b, o);
@@ -2315,7 +2327,7 @@ const PRIMITIVE_RENDERERS ={ panel, grid, rows, proportional, inline: inlinePrim
  * a real heading. A `capture`'s heading is its field's prompt (`src/capture.ts`). None is a caption.
  * One function, read by both renderers, so the two trees cannot disagree about it.
  */
-export const captioned = (b: Block): boolean => Boolean(b.heading) && b.kind !== 'code' && b.kind !== 'section' && b.kind !== 'capture';
+export const captioned = (b: Block): boolean => Boolean(b.heading) && b.kind !== 'code' && b.kind !== 'section' && b.kind !== 'capture' && !isRecapKind(b.kind);
 
 function block(b: Block, o: RenderOptions): string {
   const spec = kindSpec(b.kind, o.kinds);

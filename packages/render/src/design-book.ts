@@ -14,6 +14,8 @@
  */
 
 import { KINDS, type Kind } from './kinds.ts';
+import { isRecapKind } from './recap-kinds.ts';
+import { RECAP_SENT } from './recap-examples.ts';
 import { KIND_LINES, REACH_FOR } from './kind-lines.ts';
 import { SHEET_KINDS, specimenFor } from './sheet.ts';
 import { DRAWN_CODE_MOST, DRAWN_HEIGHT, DRAWN_ROWS_MOST, DRAWN_TOKENS } from './drawn.ts';
@@ -35,6 +37,11 @@ export type BookKind = {
   chart: boolean;
   /** A fence of invented data, or null where the kind needs a list or a file that only a page holds. */
   example: string | null;
+  /**
+   * WHAT AN AGENT SENDS for a kind a recap, a plan or a report is written in (`recap-examples.ts`): one block of invented
+   * data, as the one checked page write takes it, never a fence. Null for every kind written as a fence.
+   */
+  sent: Readonly<Record<string, unknown>> | null;
 };
 
 export type DesignBook = {
@@ -130,6 +137,17 @@ const EXAMPLES: Readonly<Record<Exclude<Kind, (typeof SHEET_KINDS)[number]>, str
   kpis: null,
   drawn: null,
   project: null,
+  /* A RECAP'S KINDS ARE SENT, NEVER WRITTEN AS A FENCE: each one's example is what is sent (`sent`, `recap-examples.ts`). */
+  lede: null,
+  numbers: null,
+  prose: null,
+  asks: null,
+  shipped: null,
+  compare: null,
+  shots: null,
+  next: null,
+  dates: null,
+  provenance: null,
 };
 
 const decomment = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//gu, '');
@@ -176,6 +194,7 @@ export function designBook(input: { look: string; scale: string }): DesignBook {
       pageOnly: spec.pageOnly === true,
       chart,
       example: chart ? (specimen?.source ?? null) : EXAMPLES[kind as keyof typeof EXAMPLES],
+      sent: isRecapKind(kind) ? RECAP_SENT[kind] : null,
     };
   });
 

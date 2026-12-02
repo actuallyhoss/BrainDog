@@ -1,5 +1,5 @@
 /**
- * The eight primitives, the forty-three kinds, and the four intent words.
+ * The eight primitives, the fifty-three kinds, and the four intent words.
  *
  * A block set is a SYSTEM, not a catalogue. Every kind draws from the same eight primitives and the
  * same tokens, and no kind introduces a colour, a font or a spacing value (05 §1).
@@ -358,6 +358,21 @@ const TABLE = {
      path, money, work, people, what it runs on or its agents, `parts:` saying which, side by side.
      Page-only, because what a part draws is read for the row the page is about; on the panel for `embed`'s reason. */
   project: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 4, purpose: 'figure' },
+  /* THE KINDS A RECAP, A PLAN OR A REPORT IS WRITTEN IN (the kernel's `kinds/recap.ts`, drawn from `src/recap.ts` by
+     `svelte/Recap.svelte`): what an agent sends through the one checked write, each its own data and no rows. Page-only,
+     because each is written into a page; on the panel, so a drawer that does not know one yet draws one bounded thing.
+     The opening lines, the figures with their source, the short list, the asks it names, an area that shipped with its
+     proof, a pair of pictures, a group of them, the next steps by who acts, key dates to scale, and what was read. */
+  lede: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
+  numbers: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'figure' },
+  prose: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
+  asks: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'list' },
+  shipped: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
+  compare: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'media' },
+  shots: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'media' },
+  next: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'plan' },
+  dates: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'plan' },
+  provenance: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
 } as const satisfies Record<string, KindSpec>;
 
 export type Kind = keyof typeof TABLE;

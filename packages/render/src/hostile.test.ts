@@ -34,6 +34,8 @@ import { valueWord } from './format.ts';
 import { queuePlan, queueCost, QUEUE_COSTS } from './queue.ts';
 import { agentDoing, AGENT_VERBS } from './agents.ts';
 import { workingCell } from './working.ts';
+import { RECAP_DRAWN } from './recap-kinds.ts';
+import { RECAP_SENT } from './recap-examples.ts';
 
 /**
  * A cell that is trying to be markup: a tag, and a pair of quotes around an attribute.
@@ -131,9 +133,10 @@ const SHAPES: Readonly<Record<string, { rows: string[][] }>> = {
 /**
  * `table`, `form` and `kpis` are bound to the record rather than to authored rows, `drawn` is code the host draws in
  * a sandboxed frame and never through a fence, and `project` is a part of a project's shape the host reads for the row
- * its page is about, so none has a fence to be hostile in.
+ * its page is about, so none has a fence to be hostile in. A recap's ten kinds are sent as data through the page
+ * write, never typed in a fence: they are swept below, value by value, in what was sent.
  */
-const NO_FENCE = new Set(['table', 'form', 'kpis', 'drawn', 'project']);
+const NO_FENCE = new Set(['table', 'form', 'kpis', 'drawn', 'project', ...RECAP_DRAWN]);
 
 /**
  * THE SWEEP IS THE POINT, not any one kind. A hole in this package is one drawer that forgot
@@ -170,6 +173,38 @@ test('NO CELL BECOMES MARKUP, on any of the kinds there are', () => {
      sweeps, and the number in the comment above would go on reading as though it had been. */
   assert.equal(drew, Object.keys(KINDS).length - NO_FENCE.size);
   assert.equal(drew, 38);
+});
+
+/** Every string in what was sent made hostile, keys kept: a picture's sha256 and a day stay whole so the part draws. */
+function poisoned(v: unknown, key = ''): unknown {
+  if (typeof v === 'string') return key === 'sha256' || key === 'on' || key === 'mime' ? v : HOSTILE;
+  if (Array.isArray(v)) return v.map((x) => poisoned(x, key));
+  if (v !== null && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'kind' ? x : poisoned(x, k)]));
+  return v;
+}
+
+/* THE SAME SWEEP OVER WHAT A RECAP WAS SENT: every word an agent chose, every caption, label, line and link, and what
+   the record answered for the tasks and questions it named, through the host's every hand. A recap kind added tomorrow
+   is in this test the day it is declared. */
+test('NO VALUE A RECAP WAS SENT BECOMES MARKUP, in any of its kinds', () => {
+  const question = { kind: 'question', ref: HOSTILE, title: HOSTILE, effect: HOSTILE, asks: 'call', open: true, at: HOSTILE, options: [{ key: HOSTILE, label: HOSTILE, recommended: true }] };
+  const task = { kind: 'task', ref: HOSTILE, title: HOSTILE, state: HOSTILE, done: false, due: HOSTILE, row: { register: HOSTILE, seq: 1, version: 1 } };
+  let drew = 0;
+  for (const kind of RECAP_DRAWN) {
+    const sent = poisoned(RECAP_SENT[kind]) as Record<string, unknown>;
+    const resolved = { [HOSTILE]: question, 'ship#4': question, 'ship#5': question, 'ship#7': task, 'ship#8': task };
+    const recap = { ...sent, items: kind === 'asks' ? [HOSTILE, 'ship#4'] : sent.items, asks: [HOSTILE], resolved };
+    const block = { type: 'block', kind, rows: [], raw: '', start: 0, end: 0, recap } as unknown as Block;
+    const html = toHTML([block], {
+      resolve: () => HOSTILE,
+      recap: { picture: () => HOSTILE, task: () => HOSTILE, work: HOSTILE },
+    });
+    assert.equal(html.includes('<script'), false, `${kind} let a tag through`);
+    assert.equal(html.includes('onmouseover'), true, `${kind} dropped what was sent instead of drawing it`);
+    assert.equal(html.includes(BROKE_OUT), false, `${kind} let a value out of its attribute`);
+    drew += 1;
+  }
+  assert.equal(drew, 10);
 });
 
 /**

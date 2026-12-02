@@ -304,6 +304,24 @@ export { AMOUNT_SPACE, amountsIn, currencyOfFigure, currencyOfSign, moneySet, mo
 export { LINT_RULES, lintHtml, lintPage, lintPart, lintText, type LintFinding, type LintPage, type LintPart, type LintRule } from './lint.ts';
 /* The look sheets: fixed specimens of every chart form, the plan and the parts, drawn on one fixed day. */
 export { FAILED_RUN, SHEET_DAY, SHEET_FORMS, SHEET_KINDS, SHEET_NOW, SHEET_POINTS, SHEET_STALE_STEPS, SHEET_STATES, SPECIMEN, chartSpecimen, chartSpecimens, partSpecimens, planSpecimen, planSpecimens, sheetKey, specimenFor, specimenSegments, specimenStale, type SheetAge, type SheetForm, type SheetKind, type SheetState, type Specimen } from './sheet.ts';
+/* A recap's kinds: the one plan both renderers lay out, what a host hands them, and what an agent sends for each. */
+export {
+  RECAP_DRAWN,
+  RECAP_GLYPHS,
+  RECAP_WORDS,
+  anchorOf,
+  dayWords,
+  isRecapKind,
+  jumpTo,
+  momentWords,
+  openAsks,
+  readWords,
+  recapOf,
+  type RecapDrawn,
+  type RecapHost,
+  type RecapRow,
+} from './recap.ts';
+export { RECAP_SENT } from './recap-examples.ts';
 /* The design book: every kind, the tokens and the layout rules, generated from the tables and the skin. */
 export { designBook, LOOK_B, type BookKind, type BookStep, type BookToken, type DesignBook } from './design-book.ts';
 /* Compose's shape rules (Compose): the columns each shape reads over a list, and the one block it makes there. */
