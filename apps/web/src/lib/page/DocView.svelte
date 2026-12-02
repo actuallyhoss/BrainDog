@@ -324,8 +324,9 @@
             <span>{W.kind[head.kind]}</span>
           </div>
           <h1>{page.page.title}</h1>
+          <!-- EACH PART CARRIES THE DOT AFTER IT (`.pg-by > span::after`), so a line that wraps ends on one and never starts with one. -->
           <div class="pg-by">
-            {#if head.period}<span>{periodWords(head.period, zone)}</span><span class="pg-sep" aria-hidden="true">{'·'}</span>{/if}
+            {#if head.period}<span>{periodWords(head.period, zone)}</span>{/if}
             {#if byRecord(head)}
               <span>{W.writtenByRecord}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {:else if head.by || head.made.name}
@@ -333,8 +334,8 @@
             {:else}
               <span>{W.writtenByYou}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {/if}
-            {#if version !== null}<span class="pg-sep" aria-hidden="true">{'·'}</span><span>{W.version(version)}</span>{/if}
-            {#if read.read_at}<span class="pg-sep" aria-hidden="true">{'·'}</span><span class="pg-age"><i aria-hidden="true"></i>{W.readFrom(read.read_from, writtenWords(read.read_at, opts).replace(/^today /u, ''))}</span>{/if}
+            {#if version !== null}<span>{W.version(version)}</span>{/if}
+            {#if read.read_at}<span class="pg-age"><i aria-hidden="true"></i>{W.readFrom(read.read_from, writtenWords(read.read_at, opts).replace(/^today /u, ''))}</span>{/if}
           </div>
         </header>
 
@@ -478,6 +479,11 @@
     color: var(--ink-3);
   }
   .pg-sep {
+    color: var(--ink-3);
+  }
+  .pg-by > span:not(:last-child)::after {
+    content: '·' / '';
+    margin-inline-start: 7px;
     color: var(--ink-3);
   }
   .lnk {
