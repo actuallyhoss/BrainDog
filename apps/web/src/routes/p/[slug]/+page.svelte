@@ -60,6 +60,7 @@
   import ProjectWaiting from '$lib/page/ProjectWaiting.svelte';
   import { knownProject, projectsList, projectsPlace } from '$lib/page/known-project.ts';
   import { MORE, MORE_TITLE, consoleOf, isConsole } from '$lib/agents/console.ts';
+  import { peopleHomeOf } from '$lib/folk/home.ts';
 
   const slug = $derived(route.params.slug ?? '');
   const showSource = $derived(route.url.searchParams.get('src') === '1');
@@ -463,6 +464,15 @@
   $effect(() => {
     if (boardPart && AgentsBoard === null) void import('$lib/agents/Board.svelte').then((m) => (AgentsBoard = m.default));
   });
+  /* THE PEOPLE BOARD LEADS THE PEOPLE PAGE (the rewrite of 2 Dec, `lib/folk/Board.svelte`): the page known by what it
+     draws (`home.ts`), given back to its own blocks when the list turns out not to say who people are. */
+  const peopleHome = $derived(!showSource && view.got?.from === 'live' ? peopleHomeOf(view.got.page) : null);
+  let peopleNot = $state<string | null>(null);
+  const peoplePart = $derived(peopleHome !== null && peopleNot !== `${apiBase()} ${view.slug}`);
+  let PeopleBoard = $state.raw<typeof import('$lib/folk/Board.svelte').default | null>(null);
+  $effect(() => {
+    if (peoplePart && PeopleBoard === null) void import('$lib/folk/Board.svelte').then((m) => (PeopleBoard = m.default));
+  });
   let told = $state<{ base: string; tile: LessonsTile | null } | null>(null);
   $effect(() => {
     if (!ofRuns) return;
@@ -500,6 +510,8 @@
   </div>
 {:else if boardPart}
   {#if AgentsBoard}<AgentsBoard home="/p/{view.slug}" title={boardTitle} />{:else}<PageHead title={boardTitle} icon="session" sentence="" />{/if}
+{:else if peoplePart && peopleHome}
+  {#if PeopleBoard}<PeopleBoard home="/p/{view.slug}" title={boardTitle} list={peopleHome.list} note={peopleHome.note} onnot={() => (peopleNot = `${apiBase()} ${view.slug}`)} />{:else}<PageHead title={boardTitle} sentence="" />{/if}
 {:else}
   <div class="read" aria-busy={reading ? 'true' : undefined}><PageView slug={view.slug} {showSource} got={drawnGot} {reread} offer={offer || lessons ? offerCard : undefined} waiting={known ? shaped : undefined} plain={plainHead} /></div>
 {/if}

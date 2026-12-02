@@ -36,7 +36,13 @@ import type { Fields } from '../record/schema.ts';
 
 /* TODAY'S LIGHT SYNTAX, handed on so the palette's reader reaches `lib/work` through this one held file. */
 export { captureOf, contextOf, isQuestion, projectNamed } from '../work/capture.ts';
-export { dayOf, daySaid, shapeOf } from '../work/board.ts';
+export { dayIn, dayOf, daySaid, shapeOf, type Shape } from '../work/board.ts';
+/* WORK'S WHOSE-MOVE SORTING, handed on so the People board reads what is open between the reader and one person by it. */
+export { dueOf, heldByOther, ownerOf, refNo, SECTIONS, sectionOf, waitingOnOf, type Section, type TaskRow, type WhoseContext } from '../work/whose.ts';
+export { dateSaid, shortOf, whenSaid } from '../work/view.ts';
+export type { WorkRead } from '../work/read.ts';
+/** Work's whole read, loaded the first time it is asked for, so nothing here loads a client. */
+export const readWork = async (today: string): Promise<import('../work/read.ts').WorkRead | null> => (await import('../work/read.ts')).readWork(today);
 
 /** The page write module, loaded on the first gesture. */
 type PageWrite = typeof import('../record/page-write.ts');
