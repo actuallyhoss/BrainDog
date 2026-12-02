@@ -376,6 +376,8 @@ export class ShapeHold {
         target: a.target ?? null,
         targetBy: a.target_by ?? null,
         shown: shownOf(a, read.now),
+        measures: typeof (a as { measures?: unknown }).measures === 'string' ? (a as { measures: string }).measures : null,
+        source: typeof (a as { source?: unknown }).source === 'string' ? (a as { source: string }).source : null,
       };
     });
     const lane = decl.state ? text(read.fields[decl.state]) : '';

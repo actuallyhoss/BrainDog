@@ -32,6 +32,7 @@
   import TellPanel from './panels/TellPanel.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import ProjectWaiting from './ProjectWaiting.svelte';
+  import ProjectPages from './ProjectPages.svelte';
   import { knownRow } from './known-project.ts';
   import ProjectWell from '$lib/ui/ProjectWell.svelte';
   import AgentFace from '$lib/ui/AgentFace.svelte';
@@ -153,6 +154,8 @@
         {#each side as x (x.part)}
           <div class="shape-part" data-shape={x.part} data-empty={x.seen ? undefined : ''} style={slotStyle(hold.hue)} style:order={x.n}>{@render one(x.part)}</div>
         {/each}
+        <!-- ITS PAGES UNDER ITS WORK, PEOPLE AND WHAT IT RUNS ON, read apart: the template names no part for them. -->
+        {#if k === 1 && read}<div class="shape-part" data-shape="pages" style={slotStyle(hold.hue)} style:order={side.length + 1}><ProjectPages name={hold.name} key={read.key} now={read.now} /></div>{/if}
       </div>
     {/each}
   </div>
@@ -335,6 +338,7 @@
               <svg class="n-trail" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"><path d={c.trail.area} class="n-area" /><path d={c.trail.line} class="n-line" vector-effect="non-scaling-stroke" /></svg>
             {/if}
             {#if c.sub}<span class="n-sub">{c.sub}</span>{/if}
+            <span class="n-from own-dir">{c.from}</span>
             {#if c.stale}<span class="chip-age">{c.age} days old</span>{/if}
           </li>
         {/each}
@@ -447,10 +451,11 @@
               {#each agentLines as s (s.seq)}
                 <li class="a-row">
                   <AgentFace agent={s.agent} run={`S${s.seq}`} live={s.open ? 'working' : 'stopped'} size="xs" />
-                  <span class="a-words" title={actor(s.agent).name}>
+                  <!-- EACH SESSION OPENS ITS CONVERSATION (the rewrite of 2 Dec), as Agents and Today open it. -->
+                  <a class="a-words" href={at(`/agents/S${s.seq}`)} title={actor(s.agent).name}>
                     <span class="a-name own-dir"><span class="a-title">{unsourced(s.title, actor(s.agent).name)}</span><span class="a-when">, {s.when}</span></span>
                     <span class="a-sub own-dir">{s.ended}{#if s.said}{' · '}{s.said}{/if}</span>
-                  </span>
+                  </a>
                 </li>
               {/each}
             </ul>
@@ -1074,6 +1079,16 @@
     line-height: calc(18px * var(--type, 1));
   }
 
+  /* WHERE IT CAME FROM AND THE DAY OF ITS NEWEST READING, the quietest line of the cell. */
+  .n-from {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: 12px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* WHAT IT PLANS FOR, under what it measured and apart from it. */
   .n-plan {
     margin: var(--divider-space) 0 0;
@@ -1270,7 +1285,8 @@
     min-inline-size: 0;
   }
 
-  .shape-part[data-empty] {
+  .shape-part[data-empty],
+  .shape-part[data-shape='pages']:not(:has(*)) {
     display: none;
   }
 

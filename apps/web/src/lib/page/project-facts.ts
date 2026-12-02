@@ -16,6 +16,7 @@ import { isForecast, monthKindOf } from '../home/card-kpi.ts';
 import { ago, dayChip, daysBetween, endedAs, trailOf } from '../home/projects-board.ts';
 import { laneInLine } from '../shell/side.ts';
 import { AGENT_NAMES } from '../record/names.ts';
+import { whereFrom } from '../kpis/where-from.ts';
 
 /* ── what is read ──────────────────────────────────────────────────────── */
 
@@ -47,6 +48,9 @@ export type FactKpi = {
    * audit 2, B2).
    */
   shown?: { figure: string; when: string } | undefined;
+  /** What it measures in words, which names the site or script that feeds it, and how its values arrive. */
+  measures?: string | null | undefined;
+  source?: string | null | undefined;
 };
 export type FactDecided = { question: string; answer: string; at: string };
 export type FactHistory = { note: string; by: string; at: string };
@@ -127,7 +131,17 @@ export function checklistOf(next: string, tasks: readonly FactTask[], now: numbe
 
 /* ── its numbers ───────────────────────────────────────────────────────── */
 
-export type NumberCell = { label: string; figure: string; sub: string; points: readonly number[]; age: number; stale: boolean; trail: ReturnType<typeof trailOf> };
+export type NumberCell = {
+  label: string;
+  figure: string;
+  sub: string;
+  /** Where it came from and the day of its newest reading: "api.example.com · 1 Dec". */
+  from: string;
+  points: readonly number[];
+  age: number;
+  stale: boolean;
+  trail: ReturnType<typeof trailOf>;
+};
 export type Numbers = {
   cells: NumberCell[];
   measures: number;
@@ -174,7 +188,7 @@ function planOf(plans: readonly Measure[], format: FactsIn['format']): string | 
 const EVERY_DAYS: Readonly<Record<string, number>> = { '1h': 1, '1d': 1, '1w': 7, '1m': 31 };
 const EVERY_WORD: Readonly<Record<number, string>> = { 1: 'Daily', 7: 'Weekly', 31: 'Monthly' };
 
-type Measure = { label: string; points: { at: string; v: number; money: Money | null }[]; every: number; kpi: FactKpi | null; unit: string };
+type Measure = { label: string; points: { at: string; v: number; money: Money | null }[]; every: number; kpi: FactKpi | null; unit: string; source?: string };
 
 const figureOf = (v: number, money: Money | null, unit: string, format: FactsIn['format']): string =>
   money ? format(money.minor, money.currency) : `${Number.isInteger(v) ? v.toLocaleString('en-GB') : v.toLocaleString('en-GB', { maximumFractionDigits: 1 })}${unit === '%' ? '%' : ''}`;
@@ -229,7 +243,7 @@ export function numbersOf(f: Pick<FactsIn, 'name' | 'readings' | 'today' | 'form
           return Number.isFinite(v) ? [{ at: r.at, v, money: r.amount }] : [];
         })
         .sort((a, b) => a.at.localeCompare(b.at));
-      return { label, points: pts, every: cadenceOf(pts.map((p) => p.at)), kpi: null, unit: rs[0]?.unit ?? '' };
+      return { label, points: pts, every: cadenceOf(pts.map((p) => p.at)), kpi: null, unit: rs[0]?.unit ?? '', source: rs[0]?.source ?? '' };
     })
     .filter((m) => m.points.length > 0)
     .sort((a, b) => b.points.length - a.points.length || (b.points.at(-1)!.at ?? '').localeCompare(a.points.at(-1)!.at ?? ''));
@@ -256,6 +270,8 @@ export function numbersOf(f: Pick<FactsIn, 'name' | 'readings' | 'today' | 'form
       /* THE PERIOD THE FIGURE IS OF, where it is a period's ("in the week of 24 Aug"), so the newest reading on Numbers is
          not read as this one. */
       sub: shown && shown.when !== '' ? (moved === '' ? shown.when : `${moved}, ${shown.when}`) : moved,
+      /* WHERE IT CAME FROM AND WHEN, as Today's tile says it: a number with no source said is no number to act on. */
+      from: `${whereFrom(m.kpi ?? { source: m.source ?? null }).said} · ${daySaid(last.at.slice(0, 10), f.today)}`,
       points: pts,
       age,
       stale,
