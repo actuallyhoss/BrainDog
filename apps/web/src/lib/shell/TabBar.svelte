@@ -47,7 +47,7 @@
   const words = {
     more: 'More',
     search: 'Search or ask',
-    needs: (n: number) => `${n.toLocaleString('en-GB')} need you`,
+    needs: (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'needs' : 'need'} you`,
     working: (n: number) => `${n.toLocaleString('en-GB')} at work`,
   } as const;
 

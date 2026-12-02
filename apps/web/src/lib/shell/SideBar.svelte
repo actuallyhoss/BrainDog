@@ -116,7 +116,7 @@
     resize: 'Sidebar width',
     hide: 'Hide the sidebar',
     show: 'Show the sidebar',
-    needs: (n: number) => `${n.toLocaleString('en-GB')} need you`,
+    needs: (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'needs' : 'need'} you`,
     atWork: (n: number) => `${n.toLocaleString('en-GB')} at work`,
     fresh: (n: number) => `${n.toLocaleString('en-GB')} new`,
     inPlay: (n: number) => `${n.toLocaleString('en-GB')} in play`,
