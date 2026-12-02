@@ -1032,7 +1032,14 @@ The honest trade, as the Keychain's passphrase has it:
 **On the machine** ([48-SPEC-CLI](48-SPEC-CLI.md) §5.20). The command line holds its own lines, whatever the Carry list
 says. It never reads, holds or moves an agent app's own login (Claude Code's keychain item and login file, the claude.ai
 login, Codex's login file), and never lists or reads a session transcript, so auto memory, which sits beside them,
-waits on the owner's yes. The sync key sits in each machine's own secret store (the Keychain, Credential Manager or the
+waits on the owner's yes. **His agents' conversations are kept, his only** (2 December 2026): each Claude Code hook
+writes one small line from what Claude Code hands it on standard input (his ask, a step's name and size, an answer),
+with keys, secret values, passwords, addresses and phone numbers cut before the line is written to the machine's
+spool, and cut again by the record before it is kept; a tool's output is never kept, only how big it was. The record
+keeps them for the owner's own agents alone, while `agents.keep_conversations` is on, and hands them only to the owner
+in a browser (`agentsBoard`, `conversation`: ADMIN and a person, never a token, an agent on his word or another
+member). "Forget this conversation" deletes one, and his export carries them (`convo_line` is `data`). A line that
+could not be sent is said as a gap, never fetched from the transcript. The sync key sits in each machine's own secret store (the Keychain, Credential Manager or the
 secret service) and is handed to it on standard input, never on a command line; a Keychain item of tool sign-ins too
 long for one line of `security -i` goes on `security`'s own command line for the moment it runs, as ccenv writes the
 same item. A program a pull would place is shown whole and asked about at a terminal, and pinned by the hash of its

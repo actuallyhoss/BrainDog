@@ -81,8 +81,17 @@ name on the marketing page and one honest narrow feature behind it* — not for 
 
 The palette's shape is already the right one — *a header that owns the input, a body that renders a
 result, a footer* — and the second mode changes one word: **not a transcript, a proposal.** The body
-renders one artifact with verbs, and the panel closes. **Nothing accumulates.** That is the tier A rule.
-A tier-C *job* is the one body that is a transcript, and §3.1 says why it is allowed to be.
+renders one artifact with verbs, and the panel closes. **Nothing accumulates** in the palette: that is the tier A rule,
+and it is Slash's. A tier-C *job* is the one body that is a transcript, and §3.1 says why it is allowed to be.
+
+**His agents' sessions are another thing, and they are kept** (his decision of 2 December 2026). Each Claude Code
+session is kept as a conversation on the Agents page: his asks, the agent's steps in a few groups, its builders, the
+cards it left and its answers. **His only:** read by the owner in a browser and handed to no token, no agent and no
+other member; "Forget this conversation" takes one away, his export carries them, and his switch
+`agents.keep_conversations` (Settings > Agents, on unless he turns it off) stops it. Every line comes from what Claude
+Code hands each hook, cut of keys, passwords, addresses and phone numbers on his machine and again on the record, and
+a tool's output is never kept, only its size. **The session's transcript file is never opened, listed or read**
+(`tools/gates/no-transcript.mjs`).
 
 ### 3.1 · The job view — the second body, for a run
 
@@ -90,7 +99,7 @@ The predecessor's palette header said from the day it was written that *"a secon
 body with a transcript and a stream while the header, the footer, the focus trap, the scroll lock and every
 keystroke stay exactly as they are"* — and on 2026-09-02 that prediction held. A tier-C job
 ([26-BYO-INTELLIGENCE](26-BYO-INTELLIGENCE.md) §5) opened from the palette swaps the body for the **job view**.
-It is a transcript of a *run*, never of a conversation, which is why the tier A rule above survives it.
+It is a transcript of a *run*, never of a Slash conversation, which is why the tier A rule above survives it.
 One thing the prediction did not foresee: the header's search field goes in run mode, because the prompt is a
 textarea in the body and two text fields sharing one software keyboard is a screen where Enter means whichever
 you last touched.
@@ -721,7 +730,7 @@ keeps exactly that property: **natural language in, structured artifact out.**
 
 ### Deliberately absent
 
-**No transcript** for an answer — nothing accumulates; the job view (§3.1) is the one transcript, and it is a run's, not a conversation's. **No suggested-prompt chips** — they teach that the way in
+**No transcript** for an answer — nothing accumulates; the job view (§3.1) is the one transcript, and it is a run's, not a conversation's (his agents' kept sessions, §3, are the Agents page's and never Slash's). **No suggested-prompt chips** — they teach that the way in
 is a sentence. **No follow-up affordance** — a follow-up is a new predicate; if you need three turns
 to express a filter, the grammar is the thing to fix. **No "ask about this page" button** on every
 screen.

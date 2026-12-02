@@ -293,8 +293,10 @@ machine's answer with a reason typed under its influence.
 row** — *"Ask Slash: <your text>"*, present only when a model is configured — which swaps the body for
 **one proposal with its verbs** — never a transcript ([23-ASSISTANT-UI](23-ASSISTANT-UI.md) §3;
 nothing accumulates) — while the header, footer, focus trap and every keystroke stay identical. A tier-C
-*job* opened from the palette is the one body that is a transcript — of a run, never of a conversation
-([23-ASSISTANT-UI](23-ASSISTANT-UI.md) §3.1).
+*job* opened from the palette is the one body that is a transcript — of a run, never of a Slash conversation
+([23-ASSISTANT-UI](23-ASSISTANT-UI.md) §3.1). His agents' Claude Code sessions are kept, as conversations on the Agents
+page, his alone to read ([23-ASSISTANT-UI](23-ASSISTANT-UI.md) §3): from what each hook is handed, never from the
+session's transcript file.
 Raycast's *fallback command* mechanism, and the right way to give an assistant an escape hatch. An
 earlier draft called the whole surface *Slash* and gave the fallback a transcript; the palette is the
 surface, Slash is the row.

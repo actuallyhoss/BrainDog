@@ -81,6 +81,7 @@ of four codes (§4.4).
 | `mcp` | `--agent claude\|codex\|cursor\|other` · `--host <host>` | reads one JSON-RPC message per line on stdin and sends it to the host's own `POST /mcp` with the bearer and the session headers, inside a 20-second budget (`bridge.ts`); with the host away, the cached list answers and a tool call refuses. In Claude Code the session headers name the profile, `x-braindog-profile` (Environment, `CLAUDE_CONFIG_DIR`), which the record keeps as the run's `seat` (kernel migration 44): stamped as the run opens, or learned once from a later call or pulse, and never written after. After its first `pulse` that finds a run, at most once a day for each profile on each machine (`~/.braindog/places.json`, claimed before it asks and given back when the host is away), it keeps the profile's place where the Profiles add-on is on (`profile-place.ts`): `POST /api/schemas { every: true }` and `POST /api/packs` find the list playing `role: profiles` and the list of the same add-on that links each row to one profile, `POST /api/list` reads both, and one `POST /api/create` or `POST /api/update` writes the machine, the build, whether both hooks are there and when it was heard, as the session's run, a place marked stale going back to live. A profile no row is named for, a place he retired and a session already closing write nothing; without the add-on the `schemas` read is all | JSON-RPC on stdout and nothing else; one line on stderr when it cannot start. A host that does not answer is a tool error carrying the unreachable sentence of the agent path's §1.7. A `create` or `update` carries an `op_id`, the app's or one the bridge makes when the host lists the argument, and a lost answer sends it once more with the same id, so it is one entry. A read is never sent twice | 0 once stdin closes and every call in flight is answered · 1 when it cannot start |
 | `hook notify <json>` | Codex's event as its last argument, of which only `type` is read | nothing on the network: the inbox file the bridge keeps for the Codex process that started it (`codex-<pid>`) | nothing printed; when a turn ends and the run has not taken something he told it, one system notice on this machine, once per instruction (`notifyHook`) | 0, always |
 | `hook start` · `hook end` · `hook beat` | none; Claude Code runs it with its event on stdin (`session_id`, `cwd`, `source` or `reason`; what each event sends is the measured table under "The session hooks") | `start`: `POST /api/attach { source, client_id, branch, head }` with the session headers, inside 8 seconds, then writes the session file and prints the card, then on `startup` or `resume`, when they are owed, starts `skills sync` and `tools scan` in a process of its own that it never waits for, and last writes how long it took into the session file. `end`: `POST /api/meet { name, email or handle, where }` for each author of the commits since the run began, at most 10, then `POST /api/end { branch, head }` (`POST /api/handoff { state: 'idle', branch, head }` only where the host has no `end`), all as the run the session file names. The start hook's time is sent as `POST /api/heard { kind: 'hook', ms, build }` by the next hook of the same session, sent beside the call it makes anyway, the next `attach` or the `end`: a small request of its own in parallel with that call, never waited for before it, and never one the start hook makes. On a machine that has joined setup sync, `end` and the day's first `start` then start `sync push --auto end` or `--auto day` as a process of its own and never wait for it (§5.20) | `start`: the card: Next, Waiting, Learned and More, each left out when empty, plus an Also line only when another run is working in the repository; three items a slot, 1,500 characters; or one line when the machine is not signed in, the host does not answer, or the host refuses. `end`: nothing. `beat`: Claude Code runs it after every tool call; it reads the age of `~/.braindog/beats/<session>` and stops unless 5 minutes have passed, otherwise `POST /api/beat` as the run the session file names, inside 2 seconds; it prints nothing | 0, always, because a non-zero exit is how a hook stops a session |
+| `hook say` · `hook flush` | none; `say` takes the event on stdin, as Claude Code runs it in the background (`async`) on the events under "The conversation hook"; `flush` takes nothing | `say`: nothing on the network unless no bridge sent this session's lines in 30 seconds, when it starts `hook flush` as a process of its own and never waits for it. `flush`: `POST /api/conversationAdd { lines }`, at most 500 lines a call, for each session on the machine with lines waiting, as the run its session file names, inside 20 seconds. The bridge sends the same after each pulse, and `hook end` before its `end` | nothing | 0, always |
 | `install` | `--apply` · `--config-dir <folder>` (repeatable) | nothing on the network; reads `<profile>/settings.json`, where the profile is each `--config-dir`, else `CLAUDE_CONFIG_DIR`, else `~/.claude` | each entry it would add, as `+ hooks.<Event>: <json>`: three hooks, SessionStart with the status line `Connecting to BrainDog...`, SessionEnd with `Saving this session to BrainDog...`, and PostToolUse (the beat) with none, each with a 10 second timeout, and an older BrainDog entry replaced in place as a `~` line; then the `claude mcp add-json` line that registers `mcp`. With `--apply` it writes them, after copying the file to `settings.json.bak`, or the first free `.bak<n>` | 0 · 1 when a settings file is not JSON or not the settings shape, and then nothing is written |
 | `init <slug>` | self-host only | spawns the self-host entry: `init <slug>` (§5.14) | the child's output | the child's |
 | `serve [<file>]` | self-host only | spawns the self-host entry: `serve [<file>]` (§5.14) | the child's output | the child's |
@@ -249,6 +250,45 @@ What follows from it, and what the hooks do about it:
   cannot tell a subagent from a session of its own. `isChild` in `hooks.ts` reads it, so the start hook takes every
   session for a subagent: it never writes the window's file (`windowPath`), and a run's parent is looked for in every
   session. Not changed here, because the helper's own hook was not measured; it is listed for the run rules' units.
+
+#### The conversation hook (`say`), measured 2 December 2026
+
+His agents' sessions are kept as conversations, his only (23 §3, 12 "On the machine"). `install` adds one `say` entry
+on each event below, each `"async": true` ("If true, hook runs in background without blocking", Claude Code 2.1.334's
+own hook schema), so a session never waits on it; before a tool, only `AskUserQuestion`, `ExitPlanMode`, `Bash` and
+`PowerShell` (a matcher). Every event named is in the hook event list of Claude Code 2.1.331 to 2.1.334, read from
+each build: a settings file naming an event its Claude Code does not know is skipped whole. The plugin's
+`hooks/hooks.json` carries the same entries.
+
+The hook reads the event's fields by name and writes one small line to `<sessions>/<session>.convo.jsonl`, beside the
+inbox file: keys, secret values, passwords, addresses and phone numbers cut (`cutText`, `@braindog/kernel/
+conversation-clean`), every text held to a length, and a tool's answer kept as its size alone. **The session's
+transcript file is never opened, listed or read**, and neither is a subagent's: the gate `no-transcript` is red on any
+line of the command that names the field. A spool past 4 MB takes no more lines and counts them; the next send says
+the count as a `gap` line, as it does a send that could not land for three days. His switch off (the record answers
+`off`), or a host with no `conversationAdd`, stops every hook on the machine writing for an hour, then they ask again.
+
+Measured with `claude -p` in a scratch profile whose hooks copied their stdin to a file, on Claude Code 2.1.334; the
+events marked "reference" were not raised in that profile and are read from Claude Code's hooks reference.
+
+| Event | Fields read (besides `session_id`, `cwd`, `hook_event_name`, and `agent_id`, `agent_type` inside a subagent) | Line |
+| --- | --- | --- |
+| SessionStart | `source` (`startup`, `resume`, `clear`, `compact`), `model` when it is there | `start` |
+| UserPromptSubmit | `prompt` (a pasted picture is not in the event; `[Image #n]` marks in the words are counted) | `ask` |
+| PreToolUse | `tool_name`, `tool_input` | `doing` |
+| PostToolUse | `tool_name`, `tool_input`, `tool_response` (its size; an Agent's `agentId`, `totalToolUseCount`, `totalTokens`, `totalDurationMs`), `duration_ms` | `step` |
+| PostToolUseFailure | `tool_name`, `tool_input`, `error`, `duration_ms` | `step`, failed |
+| SubagentStart · SubagentStop | `agent_id`, `agent_type`; at the stop `last_assistant_message`. A compaction's summariser stops with `agent_type` empty and is not a builder | `bstart` · `bend` |
+| Stop | `last_assistant_message` | `answer` |
+| PreCompact · PostCompact | `trigger`; after it `compact_summary`, as its size | `compact` |
+| StopFailure (reference) | `error`, `error_details` | `fail` |
+| Notification (reference) | `notification_type`, `message` | `notice` |
+| PermissionRequest · PermissionDenied (reference) | `tool_name`, `tool_input` | `permit` · `step`, failed |
+| TaskCreated · TaskCompleted (reference) | `task_id`, `task_subject` | `plan` |
+| PostModelSwitch (reference) | `from_model`, `to_model` | `model` |
+| SessionEnd (`hook end`) | `reason` | `end` |
+
+No event carries the session's own token count; a builder's comes with the Agent tool's answer.
 
 ### The config file
 
