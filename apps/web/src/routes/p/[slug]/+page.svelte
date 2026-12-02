@@ -61,6 +61,7 @@
   import { knownProject, projectsList, projectsPlace } from '$lib/page/known-project.ts';
   import { MORE, MORE_TITLE, consoleOf, isConsole } from '$lib/agents/console.ts';
   import { peopleHomeOf } from '$lib/folk/home.ts';
+  import { leadsWithCash } from '$lib/money/home.ts';
 
   const slug = $derived(route.params.slug ?? '');
   const showSource = $derived(route.url.searchParams.get('src') === '1');
@@ -473,6 +474,15 @@
   $effect(() => {
     if (peoplePart && PeopleBoard === null) void import('$lib/folk/Board.svelte').then((m) => (PeopleBoard = m.default));
   });
+  /* AND THE MONEY BOARD LEADS MONEY'S OWN PAGE (`lib/money/Home.svelte`) once its lead walks ahead: before there is cash
+     to count, the page's own blocks set Money up, and a record that keeps no ledger is handed back to them. */
+  const moneyHome = $derived(!showSource && view.slug === 'money' && view.got?.from === 'live' && leadsWithCash(view.got.page.blocks));
+  let moneyNot = $state<string | null>(null);
+  const moneyPart = $derived(moneyHome && moneyNot !== apiBase());
+  let MoneyBoard = $state.raw<typeof import('$lib/money/Home.svelte').default | null>(null);
+  $effect(() => {
+    if (moneyPart && MoneyBoard === null) void import('$lib/money/Home.svelte').then((m) => (MoneyBoard = m.default));
+  });
   let told = $state<{ base: string; tile: LessonsTile | null } | null>(null);
   $effect(() => {
     if (!ofRuns) return;
@@ -510,6 +520,8 @@
   </div>
 {:else if boardPart}
   {#if AgentsBoard}<AgentsBoard home="/p/{view.slug}" title={boardTitle} />{:else}<PageHead title={boardTitle} icon="session" sentence="" />{/if}
+{:else if moneyPart && view.got?.from === 'live'}
+  {#if MoneyBoard}<MoneyBoard home="/p/{view.slug}" title={boardTitle} got={view.got.page} onnot={() => (moneyNot = apiBase())} />{:else}<PageHead title={boardTitle} sentence="" />{/if}
 {:else if peoplePart && peopleHome}
   {#if PeopleBoard}<PeopleBoard home="/p/{view.slug}" title={boardTitle} list={peopleHome.list} note={peopleHome.note} onnot={() => (peopleNot = `${apiBase()} ${view.slug}`)} />{:else}<PageHead title={boardTitle} sentence="" />{/if}
 {:else}

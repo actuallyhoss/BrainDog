@@ -1,0 +1,811 @@
+<!--
+  THE MONEY BOARD (the rewrite of 2 Dec, decision 24: agents propose with the rule, trust steps up per kind, and agents
+  never move money themselves). What Money's own page draws in place of its declared blocks, every figure the record's:
+
+    - AGENTS PROPOSE: what agents may do with money, in one line that opens on the ladder, and the questions about money
+      waiting on his word, each the one decision card every place answers with.
+    - ACCOUNTS, by book: what each holds, how long since it was confirmed, and where the account says otherwise than its
+      lines. Two currencies are never added here.
+    - EACH BOOK BY MONTH: in and out as its own page draws them, in its own currency.
+    - CASH NOW AND AHEAD: the record's figure, its walk behind, the lowest day ahead, and what it counts and converts at.
+    - COMING UP: the next six weeks of what is due in and out, each a link to the row it comes from.
+    - WHAT YOU OWN: the figure drawn over time, what is held beyond cash, and each plan paid in parts.
+
+  WHICH BOOK IS IN THE ADDRESS (`?book=2`), so a reload keeps it and Back undoes it; none is every book.
+-->
+<script lang="ts">
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import { MediaQuery } from 'svelte/reactivity';
+  import { money } from 'braindog-render';
+
+  import { apiBase, at } from '$lib/at.ts';
+  import { read } from '$lib/data/read.svelte.ts';
+  import AgentTile from '../agents/AgentTile.svelte';
+  import { bypassOn } from '../agents/bypass.ts';
+  import QueueAnswer from '../page/QueueAnswer.svelte';
+  import type { Shell } from '../record/boot-live.ts';
+  import { may } from '../record/may.ts';
+  import { moneyInText } from '../record/money.ts';
+  import type { LivePage } from '../record/page-live.ts';
+  import Icon from '../ui/Icon.svelte';
+  import Money from '../ui/Money.svelte';
+  import PageHead from '../ui/PageHead.svelte';
+  import ReadState from '../ui/ReadState.svelte';
+  import Spark from './Spark.svelte';
+  import { quick } from './quick.svelte.ts';
+  import type { Ledger } from './ledger.ts';
+  import { readMoney, type MoneyRead } from './board-read.ts';
+  import {
+    accountsOf,
+    aheadOf,
+    besideOf,
+    cashOf,
+    comingOf,
+    daySaid,
+    ladderOf,
+    ladderSaid,
+    monthSaid,
+    monthsOf,
+    overTimeOf,
+    plansOf,
+    waitingSaid,
+    type Account,
+    type Amount,
+    type BlockLike,
+    type Months,
+  } from './board.ts';
+
+  let {
+    home,
+    title,
+    got,
+    ledger,
+  }: {
+    /** The page's own address, `/p/<slug>`. */
+    home: string;
+    title: string;
+    /** Money's own page, as the route read it. */
+    got: LivePage;
+    ledger: Ledger;
+  } = $props();
+
+  const words = {
+    propose: 'Agents propose',
+    may: 'What agents may do with money:',
+    bypassOn: 'Today one switch lets your agents do anything you can, money included.',
+    bypassOff: 'Today your agents ask before amounts of money, and file only what you let them.',
+    settings: 'Settings › Agents',
+    noQuestions: 'No agent is waiting on your word about money.',
+    noAccounts: 'No accounts in this book yet.',
+    apart: 'Currencies are never added together here.',
+    confirmed: (when: string) => `confirmed ${when}`,
+    byMonth: (book: string) => `${book}, by month`,
+    inMonth: (m: string) => `In this ${m}`,
+    out: 'Out',
+    net: 'Net',
+    inKey: 'In',
+    runs: (m: string, to: string) => `${m} runs to ${to}`,
+    cash: 'Cash now and ahead',
+    lowest: 'Lowest ahead',
+    counts: (n: number | null, asOf: string | null) => [n !== null ? `${n} ${n === 1 ? 'source' : 'sources'}` : null, asOf ? `the oldest from ${asOf}` : null].filter(Boolean).join(', '),
+    rate: (from: string, rate: number, unit: string) => `${from} at ${rate.toFixed(2)} ${unit}`,
+    coming: 'Coming up',
+    noComing: 'Nothing due in the next six weeks.',
+    own: 'What you own',
+    paid: (paid: number, parts: number) => `${paid} of ${parts} paid`,
+    left: (left: string) => `${left} left`,
+    next: (amount: string | null, day: string) => (amount ? `next ${amount} on ${day}` : `next on ${day}`),
+    all: (n: number) => (n === 2 ? 'Both' : 'All'),
+    add: 'Add a movement',
+    every: (name: string) => `Every ${name.toLowerCase()} line`,
+  } as const;
+
+  const shell = $derived(page.data as unknown as Shell);
+  const wide = new MediaQuery('(width >= 720px)', true);
+  const mayAdd = $derived(may(shell, 'append', ledger.list));
+  const bypass = $derived(bypassOn(shell.me?.prefs as Record<string, unknown> | undefined));
+
+  const board = read<MoneyRead>(
+    () => `money-board:${apiBase()}:${ledger.list}`,
+    async () => readMoney(ledger, home.slice(home.lastIndexOf('/') + 1), got.page.requires),
+  );
+  const data = $derived(board.value);
+  const today = $derived(data?.today ?? '');
+  const blocks = $derived(data?.home ?? []);
+
+  /* ── the book in the address ─────────────────────────────────────────── */
+  const books = $derived(data?.books ?? []);
+  const askedBook = $derived(Number(page.url.searchParams.get('book') ?? NaN));
+  const chosen = $derived(books.find((b) => b.seq === askedBook) ?? null);
+  const shown = $derived(chosen ? [chosen] : books);
+  function pickBook(seq: number | null) {
+    const url = new URL(page.url);
+    if (seq === null) url.searchParams.delete('book');
+    else url.searchParams.set('book', String(seq));
+    void goto(`${url.pathname}${url.search}`, { replaceState: true, noScroll: true, keepFocus: true });
+  }
+
+  /* ── what the record already worked out ──────────────────────────────── */
+  const cash = $derived(cashOf(blocks));
+  const plans = $derived(plansOf(blocks));
+  const over = $derived(overTimeOf(blocks));
+  const coming = $derived(comingOf(data?.coming ?? aheadOf(blocks)));
+  const perBook = $derived(
+    shown.map((b) => {
+      const bb = b.blocks;
+      const accounts = accountsOf(bb, ledger.account.list, today);
+      const months = monthsOf(bb);
+      return { ...b, accounts, months, unit: months?.unit ?? accounts.find((a) => a.says)?.says?.currency ?? null };
+    }),
+  );
+  /* THE ACCOUNTS TILE IS CALLED WHAT THE BOOKS' PAGES CALL THEIR CARDS, as declared, else what the list is called. */
+  const accountsHeading = $derived(
+    books
+      .flatMap((b) => b.blocks)
+      .map((x) => (x.kind === 'cards' && x.source === `register.${ledger.account.list}` && typeof x.heading === 'string' ? x.heading : null))
+      .find((h) => h !== null) ??
+      shell.index?.registers?.find((r) => r.id === ledger.account.list)?.name ??
+      ledger.account.list,
+  );
+  const held = $derived(over ? (books.map((b) => besideOf(b.blocks, over.metric)).find((h) => h.length > 0) ?? []) : []);
+  const questions = $derived(data?.questions ?? []);
+  const rungs = $derived(ladderOf(bypass, data?.lifted ?? [], [ledger.name, ledger.one]));
+
+  /* ── how a figure is said ────────────────────────────────────────────── */
+  const said = (d: string | null): string => (d === null ? '' : d === today ? 'today' : daySaid(d, today));
+  /** An amount inside a sentence, written by the one writer every figure is (`braindog-render`). */
+  const amountText = (a: Amount): string => moneyInText(money(a.minor, a.currency));
+  const maxOf = (m: Months): number => Math.max(1, ...m.months.flatMap((x) => [x.in, x.out]));
+  const accountHref = (a: Account): string => at(`/r/${ledger.account.list}/${a.seq}`);
+  const bookHref = (seq: number): string | null => (ledger.book ? at(`/r/${ledger.book.list}/${seq}`) : null);
+  const pct = (paid: number, parts: number): number => (parts > 0 ? Math.min(100, Math.max(0, (paid / parts) * 100)) : 0);
+
+  function add(e: MouseEvent) {
+    if (quick.start('out')) e.preventDefault();
+  }
+</script>
+
+{#snippet seg()}
+  {#if books.length >= 2}
+    <div class="mseg" role="group" aria-label="Which book">
+      {#each books as b (b.seq)}<button type="button" aria-pressed={chosen?.seq === b.seq} onclick={() => pickBook(b.seq)}>{b.name}</button>{/each}
+      <button type="button" aria-pressed={chosen === null} onclick={() => pickBook(null)}>{words.all(books.length)}</button>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet actions()}
+  {#if wide.current}{@render seg()}{/if}
+  {#if mayAdd}<a class="gcirc" href={at(`/r/${ledger.list}?new=1`)} aria-label={words.add} title={words.add} onclick={add}><Icon name="plus" /></a>{/if}
+{/snippet}
+
+{#snippet signed(m: Amount, unit: string | null)}
+  {m.minor < 0 ? '−' : ''}<Money minor={Math.abs(m.minor)} currency={m.currency} home={unit} form="exact" />
+{/snippet}
+
+<PageHead {title} sentence={data ? waitingSaid(questions.length) : ''} {actions} />
+{#if !wide.current && books.length >= 2}<div class="seg-phone">{@render seg()}</div>{/if}
+
+<div class="mboard">
+  {#if board.state !== 'ready' && board.state !== 'empty'}
+    <ReadState state={board.state} refusal={board.refusal} onretry={board.reread} />
+  {:else}
+    <AgentTile icon="shield-check" title={words.propose} count={questions.length}>
+      <details class="ladder">
+        <summary><Icon name="shield-check" size="s" /><span class="lw">{words.may}</span> <span class="ls">{ladderSaid(rungs)}</span><Icon name="chevron-right" size="s" /></summary>
+        <div class="rungs">
+          {#each rungs as r (r.what)}<div class="rung"><span>{r.what}</span><span class="does" data-does={r.does === 'Never' ? 'never' : r.does === 'Alone' ? 'alone' : 'ask'}>{r.does}</span></div>{/each}
+          <p class="rs">{bypass ? words.bypassOn : words.bypassOff} <a href={at('/settings/agents')}>{words.settings}</a></p>
+        </div>
+      </details>
+      {#if questions.length === 0}
+        <p class="none">{words.noQuestions}</p>
+      {:else}
+        <div class="props">{#each questions as q, i (q.id)}<QueueAnswer question={q} n={i} onanswered={() => board.reread()} />{/each}</div>
+      {/if}
+    </AgentTile>
+
+    <div class="cols">
+      <div class="stack">
+        <AgentTile icon="landmark" title={accountsHeading}>
+          {#each perBook as b (b.seq)}
+            {#if perBook.length > 1}
+              <div class="grp"><Icon name={b.seq === books[0]?.seq ? 'user' : 'building-2'} size="s" />{#if bookHref(b.seq)}<a href={bookHref(b.seq)}>{b.name}</a>{:else}{b.name}{/if}</div>
+            {/if}
+            {#if b.accounts.length === 0}<p class="none">{words.noAccounts}</p>{/if}
+            <div class="rows">
+              {#each b.accounts as a (a.seq)}
+                <a class="row" href={accountHref(a)}>
+                  <span class="rmain">
+                    <span class="rt">{a.name}</span>
+                    {#if a.confirmed}<span class="age" data-stale={a.stale ? '' : undefined}><i class="dot"></i>{words.confirmed(said(a.confirmed))}</span>{/if}
+                  </span>
+                  <span class="amt">{#if a.says}{@render signed(a.says, b.unit)}{/if}</span>
+                </a>
+              {/each}
+            </div>
+          {/each}
+          <p class="rule"><Icon name="triangle-alert" size="s" /><span>{words.apart}</span></p>
+        </AgentTile>
+        <AgentTile icon="calendar-clock" title={words.coming} count={coming.length}>
+          {#if coming.length === 0}
+            <p class="none">{words.noComing}</p>
+          {:else}
+            <div class="rows">
+              {#each coming as c (c.key)}
+                {#if c.href}
+                  <a class="crow" href={at(c.href)}>{@render comingRow(c)}</a>
+                {:else}
+                  <div class="crow">{@render comingRow(c)}</div>
+                {/if}
+              {/each}
+            </div>
+          {/if}
+        </AgentTile>
+      </div>
+
+      <div class="stack">
+        {#each perBook as b (b.seq)}
+          {#if b.months && b.months.months.length > 0}
+            {@const m = b.months}
+            <AgentTile icon="chart-column" title={words.byMonth(b.name)}>
+              {#if m.now}
+                <div class="kv">
+                  <div><div class="k">{words.inMonth(monthSaid(m.now.key))}</div><div class="v in">+<Money minor={m.now.in} currency={m.unit} home={m.unit} form="whole" /></div></div>
+                  <div><div class="k">{words.out}</div><div class="v">−<Money minor={m.now.out} currency={m.unit} home={m.unit} form="whole" /></div></div>
+                  <div><div class="k">{words.net}</div><div class="v">{m.now.in - m.now.out >= 0 ? '+' : '−'}<Money minor={Math.abs(m.now.in - m.now.out)} currency={m.unit} home={m.unit} form="whole" /></div></div>
+                </div>
+              {/if}
+              <div class="bars" role="img" aria-label={m.months.map((x) => `${monthSaid(x.key)}: in ${amountText({ minor: x.in, currency: m.unit })}, out ${amountText({ minor: x.out, currency: m.unit })}`).join('; ')}>
+                {#each m.months as x (x.key)}
+                  <div class="bm">
+                    <div class="bp"><i style:block-size="{((x.in / maxOf(m)) * 100).toFixed(1)}%"></i><i class="o" style:block-size="{((x.out / maxOf(m)) * 100).toFixed(1)}%"></i></div>
+                    <span class="bl">{monthSaid(x.key)}</span>
+                  </div>
+                {/each}
+              </div>
+              <div class="lg">
+                <span><i></i>{words.inKey}</span><span><i class="o"></i>{words.out}</span>
+                {#if m.now && today}<span>{words.runs(monthSaid(m.now.key), daySaid(today, today))}</span>{/if}
+              </div>
+            </AgentTile>
+          {/if}
+        {/each}
+
+        {#if cash}
+          <AgentTile icon="chart-line" title={words.cash}>
+            <div class="rs">{cash.label}</div>
+            <div class="big"><Money minor={cash.now.minor} currency={cash.now.currency} home={cash.now.currency} form="whole" /></div>
+            {#if cash.trend.length > 1}<Spark values={cash.trend} label={`${cash.label}, the last ${cash.trend.length} days`} />{/if}
+            {#if cash.low}
+              <p class="cl"><span class="k">{words.lowest}</span> <span class:bad={cash.low.amount.minor < 0}><Money minor={cash.low.amount.minor} currency={cash.low.amount.currency} home={cash.low.amount.currency} form="whole" /></span> on {said(cash.low.day)}</p>
+            {/if}
+            {#if cash.note}<p class="cl">{cash.note}</p>{/if}
+            {#each cash.beside as x (x.label)}
+              <p class="cl"><span class="k">{x.label}</span> <span class:in={!x.out}>{x.out ? '−' : '+'}<Money minor={x.amount.minor} currency={x.amount.currency} home={x.amount.currency} form="whole" /></span></p>
+            {/each}
+            <p class="src">{words.counts(cash.accounts, cash.asOf ? said(cash.asOf) : null)}{#each cash.rates as r (r.from)}{' · '}{words.rate(r.from, r.rate, cash.now.currency)}{/each}</p>
+          </AgentTile>
+        {/if}
+      </div>
+    </div>
+
+    {#if over || held.length > 0 || plans.length > 0}
+      <AgentTile icon="home" title={words.own}>
+        <div class="own">
+          {#if over}
+            <div>
+              <div class="rs">{over.label}</div>
+              <div class="big"><Money minor={over.now.minor} currency={over.now.currency} home={over.now.currency} form="whole" /></div>
+              {#if over.trend.length > 1}<Spark values={over.trend} label={over.label} height={64} />{/if}
+              {#if over.note}<p class="src">{over.note}</p>{/if}
+            </div>
+          {/if}
+          <div>
+            {#each plans as p (p.name)}
+              <div class="plan">
+                <div class="ph"><span class="rt">{p.name}</span><span class="amt">{words.paid(p.paid, p.parts)}</span></div>
+                <div class="prog" role="img" aria-label={words.paid(p.paid, p.parts)}><i style:inline-size="{pct(p.paid, p.parts).toFixed(1)}%"></i></div>
+                <div class="age">
+                  {#if p.left}{words.left(amountText(p.left))}{/if}{#if p.left && p.nextDue}{' · '}{/if}{#if p.nextDue}{words.next(p.next ? amountText(p.next) : null, said(p.nextDue))}{/if}
+                </div>
+              </div>
+            {/each}
+            {#each held as h (h.metric)}
+              <div class="hrow"><span class="rmain"><span class="rt">{h.label}</span>{#if h.note}<span class="age">{h.note}</span>{/if}</span><span class="amt"><Money minor={h.amount.minor} currency={h.amount.currency} home={h.amount.currency} form="whole" /></span></div>
+            {/each}
+          </div>
+        </div>
+      </AgentTile>
+    {/if}
+
+    <p class="doors"><a href={at(`/r/${ledger.list}`)}>{words.every(ledger.one || ledger.name)}</a>{#each books as b (b.seq)}{#if bookHref(b.seq)}{' · '}<a href={bookHref(b.seq)}>{b.name}</a>{/if}{/each}</p>
+  {/if}
+</div>
+
+{#snippet comingRow(c: { day: string; title: string; amount: Amount | null; out: boolean })}
+  <span class="cd">{said(c.day)}</span>
+  <span class="ct">{c.title}</span>
+  {#if c.amount}<span class="ca" class:in={!c.out}>{c.out ? '−' : '+'}<Money minor={Math.abs(c.amount.minor)} currency={c.amount.currency} form="exact" /></span>{/if}
+{/snippet}
+
+<style>
+  .mboard {
+    padding: var(--page-head-gap) var(--gutter) var(--page-bottom);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-inline-size: 0;
+  }
+
+  .seg-phone {
+    margin: 4px 0 0;
+    padding-inline: var(--gutter);
+  }
+
+  .mseg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--r-pill);
+    background: var(--soft-fill);
+  }
+
+  .mseg button {
+    block-size: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--ink-2);
+    font: var(--fw-medium) var(--fs-ctl) / 1 var(--font-ui);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .mseg button[aria-pressed='true'] {
+    background: var(--tile);
+    color: var(--ink);
+    box-shadow: var(--shadow-card);
+  }
+
+  .gcirc {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: var(--r-pill);
+    background: var(--red-fill);
+    color: var(--on-red);
+  }
+
+  .gcirc:hover {
+    background: var(--red-fill-hover);
+  }
+
+  .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  @media (width >= 1100px) {
+    .cols {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-inline-size: 0;
+  }
+
+  /* ── agents propose ── */
+  .ladder {
+    margin: -2px 0 10px;
+  }
+
+  .ladder summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    padding: 4px 0 6px;
+    list-style: none;
+    cursor: pointer;
+    font: var(--fw-medium) var(--fs-ctl) / 18px var(--font-ui);
+    color: var(--ink);
+  }
+
+  .ladder summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .ladder[open] summary :global(svg:last-child) {
+    transform: rotate(90deg);
+  }
+
+  .ls {
+    color: var(--ink-3);
+  }
+
+  .rungs {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 4px 0 6px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--soft-fill);
+  }
+
+  .rung {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    font-size: var(--fs-ctl);
+    color: var(--ink);
+  }
+
+  .does {
+    font-weight: var(--fw-semi);
+    color: var(--warn);
+  }
+
+  .does[data-does='alone'] {
+    color: var(--good);
+  }
+
+  .does[data-does='never'] {
+    color: var(--ink-3);
+  }
+
+  .rs {
+    margin: 0;
+    font-size: var(--fs-meta);
+    line-height: 18px;
+    color: var(--ink-3);
+  }
+
+  .rs a,
+  .doors a {
+    color: var(--link);
+    text-decoration: none;
+  }
+
+  .grp a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .props {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .none {
+    margin: 4px 0;
+    font-size: var(--fs-ctl);
+    color: var(--ink-3);
+  }
+
+  /* ── accounts ── */
+  .grp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 12px 0 4px;
+    font: var(--fw-semi) var(--fs-meta) / 18px var(--font-ui);
+    color: var(--ink-2);
+  }
+
+  .grp:first-of-type {
+    margin-block-start: 0;
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    margin: 0 -10px;
+  }
+
+  .row,
+  .hrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-block-size: 52px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .hrow {
+    padding-inline: 0;
+  }
+
+  .row:hover,
+  .crow[href]:hover {
+    background: var(--hover);
+  }
+
+  .rmain {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .rt {
+    font: var(--fw-medium) var(--fs-body) / 20px var(--font-ui);
+    color: var(--ink);
+  }
+
+  .age {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
+    font-size: var(--fs-meta);
+    line-height: 18px;
+    color: var(--ink-3);
+  }
+
+  .age[data-stale] {
+    color: var(--warn);
+  }
+
+  .dot {
+    display: inline-block;
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: var(--r-pill);
+    background: var(--good);
+  }
+
+  .age[data-stale] .dot {
+    background: var(--warn);
+  }
+
+  .amt {
+    flex: none;
+    text-align: end;
+    font: var(--fw-medium) var(--fs-body) / 20px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .rule {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 0;
+    font-size: var(--fs-meta);
+    line-height: 18px;
+    color: var(--ink-3);
+  }
+
+  .rule :global(svg) {
+    flex: none;
+    margin-block-start: 1px;
+  }
+
+  /* ── by month ── */
+  .kv {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-block-end: 14px;
+  }
+
+  .k {
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
+  .v {
+    margin-block-start: 2px;
+    font: var(--fw-semi) var(--fs-row) / 22px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .in {
+    color: var(--good);
+  }
+
+  .bad {
+    color: var(--red);
+  }
+
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    block-size: 110px;
+  }
+
+  .bm {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    block-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .bp {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    inline-size: 100%;
+  }
+
+  .bp i {
+    display: block;
+    inline-size: min(14px, 40%);
+    min-block-size: 2px;
+    border-radius: 3px 3px 0 0;
+    background: var(--cat-teal);
+  }
+
+  .bp i.o {
+    background: var(--rule-strong);
+  }
+
+  .bl {
+    font-size: var(--fs-cap);
+    color: var(--ink-3);
+  }
+
+  .lg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-block-start: 10px;
+    font-size: var(--fs-cap);
+    color: var(--ink-3);
+  }
+
+  .lg span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lg i {
+    display: inline-block;
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 2px;
+    background: var(--cat-teal);
+  }
+
+  .lg i.o {
+    background: var(--rule-strong);
+  }
+
+  /* ── cash, and what you own ── */
+  .big {
+    margin: 2px 0 8px;
+    font: var(--fw-semi) var(--fs-figure) / 30px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  .cl {
+    margin: 8px 0 0;
+    font-size: var(--fs-ctl);
+    line-height: 20px;
+    color: var(--ink);
+  }
+
+  .cl .k {
+    color: var(--ink-3);
+  }
+
+  .src {
+    margin: 8px 0 0;
+    font-size: var(--fs-meta);
+    line-height: 18px;
+    color: var(--ink-3);
+  }
+
+  .own {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px 32px;
+  }
+
+  @media (width >= 900px) {
+    .own {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .plan + .plan,
+  .plan + .hrow {
+    margin-block-start: 14px;
+  }
+
+  .ph {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .prog {
+    block-size: 6px;
+    margin: 6px 0 4px;
+    border-radius: var(--r-pill);
+    background: var(--soft-fill);
+    overflow: hidden;
+  }
+
+  .prog i {
+    display: block;
+    block-size: 100%;
+    border-radius: var(--r-pill);
+    background: var(--cat-teal);
+  }
+
+  /* ── coming up ── */
+  .crow {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 44px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .cd {
+    white-space: nowrap;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
+  .ct {
+    font-size: var(--fs-body);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .ca {
+    font: var(--fw-medium) var(--fs-body) / 20px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .doors {
+    margin: 0;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
+  @media (width < 640px) {
+    .kv {
+      gap: 8px;
+    }
+
+    .v {
+      font-size: var(--fs-body);
+    }
+  }
+</style>
