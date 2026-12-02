@@ -454,6 +454,15 @@
           : rest;
     return { ...g, page: { ...g.page, page, blocks } };
   });
+  /* THE AGENTS BOARD LEADS THE AGENTS PAGE (the rewrite of 2 Dec, `lib/agents/Board.svelte`): its own reader, its own
+     layout, the sessions grouped by what each needs from him. Runs and setup (`?more`) stays the page's declared blocks.
+     Its code is fetched only on this page. */
+  const boardPart = $derived(!morePart && !showSource && view.got?.from === 'live' && isConsole(view.got.page.blocks));
+  const boardTitle = $derived(view.got?.from === 'live' ? view.got.page.page.title : '');
+  let AgentsBoard = $state.raw<typeof import('$lib/agents/Board.svelte').default | null>(null);
+  $effect(() => {
+    if (boardPart && AgentsBoard === null) void import('$lib/agents/Board.svelte').then((m) => (AgentsBoard = m.default));
+  });
   let told = $state<{ base: string; tile: LessonsTile | null } | null>(null);
   $effect(() => {
     if (!ofRuns) return;
@@ -489,6 +498,8 @@
     <PageHead title={known.name} headless kicker={backName} back={backName ? backTo : undefined} sentence="" />
     <div class="shaped-body">{@render shaped()}</div>
   </div>
+{:else if boardPart}
+  {#if AgentsBoard}<AgentsBoard home="/p/{view.slug}" title={boardTitle} />{:else}<PageHead title={boardTitle} icon="session" sentence="" />{/if}
 {:else}
   <div class="read" aria-busy={reading ? 'true' : undefined}><PageView slug={view.slug} {showSource} got={drawnGot} {reread} offer={offer || lessons ? offerCard : undefined} waiting={known ? shaped : undefined} plain={plainHead} /></div>
 {/if}

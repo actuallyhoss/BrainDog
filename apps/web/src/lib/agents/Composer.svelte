@@ -1,0 +1,107 @@
+<!--
+  THE LINE HE TYPES TO AN AGENT IN (the Agents board and a conversation, 2 Dec): one rounded field with the red send
+  button at its end. Enter sends; an empty line sends nothing and keeps the focus where it is. 40 tall under a thumb.
+-->
+<script lang="ts">
+  import Icon from '../ui/Icon.svelte';
+
+  let {
+    value = $bindable(''),
+    placeholder,
+    busy = false,
+    onsend,
+    input = $bindable(null),
+  }: {
+    value?: string;
+    placeholder: string;
+    busy?: boolean;
+    onsend: (text: string) => void;
+    input?: HTMLInputElement | null;
+  } = $props();
+
+  const words = { send: 'Send' } as const;
+
+  function send(): void {
+    const text = value.trim();
+    if (text === '' || busy) {
+      input?.focus();
+      return;
+    }
+    onsend(text);
+  }
+</script>
+
+<form class="composer" onsubmit={(e) => (e.preventDefault(), send())}>
+  <input bind:this={input} bind:value {placeholder} aria-label={placeholder} autocomplete="off" enterkeyhint="send" maxlength="4000" dir="auto" />
+  <button class="send" type="submit" aria-label={words.send} disabled={busy} aria-busy={busy ? 'true' : undefined}><Icon name="send" /></button>
+</form>
+
+<style>
+  .composer {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 5px 5px 14px;
+    border-radius: var(--r-pill);
+    background: var(--tile);
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+  }
+
+  .composer:focus-within {
+    box-shadow: inset 0 0 0 1.5px var(--focus);
+  }
+
+  input {
+    flex: 1;
+    min-inline-size: 0;
+    block-size: 30px;
+    border: 0;
+    background: transparent;
+    font: var(--fw-regular) var(--fs-body) / var(--lead-ui) var(--font-ui);
+    color: var(--ink);
+    /* focus-ok: the field's own ring is the composer's, drawn round the whole pill on focus-within. */
+    outline: none;
+  }
+
+  input::placeholder {
+    color: var(--ink-3);
+  }
+
+  .send {
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 30px;
+    block-size: 30px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--red-fill);
+    color: var(--on-red);
+    transition: background-color var(--d-state) ease;
+  }
+
+  .send:hover {
+    background: var(--red-fill-hover);
+  }
+
+  .send:disabled {
+    background: var(--tile-2);
+    color: var(--ink-3);
+  }
+
+  @media (width < 900px) {
+    .composer {
+      padding: 4px 4px 4px 16px;
+    }
+
+    input {
+      block-size: 40px;
+      font-size: var(--fs-row);
+    }
+
+    .send {
+      inline-size: 40px;
+      block-size: 40px;
+    }
+  }
+</style>

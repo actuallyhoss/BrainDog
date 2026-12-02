@@ -1,0 +1,1070 @@
+<!--
+  THE AGENTS BOARD (the rewrite of 2 Dec, his words: "the claude conversations, agent management, all that part needs to
+  be much much better"). What the Agents page leads with, in place of its declared blocks; Runs and setup (`?more`) keeps
+  everything else the page declares.
+
+  THE MAIN COLUMN: Tell an agent (who to, a new session on a project, a route line that says honestly where the message
+  goes and when it is read, Send now or Queue while the session is mid-task, and each message sent with Sent, Delivered,
+  Read, Answered), then the sessions grouped by what each needs from him (Needs you, Working, Ready to read or check),
+  the stopped and ended ones folded under Earlier. Each session is one row: its project's mark, its name and state, what
+  it is doing now, his last ask, its model and its size in plain numbers. A question is answered on the row.
+
+  THE RAIL: today in numbers with each session's lane across the day, the relay between sessions, the steps left for
+  the next run (`StepsPanel`), and Setup on one line that opens Runs and setup.
+
+  EVERYTHING IS READ THROUGH ONE READER (`conversation-live.ts`): the record's `agentsBoard`, or today's reads standing in
+  for it on a record without it, said plainly in the numbers tile.
+-->
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { page } from '$app/state';
+  import { apiBase, at } from '$lib/at.ts';
+  import { read } from '$lib/data/read.svelte.ts';
+  import { recordNow } from '$lib/record/boot-live.ts';
+  import { readBoard } from '$lib/record/conversation-live.ts';
+  import { aim, control, fill, told, type Project } from '$lib/record/instruct.ts';
+  import StepsPanel from '$lib/page/panels/StepsPanel.svelte';
+  import AgentMark from '../ui/AgentMark.svelte';
+  import Icon from '../ui/Icon.svelte';
+  import PageHead from '../ui/PageHead.svelte';
+  import ReadState from '../ui/ReadState.svelte';
+  import AgentTile from './AgentTile.svelte';
+  import AskCard from './AskCard.svelte';
+  import Composer from './Composer.svelte';
+  import Lanes from './Lanes.svelte';
+  import SessionMark from './SessionMark.svelte';
+  import StateWord from './StateWord.svelte';
+  import TrackLine from './TrackLine.svelte';
+  import {
+    EARLIER_TITLE,
+    GROUPS,
+    axisOf,
+    boardSub,
+    clock,
+    dotOf,
+    dur,
+    flowSaid,
+    flowSub,
+    grouped,
+    isBusy,
+    lanesOf,
+    minsBetween,
+    modelSaid,
+    newRouteLine,
+    pl,
+    relayLine,
+    routeLine,
+    sinceTitle,
+    sizeLine,
+    toneOf,
+    trackOf,
+    wordOf,
+  } from './board.ts';
+  import type { Board, Session } from './convo-shape.ts';
+  import { sendNowInstead, startOf, tellNew, tellSession, type Start } from './send.ts';
+  import { sentMessages, type SentMessage } from './sent.svelte.ts';
+
+  let { home, title = 'Agents' }: { home: string; title?: string } = $props();
+
+  const words = {
+    tell: 'Tell an agent',
+    to: 'To',
+    on: 'On',
+    newSession: 'New session',
+    tellThe: (name: string) => `Tell the ${name} session…`,
+    whatNew: 'What should the new session do?',
+    noSessions: 'What should a new session do?',
+    sendNow: 'Send now',
+    queue: 'Queue for its next stop',
+    when: 'When to deliver',
+    toName: (name: string) => `To ${name}`,
+    toNew: (name: string) => `To a new ${name} session`,
+    open: 'Open',
+    openSession: (name: string) => `Open the ${name} session`,
+    you: (when: string) => `You, ${when}`,
+    now: 'now',
+    tellIt: 'Tell it something',
+    into: (mins: number, builders: number | null) => `${dur(mins)} into your ask${builders ? ` · ${pl(builders, 'builder')} so far` : ''}`,
+    older: 'Older runs are kept under Runs and setup.',
+    relay: 'Relay today',
+    noRelay: 'Nothing passed between sessions today.',
+    upNext: 'Up next',
+    setup: 'Setup',
+    online: 'Online',
+    openHere: (n: number) => (n === 1 ? 'One session open on it.' : `${n} sessions open on it.`),
+    noMachine: 'No session is open on any machine now.',
+    setupMore: 'Runs, setup and your other machines',
+    thin: 'Steps, sizes and the day’s lanes appear here once this BrainDog keeps conversations (Settings, Agents).',
+    stepsOpen: (n: number) => (n === 1 ? 'session open' : 'sessions open'),
+    sent: 'Sent',
+    noProject: 'No project',
+  } as const;
+
+  const owner = $derived((page.data as { me?: { owner?: boolean } } | undefined)?.me?.owner === true);
+
+  const board = read<Board>(
+    () => `agents-board:${apiBase()}`,
+    async () => {
+      const out = await readBoard(apiBase(), recordNow());
+      return out.ok ? out : { ok: false, refusal: { code: 'REFUSED', fix: out.fix } };
+    },
+  );
+
+  let tickAt = $state(0);
+  const now = $derived.by(() => {
+    void tickAt;
+    return recordNow();
+  });
+
+  const sessions = $derived(board.value?.sessions ?? []);
+  const groups = $derived(grouped(sessions));
+  const open = $derived([...groups.asks, ...groups.working, ...groups.ready]);
+  const sub = $derived(boardSub(groups));
+
+  /* ── the Tell box ───────────────────────────────────────────────────── */
+
+  let to = $state<string | null>(null);
+  let projectKey = $state<string | null>(null);
+  let queued = $state(false);
+  let draft = $state('');
+  let busy = $state(false);
+  let fault = $state<string | null>(null);
+  let input = $state<HTMLInputElement | null>(null);
+  let tellBox = $state<HTMLElement | null>(null);
+  let projects = $state.raw<Project[]>([]);
+  let starts = $state.raw<ReadonlyMap<string, Start>>(new Map());
+
+  /* WHO IT GOES TO UNTIL HE PICKS: the session that needs him, else the one working, else a new one. */
+  const target = $derived.by((): Session | 'new' => {
+    const picked = to === null ? null : to === 'new' ? 'new' : (open.find((s) => s.run === to) ?? null);
+    return picked ?? open[0] ?? 'new';
+  });
+  const targetBusy = $derived(target !== 'new' && isBusy(target));
+  const project = $derived(projects.find((p) => p.key === projectKey) ?? null);
+  const start = $derived(projectKey === null ? null : (starts.get(projectKey) ?? null));
+  const route = $derived(target === 'new' ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null) : routeLine(target));
+
+  async function loadProjects(): Promise<void> {
+    if (projects.length > 0) return;
+    const got = await control(apiBase())
+      .projects([])
+      .catch(() => new Map<string, Project>());
+    projects = [...got.values()];
+    projectKey ??= projects[0]?.key ?? null;
+  }
+
+  $effect(() => {
+    if (target === 'new') void loadProjects();
+  });
+
+  $effect(() => {
+    const key = projectKey;
+    if (target !== 'new' || key === null || starts.has(key)) return;
+    void startOf(apiBase(), key).then((s) => (starts = new Map([...starts, [key, s]])));
+  });
+
+  async function send(text: string): Promise<void> {
+    if (busy) return;
+    busy = true;
+    fault = null;
+    try {
+      const out = target === 'new' ? await tellNew(apiBase(), project ? { key: project.key, name: project.name } : null, start, text) : await tellSession(apiBase(), target, text, queued, 'board');
+      if (!out.ok) {
+        fault = out.fix;
+        return;
+      }
+      draft = '';
+      void board.reread();
+      void follow();
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function nowInstead(m: SentMessage): Promise<void> {
+    const out = await sendNowInstead(apiBase(), m);
+    if (!out.ok) fault = out.fix;
+    void follow();
+  }
+
+  async function aimAt(run: string): Promise<void> {
+    to = run;
+    await tick();
+    tellBox?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    input?.focus();
+  }
+
+  const mine = $derived([...sentMessages.all].filter((m) => m.from === 'board').reverse());
+
+  /* WHERE EACH MESSAGE IS, read off its instruction while any is still on its way. */
+  let following = false;
+  async function follow(): Promise<void> {
+    if (following) return;
+    following = true;
+    try {
+      const out = await control(apiBase()).threads(30);
+      if (out.ok) sentMessages.hear(out.value);
+    } finally {
+      following = false;
+    }
+  }
+
+  onMount(() => {
+    const offTold = told.on(() => void board.reread());
+    /* A RUN'S TELL ELSEWHERE ON THE PAGE AIMS THIS BOX AT IT; A STEP TAKEN FROM UP NEXT FILLS IT, FOR WHOEVER STARTS NEXT. */
+    const offAim = aim.on((run) => void aimAt(run));
+    const offFill = fill.on((said) => {
+      to = 'new';
+      draft = said;
+      void tick().then(() => input?.focus());
+    });
+    const clock = setInterval(() => {
+      if (document.hidden) return;
+      tickAt += 1;
+      if (sentMessages.moving) void follow();
+      if (tickAt % 6 === 0) void board.reread();
+    }, 5_000);
+    return () => {
+      offTold();
+      offAim();
+      offFill();
+      clearInterval(clock);
+    };
+  });
+
+  /* ── the rail ───────────────────────────────────────────────────────── */
+
+  const today = $derived(board.value?.today ?? null);
+  const from = $derived(today?.since ? Date.parse(today.since) : now - 16 * 3_600_000);
+  const lanes = $derived(board.value ? lanesOf(board.value.lanes, sessions, from, now) : []);
+  const axis = $derived(axisOf(from, now));
+  const compactions = $derived(sessions.reduce((n, s) => n + (s.compactions ?? 0), 0));
+  const flow = $derived(today ? flowSaid(today) : null);
+  const flowLine = $derived(today ? flowSub(today, compactions) : null);
+  const relay = $derived((board.value?.relay ?? []).map((r) => relayLine(r, now)));
+  const machines = $derived.by(() => {
+    const by = new Map<string, number>();
+    for (const s of open) if (s.where.host) by.set(s.where.host, (by.get(s.where.host) ?? 0) + 1);
+    return [...by.entries()].slice(0, 2);
+  });
+
+  let earlier = $state(false);
+</script>
+
+{#snippet row(s: Session)}
+  {@const model = modelSaid(s.model)}
+  {@const working = s.state === 'working'}
+  <div class="srow">
+    <a class="sbtn" href={at(`/agents/${s.run}`)} aria-label={words.openSession(s.name)}>
+      <SessionMark project={s.project} />
+      <span class="smain">
+        <span class="sh">
+          <span class="sn">{s.name}</span>
+          <StateWord tone={toneOf(s)} word={wordOf(s)} />
+          <span class="when">
+            {#if model}<span class="mdl"><AgentMark kind="claude" size="s" />{model} ·</span>{/if}
+            {working ? words.now : clock(s.lastAt, now)}
+          </span>
+        </span>
+        {#if s.now}<span class="snow">{#if working}<span class="sdot" data-dot="working"></span>{/if}<span dir="auto">{s.now}</span></span>{/if}
+        {#if s.lastAsk}<span class="sask"><span class="you">{words.you(clock(s.lastAsk.at, now))}</span> <span dir="auto">“{s.lastAsk.text}”</span></span>{/if}
+        {#if sizeLine(s) || model}<span class="ssize">{#if model}<span class="mdl2">{model} · </span>{/if}{sizeLine(s)}</span>{/if}
+      </span>
+      <Icon name="chevron" />
+    </a>
+    {#if s.asking && owner}
+      <div class="sx"><AskCard asking={s.asking} onanswered={() => void board.reread()} /></div>
+    {:else if working && owner}
+      <div class="sx act">
+        <button type="button" class="cap" onclick={() => void aimAt(s.run)}><Icon name="send" />{words.tellIt}</button>
+        {#if s.lastAsk}<span class="quiet">{words.into(minsBetween(s.lastAsk.at, now), s.builders)}</span>{/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+<PageHead {title} icon="session" sentence={board.value ? sub : undefined} needs={groups.asks.length > 0 ? `${groups.asks.length} needs you` : undefined} />
+
+<div class="board">
+  {#if board.state !== 'ready' && board.state !== 'empty'}
+    <div class="bmain"><ReadState state={board.state} refusal={board.refusal} onretry={board.reread} /></div>
+  {:else}
+    <div class="bmain">
+      {#if owner}
+        <div bind:this={tellBox}>
+          <AgentTile icon="send" title={words.tell}>
+            <div class="torow">
+              <span class="tolab">{words.to}</span>
+              <div class="tos" role="group" aria-label={words.to}>
+                {#each open as s (s.run)}
+                  <button type="button" class="to" aria-pressed={target !== 'new' && target.run === s.run} onclick={() => (to = s.run)}><span class="sdot" data-dot={dotOf(s)}></span>{s.name}</button>
+                {/each}
+                <button type="button" class="to" aria-pressed={target === 'new'} onclick={() => (to = 'new')}><Icon name="plus" size="s" />{words.newSession}</button>
+              </div>
+            </div>
+            {#if target === 'new'}
+              <div class="torow">
+                <span class="tolab">{words.on}</span>
+                <div class="tos" role="group" aria-label={words.on}>
+                  {#each projects as p (p.key)}
+                    <button type="button" class="to" aria-pressed={projectKey === p.key} onclick={() => (projectKey = p.key)}><SessionMark project={{ id: p.key, name: p.name, mark: null, hue: p.hue }} size={16} />{p.name}</button>
+                  {/each}
+                  {#if projects.length === 0}<span class="quiet tonone">{words.noProject}</span>{/if}
+                </div>
+              </div>
+            {/if}
+            <div class="cmp">
+              <Composer bind:value={draft} bind:input placeholder={target === 'new' ? (open.length > 0 ? words.whatNew : words.noSessions) : words.tellThe(target.name)} {busy} onsend={(t) => void send(t)} />
+            </div>
+            <div class="route">
+              <span class="routet"><Icon name="laptop" /><span>{route}</span></span>
+              {#if targetBusy}
+                <div class="mseg" role="group" aria-label={words.when}>
+                  <button type="button" aria-pressed={!queued} onclick={() => (queued = false)}>{words.sendNow}</button>
+                  <button type="button" aria-pressed={queued} onclick={() => (queued = true)}>{words.queue}</button>
+                </div>
+              {/if}
+            </div>
+            {#if fault}<p class="fault" role="alert">{fault}</p>{/if}
+            {#if mine.length > 0}
+              <div class="sent" aria-label={words.sent}>
+                {#each mine as m (m.id)}
+                  {@const t = trackOf(sentMessages.track(m), { now, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
+                  <div class="senti">
+                    <div class="sentq">
+                      <span><span class="you">{m.fresh ? words.toNew(m.to) : words.toName(m.to)}</span> <span dir="auto">“{m.text}”</span></span>
+                      {#if m.run}<a class="cap" href={at(`/agents/${m.run}`)}>{words.open}</a>{/if}
+                    </div>
+                    <TrackLine steps={t.steps} note={t.note} held={t.held} onnow={() => void nowInstead(m)} />
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </AgentTile>
+        </div>
+      {/if}
+
+      {#each GROUPS as g (g.key)}
+        {@const list = groups[g.key]}
+        <div class="grp">
+          <div class="sech"><span>{g.title}</span><span class="n">{list.length}</span></div>
+          <AgentTile flush label={g.title}>
+            {#if list.length > 0}
+              {#each list as s (s.run)}{@render row(s)}{/each}
+            {:else}
+              <p class="none">{g.none}</p>
+            {/if}
+          </AgentTile>
+        </div>
+      {/each}
+
+      {#if groups.earlier.length > 0}
+        <div class="grp">
+          <button type="button" class="oldb" aria-expanded={earlier} onclick={() => (earlier = !earlier)}>
+            <Icon name={earlier ? 'chevron-up' : 'chevron-down'} /><span>{EARLIER_TITLE}</span><span class="n">{groups.earlier.length}</span>
+          </button>
+          {#if earlier}
+            <AgentTile flush label={EARLIER_TITLE}>
+              {#each groups.earlier as s (s.run)}
+                <a class="oldr" href={at(`/agents/${s.run}`)}>
+                  <span class="sh"><span class="sn">{s.name}</span>{#if s.where.host}<span class="quiet">{s.where.host}</span>{/if}<StateWord tone="mute" word={wordOf(s)} /></span>
+                  {#if s.now || s.lastAsk}<span class="snow"><span dir="auto">{s.now || `“${s.lastAsk?.text ?? ''}”`}</span></span>{/if}
+                </a>
+              {/each}
+              <p class="none"><a class="lk" href={at(`${home}?more`)}>{words.older}</a></p>
+            </AgentTile>
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    <div class="brail">
+      {#if today && flow}
+        <AgentTile icon="activity" title={sinceTitle(today, now)}>
+          <div class="flow">
+            <div><b>{flow.asks}</b><span>{flow.asksWord}</span></div>
+            <Icon name="arrow-right" />
+            {#if flow.steps !== null}
+              <div><b>{flow.steps}</b><span>{flow.stepsWord}</span></div>
+            {:else}
+              <div><b>{today.sessions ?? open.length}</b><span>{words.stepsOpen(today.sessions ?? open.length)}</span></div>
+            {/if}
+          </div>
+          {#if flowLine}<p class="fsub">{flowLine}</p>{/if}
+          {#if board.value?.thin}<p class="fsub">{words.thin}</p>{/if}
+          {#if lanes.length > 0}<Lanes rows={lanes} {axis} />{/if}
+        </AgentTile>
+      {/if}
+
+      {#if !board.value?.thin}
+        <AgentTile icon="messages-square" title={words.relay}>
+          {#if relay.length > 0}
+            <div class="rls">
+              {#each relay as r (r.key)}
+                <a class="rl" href={at(`/agents/${r.run}`)}>
+                  <span class="rlh">
+                    <span class="rlw"><b>{r.from}</b>{#if r.read}<span class="rlv">read</span>{:else}<Icon name="arrow-right" size="s" />{/if}<b>{r.to}</b></span>
+                    <span class="when">{r.when}</span>
+                  </span>
+                  {#if r.text}<span class="rlt" dir="auto">{r.text}</span>{/if}
+                  {#if r.status}<span class="rlst">{r.status}</span>{/if}
+                </a>
+              {/each}
+            </div>
+          {:else}
+            <p class="none flat">{words.noRelay}</p>
+          {/if}
+        </AgentTile>
+      {/if}
+
+      <div class="upnext">
+        <AgentTile icon="arrow" title={words.upNext}><StepsPanel {owner} /></AgentTile>
+      </div>
+
+      <AgentTile icon="laptop" title={words.setup}>
+        {#if machines.length > 0}
+          {#each machines as [name, n] (name)}
+            <div class="mac"><b>{name}</b><StateWord tone="good" word={words.online} /><span class="quiet">{words.openHere(n)}</span></div>
+          {/each}
+        {:else}
+          <p class="quiet flat">{words.noMachine}</p>
+        {/if}
+        <a class="more" href={at(`${home}?more`)}>{words.setupMore}</a>
+      </AgentTile>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .board {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    align-items: start;
+    padding: var(--page-head-gap) var(--gutter) var(--page-bottom);
+  }
+
+  .bmain,
+  .brail {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-inline-size: 0;
+  }
+
+  .grp {
+    min-inline-size: 0;
+  }
+
+  .sech {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-block: 0 8px;
+    margin-inline-start: 4px;
+    font: var(--fw-semi) var(--fs-ctl) / 18px var(--font-ui);
+    color: var(--ink-2);
+  }
+
+  .n {
+    color: var(--ink-3);
+    font-weight: var(--fw-medium);
+  }
+
+  .none {
+    margin: 0;
+    padding: 12px;
+    font-size: var(--fs-ctl);
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+
+  .none.flat {
+    padding: 0;
+  }
+
+  .quiet {
+    font-size: var(--fs-meta);
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+
+  .flat {
+    margin: 0;
+  }
+
+  .when {
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .lk {
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--rule-strong);
+    text-underline-offset: 3px;
+  }
+
+  /* the dot beside a name: working pulses, a question is red, ready is green */
+  .sdot {
+    display: inline-block;
+    flex: none;
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: var(--r-pill);
+    background: var(--ink-3);
+  }
+
+  .sdot[data-dot='working'] {
+    background: var(--info);
+    animation: beat 1.6s ease-out infinite;
+  }
+
+  .sdot[data-dot='asks'] {
+    background: var(--red-fill);
+  }
+
+  .sdot[data-dot='ready'] {
+    background: var(--good);
+  }
+
+  @keyframes beat {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--info) 45%, transparent);
+    }
+
+    100% {
+      box-shadow: 0 0 0 6px color-mix(in srgb, var(--info) 0%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sdot[data-dot='working'] {
+      animation: none;
+    }
+  }
+
+  .cap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    block-size: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--soft-fill);
+    color: var(--ink);
+    font: var(--fw-medium) var(--fs-ctl) / 1 var(--font-ui);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .cap:hover {
+    background: var(--soft-fill-hover);
+  }
+
+  /* tell an agent */
+  .torow {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin-block-end: 10px;
+  }
+
+  .tolab {
+    flex: none;
+    inline-size: 20px;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+    line-height: 32px;
+  }
+
+  .tos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .tonone {
+    line-height: 32px;
+  }
+
+  .to {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    block-size: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--soft-fill);
+    color: var(--ink-2);
+    font: var(--fw-medium) var(--fs-ctl) / 1 var(--font-ui);
+    white-space: nowrap;
+    transition: background-color var(--d-state) ease;
+  }
+
+  .to:hover {
+    background: var(--soft-fill-hover);
+  }
+
+  .to[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--tile);
+  }
+
+  .cmp {
+    margin: 2px 0 10px;
+  }
+
+  .route {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+
+  .routet {
+    display: flex;
+    gap: 7px;
+    flex: 1 1 280px;
+    min-inline-size: 0;
+    font-size: var(--fs-meta);
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+
+  .routet > :global(.icon) {
+    flex: none;
+    margin-block-start: 2px;
+  }
+
+  .mseg {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--r-pill);
+    background: var(--soft-fill);
+  }
+
+  .mseg button {
+    block-size: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--ink-2);
+    font: var(--fw-medium) var(--fs-meta) / 1 var(--font-ui);
+    white-space: nowrap;
+  }
+
+  .mseg button[aria-pressed='true'] {
+    background: var(--tile);
+    color: var(--ink);
+    font-weight: var(--fw-semi);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .fault {
+    margin: 8px 0 0;
+    font-size: var(--fs-meta);
+    color: var(--red);
+  }
+
+  .sent {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-block-start: 14px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--sep);
+  }
+
+  .sentq {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: calc(var(--fs-ctl) + 0.5px);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .sentq > span {
+    flex: 1;
+    min-inline-size: 0;
+    padding-block-start: 5px;
+  }
+
+  .sentq .cap {
+    flex: none;
+  }
+
+  .you {
+    font-weight: var(--fw-medium);
+    color: var(--ink-3);
+  }
+
+  /* a session */
+  .srow + .srow,
+  .oldr + .oldr {
+    box-shadow: 0 -1px 0 var(--sep);
+  }
+
+  .sbtn {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    inline-size: 100%;
+    padding-block: 12px;
+    padding-inline: 12px 10px;
+    border-radius: var(--r-field);
+    color: inherit;
+    text-decoration: none;
+    transition: background-color var(--d-state) ease;
+  }
+
+  .sbtn:hover,
+  .oldr:hover,
+  .rl:hover {
+    background: var(--row-wash);
+  }
+
+  .sbtn > :global(.icon) {
+    flex: none;
+    color: var(--ink-3);
+    margin-block-start: 10px;
+  }
+
+  .smain {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+
+  .sh {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+  }
+
+  .sn {
+    font: var(--fw-semi) var(--fs-row) / 20px var(--font-ui);
+    color: var(--ink);
+  }
+
+  .sh .when {
+    margin-inline-start: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .mdl {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .mdl2 {
+    display: none;
+  }
+
+  .snow {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    font-size: var(--fs-body);
+    line-height: 1.45;
+    color: var(--ink);
+  }
+
+  .snow .sdot {
+    position: relative;
+    inset-block-start: -1px;
+  }
+
+  .sask {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    overflow: hidden;
+    font-size: var(--fs-ctl);
+    line-height: 1.45;
+    color: var(--ink-2);
+    overflow-wrap: anywhere;
+  }
+
+  .ssize {
+    font-size: var(--fs-meta);
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+
+  .sx {
+    padding-block: 0 12px;
+    padding-inline: 60px 12px;
+  }
+
+  .act {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+
+  .act .quiet {
+    flex: 1 1 220px;
+  }
+
+  .oldb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 32px;
+    padding: 6px 4px;
+    border: 0;
+    background: none;
+    font: var(--fw-semi) var(--fs-ctl) / 18px var(--font-ui);
+    color: var(--ink-2);
+  }
+
+  .oldb + :global(.atile) {
+    margin-block-start: 6px;
+  }
+
+  .oldr {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    inline-size: 100%;
+    padding: 12px;
+    border-radius: var(--r-field);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .oldr .snow {
+    font-size: calc(var(--fs-ctl) + 0.5px);
+    color: var(--ink-2);
+  }
+
+  /* the rail */
+  .flow {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .flow > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .flow > div:first-child {
+    flex: none;
+  }
+
+  .flow b {
+    font: var(--fw-semi) calc(var(--fs-figure) + 4px) / 30px var(--font-ui);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .flow span {
+    font-size: var(--fs-meta);
+    line-height: 1.35;
+    color: var(--ink-3);
+  }
+
+  .flow > :global(.icon) {
+    flex: none;
+    color: var(--ink-3);
+    margin-block-start: 7px;
+  }
+
+  .fsub {
+    margin: 10px 0 14px;
+    font-size: var(--fs-meta);
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+
+  .rls {
+    display: flex;
+    flex-direction: column;
+    margin: -4px -8px;
+  }
+
+  .rl {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    inline-size: 100%;
+    min-block-size: 40px;
+    padding: 9px 8px;
+    border-radius: var(--r-ctl);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .rl + .rl {
+    box-shadow: 0 -1px 0 var(--sep);
+  }
+
+  .rlh {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-inline-size: 0;
+    font-size: calc(var(--fs-ctl) + 0.5px);
+    line-height: 1.4;
+  }
+
+  .rlw {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .rlw b {
+    font-weight: var(--fw-semi);
+  }
+
+  .rlw > :global(.icon) {
+    display: inline-block;
+    margin: 0 5px;
+    vertical-align: -2px;
+    color: var(--ink-3);
+  }
+
+  .rlh .when {
+    flex: none;
+  }
+
+  .rlv {
+    margin: 0 5px;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
+  .rlt {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--fs-ctl);
+    line-height: 1.45;
+    color: var(--ink-2);
+  }
+
+  .rlst {
+    overflow: hidden;
+    font-size: var(--fs-meta);
+    line-height: 1.4;
+    color: var(--ink-3);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* UP NEXT IS LEFT OUT WHOLE when no step is waiting, as the page leaves out a panel that drew nothing. */
+  .upnext:has(:global([data-seen-none])) {
+    display: none;
+  }
+
+  .mac {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    margin-block-end: 8px;
+  }
+
+  .mac b {
+    font: var(--fw-semi) var(--fs-body) / 20px var(--font-ui);
+  }
+
+  .mac .quiet {
+    flex-basis: 100%;
+  }
+
+  .more {
+    display: inline-block;
+    margin-block-start: 6px;
+    padding: 4px 0;
+    font: var(--fw-medium) var(--fs-ctl) / 20px var(--font-ui);
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-decoration-color: var(--rule-strong);
+    text-underline-offset: 3px;
+  }
+
+  .more:hover {
+    text-decoration-color: var(--ink-3);
+  }
+
+  @media (width < 900px) {
+    .board {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    .sx {
+      padding-inline-start: 12px;
+    }
+
+    .sask {
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+
+    .to {
+      block-size: 40px;
+      padding: 0 14px;
+    }
+
+    .tolab {
+      display: none;
+    }
+
+    .oldb,
+    .more {
+      min-block-size: 40px;
+    }
+
+    .cap {
+      block-size: 40px;
+      padding: 0 14px;
+    }
+
+    .mseg {
+      inline-size: 100%;
+    }
+
+    .mseg button {
+      flex: 1;
+      block-size: 36px;
+    }
+
+    .sh {
+      flex-wrap: wrap;
+      gap: 2px 10px;
+    }
+
+    .mdl {
+      display: none;
+    }
+
+    .mdl2 {
+      display: inline;
+    }
+  }
+</style>
