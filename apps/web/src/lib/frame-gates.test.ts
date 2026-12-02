@@ -115,7 +115,7 @@ const GLASS: Record<string, readonly string[]> = {
   'apps/web/src/lib/palette/Palette.svelte': ['.palette'], // chrome
   'apps/web/src/lib/shell/Bell.svelte': ['.bell-pop', '.bell-trigger'], // chrome, control
   'apps/web/src/lib/shell/SideBar.svelte': ['.s-side', '.s-rail'], // chrome
-  'apps/web/src/lib/shell/TabBar.svelte': ['.tabs'], // chrome
+  'apps/web/src/lib/shell/TabBar.svelte': ['.tabs, .tabsearch'], // chrome: the bar and the round search beside it
   'apps/web/src/lib/ui/Menu.svelte': [".menu[data-form='pop']"], // chrome
   'apps/web/src/lib/ui/Toasts.svelte': ['.toast'], // chrome
   'apps/web/src/lib/ui/PageHead.svelte': ['.head-actions :global(.head-more)'], // control

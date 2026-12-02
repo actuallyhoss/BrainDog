@@ -79,9 +79,11 @@
     --side-row: 34px;
     --side-sub: 28px;
     --rail: 220px;
-    /* THE PHONE BAR FLOATS: 60 tall, 8 over the home indicator. */
-    --tab-h: 60px;
-    --tabbar: calc(var(--tab-h) + 8px + env(safe-area-inset-bottom));
+    /* THE PHONE BAR FLOATS (the rewrite of 2 Dec): 62 tall, 26 over the screen's foot over a home indicator, 12 where
+       there is none. `--tabbar` is what clears it. */
+    --tab-h: 62px;
+    --tab-gap: max(12px, calc(env(safe-area-inset-bottom) - 8px));
+    --tabbar: calc(var(--tab-h) + var(--tab-gap));
 
     /* THE RHYTHM (3 Nov, "revise all spacing, line spacing, padding ... ALL"): the rules are
        `loop/plans/spacing-2026-11-03/RHYTHM.md`. Space is a multiple of 4; 2 only inside a control. */

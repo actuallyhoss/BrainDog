@@ -1890,7 +1890,7 @@
   <!-- NOT IN THE IPHONE APP: its tab bar is native's, made from the same four (`shellPlaces`). -->
   {#if !ios}
     <div class="tab-slot">
-      <TabBar tabs={phoneTabs} menu={MENU} live={workingNow().length > 0} nowhere={stray} />
+      <TabBar tabs={phoneTabs} menu={MENU} needs={open} working={workingNow().length} nowhere={stray} />
     </div>
   {/if}
 
