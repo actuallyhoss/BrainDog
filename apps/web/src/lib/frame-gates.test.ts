@@ -118,7 +118,7 @@ const GLASS: Record<string, readonly string[]> = {
   'apps/web/src/lib/shell/TabBar.svelte': ['.tabs'], // chrome
   'apps/web/src/lib/ui/Menu.svelte': [".menu[data-form='pop']"], // chrome
   'apps/web/src/lib/ui/Toasts.svelte': ['.toast'], // chrome
-  'apps/web/src/lib/ui/PageHead.svelte': ['.head-bar:is([data-past], [data-under])::before', '.head-actions :global(.head-more)'], // chrome, control
+  'apps/web/src/lib/ui/PageHead.svelte': ['.head-actions :global(.head-more)'], // control
   'apps/web/src/lib/ui/style.css': ['.glass', '.glass-chrome', '.gctl', '.segmented ~ .switch, .switch:has(~ .segmented), :is(.head-actions, .head-below, .ctl-line) .switch', '.field-input.head-search', ':is(.head-actions, .topbar, .ctl-line, .head-bar) .segmented'], // chrome, control
   'apps/web/src/lib/ui/Button.svelte': ['.btn'], // control
   'apps/web/src/lib/ui/ShareMenu.svelte': ['.share-trigger'], // control
@@ -132,8 +132,8 @@ const GLASS: Record<string, readonly string[]> = {
   'apps/web/src/routes/slash/SlashThreads.svelte': ['.dock::before'], // chrome: what scrolls under the composer
 };
 
-/** The two chrome films that are a film laid over the page and no surface of their own, so they have no edge to draw. */
-const FILM_ONLY = new Set(['.head-bar:is([data-past], [data-under])::before', '.dock::before']);
+/** The chrome film that is a film laid over the page and no surface of its own, so it has no edge to draw. */
+const FILM_ONLY = new Set(['.dock::before']);
 
 test('nothing blurs what is behind it but floating chrome, and only through the two films', () => {
   const found = PRODUCT.flatMap((file) =>
@@ -222,7 +222,6 @@ const SHADOWS: Record<string, readonly string[]> = {
   'apps/web/src/lib/ui/BlockBar.svelte': ['.width[data-on]'], // edge
   'apps/web/src/lib/ui/Count.svelte': ['.badge[data-size=\'s\']'], // ring
   'apps/web/src/lib/ui/NewAction.svelte': ['.field[data-bad]', '.pick'], // edge, edge
-  'apps/web/src/lib/ui/PageHead.svelte': ['.head-bar::before', '.head-bar:is([data-past], [data-under])::before'], // line, line
   'apps/web/src/lib/shell/Bell.svelte': ['.bell-count'], // ring
   'apps/web/src/lib/ui/StateDot.svelte': ['.dot[data-state=\'open\']', '.dot[data-state=\'part\']'], // edge
   'apps/web/src/routes/automations/AutomationSentence.svelte': ['.row :global(.field:has(input[aria-invalid=\'true\']))', '.say-row :global(.field:has(input[aria-invalid=\'true\']))'], // edge, edge
