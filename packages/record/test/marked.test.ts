@@ -2,8 +2,8 @@
  * A new project's own icon, given at create beside its hue (`methods/marked.ts`): the words of its name and what it is
  * matched against the library's names and tags, no model, so the same words give the same icon every time.
  *
- * A mark sent stands, and so does `null`; a list that is not the projects' keeps what it is sent; where no word fits,
- * nothing is written and the project wears its letter.
+ * A mark sent stands, and so does `null`; a list that is not the projects' (the one that declares `scopes:`) keeps what
+ * it is sent; where no word fits, nothing is written and the project wears its letter.
  */
 
 import { test } from 'node:test';
@@ -20,11 +20,12 @@ const clock = { now: () => Date.UTC(2026, 11, 2, 9) } as never;
 
 const FIELDS = [
   { id: 'name', type: 'text', required: true },
-  { id: 'about', type: 'text' },
+  { id: 'about', type: 'text', search: true },
   { id: 'mark', type: 'text' },
   { id: 'hue', type: 'int', min: 0, max: 359 },
+  { id: 'repos', type: 'list', of: 'text' },
 ];
-const THINGS: MarkedDecl = { id: 'things', title: 'name', identity: { mark: 'mark' }, fields: FIELDS };
+const THINGS: MarkedDecl = { id: 'things', title: 'name', scopes: { repos: 'repos' }, identity: { mark: 'mark' }, fields: FIELDS };
 
 test('THE ICON FITS THE WORDS, and the same words give the same one', () => {
   assert.equal(iconFor('Dog walking'), 'dog');
@@ -43,8 +44,8 @@ test('ONLY A SILENT PROJECT IS GIVEN ONE: a mark sent stands, null stands, other
   assert.equal(markedOf(THINGS, { name: 'Dog walking', mark: 'rocket' }).mark, 'rocket');
   assert.equal(markedOf(THINGS, { name: 'Dog walking', mark: null }).mark, null);
   assert.deepEqual(markedOf(THINGS, { name: 'Zzzqqq' }), { name: 'Zzzqqq' });
-  assert.deepEqual(markedOf({ ...THINGS, id: 'clubs' }, { name: 'Dog walking' }), { name: 'Dog walking' }, 'not the projects');
-  assert.equal(markedOf<Record<string, unknown>>({ ...THINGS, id: 'clubs', scopes: { repos: 'repos' } }, { name: 'Dog walking' }).mark, 'dog', 'the list runs are placed in');
+  assert.deepEqual(markedOf({ ...THINGS, id: 'clubs', scopes: undefined }, { name: 'Dog walking' }), { name: 'Dog walking' }, 'not the projects');
+  assert.equal(markedOf<Record<string, unknown>>({ ...THINGS, id: 'clubs' }, { name: 'Dog walking' }).mark, 'dog', 'the list runs are placed in, whatever it is called');
   assert.deepEqual(markedOf({ ...THINGS, identity: {} }, { name: 'Dog walking' }), { name: 'Dog walking' }, 'no mark declared');
   assert.equal(markedOf(undefined, { name: 'Dog walking' }).name, 'Dog walking');
 });
@@ -52,8 +53,12 @@ test('ONLY A SILENT PROJECT IS GIVEN ONE: a mark sent stands, null stands, other
 test('A PROJECT MADE THROUGH THE RECORD WEARS ITS ICON, beside its hue', async () => {
   const sql = openSqlite();
   const api = await createRecordApi({ sql, clock });
-  const decl = (id: string) => ({ id: `register.${id}`, kind: 'register' as const, body: { id, name: id, title: 'name', identity: { mark: 'mark', accent: 'hue' }, fields: FIELDS } as never });
-  assert.ok((await api.kernel.install([decl('things'), decl('clubs')])).ok);
+  const decl = (id: string, projects = false) => ({
+    id: `register.${id}`,
+    kind: 'register' as const,
+    body: { id, name: id, title: 'name', ...(projects ? { scopes: { repos: 'repos' } } : {}), identity: { mark: 'mark', accent: 'hue' }, fields: FIELDS } as never,
+  });
+  assert.ok((await api.kernel.install([decl('things', true), decl('clubs')])).ok);
   const made = async (register: string, fields: Record<string, unknown>) => {
     const r = await api.create({ register, fields } as never, owner);
     assert.ok(r.ok, JSON.stringify(r));
