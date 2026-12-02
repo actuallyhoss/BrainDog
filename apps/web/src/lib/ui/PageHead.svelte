@@ -291,9 +291,14 @@
         {/if}
       </div>
     {/if}
-    {#if actions && !inBar}<div class="head-actions" bind:this={actionsRow}>{@render actions()}</div>{/if}
-    {#if yours}
-      <span class="head-you"><HereFaces />{#if narrow.current}<Bell phone /><YouMenu phone />{/if}</span>
+    {#if (actions && !inBar) || yours}
+      <!-- THE END OF THE ROW: the page's buttons, then who else is here, and on a phone the bell and the face. -->
+      <div class="head-end">
+        {#if actions && !inBar}<div class="head-actions" bind:this={actionsRow}>{@render actions()}</div>{/if}
+        {#if yours}
+          <span class="head-you"><HereFaces />{#if narrow.current}<Bell phone /><YouMenu phone />{/if}</span>
+        {/if}
+      </div>
     {/if}
   </div>
 </header>
@@ -374,6 +379,7 @@
      is not being arranged is nothing but closed sheets. */
   .page-head[data-tiled],
   .page-head[data-tiled] .head-main,
+  .page-head[data-tiled] .head-end,
   .page-head[data-tiled] .head-actions {
     display: contents;
   }
@@ -467,8 +473,9 @@
     unicode-bidi: plaintext;
   }
 
-  /* THE ACTIONS, 6 apart at the right of the name, on its row, never wrapping under it. A FLEX CHILD DOES NOT SHRINK
-     BELOW ITS CONTENT UNLESS IT IS TOLD TO, and without the floor the row pushed the header off a 320px window. */
+  /* THE ACTIONS AND WHO IS HERE, 6 apart at the end of the name's row. A FLEX CHILD DOES NOT SHRINK BELOW ITS CONTENT
+     UNLESS IT IS TOLD TO, and without the floor the row pushed the header off a 320px window. */
+  .head-end,
   .head-actions,
   .head-you {
     display: flex;
@@ -478,11 +485,10 @@
     justify-content: flex-end;
     gap: 6px;
     min-inline-size: 0;
-    margin-inline-start: auto;
   }
 
-  .head-actions + .head-you {
-    margin-inline-start: calc(6px - var(--sp-4));
+  .head-end {
+    margin-inline-start: auto;
   }
 
   /* NOTHING HERE TO SHOW (no one else is here, and on a desk the bell and the face are the sidebar's): no room. */
@@ -691,9 +697,21 @@
       padding-block-start: 0;
     }
 
+    /* WHERE THE ROW IS SHORT OF ROOM THE END GOES UNDER THE NAME, at the end, and the bell and the face under the
+       buttons if they still do not fit: nothing runs off a narrow phone or a page zoomed to 400%. */
     .head-main {
+      flex-wrap: wrap;
       align-items: flex-end;
-      gap: var(--sp-3);
+      gap: var(--sp-2) var(--sp-3);
+    }
+
+    /* THE 44 TARGETS CENTRED ON THE NAME'S 32 LINE, at the row's foot. */
+    .head-end {
+      flex: 0 1 auto;
+      flex-wrap: wrap;
+      row-gap: var(--sp-1);
+      max-inline-size: 100%;
+      margin-block-end: -6px;
     }
 
     /* THE NAME ON A LINE OF ITS OWN, its count and its line under it. */
@@ -703,7 +721,7 @@
 
     .name-row {
       flex: 1 1 0;
-      min-inline-size: 40%;
+      min-inline-size: 30%;
     }
 
     .page-said.head-line {
@@ -727,10 +745,9 @@
       display: inline-grid;
     }
 
-    /* WHO ELSE IS HERE, THE BELL AND THE FACE, each on its 44 target, touching, the 32 face on the name's foot. */
+    /* WHO ELSE IS HERE, THE BELL AND THE FACE, each on its 44 target, touching. */
     .head-you {
       gap: 0;
-      margin-block-end: -6px;
       margin-inline-end: calc(-1 * var(--sp-1));
     }
 
@@ -738,10 +755,6 @@
       display: flex;
       justify-content: flex-end;
       padding: var(--page-top) var(--gutter) 0;
-    }
-
-    .tiled-you .head-you {
-      margin-block-end: 0;
     }
 
     /* A BUTTON WITH A GLYPH IS THE GLYPH ALONE, in a 44px square, its words still its name to a screen reader. NEVER
