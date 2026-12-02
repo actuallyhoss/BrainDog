@@ -75,6 +75,7 @@ export const idless = (s: string): string =>
     .replace(/\b[a-z][a-z0-9_]*#\d+\b/gu, '')
     .replace(/\s{2,}/gu, ' ')
     .replace(/\s+([.,;:])/gu, '$1')
+    .replace(/[,;:]+([.!?])/gu, '$1')
     .trim();
 /** How long a written line may run before it is cut at a word. */
 const LINE_MOST = 96;

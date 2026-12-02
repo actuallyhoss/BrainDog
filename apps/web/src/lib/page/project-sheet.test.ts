@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { sheeted } from './project-parts.ts';
-import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, moneyRowsOf, noteStands, numberIcon, standsOf, subOf } from './project-sheet.ts';
+import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, moneyRowsOf, noteStands, numberIcon, standsOf, subOf } from './project-sheet.ts';
 import type { FactService, SessionLine } from './project-facts.ts';
 
 const TODAY = '2026-03-20';
@@ -25,12 +25,17 @@ test('A HEADING\'S OWN WORDS AFTER ITS COLON ARE THE FIRST OF IT, and a list goe
   assert.deepEqual(noteStands(note, TODAY), { text: 'nothing built yet. the name is picked. the domain is bought.', day: '2026-03-02' });
 });
 
+test('A LINE LEFT ON A COMMA IS CLOSED WITH A STOP', () => {
+  assert.equal(noteStands('## Status\nThe release is Tuesday (else Friday),\nthen the fair:', TODAY)?.text, 'The release is Tuesday (else Friday). then the fair.');
+});
+
 test('A DAY LATER IN THE YEAR THAN TODAY IS LAST YEAR\'S', () => {
   assert.equal(noteStands('Live now (20 Nov)\n- the site', TODAY)?.day, '2025-11-20');
 });
 
 test('A RECORD\'S ID IS NEVER SAID, and a note with no status heading says nothing', () => {
   assert.equal(noteStands('Status:\nWaiting on the bank (tasks#12).', TODAY)?.text, 'Waiting on the bank.');
+  assert.equal(noteStands('Status:\nShips Friday, (tasks#12). Then rest.', TODAY)?.text, 'Ships Friday. Then rest.');
   assert.equal(noteStands('Just some words about it.', TODAY), null);
   assert.equal(noteStands('Live on two app stores and the web since the spring, and growing.\nMore.', TODAY), null);
 });
@@ -171,4 +176,19 @@ test('THE PROJECT BLOCKS ARE DRAWN AS ONE: the first takes the sheet, the rest s
   assert.deepEqual(out[1], { kind: 'project', key: 'b', parts: ['sheet'], answer: { parts: ['sheet'], row: 1 } });
   assert.deepEqual(out[2], { kind: 'project', key: 'c', parts: ['numbers'], drawn: false, why: 'empty' });
   assert.deepEqual(out[3], blocks[3]);
+});
+
+test('ITS LEAD NUMBER GONE STALE IS ITS FEED DOWN, though the others still arrive', () => {
+  const cells = [{ sub: 'up 4%', stale: true }, { sub: '', stale: false }] as never;
+  assert.deepEqual(healthInOf({ tasks: [], today: TODAY, runs: [] }, { banner: null, cells }, '', 0, false).number, { kind: 'kpi', stale: true, sub: 'up 4%' });
+});
+
+test('THE SENTENCE AFTER THE WORD SAYS WHY: the feed and since when, the questions, the number', () => {
+  const feeds = [{ source: 'kite-visits', every: 'daily', at: '2026-03-02', quiet: true }];
+  const lead = { label: 'Orders', figure: '310', sub: 'up 4%' };
+  assert.equal(healthLineOf('Feed down', 'An agent worked on it today.', { feeds, asks: 0, lead, today: TODAY }), 'kite-visits has sent nothing since 2 Mar. An agent worked on it today.');
+  assert.equal(healthLineOf('Feed down', 'No numbers have come from Kites since 2 Mar.', { feeds, asks: 0, lead, today: TODAY }), 'No numbers have come from Kites since 2 Mar.');
+  assert.equal(healthLineOf('Waits on you', 'x.', { feeds: [], asks: 1, lead, today: TODAY }), '1 question waits on you here. x.');
+  assert.equal(healthLineOf('Growing', 'An agent worked on it this morning for three hours, and the session stopped without a note left for anyone to read.', { feeds: [], asks: 0, lead, today: TODAY }), 'Orders: 310, up 4%.');
+  assert.equal(healthLineOf('Late', '2 tasks are late.', { feeds, asks: 0, lead, today: TODAY }), '2 tasks are late.');
 });

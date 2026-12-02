@@ -119,7 +119,35 @@ export function healthInOf(f: { tasks: readonly FactTask[]; today: string; runs:
     const day = day10(r.at);
     return day !== null && daysBetween(day, f.today) <= 7;
   });
-  return { health: text(written), chip, number: cell ? { kind: 'kpi', stale: n.banner !== null, sub: cell.sub } : { kind: 'none' }, moving: week, facts: { fresh } };
+  /* ITS LEAD NUMBER GONE STALE IS ITS FEED DOWN, as its row on Projects says, though the others still arrive. */
+  return { health: text(written), chip, number: cell ? { kind: 'kpi', stale: n.banner !== null || cell.stale, sub: cell.sub } : { kind: 'none' }, moving: week, facts: { fresh } };
+}
+
+/** How long the sentence after the word may run before what follows the first fact is left off. */
+const HEALTH_MOST = 120;
+
+/**
+ * THE SENTENCE AFTER THE WORD SAYS WHY IT IS THAT WORD: a feed down names the feed and since when, a question waiting says
+ * so, and a number moving says the number; the page's own first fact (`heroFactsOf`) follows where it fits, and stands
+ * alone for every other word.
+ */
+export function healthLineOf(
+  word: string,
+  headline: string,
+  f: { feeds: readonly Feed[]; asks: number; lead: { label: string; figure: string; sub: string } | null; today: string },
+): string {
+  const quiet = f.feeds.find((x) => x.quiet);
+  const day = quiet ? day10(quiet.at) : null;
+  const why =
+    word === 'Feed down' && quiet && day && !/\bnumbers\b/iu.test(headline)
+      ? `${quiet.source} has sent nothing since ${daySaid(day, f.today)}.`
+      : word === 'Waits on you' && f.asks > 0
+        ? `${plural(f.asks, 'question waits', 'questions wait')} on you here.`
+        : (word === 'Growing' || word === 'Dipping') && f.lead && f.lead.sub !== ''
+          ? `${f.lead.label}: ${f.lead.figure}, ${f.lead.sub}.`
+          : null;
+  if (why === null) return headline;
+  return `${why} ${headline}`.length <= HEALTH_MOST ? `${why} ${headline}` : why;
 }
 
 /** The glyph beside a number's label, read off its words: money, servers, people, what renews, else a line moving. */
@@ -193,7 +221,11 @@ export function noteStands(note: string, today: string): { text: string; day: st
     const said = plain(line);
     if (said !== '') out.push(said);
   }
-  const sentences = out.map((s) => (/[.!?…:]$/u.test(s) ? s.replace(/:$/u, '.') : `${s}.`));
+  /* EACH LINE A SENTENCE: a line left on a comma or a colon is closed with a stop, never ",." */
+  const sentences = out.map((s) => {
+    const t = s.replace(/[\s,;:–-]+$/u, '');
+    return /[.!?…]$/u.test(t) ? t : `${t}.`;
+  });
   const words = idless(sentences.join(' '));
   return words === '' ? null : { text: cut(words, STANDS_MOST), day: namedDay(colon < 0 ? m[1]! : m[1]!.slice(0, colon), today) };
 }

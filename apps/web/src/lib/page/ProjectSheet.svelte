@@ -48,7 +48,7 @@
   import { pageButtons, take } from './page-buttons.svelte.ts';
   import { numbersOf, sessionsOf } from './project-facts.ts';
   import ProjectWaiting from './ProjectWaiting.svelte';
-  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, heardSaid, moneyRowsOf, numberIcon, placesOf, standsOf, subOf, type DocLine } from './project-sheet.ts';
+  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, numberIcon, placesOf, standsOf, subOf, type DocLine } from './project-sheet.ts';
   import type { ShapeHold } from './shape-hold.svelte.ts';
 
   let { hold }: { hold: ShapeHold } = $props();
@@ -166,6 +166,7 @@
   const sub = $derived(subOf(facts?.about ?? '', hold.status.lane));
   const places = $derived(read ? placesOf(read.fields) : { domain: null, folder: null, repos: 0 });
   const feeds = $derived(facts ? feedsOf(facts.kpis, today) : []);
+  const healthLine = $derived(health && hold.heroFacts ? healthLineOf(health.word, hold.heroFacts.headline, { feeds, asks: needs.length, lead: nums?.cells[0] ?? null, today }) : '');
   const heard = $derived(feeds[0] ? { said: `${feeds[0].source} read ${heardSaid(feeds[0].at, read?.now ?? Date.now(), today)}`, quiet: feeds[0].quiet } : null);
   const askHref = $derived(ref ? askAboutHref([ref]) : null);
   const addHref = $derived(hold.workHref ? `${hold.workHref}${hold.workHref.includes('?') ? '&' : '?'}new=1` : null);
@@ -248,7 +249,7 @@
         <h1 class="sh-name own-dir" class:sr-only={barTitled()} id="{uid}-name">{name}</h1>
         {#if sub}<p class="sh-sub own-dir">{sub}</p>{/if}
         {#if health && hold.heroFacts}
-          <p class="sh-health own-dir" data-tone={health.tone}><Icon name={HEALTH_ICON[health.tone] ?? 'activity'} size="m" /><span><b>{health.word}.</b> {hold.heroFacts.headline}</span></p>
+          <p class="sh-health own-dir" data-tone={health.tone}><Icon name={HEALTH_ICON[health.tone] ?? 'activity'} size="m" /><span><b>{health.word}.</b> {healthLine}</span></p>
         {/if}
         {#if places.domain || places.folder || places.repos > 0 || heard}
           <ul class="sh-meta">
