@@ -8,7 +8,7 @@ import { isGlyph, type IconName } from '../ui/icons.ts';
 const NEAREST: Readonly<Record<string, string>> = { agents: 'session', pages: 'files' };
 
 export function placeGlyph(place: { key: string; icon: string }): IconName {
-  const name = place.key === 'work' ? 'work' : place.key.replace(/^section:/u, '').trim().toLowerCase();
+  const name = place.key.replace(/^section:/u, '').trim().toLowerCase();
   for (const g of [name, place.icon, NEAREST[name] ?? 'doc']) if (isGlyph(g)) return g;
   return 'doc' as IconName;
 }

@@ -21,7 +21,7 @@
   import { at, here as inside } from '../at.ts';
   import { page } from '$app/state';
   import Icon from '../ui/Icon.svelte';
-  import { isHere, placeOf, type FlatItem } from '../nav.ts';
+  import { isHere, placeOf, WORK, type FlatItem } from '../nav.ts';
   import { openPalette } from '../palette/open.svelte.ts';
   import { placeGlyph } from './place-glyph.ts';
 
@@ -54,11 +54,11 @@
   /* COMPARED INSIDE THE RECORD, the address with the base and the slug taken off (`lib/at.ts`). */
   const path = $derived(placeOf(inside(page.url.pathname), page.url.searchParams));
   const lit = $derived(nowhere ? null : (tabs.find((t) => isHere(t, path))?.key ?? null));
-  const nameOf = (t: FlatItem): string => (t.key === 'work' ? 'work' : t.key.replace(/^section:/u, '').trim().toLowerCase());
+  const nameOf = (t: FlatItem): string => t.key.replace(/^section:/u, '').trim().toLowerCase();
+  /* WHAT NEEDS YOU IS WORK'S OWN READ, so it is worn by the tab that opens the Work screen, as the sidebar wears it. */
   const dotOf = (t: FlatItem): { n: number; tone: 'needs' | 'live'; said: string } | null => {
-    const name = nameOf(t);
-    if (name === 'work' && needs > 0) return { n: needs, tone: 'needs', said: words.needs(needs) };
-    if (name === 'agents' && working > 0) return { n: working, tone: 'live', said: words.working(working) };
+    if (t.href === WORK && needs > 0) return { n: needs, tone: 'needs', said: words.needs(needs) };
+    if (nameOf(t) === 'agents' && working > 0) return { n: working, tone: 'live', said: words.working(working) };
     return null;
   };
 </script>
