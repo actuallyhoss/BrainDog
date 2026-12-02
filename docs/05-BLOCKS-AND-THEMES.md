@@ -515,11 +515,11 @@ holds every name (`learnWholeLibrary`: the record, the picker) knows at once. Th
 fit the row's name and notes, then the ones picked last on this device, then every category. It draws only the rows
 in view, so it fetches only the shards it shows, and the arrow keys walk it as one tab stop.
 
-**Projects wear icons.** A project (`things`, or the list that declares `scopes:`) is drawn by its icon, and a
-picture it holds is drawn only where its mark is a letter. A new project with no mark is given one at create, beside
-its hue, by `suggestIcons` (`braindog-render/glyphs/suggest`): its name and what it is, matched against the icons'
-names and tags, no model, the same words the same icon. No word fits, no icon, and it wears its letter. People and
-organisations keep their faces and logos.
+**Projects wear icons.** A project (a row of the list that declares `scopes:`, the one runs are placed in) is drawn
+by its icon, and a picture it holds is drawn only where its mark is a letter. A new project with no mark is given one
+at create, beside its hue, by `suggestIcons` (`braindog-render/glyphs/suggest`): its name and what it is, matched
+against the icons' names and tags, no model, the same words the same icon. No word fits, no icon, and it wears its
+letter. People and organisations keep their faces and logos.
 
 ---
 

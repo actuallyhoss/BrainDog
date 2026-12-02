@@ -46,12 +46,13 @@ export function pictureFieldOf(register: string): string | null {
 export const roundOf = (register: string): boolean => REGISTERS[register]?.meets !== undefined;
 
 /**
- * Whether a list's rows are projects: `things`, or the list that declares `scopes:`, the one runs are placed in. A
+ * Whether a list's rows are projects: the list that declares `scopes:`, the one runs are placed in (`isProject` in
+ * `record/project.ts`), read off the record and never by its name. A
  * PROJECT IS DRAWN BY ITS ICON (his word of 2 December: fitting icons rather than uploaded logos), so where its mark
  * draws a glyph its picture is not drawn (`pictureOfRow`, `pictureNow`). People and organisations keep their faces and
  * logos.
  */
-export const projectList = (register: string): boolean => register === 'things' || (REGISTERS[register] as { scopes?: unknown } | undefined)?.scopes !== undefined;
+export const projectList = (register: string): boolean => (REGISTERS[register] as { scopes?: unknown } | undefined)?.scopes !== undefined;
 
 /** The glyph a mark draws, a name of the set or the library (or one whose shard is still coming), else `undefined`. */
 export function glyphOf(mark: unknown): IconName | undefined {
