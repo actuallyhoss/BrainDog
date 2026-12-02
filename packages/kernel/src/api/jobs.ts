@@ -24,6 +24,7 @@ import {
   cancelJob,
   claimJob,
   createJob,
+  createResumeJob,
   jobEvents,
   listJobs,
   postJobEvent,
@@ -67,6 +68,10 @@ export function extension(parts: KernelParts) {
       /** Start one job of an approved kind. `about`, when given, must be a row the record holds. */
       create: (args: CreateJobArgs): Result<{ id: string }> =>
         transaction(() => createJob(deps(), args, (spoken) => get(spoken) !== null)),
+
+      /** A closed session started again with his message, on the machine it ran on (`RESUME_JOB`). */
+      resume: (args: { session: string; instruction: string; machine: string; seat: string | null }): Result<{ id: string }> =>
+        transaction(() => createResumeJob(deps(), args)),
 
       /** Stop one: at once while it waits, by a flag its runner reads while a machine runs it. */
       cancel: (args: { id?: unknown }): Result<Cancelled> => transaction(() => cancelJob(deps(), args)),

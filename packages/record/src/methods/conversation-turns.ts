@@ -31,6 +31,8 @@ export type Relay = {
   delivered: string | null;
   read: string | null;
   answered: string | null;
+  /** His message to a session that was not there: "Started it again", "Held until the MacBook wakes" (`restart.ts`). */
+  restart?: { state: 'starting' | 'held' | 'started' | 'failed'; at: string | null; text: string };
 };
 export type Asking = { id: string | null; q: string; effect: string | null; options: { label: string; value: string }[] };
 export type Project = { id: string; name: string; mark: string | null; hue: number | null };

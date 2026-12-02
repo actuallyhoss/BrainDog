@@ -17,10 +17,11 @@
  */
 
 import type { Refusal, Result } from '@braindog/ports';
-import type { CancelRead, Cancelled, CreateJobArgs, JobEvents, JobRunner, JobsPage, PostJobEventArgs, Posted } from '@braindog/kernel';
+import { RESUME_JOB, deliveredInstructions, type CancelRead, type Cancelled, type CreateJobArgs, type JobEvents, type JobRunner, type JobsPage, type PostJobEventArgs, type Posted } from '@braindog/kernel';
 
 import type { CallContext } from './index.ts';
 import type { RecordDeps } from './methods/index.ts';
+import { toldOf } from './methods/instructions.ts';
 
 /** What every caller that is not an enrolled machine is told at the runner's three doors. */
 const NOT_A_RUNNER: Refusal = {
@@ -90,7 +91,16 @@ export function methods(deps: RecordDeps) {
     ): Promise<Awaited<ReturnType<RecordDeps['kernel']['jobs']['claim']>>> {
       const machine = runner(ctx);
       if (refused(machine)) return { ok: false, refusal: machine };
-      return tail(await kernel.jobs.claim(machine, { host: args?.host, seats: args?.seats, repos: args?.repos }));
+      const out = await kernel.jobs.claim(machine, { host: args?.host, seats: args?.seats, repos: args?.repos });
+      /* A CLOSED SESSION STARTED AGAIN (`restart.ts`): its prompt is his message as the session would read it, and it is
+         delivered as the machine takes it; the session's own start hook marks it read. */
+      if (out.ok && out.value.job !== null && out.value.job.kind === RESUME_JOB) {
+        const i = kernel.instruction(out.value.job.args.instruction ?? '');
+        if (i === null || i.to_run === null) return tail(out);
+        deliveredInstructions(deps.sql, [i.row], i.to_run, deps.clock.now());
+        return tail({ ok: true, value: { ...out.value, job: { ...out.value.job, prompt: toldOf(deps.sql, i).line } } });
+      }
+      return tail(out);
     },
 
     /** A runner reports the next line of the job it holds, and learns whether it was stopped. */

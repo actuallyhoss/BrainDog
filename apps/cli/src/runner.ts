@@ -66,6 +66,7 @@ import { approveRunner } from './login.ts';
 import { listedProfiles } from './placed.ts';
 import { profileNameOf } from './position.ts';
 import { envFor } from './setup.ts';
+import { folderOfSession } from './hooks.ts';
 import { saidDay } from './said-day.ts';
 
 type Env = Record<string, string | undefined>;
@@ -174,6 +175,19 @@ const WAITING_MOST = 20;
 const JOB_ID = /^j_[0-9A-Z]{26}$/;
 /** A kind's declaration id, which is all this command ever echoes of what a host sent before the lint has read it. */
 const KIND_ID = /^job\.[a-z][a-z0-9_-]{0,31}$/;
+/**
+ * THE RECORD'S OWN KIND: A CLOSED SESSION STARTED AGAIN WITH HIS MESSAGE (`RESUME_JOB` in `@braindog/kernel`). No
+ * declaration is it, so its pin is fixed: allowed once on a machine (`braindog runner allow resume`), every later one
+ * runs. Each resumes one Claude Code session in the folder its own session file names, under its own profile and
+ * settings, with his message as its next prompt; a tool it would ask for is asked in BrainDog (`permit.ts`).
+ */
+const RESUME = 'resume';
+/** A kind this machine can be asked to allow: a declared one, or the record's resume. */
+const kindAllowed = (kind: string): boolean => KIND_ID.test(kind) || kind === RESUME;
+/** A Claude Code session's id as its hooks are handed it. */
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+/** How long a resumed session's tool asks wait for him in BrainDog before its run is refused them (`permit.ts`). */
+const RESUME_PERMIT_WAIT = '570';
 /**
  * A repository's name as this machine maps it: the shape the kernel's lint gives a kind's `repo`, so a name outside it
  * could never be sent and mapping one would be a line that never matches.
@@ -416,7 +430,7 @@ function readRunnerFile(file: string): RunnerFile {
     waiting: Object.fromEntries(
       entries(parsed.waiting).flatMap(([kind, v]): [string, RunnerFile['waiting'][string]][] => {
         const job = isObject(v) ? pinnedOf(v.job) : null;
-        return KIND_ID.test(kind) && isObject(v) && job !== null && job.kind === kind
+        return kindAllowed(kind) && isObject(v) && job !== null && job.kind === kind
           ? [[kind, { host: typeof v.host === 'string' ? v.host : '', at: typeof v.at === 'string' ? v.at : '', job }]]
           : [];
       }),
@@ -599,6 +613,13 @@ export function folderNameOf(job: Pick<ClaimedJob, 'repo' | 'args'>): string | n
 
 /** A kind, said whole to the person about to allow it: where it works, what it may use, how it asks, and its prompt. */
 function describe(job: Pinned, folders: Record<string, string>, say: (line: string) => void): void {
+  if (job.kind === RESUME) {
+    say(`${RESUME}, ${visible(job.title)}, has not run on this machine before.`);
+    say('  When you message a Claude Code session of yours that has closed, it resumes that session here, in the folder it was in, under its own profile.');
+    say('  The session keeps its own settings and tools; anything it would ask you for is asked in BrainDog, and refused if you do not answer.');
+    say(`  Takes at most ${job.turns} turns. Its prompt is your message, as the session would read it.`);
+    return;
+  }
   const mapped = job.repo !== null && Object.hasOwn(folders, job.repo) ? folders[job.repo] : undefined;
   const names = Object.keys(folders).sort();
   const where =
@@ -631,7 +652,7 @@ function describe(job: Pinned, folders: Record<string, string>, say: (line: stri
  */
 async function allow(args: string[], io: RunnerIo): Promise<number> {
   const [kind, ...more] = args;
-  if (kind === undefined || more.length > 0 || !KIND_ID.test(kind)) {
+  if (kind === undefined || more.length > 0 || !kindAllowed(kind)) {
     io.say('braindog runner allow takes one kind of job, as in braindog runner allow job.release-notes.');
     return REFUSED;
   }
@@ -1194,6 +1215,11 @@ function refusalOf(job: ClaimedJob, file: RunnerFile, agents: Agents): string | 
      alone is no job it could run. */
   const runs = agents[job.agent];
   if (typeof runs === 'string') return `${runs}, so it was not run. Install or update ${AGENT_NAME[job.agent]}, then start the job again.`;
+  /* THE RECORD'S RESUME carries a session and a message and nothing a declared kind's lint reads. */
+  if (job.kind === RESUME)
+    return job.agent === 'claude' && SESSION_ID.test(job.args.session ?? '') && /^IN[1-9][0-9]{0,12}$/.test(job.args.instruction ?? '')
+      ? null
+      : 'The session to start again arrived in a shape this runner cannot read, so it was not started.';
   /* THE KERNEL'S OWN LINT, over what the claim carries. The claim says each argument's value and not its declaration,
      so each is declared as it arrived, at the longest any kind allows; `writes` is not sent, and the lint's rule that a
      kind changing files without asking says so is kept by saying it for exactly those kinds. */
@@ -1259,7 +1285,8 @@ async function runJob(to: RunnerTarget, claim: Claim, agents: Agents, io: Runner
   const platform = io.platform ?? process.platform;
   const began = now();
   const report = reporter(to, job, io);
-  const kind = KIND_ID.test(job.kind) ? job.kind : 'A job';
+  const resume = job.kind === RESUME;
+  const kind = KIND_ID.test(job.kind) ? job.kind : resume ? 'Starting a session again' : 'A job';
   let temp: string | null = null;
   let door: string | null = null;
 
@@ -1289,7 +1316,8 @@ async function runJob(to: RunnerTarget, claim: Claim, agents: Agents, io: Runner
 
     /* THE PIN: ASKED ONCE PER KIND ON THIS MACHINE, by the hash of what it would run. The lease is renewed while the
        person reads, and a Cancel in the app ends the question. */
-    const pinned: Pinned = { kind: job.kind, title: job.title, prompt: job.prompt, tools: job.tools, turns: job.turns, permission: job.permission, repo: job.repo, agent: job.agent };
+    /* A RESUME IS PINNED WITHOUT ITS PROMPT, which is his message and new each time: what is allowed is the kind. */
+    const pinned: Pinned = { kind: job.kind, title: job.title, prompt: resume ? '' : job.prompt, tools: job.tools, turns: job.turns, permission: job.permission, repo: job.repo, agent: job.agent };
     const sha = shaOf(pinned);
     if (!Object.hasOwn(held.allowed, sha)) {
       const ask = askerOf(io);
@@ -1319,9 +1347,13 @@ async function runJob(to: RunnerTarget, claim: Claim, agents: Agents, io: Runner
       }
     }
 
-    /* THE FOLDER: the one this machine mapped the kind's repository to, or an empty one of its own. */
-    const named = folderNameOf(job) ?? null;
-    const folder = named === null ? (temp = mkdtempSync(join(tmpdir(), 'braindog-job-'))) : (held.repos[named] ?? '');
+    /* THE FOLDER: the one this machine mapped the kind's repository to, or an empty one of its own; for a resume, the
+       one the session's own file on this machine names, and none is refused. */
+    const named = resume ? null : (folderNameOf(job) ?? null);
+    const resumeIn = resume ? folderOfSession(io.env, job.args.session ?? '', to.key) : null;
+    if (resume && resumeIn === null)
+      return await refuse('This machine holds no folder for that session any more, so it was not started again. It reads your message when it next runs.');
+    const folder = resumeIn ?? (named === null ? (temp = mkdtempSync(join(tmpdir(), 'braindog-job-'))) : (held.repos[named] ?? ''));
     const codex = job.agent === 'codex';
     const name = AGENT_NAME[job.agent];
     /* THE RUN SAYS ITS MACHINE AND ITS PROFILE, BY NAME, as a session's bridge does, so the record shows where it ran. */
@@ -1337,7 +1369,14 @@ async function runJob(to: RunnerTarget, claim: Claim, agents: Agents, io: Runner
     const env: Env = under.env;
     delete env.BRAINDOG_TOKEN;
     let flags: string[];
-    if (codex) {
+    if (resume) {
+      /* HIS OWN SESSION, AS IT WAS: its settings, its tools and its own BrainDog server, so no door and no tool list. Its
+         start hook leaves the message it was resumed with to the prompt (`BRAINDOG_STARTED_WITH`), and a tool it would
+         ask for waits for him in BrainDog almost the hook's whole ten minutes, since no terminal is there to ask. */
+      env.BRAINDOG_STARTED_WITH = job.args.instruction ?? '';
+      env.BRAINDOG_PERMIT_WAIT = RESUME_PERMIT_WAIT;
+      flags = ['--resume', job.args.session ?? '', '-p', '--output-format', 'stream-json', '--verbose', '--max-turns', String(job.turns)];
+    } else if (codex) {
       /* CODEX TAKES THE JOB'S BEARER FROM A VARIABLE ITS CONFIG NAMES (`codexFlags`), never an argument or a file. */
       env[JOB_BEARER_VAR] = claim.bearer;
       flags = codexFlags(job, claim.mcp);
@@ -1371,7 +1410,11 @@ async function runJob(to: RunnerTarget, claim: Claim, agents: Agents, io: Runner
     const plan = planCommand(job.agent, flags, env, { platform, isFile: aFile });
     if (typeof plan === 'string') return await refuse(`${name} could not be started safely on this machine, so it was not run.`);
 
-    io.say(`Running ${job.kind}, ${visible(job.title)}, in ${named === null ? 'an empty folder' : `${named} (${folder})`}${job.seat === null ? '' : `, as ${job.seat}`}.`);
+    io.say(
+      resume
+        ? `Starting a closed session again in ${folder}${job.seat === null ? '' : `, as ${job.seat}`}, with ${job.args.instruction ?? 'a message'}.`
+        : `Running ${job.kind}, ${visible(job.title)}, in ${named === null ? 'an empty folder' : `${named} (${folder})`}${job.seat === null ? '' : `, as ${job.seat}`}.`,
+    );
     const s = freshStream();
     let stderr = '';
     let child: ChildProcess;
@@ -1397,7 +1440,7 @@ async function runJob(to: RunnerTarget, claim: Claim, agents: Agents, io: Runner
     });
     /* THE PROMPT ON STANDARD INPUT, filled once: a value that says `%other%` stays those words (`fillPrompt`). */
     child.stdin?.on('error', () => {});
-    child.stdin?.end(fillPrompt(job.prompt, job.args));
+    child.stdin?.end(resume ? job.prompt : fillPrompt(job.prompt, job.args));
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (chunk: string) => {
       stderr = (stderr + chunk).slice(-STDERR_KEPT);

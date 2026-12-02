@@ -61,6 +61,7 @@ import { PRESSABLE, answersSaid, answersTaken, questionVersion } from './chat-an
 import { tellFinished } from '../push.ts';
 import type { RecordDeps } from './index.ts';
 import { relayAnswer, sentBySession } from './relay.ts';
+import { restarts, type Restart } from './restart.ts';
 
 /* ── what every path hands an agent ─────────────────────────────────────── */
 
@@ -68,7 +69,7 @@ import { relayAnswer, sentBySession } from './relay.ts';
  * One instruction as an agent and the app read it: the kernel's row, who said it by name, and the one line in his
  * voice (`line`) that every path hands on whole.
  */
-export type Told = Instr & { by_name: string; line: string };
+export type Told = Instr & { by_name: string; line: string; restart?: Restart };
 
 /** The name a person is said by, from the record's own mirror of the Directory, or "The owner" when it holds none. */
 export function personNamed(sql: Sql, id: string | null): string {
@@ -806,7 +807,10 @@ export function methods(deps: RecordDeps) {
         if (named.value.length > 0) input.answers = named.value;
       }
       const made = kernel.instruct(personOf(ctx), input);
-      return tail(made.ok ? ok(toldOf(sql, made.value)) : made);
+      if (!made.ok) return tail(made);
+      /* TO A CLOSED SESSION, IT STARTS IT AGAIN on its machine, or says it is held until that machine wakes (`restart.ts`). */
+      const restart = await restarts(deps).afterSend(made.value);
+      return tail(ok({ ...toldOf(sql, made.value), ...(restart === null ? {} : { restart }) }));
     },
 
     /** He takes back an instruction no run has taken yet: it ends Withdrawn. DATA, and a person's alone. */

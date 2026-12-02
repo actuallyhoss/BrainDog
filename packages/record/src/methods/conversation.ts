@@ -29,11 +29,13 @@ import {
   type Entry,
   type Instr,
   type KeptLine,
+  type RunnerHeard,
 } from '@braindog/kernel';
 
 import type { CallContext } from '../index.ts';
 import type { RecordDeps } from './index.ts';
 import { OWN_RUN } from './instructions.ts';
+import { AWAKE_MS, restarts } from './restart.ts';
 import { STATE_ORDER, dayStart, laneOf, sessionOf, sheetOf, turnsOf, type Lane, type Project, type Relay, type RunFacts, type Session, type Sheet, type Turn } from './conversation-turns.ts';
 
 /** His switch: absent or `true` keeps his agents' conversations, `false` keeps none and stops the hooks sending. */
@@ -92,7 +94,8 @@ export function methods(deps: RecordDeps) {
   };
 
   /** What he told the runs, and what one run handed the next, since `since`; for one run, only its own. */
-  const relaysOf = (ctx: CallContext, since: string, run: string | null): Relay[] => {
+  const restart = restarts(deps);
+  const relaysOf = (ctx: CallContext, since: string, run: string | null, heard: readonly RunnerHeard[]): Relay[] => {
     const rows = sql.all<{ id: string }>(
       `SELECT e.id FROM entry e WHERE e.register = ? AND e.deleted_at IS NULL AND e.created_at >= ? AND (? IS NULL
          OR json_extract(e.fields, '$.to_run') = ? OR json_extract(e.fields, '$.taken_by') = ? OR json_extract(e.fields, '$.seen_by') = ?
@@ -114,6 +117,7 @@ export function methods(deps: RecordDeps) {
       .filter((i): i is Instr => i !== null)
       .map((i) => {
         const to = i.to_run ?? i.taken_by;
+        const started = restart.of(i, heard);
         return {
           id: i.id,
           from: i.by !== null && /^S[1-9][0-9]*$/u.test(i.by) ? { run: i.by, name: runName(ctx, i.by) } : { run: null, name: i.by === null || i.by === ctx.principal.id ? 'You' : 'Someone on the record' },
@@ -124,6 +128,7 @@ export function methods(deps: RecordDeps) {
           delivered: i.delivered_at,
           read: i.seen_at,
           answered: i.replied_at,
+          ...(started === null ? {} : { restart: started }),
         };
       });
     /* A RUN THAT HANDED OVER, to the run that took it or to whoever comes next. */
@@ -235,7 +240,7 @@ export function methods(deps: RecordDeps) {
       const ids = new Set<string>();
       for (const r of kernel.presentRuns()) ids.add(r.id);
       for (const r of convoRuns(sql, since)) ids.add(r.run);
-      const relays = relaysOf(ctx, since, null);
+      const relays = relaysOf(ctx, since, null, await kernel.jobs.heard(AWAKE_MS));
       const today = { since, asks: 0, steps: 0, sessions: 0, builders: 0, tokens: null as number | null };
       const shown: { session: Session; lane: Lane }[] = [];
       for (const id of ids) {
@@ -281,7 +286,7 @@ export function methods(deps: RecordDeps) {
       const now = clock.now();
       const facts = factsOf(ctx, e, askedBy(), now);
       const lines: KeptLine[] = convoOf(sql, e.id);
-      const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run);
+      const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run, await kernel.jobs.heard(AWAKE_MS));
       const earlier = lines.length > 0 && sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line WHERE run = ? AND seq < ?', e.id, lines[0]!.seq)?.n !== 0;
       const turns = turnsOf(lines, relays, earlier);
       const session = sessionOf(facts, lines, turns, now);

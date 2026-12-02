@@ -127,6 +127,33 @@ export function sessionPath(env: Env, cwd: string, id?: string | null, platform:
   return join(dirname(hostsPath(env, platform)), 'sessions', `${name}.json`);
 }
 
+/**
+ * The folder a Claude Code session last ran in on this machine, from its own session file, for `host`; `null` when this
+ * machine holds no file for it, or the folder is gone. What the runner resumes a closed session in (`runner.ts`), so the
+ * record never sends a path.
+ */
+export function folderOfSession(env: Env, id: string, host: string, platform: string = process.platform): string | null {
+  const dir = dirname(sessionPath(env, '.', id, platform));
+  const tail = `-${hash(id)}.json`;
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((n) => n.endsWith(tail));
+  } catch {
+    return null;
+  }
+  const found = names
+    .map((n) => readSession(join(dir, n)))
+    .filter((f): f is SessionFile => f !== null && f.client_id === id && f.host === host && typeof f.cwd === 'string' && f.cwd !== '')
+    .sort((a, b) => b.at.localeCompare(a.at));
+  for (const f of found)
+    try {
+      if (statSync(f.cwd!).isDirectory()) return f.cwd!;
+    } catch {
+      /* A folder gone since, such as a removed worktree: the next one, or none. */
+    }
+  return null;
+}
+
 /** The run a Claude Code window last started, by the window's process id, whatever folder it started in. */
 export function windowPath(env: Env, pid: string, platform: string = process.platform): string {
   return join(dirname(hostsPath(env, platform)), 'sessions', `window-${pid}.json`);
@@ -759,10 +786,12 @@ export async function hookStart(io: Io): Promise<void> {
       seed(ids);
       return io.write(card.split('\n')[0]!);
     }
-    /* ABOVE THE CARD, each line the record's own card does not already carry (by its instruction's name). */
+    /* ABOVE THE CARD, each line the record's own card does not already carry (by its instruction's name), and never the
+       one a runner resumed this session with (`BRAINDOG_STARTED_WITH`, `runner.ts`): it is the prompt, said once. */
+    const startedWith = /^IN[1-9][0-9]*$/u.test(io.env.BRAINDOG_STARTED_WITH ?? '') ? io.env.BRAINDOG_STARTED_WITH : null;
     const above = heard.lines.filter((l) => {
       const named = /\((IN\d+)\)/u.exec(l)?.[1];
-      return named === undefined || !card.includes(`(${named})`);
+      return named === undefined || (named !== startedWith && !card.includes(`(${named})`));
     });
     seed(ids);
     /* NO YES TO COPY THIS MACHINE'S SKILLS YET (`skills-consent.ts`): said once, under the card, with the command that asks. */

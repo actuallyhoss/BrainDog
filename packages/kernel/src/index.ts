@@ -819,7 +819,7 @@ export type { Accepted as InviteAccepted, InvitationRow, InviteArgs, Invited } f
 export type { ChildArgs, ClientKind, CreateTokenArgs, Minted, Scope, TokenClient, TokenReach, TokenRow, Verified } from './token.ts';
 /* THE JOB QUEUE'S NAMES (`jobs.ts`, `kernel.jobs`). Its `Claimed` stays unexported here, because the scheduler's `Claimed`
    already has the name; a caller reads it as `ReturnType` of `kernel.jobs.claim`. */
-export { JOB_AGENTS, JOB_EVENT_KINDS, JOB_LEASE_MS, JOB_MCP_PATH, JOB_MCP_PREFIX, JOB_NO_REPO, JOB_PERMISSIONS, JOB_REPO_SLOT, JOB_STATUSES, commandOf, fillPrompt, jobBody } from './jobs.ts';
+export { JOB_AGENTS, JOB_EVENT_KINDS, JOB_LEASE_MS, JOB_MCP_PATH, JOB_MCP_PREFIX, JOB_NO_REPO, JOB_PERMISSIONS, JOB_REPO_SLOT, JOB_STATUSES, RESUME_JOB, commandOf, fillPrompt, jobBody } from './jobs.ts';
 export type {
   CancelRead,
   Cancelled,

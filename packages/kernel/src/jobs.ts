@@ -530,8 +530,36 @@ const argsOf = (text: string): Record<string, string> => {
   return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'));
 };
 
-/** The live declaration of one kind, or `null` when it is retired or never was. */
+/**
+ * THE ONE KIND NOBODY DECLARES: A CLOSED SESSION STARTED AGAIN WITH HIS MESSAGE (`RESUME_JOB`). When he tells a Claude
+ * Code session that has closed something, the record starts it again on the machine it ran on, under its profile, as
+ * this job (`createResumeJob`), and the machine's runner resumes that session in the folder it was in, with what he
+ * said as its next prompt. It names no tools and no folder: the session keeps its own settings, and the runner finds its
+ * folder from the session's own file on that machine, by its id, so the record still never sends a path. A runner asks
+ * the person at the machine once before it runs one, as it does for any kind (`braindog runner allow resume`).
+ *
+ * NOT A DECLARATION, so no `job.<id>` can be it and `createJob` never starts one: only his message to a closed session
+ * does, through `createResumeJob`. Its arguments are the session's id and the instruction it carries.
+ */
+export const RESUME_JOB = 'resume';
+export const RESUME_BODY: JobBody = Object.freeze({
+  job: RESUME_JOB,
+  title: 'Start a closed session again with your message',
+  prompt: '',
+  args: [
+    { id: 'session', label: 'Session', max: 64 },
+    { id: 'instruction', label: 'What you said', max: 64 },
+  ],
+  tools: [],
+  turns: JOB_TURNS_MOST,
+  permission: 'dontAsk',
+}) as JobBody;
+/** A Claude Code session's id as its hooks are handed it. */
+const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
+
+/** The live declaration of one kind, or `null` when it is retired or never was; the built-in resume for its own name. */
 function kindOf(deps: TokenDeps, kind: string): JobBody | null {
+  if (kind === RESUME_JOB) return RESUME_BODY;
   if (!KIND_ID.test(kind)) return null;
   const row = deps.sql.one<{ body: string }>(
     "SELECT body FROM declaration WHERE id = ? AND kind = 'job' AND superseded_at IS NULL AND retired = 0 ORDER BY version DESC LIMIT 1",
@@ -729,6 +757,7 @@ function argsFor(kind: string, body: JobBody, given: unknown): Result<Record<str
 export function createJob(deps: TokenDeps, args: CreateJobArgs, known: (spoken: string) => boolean): Result<{ id: string }> {
   const kind = typeof args?.kind === 'string' ? args.kind.trim() : '';
   if (kind === '') return no('REQUIRED_MISSING', 'Name the kind of job to run, like job.release-notes.', { at: 'kind' });
+  if (kind === RESUME_JOB) return no('DECLARATION_UNKNOWN', 'A closed session is started again by telling it something, never as a job of its own.', { at: 'kind' });
   const body = kindOf(deps, kind);
   if (!body)
     return no('DECLARATION_UNKNOWN', `${kind.slice(0, ECHO_CHARS_MOST)} is not a kind of job approved here. A kind is approved once, in Decide.`, { at: 'kind' });
@@ -772,6 +801,36 @@ export function createJob(deps: TokenDeps, args: CreateJobArgs, known: (spoken: 
   );
   if (place.value.machine !== null || place.value.seat !== null)
     deps.sql.exec('INSERT INTO job_place (job_id, machine, seat) VALUES (?, ?, ?)', id, place.value.machine, place.value.seat);
+  return ok({ id });
+}
+
+/**
+ * A closed session started again with his message (`RESUME_JOB`): a job placed on the machine the session ran on and
+ * under its profile, waiting for that machine's runner. Held to the same limits as any job. `session` is the Claude Code
+ * session's own id and `instruction` the message, by its spoken name.
+ */
+export function createResumeJob(deps: TokenDeps, args: { session: string; instruction: string; machine: string; seat: string | null }): Result<{ id: string }> {
+  if (!CLIENT_ID.test(args.session)) return no('VALUE_MALFORMED', 'That session has no id Claude Code can resume it by.', { at: 'session' });
+  if (!/^IN[1-9][0-9]{0,12}$/u.test(args.instruction)) return no('VALUE_MALFORMED', 'instruction is a message by its name, as IN12.', { at: 'instruction' });
+  if (!MACHINE_NAME.test(args.machine)) return no('VALUE_MALFORMED', 'That session says no machine it ran on.', { at: 'machine' });
+  if (args.seat !== null && !SEAT_NAME.test(args.seat)) return no('VALUE_MALFORMED', 'That session names its profile in a shape no profile has.', { at: 'seat' });
+  sweepJobs(deps);
+  const waiting = deps.sql.one<{ n: number }>("SELECT COUNT(*) AS n FROM job WHERE status = 'queued'")?.n ?? 0;
+  if (waiting >= JOBS_WAITING_MOST)
+    return no('OUT_OF_BOUNDS', `${JOBS_WAITING_MOST} jobs are already waiting for a machine, so the session was not started again. It reads this when it next runs.`, { at: 'kind' });
+  const today = deps.sql.one<{ n: number }>('SELECT COUNT(*) AS n FROM job WHERE created_at > ?', instant(deps.nowMs - 86_400_000))?.n ?? 0;
+  if (today >= JOBS_A_DAY)
+    return no('OUT_OF_BOUNDS', `This BrainDog started ${JOBS_A_DAY} jobs in the last day, so the session was not started again. It reads this when it next runs.`, { at: 'kind' });
+  const id = `j_${deps.mint()}`;
+  deps.sql.exec(
+    "INSERT INTO job (id, kind, args, status, seq, cancel, created_at, expires, about) VALUES (?, ?, ?, 'queued', 0, 0, ?, ?, NULL)",
+    id,
+    RESUME_JOB,
+    JSON.stringify({ session: args.session, instruction: args.instruction }),
+    instant(deps.nowMs),
+    instant(deps.nowMs + JOB_WAITS_MS),
+  );
+  deps.sql.exec('INSERT INTO job_place (job_id, machine, seat) VALUES (?, ?, ?)', id, args.machine, args.seat);
   return ok({ id });
 }
 

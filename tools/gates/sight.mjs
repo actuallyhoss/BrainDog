@@ -81,6 +81,8 @@ export const ALLOWED = [
   { file: `${R}/methods/instructions.ts`, fn: 'tellDone', why: `${SYSTEM}the run that answered an instruction, read for its kind, key and machine to pick his settings row for the push; nothing read is answered.` },
   { file: `${R}/methods/permits.ts`, fn: 'runOfTarget', why: `${OWNER}the session a tool permission is asked on, named on his own Needs you card (\`permitsOpen\`, ADMIN and a person only).` },
   { file: `${R}/methods/relay.ts`, fn: 'relay', why: `${OWNER}one of his sessions (a token at his level) checking that the session it messages is one; its name goes only on his own card about the pair.` },
+  { file: `${R}/methods/restart.ts`, fn: 'of', why: `${OWNER}how his own message to one of his sessions stands, read for his conversation and his answer to instruct, both the owner's; the session's machine is said only as a word like "the MacBook".` },
+  { file: `${R}/methods/restart.ts`, fn: 'afterSend', why: `${OWNER}the session his own message is for, read after instruct (the owner's alone) to start it again on its machine; nothing read is answered but how it stands.` },
   { file: `${R}/methods/relay.ts`, fn: 'relayAnswer', why: `${OWNER}a session's answer to a message another of his sessions sent it, checking both are sessions before the answer goes back; nothing read is answered to the caller.` },
   { file: `${R}/methods/tools-seen.ts`, fn: '*', why: `${SYSTEM}the tools a run reported using, matched against the tools list as bookkeeping; nothing read is answered.` },
   { file: `${R}/methods/capture.ts`, fn: 'replayed', why: 'A capture replayed: the rows this same op wrote before, found by its op id, answered to the caller who wrote them.' },
