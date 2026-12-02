@@ -52,7 +52,8 @@ export const PLAN_WORDS = {
   replaced: 'Replaced',
   agreedLine: 'Agreed. It stays as written.',
   decidedLine: 'Decided in Work.',
-  changeLine: (said: string) => `Your change went to the session that wrote this: “${said}”. It rewrites the plan and shows you what else moves.`,
+  /* HIS WORDS AS HE WROTE THEM, closed by his own stop where he gave one. */
+  changeLine: (said: string) => `Your change went to the session that wrote this: “${said}”${/[.!?]$/u.test(said.trim()) ? '' : '.'} It rewrites the plan and shows you what else moves.`,
   replacedLine: (n: number) => `Replaced by decision ${n}. It stays here as it was.`,
   replaces: (n: number) => `Replaces decision ${n}`,
   undo: 'Undo',
@@ -310,7 +311,8 @@ export type Stage = {
 
 export type StagesPlan = {
   head: RecapHead;
-  road: { segs: Seg[]; lead: number; now: string | null; gate: string; ticks: Tick[]; months: Month[] } | null;
+  /** `over`: today falls on the stages themselves, so it is drawn as a line through the bar and not a dot beside it. */
+  road: { segs: Seg[]; lead: number; now: string | null; over: boolean; gate: string; ticks: Tick[]; months: Month[] } | null;
   stages: Stage[];
 };
 
@@ -428,7 +430,23 @@ export function stagesPlan(r: Raw, o: RecapOptions): StagesPlan {
       }
       kept.push(t);
     }
-    for (const t of kept) ticks.push({ left: pct(t.at), label: t.label, cls: [t.now ? 'now' : '', t.at < 4 ? 'first' : '', t.last ? 'last' : ''].filter(Boolean).join(' ') || null });
+    /* ON A PHONE THE ROAD IS A THIRD AS WIDE, so a day closer than `narrow` to the one said before it is said only from
+       a tablet up (`tight`, which the phone's layout leaves out); today and the last day are always said. */
+    const narrow = 15;
+    const tight = new Set<(typeof kept)[number]>();
+    let said: (typeof kept)[number] | null = null;
+    for (const t of kept) {
+      if (said && t.at - said.at < narrow) {
+        if (!t.last) {
+          tight.add(t);
+          continue;
+        }
+        if (!said.now) tight.add(said);
+      }
+      said = t;
+    }
+    for (const t of kept)
+      ticks.push({ left: pct(t.at), label: t.label, cls: [t.now ? 'now' : '', t.at < 4 ? 'first' : '', t.last ? 'last' : '', tight.has(t) ? 'tight' : ''].filter(Boolean).join(' ') || null });
     /* THE MONTHS UNDER IT, each as wide as the days of it the road crosses, named long where there is room. */
     const months: Month[] = [];
     for (let d = start; d <= end; ) {
@@ -440,7 +458,8 @@ export function stagesPlan(r: Raw, o: RecapOptions): StagesPlan {
       months.push({ flex: days, label: days >= 14 ? MONTH.format(at) : days >= 6 ? MONTH_SHORT.format(at) : '' });
       d = stop;
     }
-    road = { segs, lead: Math.max(0, begin - start), now: nowX === null ? null : pct(nowX), gate: PLAN_WORDS.gate(dayWords(isoOf(end), o)), ticks, months };
+    const over = today !== null && dayN(today) > begin && dayN(today) < end;
+    road = { segs, lead: Math.max(0, begin - start), now: nowX === null ? null : pct(nowX), over, gate: PLAN_WORDS.gate(dayWords(isoOf(end), o)), ticks, months };
   }
   return { head: headOf(r), road, stages };
 }
@@ -622,7 +641,7 @@ export function roadHTML(road: NonNullable<StagesPlan['road']>, k: HtmlKit): str
         `${s.gap > 0 ? `<span class="pg-rdgap" style="flex:${s.gap}"></span>` : ''}<a class="pg-rdseg" href="${k.escape(s.href)}" style="flex:${s.flex}" data-state="${s.state}" title="${k.escape(s.name)}"><span class="w">${k.escape(s.name)}</span><span class="p">${s.n}</span></a>`,
     )
     .join('');
-  return `<div class="pg-rdw"><div class="pg-rdbar">${road.lead > 0 ? `<span class="pg-rdgap" style="flex:${road.lead}"></span>` : ''}${segs}${road.now ? `<span class="pg-rdnow" style="left:${road.now}" title="${k.escape(PLAN_WORDS.today)}"></span>` : ''}<span class="pg-rdgate" title="${k.escape(
+  return `<div class="pg-rdw"><div class="pg-rdbar">${road.lead > 0 ? `<span class="pg-rdgap" style="flex:${road.lead}"></span>` : ''}${segs}${road.now ? `<span class="pg-rdnow"${road.over ? ' data-over=""' : ''} style="left:${road.now}" title="${k.escape(PLAN_WORDS.today)}"></span>` : ''}<span class="pg-rdgate" title="${k.escape(
     road.gate,
   )}"></span></div><div class="pg-rdax">${road.ticks.map((t) => `<span${t.cls ? ` class="${t.cls}"` : ''} style="left:${t.left}">${k.escape(t.label)}</span>`).join('')}</div><div class="pg-rdmo" aria-hidden="true">${road.months
     .map((m) => `<span style="flex:${m.flex}">${k.escape(m.label)}</span>`)

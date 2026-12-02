@@ -55,7 +55,7 @@
               style="flex:{s.flex}"
               data-state={s.state}
               title={s.name}><span class="w">{s.name}</span><span class="p">{s.n}</span></a
-            >{/each}{#if road.now}<span class="pg-rdnow" style="left:{road.now}" title={PLAN_WORDS.today}></span>{/if}<span class="pg-rdgate" title={road.gate}></span></div
+            >{/each}{#if road.now}<span class="pg-rdnow" data-over={road.over ? '' : undefined} style="left:{road.now}" title={PLAN_WORDS.today}></span>{/if}<span class="pg-rdgate" title={road.gate}></span></div
         ><div class="pg-rdax">{#each road.ticks as t}<span class={t.cls ?? undefined} style="left:{t.left}">{t.label}</span>{/each}</div
         ><div class="pg-rdmo" aria-hidden="true">{#each road.months as m}<span style="flex:{m.flex}">{m.label}</span>{/each}</div></div
       ></section

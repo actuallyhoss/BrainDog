@@ -300,11 +300,12 @@ test('THE ROAD IS TO SCALE: each stage as long as its days, today on it, a stage
     ],
   );
   assert.equal(p.road.now, '16.9%');
+  assert.equal(p.road.over, true, 'today falls on the prototype, so it is a line through the bar');
   assert.deepEqual(
     p.road.ticks.map((t) => [t.label, t.cls]),
     [
       ['Today', 'now'],
-      ['10 Dec', null],
+      ['10 Dec', 'tight'],
       ['30 Jan', 'last'],
     ],
   );

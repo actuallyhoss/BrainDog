@@ -426,6 +426,16 @@
     box-shadow: 0 0 0 2.5px var(--tile);
   }
 
+  /* TODAY ON THE STAGES THEMSELVES is a line through the bar, so it never sits on a stage's name. */
+  .pg-rdnow[data-over] {
+    inset-block: -5px;
+    inline-size: 2px;
+    block-size: auto;
+    margin: 0 0 0 -1px;
+    border-radius: 1px;
+    box-shadow: 0 0 0 1.5px var(--tile);
+  }
+
   .pg-rdgate {
     position: absolute;
     inset-block-start: 50%;
@@ -1192,7 +1202,7 @@
   }
 
   .pg-sfold[open] > .pg-more .icon {
-    transform: rotate(180deg);
+    transform: rotate(90deg);
   }
 
   .pg-sfold[open] {
@@ -1282,6 +1292,10 @@
   @container pg (inline-size < 640px) {
     :is(.pg-decs, .pg-risk, .pg-carry, .pg-cost, .pg-lo) {
       padding-inline: 16px;
+    }
+
+    .pg-rdax > .tight {
+      display: none;
     }
 
     .pg-decb {
