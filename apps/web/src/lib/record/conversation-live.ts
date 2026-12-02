@@ -25,7 +25,8 @@ import { control, type LiveRun, type Project, type Thread } from './instruct.ts'
 import { boardFromToday, boardOf, conversationFromToday, conversationOf, type Board, type Conversation } from '../agents/convo-shape.ts';
 import type { Track } from '../agents/board.ts';
 
-export type Read<T> = { ok: true; value: T } | { ok: false; fix: string };
+/** A read, or why not: the record's own refusal code where it refused, `UNREACHABLE` where no answer could be read. */
+export type Read<T> = { ok: true; value: T } | { ok: false; fix: string; code?: string };
 
 /** The refusals that mean the record knows no such run, so there is no conversation to draw. */
 const NO_SUCH_RUN = new Set(['NOT_FOUND', 'ROW_UNKNOWN', 'REF_UNKNOWN']);
@@ -71,9 +72,9 @@ export async function readBoard(base: string, now: number, io?: Fetch, ask: Ask 
   const out = await ask('agentsBoard', {});
   if (out.ok) {
     const board = boardOf(out.value);
-    return board ? { ok: true, value: board } : { ok: false, fix: 'The agents board came back in a shape this app does not read.' };
+    return board ? { ok: true, value: board } : { ok: false, code: 'UNREACHABLE', fix: 'The agents board came back in a shape this app does not read.' };
   }
-  if (!notYet(out, 'agentsBoard')) return { ok: false, fix: out.refusal?.fix ?? 'The agents board could not be read.' };
+  if (!notYet(out, 'agentsBoard')) return { ok: false, code: out.refusal?.code ?? 'UNREACHABLE', fix: out.refusal?.fix ?? 'The agents board could not be read.' };
   const got = await today(base, io);
   if (!got.ok) return got;
   return { ok: true, value: boardFromToday(got.value.rows, got.value.threads, got.value.projects, now, todayFrom(now)) };
@@ -91,10 +92,10 @@ export async function readConversation(
   const out = await ask('conversation', { run, ...span });
   if (out.ok) {
     const convo = conversationOf(out.value);
-    return convo ? { ok: true, value: convo } : { ok: false, fix: 'This conversation came back in a shape this app does not read.' };
+    return convo ? { ok: true, value: convo } : { ok: false, code: 'UNREACHABLE', fix: 'This conversation came back in a shape this app does not read.' };
   }
   if (NO_SUCH_RUN.has(out.refusal?.code ?? '')) return { ok: true, value: null };
-  if (!notYet(out, 'conversation')) return { ok: false, fix: out.refusal?.fix ?? 'This conversation could not be read.' };
+  if (!notYet(out, 'conversation')) return { ok: false, code: out.refusal?.code ?? 'UNREACHABLE', fix: out.refusal?.fix ?? 'This conversation could not be read.' };
   const got = await today(base, io);
   if (!got.ok) return got;
   const row = got.value.rows.find((r) => r.run === run) ?? null;

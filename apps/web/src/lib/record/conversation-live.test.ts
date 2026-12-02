@@ -63,7 +63,7 @@ test('the record’s own board is drawn as it answered, never the stand-in', asy
 
 test('a refusal that is not a missing method is the record’s own sentence', async () => {
   const ask: Ask = async () => ({ ok: false, refusal: { code: 'LEVEL_REQUIRED', fix: 'Only the owner reads the board.' } });
-  assert.deepEqual(await readBoard('http://x.test', NOW, today, ask), { ok: false, fix: 'Only the owner reads the board.' });
+  assert.deepEqual(await readBoard('http://x.test', NOW, today, ask), { ok: false, code: 'LEVEL_REQUIRED', fix: 'Only the owner reads the board.' });
   const shape: Ask = async () => ({ ok: true, value: { nope: 1 } });
   assert.equal((await readBoard('http://x.test', NOW, today, shape)).ok, false);
 });
