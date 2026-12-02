@@ -105,6 +105,7 @@
 
   const words = {
     nav: 'Places',
+    morePlaces: 'More places',
     side: 'Sidebar',
     more: 'More',
     search: 'Search or ask',
@@ -308,7 +309,7 @@
 
 {#snippet end(r: Row)}
   {@const e = endOf(r)}
-  {#if e.needs}<span class="s-badge num" aria-label={words.needs(e.needs)}>{e.needs > 99 ? '99+' : e.needs}</span>{/if}
+  {#if e.needs}<span class="s-badge num"><span aria-hidden="true">{e.needs > 99 ? '99+' : e.needs}</span><span class="sr-only">{words.needs(e.needs)}</span></span>{/if}
   {#if e.count}<span class="s-count num">{e.count}</span>{/if}
   {#if e.live}<span class="s-dot" title={words.working}><span class="sr-only">{words.working}</span></span>{/if}
 {/snippet}
@@ -352,7 +353,7 @@
   <PageHead title={words.more} silent />
   <div class="m-page" bind:this={rowsEl}>
     {#if morePlaces.length > 0}
-      <nav class="m-tile" aria-label={words.nav}>
+      <nav class="m-tile" aria-label={words.morePlaces}>
         <ul class="m-rows">
           {#each morePlaces as r (r.key)}{@render moreRow(r.href, glyphOf(r), r.label, subOf(r))}{/each}
         </ul>
@@ -408,8 +409,9 @@
       {#each rows as r (r.key)}
         {@const e = endOf(r)}
         <li>
-          <a class="s-ricon tap" href={at(r.href)} aria-current={onRow(r) ? 'page' : undefined} aria-label={r.label} title={r.label}>
+          <a class="s-ricon tap" href={at(r.href)} aria-current={onRow(r) ? 'page' : undefined} title={r.label}>
             <Icon name={glyphOf(r)} size="m" />
+            <span class="sr-only">{r.label}{#if e.needs}, {words.needs(e.needs)}{:else if e.live}, {words.working}{/if}</span>
             {#if e.needs}<span class="s-rbadge num" aria-hidden="true">{e.needs > 9 ? '9+' : e.needs}</span>{:else if e.live}<span class="s-rdot" aria-hidden="true"></span>{/if}
           </a>
         </li>

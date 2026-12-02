@@ -379,10 +379,11 @@
     aria-haspopup="dialog"
     aria-expanded={open}
     aria-controls={shown ? uid : undefined}
-    aria-label={words.named(fresh)}
     onclick={() => (open ? close() : void show())}
     onkeydown={onTriggerKey}
   >
+    <!-- ITS NAME IS ITS WORDS, NOT A LABEL OVER THEM: a label that does not say the count it shows is a mismatch. -->
+    <span class="sr-only">{words.named(fresh)}</span>
     <span class="bell-face">
       <Icon name="bell" size={phone ? 'l' : 'm'} />
       <!-- THE BADGE COMES ON WITH A SWELL (`popIn`), and swells again as the count goes up (`count.ts`). -->
