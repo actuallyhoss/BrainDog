@@ -11,7 +11,8 @@
     - COMING UP: the next six weeks of what is due in and out, each a link to the row it comes from.
     - WHAT YOU OWN: the figure drawn over time, what is held beyond cash, and each plan paid in parts.
 
-  WHICH BOOK IS IN THE ADDRESS (`?book=2`), so a reload keeps it and Back undoes it; none is every book.
+  WHICH BOOK IS IN THE ADDRESS (`?book=2`), so a reload keeps it and Back undoes it. With none named the first book is
+  shown, the one kept first, and every book together is one press away (`?book=all`).
 -->
 <script lang="ts">
   import { goto } from '$app/navigation';
@@ -116,12 +117,14 @@
 
   /* ── the book in the address ─────────────────────────────────────────── */
   const books = $derived(data?.books ?? []);
-  const askedBook = $derived(Number(page.url.searchParams.get('book') ?? NaN));
-  const chosen = $derived(books.find((b) => b.seq === askedBook) ?? null);
+  const askedBook = $derived(page.url.searchParams.get('book'));
+  const everyBook = $derived(askedBook === 'all');
+  const chosen = $derived(everyBook ? null : (books.find((b) => b.seq === Number(askedBook)) ?? books[0] ?? null));
   const shown = $derived(chosen ? [chosen] : books);
   function pickBook(seq: number | null) {
     const url = new URL(page.url);
-    if (seq === null) url.searchParams.delete('book');
+    if (seq === null) url.searchParams.set('book', 'all');
+    else if (seq === books[0]?.seq) url.searchParams.delete('book');
     else url.searchParams.set('book', String(seq));
     void goto(`${url.pathname}${url.search}`, { replaceState: true, noScroll: true, keepFocus: true });
   }
