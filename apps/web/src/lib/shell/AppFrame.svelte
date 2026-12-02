@@ -721,7 +721,7 @@
        `/decide` is one of Work's addresses. Agents carries who is at work, with the live dot. */
     const places: NavPlace[] = all
       .filter((i) => i !== projectsPlace && i.key !== 'activity' && (rail.places.includes(i) || i.key === agents))
-      .map((i) => (i.key === 'work' ? { ...i, needs: open, near: [...i.near, '/decide'] } : i.key === agents ? { ...i, count: working, live: working > 0 } : i));
+      .map((i) => (i.href === WORK ? { ...i, needs: open, near: [...i.near, '/decide'] } : i.key === agents ? { ...i, count: working, live: working > 0 } : i));
     const others: NavPlace[] = rail.rest.filter((i) => i !== projectsPlace && i.key !== 'activity' && i.key !== agents);
     return { at, places, others };
   });

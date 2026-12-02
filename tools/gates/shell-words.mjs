@@ -245,6 +245,26 @@ const READ = { packages: ['src', 'grammars', 'svelte'], apps: ['src', 'scripts']
  * The hit counts are 25 September's, from this gate's own reading.
  */
 const EXEMPT = {
+  /* THE ICON LIBRARY'S OWN WORDS, generated from Lucide's and Tabler's published names and tags (`packages/render/scripts/
+     glyph-library.mjs`): what a person may type to find an icon, matched against every icon alike, never a branch on
+     which use case is installed. Regenerating the library from the same releases writes the same words. */
+  'packages/render/src/glyphs/library/words.ts': {
+    why: 'the search words Lucide and Tabler publish for their icons, kept whole so a typed word finds its icon (34 hits).',
+    words: {
+      egypt: 'Tabler tags its pyramid and sphinx drawings `egypt` and `egyptian`; a word to find an icon by, read for every record alike.',
+      gold: 'Tabler tags its bars, medal and coin drawings `gold` and `golden`: a material an icon shows, matched against what a person types.',
+      payroll: 'Lucide and Tabler tag their wallet and cash drawings `payroll`: a word to find an icon by, not a pay feature.',
+      salary: 'Lucide and Tabler tag their money and wallet drawings `salary`: a word to find an icon by, not a pay feature.',
+    },
+  },
+  'packages/render/src/glyphs/library/dirs/tb-g.ts': {
+    why: 'one of Tabler\'s icon names, as its directory keeps it (1 hit).',
+    words: { gold: 'the icon `grid-goldenratio`, a layout grid: its name as Tabler publishes it.' },
+  },
+  'packages/kernel/src/glyph-library.ts': {
+    why: 'the kernel\'s copy of the icon names, so a mark is checked without a renderer (1 hit).',
+    words: { gold: 'the icon `grid-goldenratio`, a layout grid: its name as Tabler publishes it.' },
+  },
   /* A WORD A STRANGER TYPES, read to tell which kind of record they want, and not a use case the core
      runs: the guide hears `payday` and offers Personal. */
   'packages/seed/src/usecases/personal.ts': {

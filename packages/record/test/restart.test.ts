@@ -135,7 +135,7 @@ test('AN OPEN SESSION IS HELD FOR ITS MACHINE ONLY WHEN ITS BRIDGE PULSED AND WE
   assert.ok(JSON.stringify(view).includes('Held until the MacBook wakes'), 'a quiet bridge is not said to be asleep');
   /* NO BRIDGE AT ALL: read at its next call, however long it works without one. */
   value(await api.instruct({ said: 'Made-up: three.', to_run: rn }, owner));
-  const plain = value<Conversation>(await api.conversation({ run: rn }, owner));
-  assert.ok(!JSON.stringify(plain).includes('wakes'), 'a session with no bridge is said to be asleep');
+  const unbridged = value<Conversation>(await api.conversation({ run: rn }, owner));
+  assert.ok(!JSON.stringify(unbridged).includes('wakes'), 'a session with no bridge is said to be asleep');
 });
 
