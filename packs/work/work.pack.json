@@ -163,7 +163,7 @@
         { "id": "effort", "type": "duration", "unit": "d" },
         { "id": "note", "type": "document" },
         {
-          "id": "waiting_on",
+          "id": "waits",
           "label": "Waiting on",
           "type": "ref",
           "to": "people",

@@ -3950,9 +3950,10 @@ const DECLARED: Record<string, Version> = {
       rule.close_follow_ups rule.start_with_parent
       script.close_follow_ups script.start_with_parent
     `,
-    declares: '2da784adf01a36f4',
+    declares: 'e9fb9119a5645678',
     history: [
       'work 1.27.0 of 2 December (the rewrite, Work by whose move): `register.tasks` gains Waiting on, Look again and Came from, three optional fields -> 2da784adf01a36f4',
+      'work 1.27.0, the same day: `register.tasks` keeps Waiting on under the id waits, five letters, so the core never spells a field one add-on alone declares -> e9fb9119a5645678',
     ],
   },
 

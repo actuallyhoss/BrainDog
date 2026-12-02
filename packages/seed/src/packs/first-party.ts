@@ -1101,8 +1101,8 @@ type Body = Record<string, unknown>;
    A BILL, A PAYMENT OR A REPEATING LINE IS FOR (`thing`, audit 31 Oct m, AM4), as Work's tasks say it: Money turned on
    from a money line on a Student's Today was refused, "money-core points at the things list ... which is not here". */
 /* AND WHO A TASK IS FOR (`client`, work 1.23.0), an organisation of People's, so a homework list still installs Work. AND WHO
-   A TASK WAITS ON (`waiting_on`, work 1.27.0), a person, the same way. */
-const LINKS: Partial<Record<FirstPartyId, readonly string[]>> = { people: ['projects'], 'money-core': ['party', 'thing'], work: ['owner', 'thing', 'client', 'waiting_on'] };
+   A TASK WAITS ON (`waits`, work 1.27.0), a person, the same way. */
+const LINKS: Partial<Record<FirstPartyId, readonly string[]>> = { people: ['projects'], 'money-core': ['party', 'thing'], work: ['owner', 'thing', 'client', 'waits'] };
 
 /**
  * The id a declaration in a document is filed under: its kind's key.

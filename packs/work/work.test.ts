@@ -365,7 +365,7 @@ test('PROJECTS AND PEOPLE ARE ASKED FOR ONLY WHERE THEY ARE READ: twenty-nine pa
   ]);
   /* EVERY PART THAT NAMES THE PROJECT OR THE OWNER WAITS, and nothing else does: no column, field or figure over either
      is there unconditionally, so nothing the record lacks is ever drawn. */
-  const LINKED: Readonly<Record<string, string>> = { thing: PROJECTS, owner: PEOPLE, client: ORGANISATIONS, waiting_on: PEOPLE };
+  const LINKED: Readonly<Record<string, string>> = { thing: PROJECTS, owner: PEOPLE, client: ORGANISATIONS, waits: PEOPLE };
   for (const d of doc.declarations) {
     for (const f of (d.fields as Body[] | undefined) ?? []) {
       if (LINKED[String(f.id)]) assert.deepEqual([f.type, f.to, f.required ?? false, f.when], ['ref', LINKED[String(f.id)], false, { holds: [LINKED[String(f.id)]] }]);
