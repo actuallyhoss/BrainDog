@@ -1,0 +1,172 @@
+/**
+ * The page tool at the record (`methods/page-write.ts`): an agent writes a recap as typed blocks and it is published as
+ * the next version of its own page, signed by its run; every fault of a bad write is named in one refusal; another
+ * run's page is not its to write over; the owner's switch turns a write into a question; and `docPages` lists it.
+ *
+ * EACH TEST DRIVES A REAL RECORD over `node:sqlite`, with a file store in memory. The names are made up.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+
+import { createRecordApi, type CallContext, type VisualStore } from '../src/index.ts';
+import { pictureSize } from '../src/methods/page-write.ts';
+import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
+
+const NOW = Date.UTC(2026, 11, 2, 12);
+
+type Out = { ok: boolean; value?: unknown; refusal?: { code: string; fix: string; at?: string } };
+const value = <T>(r: unknown): T => {
+  const x = r as Out;
+  assert.ok(x.ok, x.ok ? '' : `${x.refusal?.code} at ${x.refusal?.at}: ${x.refusal?.fix}`);
+  return x.value as T;
+};
+const refused = (r: unknown): { code: string; fix: string; at?: string } => {
+  const x = r as Out;
+  assert.equal(x.ok, false, `expected a refusal, got ${JSON.stringify(x.value)?.slice(0, 200)}`);
+  return x.refusal!;
+};
+
+const owner: CallContext = { principal: { kind: 'person', id: 'p_owner', level: 'owner' }, credentialed: true };
+const agentIn = (client: string): CallContext => ({
+  principal: { kind: 'token', id: 't_write', scope: 'write', person: 'p_owner', level: 'owner' },
+  session: { agent: 'claude', client_id: client },
+});
+
+/** The first bytes of a PNG of the given size: what the page tool reads its type and shape from. */
+function png(width: number, height: number): Uint8Array {
+  const b = new Uint8Array(64);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(b.buffer).setUint32(16, width);
+  new DataView(b.buffer).setUint32(20, height);
+  return b;
+}
+
+/** The first bytes of a baseline JPEG of the given size: start, one APP0 segment, then the frame. */
+function jpeg(width: number, height: number): Uint8Array {
+  const b = new Uint8Array(40);
+  b.set([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+  b.set([0xff, 0xc0, 0, 17, 8], 20);
+  new DataView(b.buffer).setUint16(25, height);
+  new DataView(b.buffer).setUint16(27, width);
+  return b;
+}
+
+async function record() {
+  const sql = openSqlite();
+  const files = new Map<string, Uint8Array>();
+  const store: VisualStore = {
+    putPage: async () => undefined,
+    getPage: async () => null,
+    file: async (hash) => (files.has(hash) ? { bytes: files.get(hash)!.byteLength, mime: 'application/octet-stream' } : null),
+    getFile: async (hash) => files.get(hash) ?? null,
+    putFile: async (hash, bytes) => void files.set(hash, Uint8Array.from(bytes)),
+  };
+  const put = (bytes: Uint8Array): string => {
+    const h = createHash('sha256').update(bytes).digest('hex');
+    files.set(h, bytes);
+    return h;
+  };
+  const api = await createRecordApi({ sql, clock: fixedClock(NOW), visuals: store });
+  value(api.kernel.createRecord({ id: 'rec_01JZ8QK3F7R2M9V4XN6TCB5HAE', slug: 'the-studio', name: 'The Studio', tz: 'UTC', locale: 'en', owner: { id: owner.principal.id } }));
+  sql.exec('INSERT INTO token (id, person_id, hash, scope, label, created_at) VALUES (?, ?, ?, ?, ?, ?)', 't_write', 'p_owner', 'h_write', 'write', 'Claude', new Date(NOW).toISOString());
+  const asked = api.kernel.propose({ question: 'Ship the new search?', body_kind: 'options', body: { options: [{ id: 'go', label: 'Go', because: 'It is ready' }, { id: 'hold', label: 'Hold', because: 'Not yet' }] } } as never, 'p_owner');
+  const question = String((value<{ id: string }>(asked)).id);
+  return { sql, api, put, question };
+}
+
+const recap = (sha: string, question: string): Record<string, unknown>[] => [
+  { kind: 'lede', body: 'The new search is live. One call waits on you.' },
+  { kind: 'numbers', items: [{ label: 'Searches', value: 120, source: 'the request log', read_at: '2026-12-02' }] },
+  { kind: 'asks', items: [question] },
+  { kind: 'shots', items: [{ picture: { sha256: sha }, caption: 'Results page' }] },
+  { kind: 'provenance', read: ['The request log'], read_at: '2026-12-02T11:00:00Z' },
+];
+
+type Written = { page: string; version: number; url: string; blocks: number; waits: number; proposed?: string };
+
+test('A PICTURE IS MEASURED FROM ITS HEADER: a PNG and a JPEG by their bytes, anything else not', () => {
+  assert.deepEqual(pictureSize(png(1200, 800)), { width: 1200, height: 800 });
+  assert.deepEqual(pictureSize(jpeg(390, 844)), { width: 390, height: 844 });
+  assert.equal(pictureSize(new TextEncoder().encode('not a picture at all, just words')), null);
+});
+
+test('A RECAP WRITTEN RIGHT IS PUBLISHED: its address, version 1, what waits, and the doc stamped with the run', async () => {
+  const { api, put, question } = await record();
+  const sha = put(png(1200, 800));
+  const agent = agentIn('c-one');
+  const got = value<Written>(await api.writePage({ title: 'Week of 30 Nov', doc: { kind: 'recap', period: { from: '2026-11-30', to: '2026-12-02' } }, blocks: recap(sha, question) } as never, agent));
+  assert.equal(got.page, 'recap-all-2026-12-02');
+  assert.equal(got.url, '/p/recap-all-2026-12-02');
+  assert.equal(got.version, 1);
+  assert.equal(got.blocks, 5);
+  assert.equal(got.waits, 1, 'the open question on the page waits');
+
+  const live = api.kernel.declarations().find((d) => d.id === `page.${got.page}`)!;
+  const body = JSON.parse(live.body) as { doc: Record<string, unknown>; blocks: { kind: string; items?: { picture?: Record<string, unknown> }[] }[] };
+  assert.match(String(body.doc.by), /^S[1-9][0-9]*$/u, 'signed by the run that wrote it');
+  assert.equal(body.doc.written, new Date(NOW).toISOString());
+  const picture = body.blocks.find((b) => b.kind === 'shots')!.items![0]!.picture!;
+  assert.deepEqual(picture, { sha256: sha, mime: 'image/png', bytes: 64, name: 'picture.png', width: 1200, height: 800 });
+
+  const again = value<Written>(await api.writePage({ page: got.page, title: 'Week of 30 Nov', doc: { kind: 'recap' }, blocks: recap(sha, question) } as never, agent));
+  assert.equal(again.version, 2, 'the same run writes the next version of its own page');
+});
+
+test('EVERY FAULT IS NAMED IN ONE REFUSAL, and nothing is written', async () => {
+  const { api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const blocks = [
+    { kind: 'lede', body: 'A page with every fault.', colour: 'red' },
+    { kind: 'chart', items: [] },
+    { kind: 'numbers', items: [{ label: 'Finds', value: 334 }] },
+    { kind: 'shots', items: [{ picture: { sha256: 'f'.repeat(64) } }, { picture: { sha256: sha } }] },
+    { kind: 'drawn', code: '<p>one</p>' },
+    { kind: 'drawn', code: '<p>two</p>' },
+    { kind: 'drawn', code: '<p>three</p>' },
+    { kind: 'asks', items: [question] },
+    { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02' },
+  ];
+  const r = refused(await api.writePage({ title: 'Faults', doc: { kind: 'recap' }, blocks } as never, agentIn('c-one')));
+  assert.equal(r.code, 'DECLARATION_INVALID');
+  assert.match(r.fix, /^5 things are wrong, so nothing was written:/u);
+  assert.match(r.fix, /blocks\[0\] lede: colour: is not a key of a lede block/u);
+  assert.match(r.fix, /blocks\[1\]\.kind: chart is not a kind a page is written in/u);
+  assert.match(r.fix, /blocks\[2\] numbers: .*typed number/u);
+  assert.match(r.fix, /blocks\[3\] shots: items\[0\]\.picture names ffffffffffff…, and no file is kept/u);
+  assert.match(r.fix, /holds 3 drawn blocks, and a page holds at most 2/u);
+  assert.equal(api.kernel.declarations().filter((d) => d.kind === 'page' && d.id.startsWith('page.recap')).length, 0, 'nothing was written');
+});
+
+test("ANOTHER RUN'S PAGE IS NOT THIS RUN'S TO WRITE OVER, and a page left unnamed goes beside it", async () => {
+  const { api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const first = value<Written>(await api.writePage({ title: 'Week one', doc: { kind: 'recap' }, blocks: recap(sha, question) } as never, agentIn('c-one')));
+  const r = refused(await api.writePage({ page: first.page, title: 'Week one, again', doc: { kind: 'recap' }, blocks: recap(sha, question) } as never, agentIn('c-two')));
+  assert.equal(r.at, 'page');
+  assert.match(r.fix, /was written by S[1-9][0-9]*, so this run does not write over it/u);
+  const beside = value<Written>(await api.writePage({ title: 'Week one, again', doc: { kind: 'recap' }, blocks: recap(sha, question) } as never, agentIn('c-two')));
+  assert.equal(beside.page, `${first.page}-2`);
+  assert.equal(beside.version, 1);
+});
+
+test("WITH THE OWNER'S SWITCH OFF, A PAGE IS ASKED OF HIM, and docPages lists what was published", async () => {
+  const { api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const published = value<Written>(await api.writePage({ title: 'Week one', doc: { kind: 'recap', period: { from: '2026-11-30', to: '2026-12-02' } }, blocks: recap(sha, question) } as never, agentIn('c-one')));
+
+  value(await api.setPref({ key: 'agents.write_pages', value: false }, owner));
+  const asked = value<Written>(await api.writePage({ page: 'plan-spring', title: 'Spring plan', doc: { kind: 'plan' }, blocks: recap(sha, question) } as never, agentIn('c-one')));
+  assert.match(asked.proposed ?? '', /^SG[1-9][0-9]*$/u, 'the page waits on his word');
+  assert.equal(asked.version, 0, 'nothing was published yet');
+  assert.equal(api.kernel.declarations().some((d) => d.id === 'page.plan-spring'), false);
+
+  const { pages } = value<{ pages: { slug: string; title: string; kind: string; by: string | null; version: number; period: unknown; lede: string | null; waits: number }[] }>(await api.docPages(undefined, owner));
+  assert.deepEqual(
+    pages.map((p) => [p.slug, p.title, p.kind, p.version, p.lede, p.waits]),
+    [[published.page, 'Week one', 'recap', 1, 'The new search is live. One call waits on you.', 1]],
+  );
+  assert.match(pages[0]!.by ?? '', /^S[1-9][0-9]*$/u);
+  assert.deepEqual(pages[0]!.period, { from: '2026-11-30', to: '2026-12-02' });
+});

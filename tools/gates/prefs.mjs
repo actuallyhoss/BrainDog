@@ -700,8 +700,13 @@ export default async function prefs(root = join(import.meta.dirname, '..', '..')
    * answer a day) are the record's `widgetOffers`, so two loads that differ only in it draw the same page until an offer
    * is due, which no fixture loading a URL can stage. The record tests the brakes in
    * `packages/record/test/widgets-gallery.test.ts`, and the tab's copy in `apps/web/src/lib/board/widget-read.test.ts`.
+   *
+   * `agents.write_pages` IS EXCUSED BECAUSE THE RECORD APPLIES IT. It says whether an agent's recap, plan or report is
+   * published as it is written or asked of the owner first (`methods/page-write.ts`), so two loads that differ only in
+   * it draw the same page until an agent writes one, which a fixture loading a URL does not stage. The record tests
+   * both ways in `packages/record/test/page-write.test.ts`.
    */
-  const RECORD_EXCUSED = new Set(['nav.order', 'nav.hidden', 'nav.pins', 'notify.muted', 'look.shot', 'push.off', 'name.asked', 'packs.known_keys', 'agents.answer_on_word', 'agents.bypass', 'widgets.held', 'bell.opened']);
+  const RECORD_EXCUSED = new Set(['nav.order', 'nav.hidden', 'nav.pins', 'notify.muted', 'look.shot', 'push.off', 'name.asked', 'packs.known_keys', 'agents.answer_on_word', 'agents.bypass', 'widgets.held', 'bell.opened', 'agents.write_pages']);
   const recordSrc = await readFile(join(root, 'packages', 'record', 'src', 'index.ts'), 'utf8').catch(() => '');
   const keysSaid = /export const PREF_KEYS = \[([^\]]*)\]/u.exec(recordSrc)?.[1];
   const RECORD_KEYS = keysSaid === undefined ? [] : [...keysSaid.matchAll(/'([^']+)'/gu)].map((m) => m[1]);

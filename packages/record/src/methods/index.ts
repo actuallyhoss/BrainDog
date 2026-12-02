@@ -98,7 +98,7 @@ import { methods as readsMethods } from './reads.ts';
 import { methods as widgetsMethods } from './widgets.ts';
 import { methods as zone } from './zone.ts';
 import { methods as attachmentsMethods } from './attachments.ts';
-import { methods as conversationMethods } from './conversation.ts';
+import { methods as pageWriteMethods } from './page-write.ts';
 /* END METHODS */
 
 /**
@@ -354,7 +354,7 @@ export function methods(deps: RecordDeps) {
     ...widgetsMethods(deps),
     ...zone(deps),
     ...attachmentsMethods(deps),
-    ...conversationMethods(deps),
+    ...pageWriteMethods(deps),
     /* END METHODS */
   };
 }

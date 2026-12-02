@@ -252,7 +252,6 @@ import { JOB_PREFIX, REPORT_BYTES_MOST, REPORT_FIXED_MOST, REPORT_NAME_MOST, REP
 import type { Directory } from './directory.ts';
 import { methods, type RecordDeps as MethodDeps } from './methods/index.ts';
 import { narrowBeyond } from './methods/own-tokens.ts';
-import { markedOf } from './methods/marked.ts';
 import { namesOf as shareNamesOf, sharedSaid } from './methods/sharing.ts';
 import { actsFor } from './acts-for.ts';
 import { maskMoneyText, sharesFor as heldSharesOf } from '@braindog/kernel';
@@ -1340,7 +1339,7 @@ export const PREF_KEYS = [
   'name.asked',
   'bell.opened',
   'agents.self_update',
-  'agents.keep_conversations',
+  'agents.write_pages',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 /** The most pages one person makes places of their own (`nav.places`). */
@@ -1501,8 +1500,8 @@ export type Prefs = {
   'name.asked'?: boolean;
   /** Whether the command on this person's machines keeps itself, its hooks and its skill up to date (`SELF_UPDATE_PREF`). Absent is off. */
   'agents.self_update'?: boolean;
-  /** Whether his Claude Code sessions are kept as conversations, his to read alone (`methods/conversation.ts`). Absent is on. */
-  'agents.keep_conversations'?: boolean;
+  /** Whether an agent's recap, plan or report is published as it is written (`methods/page-write.ts`). Absent is on; `false` asks him first. */
+  'agents.write_pages'?: boolean;
   /**
    * WHAT THE BELL SAID THAT THIS PERSON HAS SINCE OPENED (9 Nov, his words: "if i open the page related to the
    * notification, it should automatically clear it"): each address a bell line opens, record-relative (`/r/tasks/526`,
@@ -12712,7 +12711,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     const got = kernel.metric(filled, {});
     return got.ok && typeof got.value.value === 'number' && typeof got.value.unit === 'string' ? { amount: got.value.value, currency: got.value.unit } : null;
   };
-  const methodDeps = (): MethodDeps => (methodsHanded ??= { kernel, sql, guard, scoped, readable, fileHeld: (sha256: string, ctx: CallContext): boolean => api.fileHeld(sha256, ctx), pageFor: (ctx, slug) => kernel.page(slug, undefined, { reader: pageReader(ctx), ...pageCut(ctx), ...pageHost(ctx) }), sightOf, spokenAs, sight, admin, team, keychain, figure: figureAsRecord, named, no, tail, directory: deps.directory ?? null, clock, slashDescribed: slashDrafted, understood: understandNow, walked: walkedBatches, readsEveryList, readsAcross, ...(build?.host === undefined ? {} : { host: build.host }), ...(deps.engineHealth === undefined ? {} : { engineHealth: deps.engineHealth }), ...(deps.engineProbe === undefined ? {} : { engineProbe: deps.engineProbe }), ...(deps.engineLedger === undefined ? {} : { engineLedger: deps.engineLedger }), ...(deps.shares === undefined ? {} : { shares: deps.shares }), ...(deps.plus === undefined ? {} : { plus: deps.plus }), ...(deps.catalogue === undefined ? {} : { catalogue: deps.catalogue }), ...(deps.catalogueShelf === undefined ? {} : { catalogueShelf: deps.catalogueShelf }), ...(deps.sealed === undefined ? {} : { sealed: deps.sealed }), ...(deps.visuals === undefined ? {} : { visuals: deps.visuals }), writer: (ctx) => writerOf(ctx), agentFor, landNow: (ctx, id) => bypassAccept(ctx, id, 'rowset'), doorBuild: { host_build: build?.app || null, min_cli: build?.min_cli ?? null }, validFrom: deps.validFrom, untrusted: (ctx, where) => { const reader = callerOf(ctx); if (reader !== null) trust.markUntrusted(reader, where); }, decideAs: (args, ctx) => api.decide(args, ctx), wordOf, wordFault, metricAs: (args, ctx) => api.metric(args, ctx) as Promise<Result<unknown>>, previewAs: (args, ctx) => api.previewPage(args as never, ctx) as Promise<Result<unknown>>, ...(deps.tryScript === undefined ? {} : { tryScript: deps.tryScript }), scriptReadsAs, writeAs: (op, args, ctx) => (op === 'create' ? api.create(args as never, ctx) : op === 'update' ? api.update(args as never, ctx) : api.get(args as never, ctx)) as Promise<Result<unknown>>, createDoor: (ctx, register, fields) => { const stop = mergeShaped(ctx, register, fields, null) ?? keyHeld(ctx, register, fields, null); return stop ? { refusal: stop } : { fields: markedOf(kernel.register(register), huedOf(register, fields)) }; }, withheld: drawnWithheld, openSuggestions: openNow, everyOpen: everyOpenNow, questionSeen: (ctx, row) => (holds(ctx, row) ? null : ((own) => (own === null ? null : `suggestion:${own}`))(nameOf(ctx, 'suggestion', String(row.id)))), pagesNow });
+  const methodDeps = (): MethodDeps => (methodsHanded ??= { kernel, sql, guard, scoped, readable, fileHeld: (sha256: string, ctx: CallContext): boolean => api.fileHeld(sha256, ctx), pageFor: (ctx, slug) => kernel.page(slug, undefined, { reader: pageReader(ctx), ...pageCut(ctx), ...pageHost(ctx) }), sightOf, spokenAs, sight, admin, team, keychain, figure: figureAsRecord, named, no, tail, directory: deps.directory ?? null, clock, slashDescribed: slashDrafted, understood: understandNow, walked: walkedBatches, readsEveryList, readsAcross, ...(build?.host === undefined ? {} : { host: build.host }), ...(deps.engineHealth === undefined ? {} : { engineHealth: deps.engineHealth }), ...(deps.engineProbe === undefined ? {} : { engineProbe: deps.engineProbe }), ...(deps.engineLedger === undefined ? {} : { engineLedger: deps.engineLedger }), ...(deps.shares === undefined ? {} : { shares: deps.shares }), ...(deps.plus === undefined ? {} : { plus: deps.plus }), ...(deps.catalogue === undefined ? {} : { catalogue: deps.catalogue }), ...(deps.catalogueShelf === undefined ? {} : { catalogueShelf: deps.catalogueShelf }), ...(deps.sealed === undefined ? {} : { sealed: deps.sealed }), ...(deps.visuals === undefined ? {} : { visuals: deps.visuals }), writer: (ctx) => writerOf(ctx), agentFor, landNow: (ctx, id) => bypassAccept(ctx, id, 'rowset'), doorBuild: { host_build: build?.app || null, min_cli: build?.min_cli ?? null }, validFrom: deps.validFrom, untrusted: (ctx, where) => { const reader = callerOf(ctx); if (reader !== null) trust.markUntrusted(reader, where); }, decideAs: (args, ctx) => api.decide(args, ctx), wordOf, wordFault, metricAs: (args, ctx) => api.metric(args, ctx) as Promise<Result<unknown>>, previewAs: (args, ctx) => api.previewPage(args as never, ctx) as Promise<Result<unknown>>, ...(deps.tryScript === undefined ? {} : { tryScript: deps.tryScript }), scriptReadsAs, writeAs: (op, args, ctx) => (op === 'create' ? api.create(args as never, ctx) : op === 'update' ? api.update(args as never, ctx) : api.get(args as never, ctx)) as Promise<Result<unknown>>, createDoor: (ctx, register, fields) => { const stop = mergeShaped(ctx, register, fields, null) ?? keyHeld(ctx, register, fields, null); return stop ? { refusal: stop } : { fields: huedOf(register, fields) }; }, withheld: drawnWithheld, openSuggestions: openNow, everyOpen: everyOpenNow, questionSeen: (ctx, row) => (holds(ctx, row) ? null : ((own) => (own === null ? null : `suggestion:${own}`))(nameOf(ctx, 'suggestion', String(row.id)))), pagesNow });
 
   /**
    * The stale count `context` carries: the lines the read `stale` would answer this caller at this moment, added up
@@ -13950,7 +13949,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const within = sight.added(ctx, args.register);
       /* AN AGENT WRITES AT THE RUNG IT HAS EARNED, AND ASKS BELOW IT (`ladder.ts`): at Ask, on the floor, or after its
          run read text from outside the record, the row is filed on Decide instead, and the answer says so in one line. */
-      args = { ...args, fields: markedOf(kernel.register(args.register), huedOf(args.register, args.fields)) };
+      args = { ...args, fields: huedOf(args.register, args.fields) };
       const rung = laddered(ctx, args.register, 'create', args.fields, null);
       /* AND ON HIS WORD IT LANDS WHERE IT WOULD HAVE ASKED (`onWordWrite`), his words in its note, counted towards no rung. */
       const word = onWordWrite(ctx, args.said, rung, args.note);
@@ -15858,17 +15857,17 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
             allowed: [...PUSH_KINDS],
           });
         kept = [...new Set(value)];
-      } else if (key === 'agents.answer_in_chat' || key === ON_WORD_PREF || key === APART_PREF) {
+      } else if (key === 'agents.answer_in_chat' || key === ON_WORD_PREF || key === APART_PREF || key === 'agents.write_pages') {
         /* THE OWNER'S, IN A BROWSER: each lets somebody other than him answer questions, or says what waits on him, so each
            is held to `admin`'s door. */
         const owner = admin(
           ctx,
-          key === ON_WORD_PREF ? 'let agents answer on your word' : key === APART_PREF ? "keep agents' suggestions apart" : 'let a chat app answer questions',
+          key === ON_WORD_PREF ? 'let agents answer on your word' : key === APART_PREF ? "keep agents' suggestions apart" : key === 'agents.write_pages' ? "publish agents' pages without asking" : 'let a chat app answer questions',
         );
         if (owner) return { ok: false as const, refusal: owner };
         /* AND NO AGENT WIDENS ITS OWN REACH (`agentBehind`): his word's switch is his alone, and a chat press only he turns on. */
-        if (agentBehind(ctx) && (key === ON_WORD_PREF || (key === 'agents.answer_in_chat' && value === true)))
-          return { ok: false as const, refusal: widensNot(key === ON_WORD_PREF ? 'turn "Agents may answer when you tell them" on or off' : 'let a chat app answer questions') };
+        if (agentBehind(ctx) && (key === ON_WORD_PREF || (key === 'agents.answer_in_chat' && value === true) || (key === 'agents.write_pages' && value !== false)))
+          return { ok: false as const, refusal: widensNot(key === ON_WORD_PREF ? 'turn "Agents may answer when you tell them" on or off' : key === 'agents.write_pages' ? "publish agents' pages without asking" : 'let a chat app answer questions') };
         if (value !== null && typeof value !== 'boolean') return no('VALUE_MALFORMED', `${key} is true or false, or null to take it away.`, { at: 'value' });
         kept = value as boolean | null;
       } else if (key === BYPASS_PREF) {
@@ -15886,15 +15885,6 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
         if (value === 'on' && ctx.provedAt !== undefined && clock.now() - ctx.provedAt > kernel.lockAfter() * 60_000)
           return no('NEEDS_BROWSER_SESSION', 'Sign in again to let agents do everything without asking.', { at: 'proof' });
         kept = value as 'on' | 'off' | null;
-      } else if (key === 'agents.keep_conversations') {
-        /* "KEEP MY AGENTS' CONVERSATIONS" IS THE OWNER'S, IN A BROWSER, as his other switches for agents are. AN AGENT MAY
-           TURN IT OFF, NEVER ON, so no session starts keeping what he stopped keeping. */
-        const owner = admin(ctx, "keep or stop keeping your agents' conversations");
-        if (owner) return { ok: false as const, refusal: owner };
-        if (value !== null && typeof value !== 'boolean') return no('VALUE_MALFORMED', `${key} is true or false, or null to take it away.`, { at: 'value' });
-        if (value === true && agentBehind(ctx))
-          return no('NEEDS_BROWSER_SESSION', `Only you turn on "Keep my agents' conversations", in Settings > Agents.`, { at: 'principal' });
-        kept = value as boolean | null;
       } else if (key === SELF_UPDATE_PREF) {
         /* "KEEP BRAINDOG'S COMMAND LINE, HOOKS AND SKILL UP TO DATE BY ITSELF" IS THE OWNER'S, IN A BROWSER: with it on, the
            command on his machines puts in a newer build that nobody pressed for, so it is held to `admin`'s door as his
