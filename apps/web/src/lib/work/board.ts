@@ -49,6 +49,15 @@ export type Shape = {
   owner: { field: string; to: string } | null;
   agent: string | null;
   note: string | null;
+  /**
+   * Whose move it is when it is not the reader's: a person's link (work 1.27.0, "Waiting on"), the day a task is put
+   * off until ("Look again"), and where it came from, in words ("Came from"). Each `null` on a list that lacks it.
+   */
+  waitingOn: { field: string; to: string } | null;
+  lookAgain: string | null;
+  cameFrom: string | null;
+  /** The link from a step to the task it is part of: a link to this same list. */
+  parent: string | null;
 };
 
 /** A value spelt as a word, where the declaration gives none: `to_check` is "To check". */
@@ -106,6 +115,14 @@ export function shapeOf(decl: RegisterDecl): Shape {
   const hand = (decl as unknown as { hand?: Hand }).hand;
   const owner = refTo(byId(hand?.person)) ?? refTo(byId('owner'));
   const agentField = byId(hand?.agent) ?? byId('agent');
+  /* WHOSE MOVE, BY ITS WORDS (work 1.27.0): a link to the people the owner is from, called waiting; a day that is not the
+     deadline, called look again or snoozed; and a line of text called came from. A list made by hand that says the same
+     in its own words is read the same way. */
+  const waitingOn = refTo(
+    find(fields, (f) => f.type === 'ref' && f.id !== owner?.field && (owner === null || f.to === owner.to) && labelled(f, /waiting|blocked.?by/i)),
+  );
+  const lookAgain = find(fields, (f) => f.type === 'day' && f.id !== dueField?.id && f.id !== decl.finished && labelled(f, /look.?again|snooze/i));
+  const cameFrom = find(fields, (f) => (f.type === 'text' || f.type === 'url') && f.id !== decl.title && labelled(f, /came.?from|origin|source/i));
 
   return {
     title: decl.title,
@@ -125,6 +142,10 @@ export function shapeOf(decl: RegisterDecl): Shape {
     owner,
     agent: agentField && agentField.type === 'text' ? agentField.id : null,
     note: byId('note')?.id ?? null,
+    waitingOn,
+    lookAgain: lookAgain?.id ?? null,
+    cameFrom: cameFrom?.id ?? null,
+    parent: find(fields, (f) => f.type === 'ref' && f.to !== undefined && f.to === decl.id)?.id ?? null,
   };
 }
 
