@@ -627,6 +627,23 @@ export { isUlid, ulids, ulidTime } from './ids.ts';
 export { digest, indexesFor, indexName, registerOfIndex, validate as validateDeclaration, BLOCK_KINDS, KINDS, REMOVED_WINDOW_DAYS } from './declare.ts';
 /* FOR THE RECORD'S PAGE TOOL (`methods/page-write.ts`), which says every fault of a recap at once. */
 export { CUSTOM_MOST, DOC_KINDS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, type Resolved as RecapResolved } from './kinds/recap.ts';
+/* FOR THE PAGE TOOL AND THE PLAN'S FRAME: a plan's own kinds, a decision kept under its number, and what changed between versions. */
+export {
+  CARRIED_HOW,
+  DECISION_WORDS,
+  MARK_AIMS,
+  PLAN_KINDS,
+  STAGE_STATES,
+  blockIdentity,
+  decisionsOf,
+  pageChanges,
+  pairBlocks,
+  planAgainst,
+  planFaults,
+  type BlockPair,
+  type DecisionWord,
+  type PageChange,
+} from './kinds/plan.ts';
 export { KIND_KEYS } from './kinds/keys.ts';
 export { jcs } from './jcs.ts';
 export { ftsQuery, projectedText } from './fts.ts';

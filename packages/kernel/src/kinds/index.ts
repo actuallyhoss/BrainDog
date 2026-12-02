@@ -39,6 +39,7 @@ import { lanes } from './lanes.ts';
 import { link } from './link.ts';
 import { project } from './project.ts';
 import { asks, compare, dates, lede, next, numbers, provenance, prose, shipped, shots } from './recap.ts';
+import { carried, costs, decisions, leftout, risks, stages, unknowns } from './plan.ts';
 
 /**
  * When a module's `validate` is asked: at install, before the page is written, or at read, for a page written under
@@ -107,6 +108,14 @@ export const BLOCK_KIND_MODULES: Record<string, KindModule> = {
   next,
   dates,
   provenance,
+  /* THE KINDS ONLY A PLAN IS WRITTEN IN (`plan.ts`), beside the recap's. */
+  decisions,
+  stages,
+  costs,
+  risks,
+  leftout,
+  unknowns,
+  carried,
 };
 
 /** The module that reads `kind`, or `undefined` for a kind `pages.ts` reads itself. */

@@ -46,6 +46,7 @@ import { DEADLINES_GROUP } from './sources/deadlines.ts';
 import { DOING_SAID, withSaid } from './sources/sessions-working.ts';
 import { fileLists } from './kinds/gallery.ts';
 import { recapTexts } from './kinds/recap.ts';
+import { planTexts } from './kinds/plan.ts';
 import { panelFault, roadmapFault, shortFault } from './kinds/words.ts';
 import { BODY_KINDS, type Shows } from './govern.ts';
 import { CARD_FOLD, CARD_FOLD_MOST } from './declare.ts';
@@ -5620,7 +5621,7 @@ export function pathsOf(block: PageBlock, figure?: (id: string) => boolean, unfi
   /* AND EVERY SENTENCE A NOTE'S `says:` MAY SAY, since any of them may be the body a reader sees. */
   const sentences = Array.isArray(block.says) ? block.says.map((line) => (line !== null && typeof line === 'object' ? (line as { body?: unknown }).body : undefined)) : [];
   /* AND A RECAP'S NUMBERS, each a value, a before and a whole that may be a figure in braces (`kinds/recap.ts`). */
-  for (const text of [block.heading, (block as { body?: unknown }).body, block.empty, ...cells, ...notes, ...labels, ...sentences, ...recapTexts(block)]) {
+  for (const text of [block.heading, (block as { body?: unknown }).body, block.empty, ...cells, ...notes, ...labels, ...sentences, ...recapTexts(block), ...planTexts(block)]) {
     if (typeof text !== 'string') continue;
     /* CODE SPANS FIRST, as the renderer lifts them: a `{{…}}` in backticks is text, not a question. */
     const spanless = text.replace(/`[^`]*`/g, ' ');
