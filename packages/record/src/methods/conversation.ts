@@ -74,15 +74,16 @@ export function methods(deps: RecordDeps) {
   const spokenOf = (e: Entry): string => `${RUN.seq_prefix}${String(e.seq)}`;
   const zone = (): string => sql.one<{ tz: string | null }>('SELECT tz FROM record LIMIT 1')?.tz ?? 'UTC';
 
-  /** A run's name by its spoken id, or the id when it has none. */
-  const runName = (spoken: string): string => {
+  /** A run's name by its spoken id, or the id when it has none, or for anyone but him. */
+  const runName = (ctx: CallContext, spoken: string): string => {
+    if ((admin(ctx) ?? personOnly(ctx)) !== null) return spoken;
     const e = kernel.get(spoken);
     return (e && text(e.fields as Record<string, unknown>, RUN.title)) ?? spoken;
   };
 
-  /** The project a run is on, as the board draws it, or `null`. */
-  const projectOf = (said: string | null): Project | null => {
-    if (said === null) return null;
+  /** The project a run is on, as the board draws it, or `null`, and always `null` for anyone but him. */
+  const projectOf = (ctx: CallContext, said: string | null): Project | null => {
+    if (said === null || (admin(ctx) ?? personOnly(ctx)) !== null) return null;
     const e = kernel.get(said);
     if (!e) return { id: said, name: said, mark: null, hue: null };
     const f = e.fields as Record<string, unknown>;
@@ -113,8 +114,8 @@ export function methods(deps: RecordDeps) {
         const to = i.to_run ?? i.taken_by;
         return {
           id: i.id,
-          from: i.by !== null && /^S[1-9][0-9]*$/u.test(i.by) ? { run: i.by, name: runName(i.by) } : { run: null, name: i.by === null || i.by === ctx.principal.id ? 'You' : 'Someone on the record' },
-          to: to === null ? null : { run: to, name: runName(to) },
+          from: i.by !== null && /^S[1-9][0-9]*$/u.test(i.by) ? { run: i.by, name: runName(ctx, i.by) } : { run: null, name: i.by === null || i.by === ctx.principal.id ? 'You' : 'Someone on the record' },
+          to: to === null ? null : { run: to, name: runName(ctx, to) },
           kind: 'message' as const,
           at: i.at,
           text: i.said,
@@ -138,7 +139,7 @@ export function methods(deps: RecordDeps) {
       out.push({
         id: `handover:${from}`,
         from: { run: from, name: text(f, RUN.title) ?? from },
-        to: taker === null ? null : { run: taker, name: runName(taker) },
+        to: taker === null ? null : { run: taker, name: runName(ctx, taker) },
         kind: 'handover',
         at: text(f, 'closed_at') ?? since,
         text: text(f, 'next') ?? '',
@@ -164,14 +165,14 @@ export function methods(deps: RecordDeps) {
   };
 
   /** A run's facts as `sessionOf` reads them. */
-  const factsOf = (e: Entry, asked: Map<string, { id: string; q: string }>, now: number): RunFacts => {
+  const factsOf = (ctx: CallContext, e: Entry, asked: Map<string, { id: string; q: string }>, now: number): RunFacts => {
     const f = e.fields as Record<string, unknown>;
     const run = spokenOf(e);
     const live = liveStateOf(e as unknown as Parameters<typeof liveStateOf>[0], now);
     return {
       run,
       name: text(f, RUN.title),
-      project: projectOf(text(f, 'project')),
+      project: projectOf(ctx, text(f, 'project')),
       host: text(f, 'host'),
       cwd: text(f, 'cwd'),
       live,
@@ -240,7 +241,7 @@ export function methods(deps: RecordDeps) {
         const lines = convoOf(sql, e.id, { from: since });
         /* ITS STATE FROM ITS LATEST LINES, a long session's first ones left to its own page. */
         const all = lines.length > 0 ? convoOf(sql, e.id, { most: BOARD_LINES }) : lines;
-        const facts = factsOf(e, asked, now);
+        const facts = factsOf(ctx, e, asked, now);
         const mine = relays.filter((r) => r.from.run === facts.run || r.to?.run === facts.run);
         const turns = turnsOf(all, mine);
         const session = sessionOf(facts, all, turns, now);
@@ -275,7 +276,7 @@ export function methods(deps: RecordDeps) {
       const e = said === '' ? null : kernel.get(said);
       if (!e || e.register !== RUN.id) return no('REF_UNKNOWN', 'Name a session by its run, such as S12.', { at: 'run' });
       const now = clock.now();
-      const facts = factsOf(e, askedBy(), now);
+      const facts = factsOf(ctx, e, askedBy(), now);
       const lines: KeptLine[] = convoOf(sql, e.id);
       const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run);
       const earlier = lines.length > 0 && sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line WHERE run = ? AND seq < ?', e.id, lines[0]!.seq)?.n !== 0;
