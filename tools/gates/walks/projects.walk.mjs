@@ -21,6 +21,10 @@
  * strip, sections by what needs you in place of lanes, and Parked behind the switch. What falls due draws only when something
  * does, and these six have nothing due, so that side is `projects-board.test.ts`'s to hold.
  *
+ * AND AGAIN ON 2 DEC (the rewrite): one tile of rows by lane, Earning then Building and the quiet ones folded under
+ * "Others still marked Building", with how each is doing in a word on its row (`projects-rows.ts`). The month's earning
+ * tile went with the side column, so what earns is held as the Earning group naming both earning projects.
+ *
  * TWO HALVES, as `row-drawer.walk.mjs` has. `judge` is a pure function of what was read, so each promise taken away is
  * red in the words of what was missing; the drive below it only presses and reads.
  *
@@ -45,9 +49,9 @@ export const needs = ['web-build'];
 export const WIDTHS = budget('a11y').widths;
 
 /** The headings and words the pages declare, read off the screen by their words. */
-export const EARNING = 'Earning, a month';
-/** The sections a project in play can stand in (`sectionsOf`); the name opens the heading's words. */
-export const SECTIONS = ['Needs you', 'Moving', 'Quiet'];
+export const EARNING = 'Earning';
+/** The groups a project in play can stand in (`boardOf`'s lanes); the name opens the heading's words. */
+export const SECTIONS = ['Earning', 'Building', 'Others still marked'];
 /** The switch's name and its second word. */
 export const VIEWS = 'Which projects';
 export const PARKED = 'Parked';
@@ -85,7 +89,7 @@ export function judge(seen) {
   const out = [];
   const say = (line) => out.push(`${seen.width}: ${line}`);
   if (typeof seen.headline !== 'string' || !/[a-z].*\.$/u.test(seen.headline.trim())) say(`Projects opens on no headline sentence (read ${JSON.stringify(seen.headline)}).`);
-  if (seen.earning !== true) say(`Projects draws no "${EARNING}" tile with two projects earning.`);
+  if (seen.earning !== true) say(`Projects draws no "${EARNING}" group naming the two projects earning.`);
   if (!Array.isArray(seen.groups) || seen.groups.length === 0) say('Projects draws no section of the projects in play.');
   else {
     for (const h of seen.groups) if (!SECTIONS.some((g) => h.startsWith(g))) say(`Projects draws a section it has no name for: "${h}".`);
@@ -151,7 +155,9 @@ const arrives = (page, words, timeout) => page.getByText(words, { exact: true })
 
 /** Projects at one width: the headline a screen reader has, the earning tile, the sections, and the parked behind the switch. Nothing here decides. */
 async function readProjects(page, seen, timeout) {
-  seen.earning = await arrives(page, EARNING, timeout);
+  /* WHAT EARNS: the Earning group's heading, and both earning projects in sight under the page's projects. */
+  const earners = PROJECTS.filter((p) => p.lane === 'earning').map((p) => p.name);
+  seen.earning = (await page.locator('.b-main .b-sec-head').getByText(EARNING, { exact: true }).first().waitFor({ state: 'visible', timeout }).then(() => true, () => false)) && (await Promise.all(earners.map((n) => page.locator('.b-main').getByText(n, { exact: true }).first().isVisible().catch(() => false)))).every(Boolean);
   seen.headline = (await page.locator('h2.sr-only').first().textContent({ timeout }).catch(() => null)) ?? null;
   const heads = page.locator('.b-main .b-sec-head');
   seen.groups = (await heads.first().isVisible().catch(() => false)) ? (await heads.allTextContents()).map((t) => t.trim()) : null;

@@ -1,22 +1,17 @@
 <!--
   THE PROJECTS PAGE (`projects-board.ts` works it out, `projects-board-read.ts` reads it): drawn in the slot of the page's
-  block over every project (`key: board`, the Projects template). The owner, 4 Nov: "projects page looks poor".
+  block over every project (`key: board`, the Projects template).
 
-  THE PROJECTS COME FIRST. In play, Parked and Finished as one switch (Add a project, Share and "⋯" are in the head, as on
-  People; `PageView.svelte` draws them). Then three sections by what a person does about them (`sectionsOf`): Needs you and Moving as
-  cards, each its mark, name and lane, its next step whole, what it is waiting on, the number it leads with and its line,
-  and the last work on it; Quiet as one tile of rows, since a project nobody touched has less to say. Beside them on a desk,
-  under them on a phone, what is late, what falls due this week, the numbers gone quiet, what renews and what earns.
+  ONE TILE OF ROWS, BY LANE (the rewrite of 2 Dec): Earning, then Building, and the ones nothing happened to this week
+  folded under them. Each row its mark, its name over its lane, how it is doing in one word with the status that ages
+  under it ("numbers 65 days old"), what it needs (its number and how it moved, then its next step) over the last work
+  on it, its small chart, the pin and the way in (`projects-rows.ts`). In play, Parked and Finished as one switch over it.
 
-  NO HEADLINE ON THE PAGE. The big sentence and the figures under it stood over the projects, which started below the fold
-  on a busy record, and it said in prose what the tiles say. A screen reader still has it as its first line.
+  NO HEADLINE ON THE PAGE: a screen reader still has it as its first line.
 
-  PIN TO SIDEBAR IS A WORD ON EVERY PROJECT, never a hover: this page is the way into the sidebar (3 Nov), and pinned reads
-  in the sidebar's own lit colour.
-
-  EACH PROJECT WEARS ITS PICTURE, its logo, where it holds one, and for a reader who may change the projects its mark is
-  the picture changer's button (his word of 4 November: "change icon of the project by hovering on the profile
-  picture"): hovered it shows a camera, and a press opens the changer in place of the project.
+  PIN TO SIDEBAR IS ON EVERY PROJECT, never a hover: this page is the way into the sidebar (3 Nov), and pinned reads
+  filled. EACH PROJECT WEARS ITS MARK, and for a reader who may change the projects the mark is the picture changer's
+  button (4 Nov).
 
   While the reads are out the page holds its place, so what stands under it does not jump (`BlockSlot.svelte`).
 -->
@@ -35,15 +30,15 @@
   import ItemMenu from '$lib/ui/ItemMenu.svelte';
   import { ownMenu } from '$lib/ui/context-menu.ts';
   import Icon from '$lib/ui/Icon.svelte';
-  import IconWell from '$lib/ui/IconWell.svelte';
   import { navPrefs } from '$lib/nav-prefs.svelte.ts';
   import { isPinnedAt, pinWords, togglePin } from '$lib/shell/pin-project.ts';
   import ProjectWell from '$lib/ui/ProjectWell.svelte';
   import Segmented from '$lib/ui/Segmented.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import { inIosApp } from '$lib/shell.ts';
-  import { HEALTH, slotStyle } from './project-cards.ts';
-  import { sectionsOf, trailOf, type Board, type BoardRow, type BoardSection, type Parked } from './projects-board.ts';
+  import { slotStyle } from './project-cards.ts';
+  import { trailOf, type Board, type BoardRow, type Parked } from './projects-board.ts';
+  import { ageOf, healthOf, whyOf, workLine } from './projects-rows.ts';
   import { readBoard } from './projects-board-read.ts';
   import { renames } from '$lib/things/rename.ts';
 
@@ -52,20 +47,8 @@
   const words = {
     inPlay: 'In play',
     views: 'Which projects',
-    needs: 'Needs you',
-    moving: 'Moving',
-    quiet: 'Quiet',
-    quietNote: 'Nothing in 7 days',
-    pin: 'Pin',
-    pinned: 'Pinned',
     noNext: 'No next step',
-    due: (day: string) => `Due ${day}`,
-    late: 'Late',
-    side: 'What is coming up',
-    week: 'This week',
-    numbers: 'Quiet numbers',
-    renewals: 'Renewals',
-    more: (n: number) => `and ${n} more`,
+    foot: 'Health is worked out from each project’s numbers, tasks and sessions, then checked against its written status.',
   } as const;
 
   let board = $state.raw<Board | null>(null);
@@ -88,11 +71,7 @@
   const W = 88;
   const H = 28;
   const trail = (r: BoardRow) => (r.number.kind === 'kpi' ? trailOf(r.number.points, W, H) : null);
-  const share = (minor: number, total: number) => `${Math.max(2, Math.round((minor / Math.max(1, total)) * 100))}%`;
-  const sectionName = (s: BoardSection): string => (s.id === 'needs' ? words.needs : s.id === 'moving' ? words.moving : words.quiet);
-
-  const sections = $derived(board ? sectionsOf(board.groups) : []);
-  const inPlay = $derived(sections.reduce((n, s) => n + s.rows.length, 0));
+  const inPlay = $derived(board ? board.groups.reduce((n, g) => n + g.rows.length, 0) : 0);
 
   /* WHICH PROJECTS: in play, and the parked and finished a press away. A record with none in play opens on what it has. */
   type View = 'play' | 'parked' | 'finished';
@@ -130,150 +109,99 @@
 {#snippet pinButton(href: string, name: string, key?: string)}
   {@const on = isPinnedAt(href, key)}
   <button type="button" class="pin tap" aria-pressed={on} aria-label={on ? pinWords.unpinName(name) : pinWords.pinName(name)} title={on ? pinWords.unpin : pinWords.pin} onclick={() => void togglePin(href, name, key)}>
-    <Icon name="pin" size="s" /><span>{on ? words.pinned : words.pin}</span>
+    <Icon name="pin" size="s" />
   </button>
 {/snippet}
 
-{#snippet chipOf(r: BoardRow)}
-  {#if r.chip}
-    <p class="state" data-tone={r.chip.tone}>
-      {#if r.chip.tone === 'plain'}<Icon name="calendar" size="s" />{:else}<span class="dot" aria-hidden="true"></span>{/if}<span>{r.due ? words.due(r.chip.text) : r.chip.text}</span>
-    </p>
-  {/if}
-{/snippet}
-
-{#snippet card(r: BoardRow)}
+<!--
+  ONE PROJECT, ONE ROW (the rewrite of 2 Dec): its mark, its name over its lane, how it is doing in a word with the status
+  that ages under it, what it needs (its number and how it moved, then its next step) over the last work on it, its small
+  chart, the pin and the way in. The name is the link and its press covers the row; the mark and the pin stand over it.
+-->
+{#snippet prow(r: BoardRow)}
+  {@const h = healthOf(r)}
+  {@const age = ageOf(r)}
   {@const s = trail(r)}
-    <div class="c-head">
-      <ProjectWell mark={r.mark} name={r.name} hue={r.hue} picture={r.picture} row={r.key} change={changeOf(r.key, r.name, r.mark, r.hue, r.picture)} />
-      <div class="c-id">
-        <a class="c-name own-dir" href={at(r.href)} {@attach renames(r.href)}>{r.name}</a>
-        {#if r.laneWord || HEALTH[r.health]}
-          <span class="small c-meta">{r.laneWord}{#if r.laneWord && HEALTH[r.health]}{' · '}{/if}{#if HEALTH[r.health]}<span class="c-health" data-tone={HEALTH[r.health]!.tone}><span class="dot" aria-hidden="true"></span>{HEALTH[r.health]!.word}</span>{/if}</span>
-        {/if}
-      </div>
-      {@render pinButton(r.href, r.name, r.key)}
-    </div>
-    <div class="c-next">
-      <p class="c-step own-dir" data-none={r.next === '' ? '' : undefined}>{r.next || words.noNext}</p>
-      {@render chipOf(r)}
-    </div>
-    {#if r.number.kind === 'kpi'}
-      <div class="c-num">
-        <div class="n-words"><span class="n-fig num" data-stale={r.number.stale ? '' : undefined}>{r.number.figure}</span><span class="small own-dir">{r.number.sub}</span></div>
-        {#if s}<svg class="trail" data-stale={r.number.stale ? '' : undefined} viewBox="0 0 {W} {H}" width={W} height={H} aria-hidden="true"><path d={s.area} class="sp-area" /><path d={s.line} class="sp-line" /><circle cx={s.end[0]} cy={s.end[1]} r="2.2" class="sp-end" /></svg>{/if}
-      </div>
-    {:else if r.number.kind === 'aim'}
-      <div class="c-num"><div class="n-words"><span class="muted">{r.number.said}</span><span class="small">{r.number.sub}</span></div></div>
-    {/if}
-    <div class="c-foot">
-      {#if r.work.agent}<AgentFace agent={r.work.agent} run="" live={busy.has(r.name) ? 'working' : 'stopped'} size="xs" />{/if}
-      <span class="small own-dir">{r.work.said}{#if r.work.sub}{' · '}{r.work.sub}{/if}</span>
-    </div>
-{/snippet}
-
-{#snippet quietRow(r: BoardRow)}
-    <ProjectWell mark={r.mark} name={r.name} hue={r.hue} picture={r.picture} row={r.key} change={changeOf(r.key, r.name, r.mark, r.hue, r.picture)} />
-    <div class="l-words">
-      <a class="c-name own-dir" href={at(r.href)} {@attach renames(r.href)}>{r.name}</a>
-      <p class="small own-dir l-next">{r.next || words.noNext}</p>
-    </div>
-    {#if r.chip}<div class="l-state">{@render chipOf(r)}</div>{/if}
-    {#if r.number.kind === 'kpi'}<span class="l-num num">{r.number.figure}</span>{/if}
-    {@render pinButton(r.href, r.name, r.key)}
+  {@const work = workLine(r)}
+  <ProjectWell mark={r.mark} name={r.name} hue={r.hue} picture={r.picture} row={r.key} change={changeOf(r.key, r.name, r.mark, r.hue, r.picture)} />
+  <span class="p-id">
+    <a class="p-name own-dir" href={at(r.href)} {@attach renames(r.href)}>{r.name}</a>
+    {#if r.laneWord}<span class="rs">{r.laneWord}</span>{/if}
+  </span>
+  <span class="p-health">
+    <span class="hw" data-tone={h.tone}><i aria-hidden="true"></i>{h.word}</span>
+    {#if age}<span class="age" data-tone={age.tone}>{age.said}</span>{/if}
+  </span>
+  <span class="p-why">
+    <span class="why own-dir">{whyOf(r) || words.noNext}</span>
+    {#if work}<span class="rs p-work">{#if r.work.agent}<AgentFace agent={r.work.agent} run="" live={busy.has(r.name) ? 'working' : 'stopped'} size="xs" />{/if}{work}</span>{/if}
+  </span>
+  <span class="p-mini">
+    {#if s}<svg class="trail" data-stale={r.number.kind === 'kpi' && r.number.stale ? '' : undefined} viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true"><path d={s.area} class="sp-area" /><path d={s.line} class="sp-line" /></svg>{:else if r.number.kind === 'kpi'}<span class="rs num">{r.number.figure}</span>{/if}
+  </span>
+  <span class="p-end">{@render pinButton(r.href, r.name, r.key)}<span class="chev" aria-hidden="true"><Icon name="chevron" size="s" /></span></span>
 {/snippet}
 
 {#snippet shelfRow(p: Parked)}
-    <ProjectWell mark={p.mark} name={p.name} hue={p.hue} picture={p.picture} row={p.key} change={changeOf(p.key, p.name, p.mark, p.hue, p.picture)} />
-    <div class="l-words">
-      <a class="c-name own-dir" href={at(p.href)} {@attach renames(p.href)}>{p.name}</a>
-      {#if p.due}<p class="small l-next" data-warn="">{p.due}</p>{/if}
-    </div>
-    {@render pinButton(p.href, p.name)}
+  <ProjectWell mark={p.mark} name={p.name} hue={p.hue} picture={p.picture} row={p.key} change={changeOf(p.key, p.name, p.mark, p.hue, p.picture)} />
+  <span class="p-id">
+    <a class="p-name own-dir" href={at(p.href)} {@attach renames(p.href)}>{p.name}</a>
+    {#if p.due}<span class="rs" data-warn="">{p.due}</span>{/if}
+  </span>
+  <span class="p-end">{@render pinButton(p.href, p.name)}<span class="chev" aria-hidden="true"><Icon name="chevron" size="s" /></span></span>
 {/snippet}
 
 {#if board}
   {@const b = board}
-  <!-- THE BAR IS THE TOTAL'S: a month too old to be added (`left`) is said in the list and has no part of the bar. -->
-  {@const earnTotal = b.earning.lines.filter((l) => !l.left).reduce((s, l) => s + l.minor, 0)}
-  {@const hasSide = b.week.late.count + b.week.due.count + b.week.quiet.count + b.week.renewals.count > 0 || Boolean(b.earning.total)}
   <div class="projects-board">
     <h2 class="sr-only own-dir">{b.headline}</h2>
 
     {#if views.length > 1 || showHint}
       <div class="b-bar">
         {#if views.length > 1}
-          <Segmented role="group" aria-label={words.views} full>
+          <Segmented role="group" aria-label={words.views}>
             {#each views as v (v.id)}
               <button type="button" class="segment" data-on={view === v.id ? '' : undefined} aria-pressed={view === v.id} onclick={() => (picked = v.id)}>{v.label} <span class="num seg-n">{v.n}</span></button>
             {/each}
           </Segmented>
         {/if}
-        {#if showHint}<p class="b-pinhint small"><Icon name="pin" size="s" />{pinWords.hint}</p>{/if}
+        {#if showHint}<p class="b-pinhint rs"><Icon name="pin" size="s" />{pinWords.hint}</p>{/if}
       </div>
     {/if}
 
-    <div class="b-body" data-side={hasSide && view === 'play' ? '' : undefined}>
-      <div class="b-main">
-        {#if view === 'play'}
-          {#each sections as sec (sec.id)}
-            <section class="b-sec" aria-labelledby="sec-{sec.id}">
-              <h3 class="b-sec-head" id="sec-{sec.id}" data-tone={sec.id}>{sectionName(sec)} <span class="num">{sec.rows.length}</span>{#if sec.id === 'quiet'}<span class="small b-sec-note">{words.quietNote}</span>{/if}</h3>
-              {#if sec.id === 'quiet'}
-                <ul class="lines">
-                  {#each sec.rows as r (r.key)}
-                    <li class="line" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)} in:arrive out:depart animate:flip={springy()}>{@render quietRow(r)}</li>
-                  {/each}
-                </ul>
-              {:else}
-                <ul class="cards">
-                  {#each sec.rows as r (r.key)}
-                    <li class="card" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)} in:arrive out:depart animate:flip={springy()}>{@render card(r)}</li>
-                  {/each}
-                </ul>
-              {/if}
-            </section>
-          {/each}
-        {:else}
-          <!-- WITH NOTHING ELSE TO SWITCH TO THE SWITCH IS NOT DRAWN, so the list says what it is itself. -->
-          {#if views.length === 1}<h3 class="b-sec-head">{views[0]!.label} <span class="num">{views[0]!.n}</span></h3>{/if}
-          <ul class="lines">
-            {#each view === 'parked' ? b.parked : b.closed as p (p.href)}
-              <li class="line" style={slotStyle(p.hue)} in:arrive out:depart animate:flip={springy()}>{@render shelfRow(p)}</li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-
-      {#if view === 'play' && hasSide}
-        <aside class="b-side" aria-label={words.side}>
-          {#if b.week.late.count > 0}{@render tile(words.late, 'clock', 'late', b.week.late, b.acts.late?.href ?? null)}{/if}
-          {#if b.week.due.count > 0}{@render tile(words.week, 'calendar', 'plain', b.week.due, null)}{/if}
-          {#if b.week.quiet.count > 0}{@render tile(words.numbers, 'activity', 'warn', b.week.quiet, b.acts.feed?.href ?? null)}{/if}
-          {#if b.week.renewals.count > 0}{@render tile(words.renewals, 'globe', 'plain', b.week.renewals, null)}{/if}
-          {#if b.earning.total}
-            <section class="tile" aria-label={`${b.said.earning}, a month`}>
-              <header class="t-head"><IconWell name="coins" size="m" /><h3 class="t-title">{b.said.earning}, a month</h3></header>
-              <p class="e-total num">{b.earning.total}</p>
-              {#if b.earning.year}<p class="small">{b.earning.year}</p>{/if}
-              <div class="e-stack" aria-hidden="true">
-                {#each b.earning.lines.filter((l) => !l.left) as l (l.name)}<i style={slotStyle(l.hue)} style:inline-size={share(l.minor, earnTotal)}></i>{/each}
-              </div>
-              <ul class="kv">
-                {#each b.earning.lines as l (l.name)}
-                  <li>
-                    <a class="kv-k" href={at(l.href)}><span class="sw" style={slotStyle(l.hue)}></span><span class="kv-name own-dir">{l.name}</span></a>
-                    <span class="kv-v num">{l.said}</span>
-                    {#if l.status}<span class="small kv-status" data-warn={l.warn ? '' : undefined}>{l.status}</span>{/if}
-                  </li>
+    <section class="tile b-main" aria-label={words.views}>
+      {#if view === 'play'}
+        {#each b.groups as g (g.id)}
+          {#if g.id === 'quiet'}
+            <!-- THE QUIET ONES FOLDED, a press away: nothing happened to them this week, so they say least. -->
+            <details class="b-quiet">
+              <summary class="b-sec-head grp"><Icon name="chevron" size="s" />Others still marked {g.name.replace(/, quiet$/u, '')}, {g.rows.length}</summary>
+              <ul class="prows">
+                {#each g.rows as r (r.key)}
+                  <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)}>{@render prow(r)}</li>
                 {/each}
               </ul>
-              {#if b.earning.also}<p class="small">{b.earning.also}</p>{/if}
-            </section>
+            </details>
+          {:else}
+            <h3 class="b-sec-head grp"><Icon name={g.id === 'earning' ? 'money' : 'activity'} size="s" />{g.name}</h3>
+            <ul class="prows">
+              {#each g.rows as r (r.key)}
+                <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)} in:arrive out:depart animate:flip={springy()}>{@render prow(r)}</li>
+              {/each}
+            </ul>
           {/if}
-        </aside>
+        {/each}
+      {:else}
+        <!-- WITH NOTHING ELSE TO SWITCH TO THE SWITCH IS NOT DRAWN, so the list says what it is itself. -->
+        {#if views.length === 1}<h3 class="b-sec-head grp">{views[0]!.label}</h3>{/if}
+        <ul class="prows">
+          {#each view === 'parked' ? b.parked : b.closed as p (p.href)}
+            <li class="prow shelf" style={slotStyle(p.hue)} in:arrive out:depart animate:flip={springy()}>{@render shelfRow(p)}</li>
+          {/each}
+        </ul>
       {/if}
-    </div>
+    </section>
+    {#if view === 'play'}<p class="b-foot rs"><Icon name="activity" size="s" />{words.foot}</p>{/if}
   </div>
 {:else if !failed}
   <!-- `data-board-reading`: what stands under the board on the page waits unseen until it lands (`BlockSlot.svelte`). -->
@@ -282,24 +210,13 @@
 
 <ItemMenu label={menuRow?.name ?? ''} bind:at={point} href={menuRow?.href} />
 
-{#snippet tile(title: string, icon: 'clock' | 'calendar' | 'activity' | 'globe', tone: 'late' | 'warn' | 'plain', t: Board['week']['late'], moreHref: string | null)}
-  <section class="tile" aria-label={title} data-tone={tone}>
-    <header class="t-head"><IconWell name={icon} size="m" /><h3 class="t-title">{title} <span class="t-n num">{t.count}</span></h3></header>
-    <ul class="wk-lines">
-      {#each t.lines as l, n (n)}
-        <li>{#if l.day}<b class="num">{l.day}</b>{/if}<a class="own-dir" href={at(l.href)}><span class="strong">{l.project}</span> · {l.text}</a></li>
-      {/each}
-    </ul>
-    {#if t.more > 0}{#if moreHref}<a class="small wk-more" href={at(moreHref)}>{words.more(t.more)}</a>{:else}<p class="small wk-more">{words.more(t.more)}</p>{/if}{/if}
-  </section>
-{/snippet}
-
 <style>
   .b-reading {
     display: contents;
   }
 
   .projects-board {
+    container: projects / inline-size;
     display: grid;
     gap: var(--tile-gap);
     min-inline-size: 0;
@@ -329,297 +246,263 @@
     font-weight: var(--fw-regular);
   }
 
-  /* ── the page's two columns: the projects, and beside them on a desk what falls due ── */
-  .b-body,
-  .b-main,
-  .b-side {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--tile-gap);
-    align-content: start;
-    min-inline-size: 0;
-  }
-
-  .b-main {
-    gap: var(--sp-5);
-  }
-
-  @container (width >= 940px) {
-    .b-body[data-side] {
-      grid-template-columns: minmax(0, 1fr) 320px;
-      align-items: start;
-    }
-  }
-
   .b-pinhint {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    margin: 0;
+  }
+
+  /* ── the one tile ── */
+  .tile {
+    min-inline-size: 0;
+    padding: 20px;
+    border-radius: var(--r-tile);
+    background: var(--tile);
+    box-shadow: var(--card);
+  }
+
+  .grp {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
-  }
-
-  .b-sec {
-    display: grid;
-    gap: var(--sp-3);
-    min-inline-size: 0;
-  }
-
-  .b-sec-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--sp-2);
-    margin: 0;
-    color: var(--ink);
-    font-size: var(--fs-row);
-    font-weight: var(--fw-semi);
-    line-height: var(--lead-row);
-  }
-
-  .b-sec-head .num {
+    gap: 6px;
+    margin: 14px 0 4px;
     color: var(--ink-3);
-    font-weight: var(--fw-regular);
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semi);
+    line-height: 1.4;
   }
 
-  .b-sec-head[data-tone='needs'] .num {
-    color: var(--red);
-    font-weight: var(--fw-medium);
+  .b-main > .grp:first-child,
+  .b-main > .b-quiet:first-child > .grp {
+    margin-block-start: 0;
   }
 
-  .b-sec-note {
-    font-weight: var(--fw-regular);
+  .b-quiet {
+    margin-block-start: 10px;
   }
 
-  /* ── a project as a card: the whole card opens it, the pin keeps its own press ── */
-  .cards,
-  .lines,
-  .kv,
-  .wk-lines {
-    margin: 0;
+  .b-quiet > summary {
+    list-style: none;
+    cursor: pointer;
+    border-radius: var(--r-xs);
+  }
+
+  .b-quiet > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .b-quiet > summary :global(svg) {
+    transition: transform var(--d-press, 0.12s) ease;
+  }
+
+  .b-quiet[open] > summary :global(svg) {
+    transform: rotate(90deg);
+  }
+
+  .prows {
+    display: grid;
+    gap: 0;
+    margin: 0 -10px;
     padding: 0;
     list-style: none;
   }
 
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
-    gap: var(--tile-gap);
-  }
-
-  .card {
+  /* A ROW: 28 for the mark, the name over its lane, the word, what it needs, its chart, and the way in. On a phone the
+     chart and the way in go, and what it needs takes the row's width under the name. */
+  .prow {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-    min-inline-size: 0;
-    box-sizing: border-box;
-    padding: var(--tile-pad);
-    border-radius: var(--r-tile);
-    background: var(--tile);
-    box-shadow: var(--shadow-card);
-    color: var(--ink);
-    transition:
-      background-color var(--d-state) var(--ease-standard),
-      box-shadow var(--d-state) var(--ease-standard);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .card:hover {
-      background: color-mix(in oklab, var(--ph) var(--wash-hover), var(--tile));
-      box-shadow: var(--shadow-card-hover);
-    }
-  }
-
-  .card:has(.c-name:focus-visible) {
-    outline: 2px solid var(--focus, var(--ink));
-    outline-offset: 2px;
-  }
-
-  .c-head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-inline-size: 0;
-  }
-
-  .c-id {
     display: grid;
-    flex: 1;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .prow > :global(:first-child) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .p-id {
+    display: grid;
     min-inline-size: 0;
   }
 
-  .c-name {
+  .p-name {
     overflow: hidden;
     color: var(--ink);
-    font-size: var(--fs-row);
-    font-weight: var(--fw-semi);
-    line-height: var(--lead-row);
+    font-size: 14px;
+    font-weight: var(--fw-medium);
+    line-height: 1.35;
     text-decoration: none;
     text-overflow: ellipsis;
     white-space: nowrap;
-    outline: none;
   }
 
-  /* THE NAME IS THE LINK, AND IT REACHES THE WHOLE CARD OR ROW. The pin stands over it. */
-  .c-name::after {
+  /* THE NAME'S PRESS COVERS THE ROW. */
+  .p-name::after {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
   }
 
-  /* HOW IT IS GOING, ONLY WHEN IT IS NOT ON TRACK: a dot and the word (as `ProjectCard` says it). */
-  .c-health {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    color: var(--warn);
-    font-weight: var(--fw-medium);
-  }
-
-  .c-health[data-tone='off'] {
-    color: var(--red);
-  }
-
-  .c-next {
-    display: grid;
-    gap: var(--sp-1);
-  }
-
-  .c-step {
-    margin: 0;
-    color: var(--ink);
-    font-size: var(--fs-body);
-    line-height: calc(20px * var(--type, 1));
-    text-wrap: pretty;
-  }
-
-  .c-step[data-none] {
-    color: var(--ink-3);
-  }
-
-  /* WHAT IT IS WAITING ON: a dot and the words, never a pill (as `ProjectCard`'s "3 late"). */
-  .state {
-    display: flex;
-    align-items: center;
-    gap: calc(6px * var(--dense, 1));
-    margin: 0;
+  .rs {
     color: var(--ink-3);
     font-size: var(--fs-meta);
-    line-height: var(--lead-meta);
+    line-height: 1.4;
   }
 
-  .state :global(.icon) {
-    flex: none;
-    color: var(--ink-3);
-  }
-
-  .state[data-tone='late'] {
-    color: var(--red);
-    font-weight: var(--fw-medium);
-  }
-
-  .state[data-tone='warn'] {
+  .rs[data-warn] {
     color: var(--warn);
   }
 
-  .dot {
+  .p-health {
+    display: grid;
+    justify-items: end;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .hw {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ink-3);
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-medium);
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .hw i {
     flex: none;
     inline-size: 7px;
     block-size: 7px;
-    border-radius: var(--r-round);
+    border-radius: 50%;
     background: currentColor;
   }
 
-  .c-num {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--sp-3);
-    min-inline-size: 0;
+  .hw[data-tone='good'] {
+    color: var(--good);
   }
 
-  .n-words {
-    display: grid;
-    min-inline-size: 0;
+  .hw[data-tone='bad'] {
+    color: var(--red);
   }
 
-  .n-fig {
-    color: var(--ink);
-    font-size: var(--fs-figure);
-    font-weight: var(--fw-semi);
-    letter-spacing: -0.01em;
-    line-height: var(--lead-figure);
+  .hw[data-tone='warn'] {
+    color: var(--warn);
   }
 
-  .n-fig[data-stale] {
+  .hw[data-tone='info'] {
+    color: var(--info);
+  }
+
+  .age {
     color: var(--ink-3);
+    font-size: 12px;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .age[data-tone='late'] {
+    color: var(--red);
+  }
+
+  .age[data-tone='warn'] {
+    color: var(--warn);
+  }
+
+  .p-why {
+    display: grid;
+    grid-column: 2 / -1;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  /* TWO LINES AT MOST: the row says what it needs, the page says the rest. */
+  .why {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    color: var(--ink-2);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .p-work {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .p-mini,
+  .p-end {
+    display: none;
   }
 
   .trail {
-    flex: none;
+    display: block;
+    inline-size: 100%;
+    block-size: 24px;
+    overflow: visible;
   }
 
   .sp-line {
     fill: none;
-    stroke: var(--ph);
+    stroke: var(--info);
     stroke-width: 1.5;
     stroke-linejoin: round;
     stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
   }
 
   .sp-area {
-    fill: color-mix(in oklab, var(--ph) 12%, transparent);
-  }
-
-  .sp-end {
-    fill: var(--ph-fill, var(--ph));
+    fill: color-mix(in srgb, var(--info) 12%, transparent);
   }
 
   .trail[data-stale] .sp-line {
     stroke: var(--ink-3);
   }
 
-  .trail[data-stale] .sp-end {
-    fill: var(--ink-3);
-  }
-
   .trail[data-stale] .sp-area {
-    fill: color-mix(in oklab, var(--ink-3) 10%, transparent);
+    fill: color-mix(in srgb, var(--ink-3) 12%, transparent);
   }
 
-  /* THE FOOT HOLDS ITS OWN AIR, 12 over its rule and 12 under (`ProjectCard`'s `pc-foot`), pinned to the card's end. */
-  .c-foot {
+  .chev {
+    display: inline-flex;
+    color: var(--ink-3);
+  }
+
+  .b-foot {
     display: flex;
     align-items: center;
-    gap: var(--sp-2);
-    min-inline-size: 0;
-    margin-block-start: auto;
-    padding-block-start: var(--sp-3);
-    border-block-start: 1px solid var(--sep);
+    gap: 8px;
+    margin: 0;
   }
 
   /* ── the pin ── */
   .pin {
     position: relative;
     z-index: 1;
-    display: inline-flex;
+    display: inline-grid;
     flex: none;
-    align-items: center;
-    gap: var(--sp-1);
-    min-block-size: 28px;
-    padding: 0 var(--sp-2);
+    place-items: center;
+    inline-size: 28px;
+    block-size: 28px;
     border: 0;
-    border-radius: var(--r-ctl);
+    border-radius: 50%;
     background: none;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: var(--fs-meta);
-    font-weight: var(--fw-medium);
+    color: var(--ink-3);
     cursor: pointer;
   }
 
   .pin[aria-pressed='true'] {
-    background: var(--chosen);
     color: var(--ink);
   }
 
@@ -628,279 +511,46 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .pin:not([aria-pressed='true']):hover {
+    .prow:hover {
       background: var(--row-wash);
+    }
+
+    .pin:hover {
+      background: var(--soft-fill);
       color: var(--ink);
     }
   }
 
-  /* ── a project as a row: Quiet, Parked and Finished, one tile, a wash under the pointer and no rules ── */
-  .lines {
-    display: grid;
-    gap: var(--sp-0);
-    padding: var(--sp-2);
-    border-radius: var(--r-tile);
-    background: var(--tile);
-    box-shadow: var(--shadow-card);
-  }
-
-  .line {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-inline-size: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--r-ctl);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .line:hover {
-      background: var(--row-wash);
-    }
-  }
-
-  .line:has(.c-name:focus-visible) {
-    outline: 2px solid var(--focus, var(--ink));
-    outline-offset: -2px;
-  }
-
-  .l-words {
-    display: grid;
-    flex: 1;
-    min-inline-size: 0;
-  }
-
-  .l-next {
-    overflow: hidden;
-    margin: 0;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .l-state {
-    flex: none;
-  }
-
-  .l-num {
-    flex: none;
-    font-size: var(--fs-body);
-    font-weight: var(--fw-semi);
-  }
-
-  @media (width < 640px) {
-    .l-state {
-      display: none;
-    }
-  }
-
-  /* ── the tiles beside them ── */
-  .tile {
-    display: grid;
-    gap: var(--sp-3);
-    min-inline-size: 0;
-    padding: var(--tile-pad);
-    border-radius: var(--r-tile);
-    background: var(--tile);
-    box-shadow: var(--shadow-card);
-    color: var(--ink);
-  }
-
-  .t-head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    min-block-size: var(--well, 28px);
-  }
-
-  .t-title {
-    min-inline-size: 0;
-    margin: 0;
-    color: var(--ink);
-    font-size: var(--fs-body);
-    font-weight: var(--fw-semi);
-    line-height: calc(22px * var(--type, 1));
-  }
-
-  .t-n {
-    margin-inline-start: 2px;
-    color: var(--ink-3);
-    font-weight: var(--fw-regular);
-  }
-
-  .tile[data-tone='late'] .t-n {
-    color: var(--red);
-    font-weight: var(--fw-medium);
-  }
-
-  .tile[data-tone='warn'] .t-n {
-    color: var(--warn);
-    font-weight: var(--fw-medium);
-  }
-
-  .small {
-    margin: 0;
-    color: var(--ink-3);
-    font-size: var(--fs-meta);
-    line-height: var(--lead-meta);
-  }
-
-  .small[data-warn] {
-    color: var(--warn);
-  }
-
-  .muted {
-    color: var(--ink-3);
-  }
-
-  .num {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .wk-lines {
-    display: grid;
-    gap: var(--sp-2);
-    font-size: var(--fs-meta);
-    line-height: var(--lead-meta);
-  }
-
-  .wk-lines li {
-    display: flex;
-    gap: var(--sp-2);
-    min-inline-size: 0;
-  }
-
-  .wk-lines b {
-    flex: none;
-    inline-size: 50px;
-    color: var(--ink-3);
-    font-weight: var(--fw-medium);
-  }
-
-  .wk-lines a {
-    display: -webkit-box;
-    overflow: hidden;
-    min-inline-size: 0;
-    color: var(--ink-2);
-    text-decoration: none;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-  }
-
-  .wk-lines a:hover {
-    color: var(--ink);
-    text-decoration: underline;
-  }
-
-  a.wk-more {
-    text-decoration: none;
-  }
-
-  a.wk-more:hover {
-    color: var(--ink);
-    text-decoration: underline;
-  }
-
-  .strong {
-    color: var(--ink);
-    font-weight: var(--fw-semi);
-  }
-
-  /* ── earning ── */
-  .e-total {
-    margin: 0;
-    font-size: var(--fs-page);
-    font-weight: var(--fw-semi);
-    letter-spacing: -0.02em;
-    line-height: var(--lead-page);
-  }
-
-  .e-total + .small {
-    margin-block-start: calc(-1 * var(--sp-2));
-  }
-
-  .e-stack {
-    display: flex;
-    gap: 2px;
-    block-size: 8px;
-    overflow: hidden;
-    border-radius: 4px;
-  }
-
-  .e-stack i,
-  .sw {
-    background: var(--ph-fill, var(--ph));
-  }
-
-  .e-stack i {
-    display: block;
-  }
-
-  .kv {
-    display: grid;
-    gap: var(--sp-3);
-  }
-
-  .kv li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 var(--sp-2);
-    align-items: baseline;
-  }
-
-  .kv-k {
-    display: flex;
-    align-items: baseline;
-    gap: var(--sp-2);
-    min-inline-size: 0;
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .kv-k:hover .kv-name {
-    text-decoration: underline;
-  }
-
-  .kv-status {
-    grid-column: 1 / -1;
-    padding-inline-start: calc(8px + var(--sp-2));
-  }
-
-  .sw {
-    display: inline-block;
-    flex: none;
-    inline-size: 8px;
-    block-size: 8px;
-    border-radius: 2px;
-  }
-
-  .kv-v {
-    font-weight: var(--fw-semi);
-    white-space: nowrap;
-  }
-
-  /* UNDER A THUMB EACH LINE IS A 44 ROW (mobile pass, 2 Nov): the whole row is the target, day and all. */
-  @media (pointer: coarse) {
-    .wk-lines {
-      gap: 0;
+  @container projects (min-width: 640px) {
+    .prow {
+      grid-template-columns: 36px minmax(0, 190px) 120px minmax(0, 1fr) 120px auto;
+      gap: 12px;
     }
 
-    .wk-lines li {
-      position: relative;
+    .prow.shelf {
+      grid-template-columns: 36px minmax(0, 1fr) auto;
+    }
+
+    .p-health {
+      justify-items: start;
+    }
+
+    .p-why {
+      grid-column: auto;
+    }
+
+    .p-mini,
+    .p-end {
+      display: flex;
       align-items: center;
-      min-block-size: var(--tap);
     }
 
-    .wk-lines a::before {
-      content: '';
-      position: absolute;
-      inset: 0;
+    .p-mini {
+      justify-content: flex-end;
     }
 
-    .kv-k {
-      min-block-size: var(--tap);
-      align-items: center;
+    .p-end {
+      gap: 2px;
     }
   }
 </style>
