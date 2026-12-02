@@ -6,9 +6,10 @@
   `face.ts`), and the well is the slot's tint with the mark in the slot's colour, each pair solved to 4.5:1 in light
   and dark. A project with no hue is the neutral slot.
 
-  THE MARK IS `markOf`'s: the glyph the row names when it may be one, else the first letter of the project's name. ITS
-  PICTURE, its logo, where it holds one, is drawn in place of either (`IconWell`), and what this tab just wrote to it
-  first (`pictureNow`); `change` makes it the picture changer's button where the reader may write the project.
+  THE MARK IS `markOf`'s: the glyph the row names when it may be one, else the first letter of the project's name. A
+  PROJECT IS DRAWN BY ITS ICON (his word of 2 December), so its picture, a logo it holds, is drawn only in place of a
+  letter, never over a glyph; what this tab just wrote to it comes first (`pictureNow`). `change` makes it the picture
+  changer's button where the reader may write the project.
   Decoration: the name is always written beside it, so it is hidden from a screen reader.
 -->
 <script lang="ts">
@@ -43,7 +44,7 @@
   const said = $derived(markOf(mark, name));
   const glyph = $derived(said !== null && said.length > 1 && isGlyph(said) ? (said as IconName) : undefined);
   const letter = $derived(glyph === undefined && said ? said : undefined);
-  const drawn = $derived(row ? pictureNow(row, picture) : picture);
+  const drawn = $derived(row ? pictureNow(row, picture, mark) : glyph === undefined ? picture : null);
 </script>
 
 <IconWell name={glyph} {letter} size={size === 's' ? 'card' : 'xl'} slot={slotOf(hue)} picture={drawn} {change} />

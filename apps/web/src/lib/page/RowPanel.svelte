@@ -81,7 +81,7 @@
   /* ITS PICTURE, where its list keeps one: what the row holds, and what this tab just wrote to it first. */
   const pictureField = $derived(row ? pictureFieldOf(row.register) : null);
   const pictureHeld = $derived(entry && pictureField !== null ? pictureOf(entry.fields[pictureField]) : null);
-  const pictureDrawn = $derived(row ? pictureNow(keyOf(row), pictureHeld) : null);
+  const pictureDrawn = $derived(row ? pictureNow(keyOf(row), pictureHeld, markHeld) : null);
   /* A PICTURE THAT WOULD NOT LOAD gives the mark back. */
   let pictureFailed = $state<string | null>(null);
 

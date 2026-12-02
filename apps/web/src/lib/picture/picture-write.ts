@@ -17,10 +17,12 @@ import { copy } from '../copy.ts';
 import { run } from '../data/optimistic.svelte.ts';
 import { reread } from '../data/live.svelte.ts';
 import type { FileValue } from '../record/field-draft.ts';
-import { markFieldOf } from '../page/mark-pick.ts';
-import { pictureFieldOf, rowKey, type PictureTarget } from './picture.ts';
+import { rowKey, type PictureTarget } from './picture.ts';
+import { glyphPatch, picturePatch } from './picture-patch.ts';
 import { dropPicture, faceWritten, holdPicture, pictureByName } from './pictures.svelte.ts';
 import { PICTURE_WORDS } from './words.ts';
+
+export { glyphPatch, picturePatch };
 
 /** The most one picture may be, the file door's own (`apps/worker/src/files.ts` `FILE_MOST`). */
 export const PICTURE_MOST = 2_097_152;
@@ -46,23 +48,6 @@ export async function sendPicture(blob: Blob, base: string = apiBase()): Promise
     return { ok: false, fix: typeof said?.refusal?.fix === 'string' ? said.refusal.fix : copy.recordNotReached };
   const ext = said.mime === 'image/webp' ? 'webp' : said.mime === 'image/png' ? 'png' : said.mime === 'image/jpeg' ? 'jpg' : said.mime.replace(/^image\//u, '');
   return { ok: true, file: { sha256: said.sha256, mime: said.mime, bytes: said.bytes, name: `picture.${ext}` } };
-}
-
-/** The patch that sets a row's picture to `file`, or takes it off for `null`; `null` where its list keeps no picture. */
-export function picturePatch(register: string, file: FileValue | null): Record<string, unknown> | null {
-  const field = pictureFieldOf(register);
-  return field === null ? null : { [field]: file };
-}
-
-/**
- * The patch that changes what a row is drawn by to a glyph: the mark set to `glyph` (or taken off for `null`), and a
- * picture it holds taken off with it, since a picture is drawn over any glyph. `null` where its list keeps no mark.
- */
-export function glyphPatch(target: PictureTarget, glyph: string | null): Record<string, unknown> | null {
-  const mark = markFieldOf(target.register);
-  if (mark === null) return null;
-  const picture = pictureFieldOf(target.register);
-  return { [mark]: glyph, ...(picture !== null && target.picture !== null ? { [picture]: null } : {}) };
 }
 
 /**

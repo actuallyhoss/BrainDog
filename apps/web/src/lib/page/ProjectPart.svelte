@@ -54,7 +54,7 @@
      the project by hovering on the profile picture"): hovered it shows a camera, and a press opens the changer. */
   const changing = $derived.by((): PictureTarget | null => {
     if (!hold.read || hold.register === '' || hold.seq <= 0 || !may(page.data as unknown as Shell, 'write', hold.register)) return null;
-    return { register: hold.register, seq: hold.seq, ...(typeof hold.version === 'number' ? { version: hold.version } : {}), name: hold.name, round: false, picture: hold.picture, mark: hold.mark, hue: hold.hue };
+    return { register: hold.register, seq: hold.seq, ...(typeof hold.version === 'number' ? { version: hold.version } : {}), name: hold.name, round: false, picture: hold.picture, mark: hold.mark, hue: hold.hue, about: ((a) => (typeof a === 'string' ? a : undefined))(hold.read.fields.about) };
   });
 
   /* WHO WROTE THE LINE, on hover: the model, from this project's figures. */

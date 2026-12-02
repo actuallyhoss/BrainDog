@@ -528,7 +528,7 @@
 {#snippet mark(p: SideProject)}
   {@const m = markFor(p)}
   <!-- ITS PICTURE, its logo, where it holds one (`pictureNow`: what this tab just wrote first), else its glyph or letter. -->
-  {@const pic = pictureNow(p.key, p.picture ?? null)}
+  {@const pic = pictureNow(p.key, p.picture ?? null, p.mark)}
   <span class="s-pm" style={slotStyle(p.hue)} data-picture={pic ? '' : undefined} aria-hidden="true"
     >{#if pic}<img class="s-pic" src={pictureSrc(pic)} alt="" width="20" height="20" loading="lazy" decoding="async" />{:else if m.glyph}<Icon name={m.glyph} size="s" />{:else}{m.letter}{/if}</span
   >

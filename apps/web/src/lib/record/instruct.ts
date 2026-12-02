@@ -132,7 +132,7 @@ export type RunKnown = { agent: string | null; project: string | null; branch: s
  * picture, its logo, by hash where it holds one (`pictureOfRow`), which the sidebar draws it by and so does every row
  * of the Agents page that names it.
  */
-export type Project = { key: string; name: string; hue: number | null; picture?: string | null };
+export type Project = { key: string; name: string; hue: number | null; picture?: string | null; mark?: string | null };
 
 /** The machines and Claude Code profiles the composer may offer, by name (`Places` in `methods/instructions.ts`). */
 export type Places = {
@@ -949,7 +949,8 @@ export function control(base: string, io?: Fetch) {
           const titled = REGISTERS[register]?.title;
           const name = [titled ? row.fields[titled] : undefined, row.fields.name, row.fields.title].find((v): v is string => typeof v === 'string' && v.trim() !== '');
           if (!name) continue;
-          out.set(`${register}#${String(row.seq)}`, { key: `${register}#${String(row.seq)}`, name, hue: typeof row.fields.hue === 'number' ? row.fields.hue : null, picture: pictureOfRow(register, row.fields) });
+          const mark = REGISTERS[register]?.identity?.mark;
+          out.set(`${register}#${String(row.seq)}`, { key: `${register}#${String(row.seq)}`, name, hue: typeof row.fields.hue === 'number' ? row.fields.hue : null, picture: pictureOfRow(register, row.fields), mark: mark && typeof row.fields[mark] === 'string' ? (row.fields[mark] as string) : null });
         }
       }
       return new Map([...out.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name)));

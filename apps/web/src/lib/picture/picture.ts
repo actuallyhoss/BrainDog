@@ -14,8 +14,11 @@
  * PURE, beside `Face.svelte` and `IconWell.svelte`, so what they decide is read without mounting them.
  */
 
+import { markOf } from 'braindog-render';
+
 import { apiBase } from '../at.ts';
 import { REGISTERS } from '../record/held.ts';
+import { isGlyph, type IconName } from '../ui/icons.ts';
 
 /** The hash a file is named by: sixty-four lower-case hex characters, the test `coerce.ts` applies. */
 const SHA256 = /^[0-9a-f]{64}$/u;
@@ -40,8 +43,47 @@ export function pictureFieldOf(register: string): string | null {
 /** Whether a list's rows are drawn round: people are, by their list's `meets:`; a project or an organisation is square. */
 export const roundOf = (register: string): boolean => REGISTERS[register]?.meets !== undefined;
 
-/** The picture a row is drawn by, from its own fields, where its list names one and the row holds it. */
+/**
+ * Whether a list's rows are projects: `things`, or the list that declares `scopes:`, the one runs are placed in. A
+ * PROJECT IS DRAWN BY ITS ICON (his word of 2 December: fitting icons rather than uploaded logos), so where its mark
+ * draws a glyph its picture is not drawn (`pictureOfRow`, `pictureNow`). People and organisations keep their faces and
+ * logos.
+ */
+export const projectList = (register: string): boolean => register === 'things' || (REGISTERS[register] as { scopes?: unknown } | undefined)?.scopes !== undefined;
+
+/** The glyph a mark draws, a name of the set or the library (or one whose shard is still coming), else `undefined`. */
+export function glyphOf(mark: unknown): IconName | undefined {
+  if (typeof mark !== 'string' || mark.trim().length < 2) return undefined;
+  const said = markOf(mark, '');
+  return said !== null && said.length > 1 && isGlyph(said) ? said : undefined;
+}
+
+/** Whether a mark draws a glyph rather than a letter. */
+export const drawsGlyph = (mark: unknown): boolean => glyphOf(mark) !== undefined;
+
+/** The field a list keeps its rows' marks in, its declared `identity.mark`, or `null`. */
+const markFieldIn = (register: string): string | null => {
+  const field = (REGISTERS[register]?.identity as { mark?: unknown } | undefined)?.mark;
+  return typeof field === 'string' && field !== '' ? field : null;
+};
+
+/** Whether a row is a project wearing an icon, so its picture, if it holds one, is not what it is drawn by. */
+export function wearsIcon(register: string, fields: Readonly<Record<string, unknown>>): boolean {
+  if (!projectList(register)) return false;
+  const mark = markFieldIn(register);
+  return mark !== null && drawsGlyph(fields[mark]);
+}
+
+/**
+ * The picture a row is drawn by, from its own fields, where its list names one and the row holds it: never a project's
+ * that wears an icon (`wearsIcon`). `pictureHeldBy` is the one it holds either way, for the changer that takes it off.
+ */
 export function pictureOfRow(register: string, fields: Readonly<Record<string, unknown>>): string | null {
+  return wearsIcon(register, fields) ? null : pictureHeldBy(register, fields);
+}
+
+/** The picture a row holds, drawn or not. */
+export function pictureHeldBy(register: string, fields: Readonly<Record<string, unknown>>): string | null {
   const field = pictureFieldOf(register);
   return field === null ? null : pictureOf(fields[field]);
 }
@@ -71,6 +113,8 @@ export type PictureTarget = {
   mark?: string | null | undefined;
   /** Its hue, which its mark and an empty well are drawn in. */
   hue?: number | null | undefined;
+  /** What it is, in a line, where the screen knows: the changer's suggested icons read it beside the name. */
+  about?: string | undefined;
   /**
    * The screen's own write, where it has one with its own drawing and Undo (`RowPanel`'s `host.write`): answers whether
    * anything was sent. Absent, the changer writes the row itself (`picture-write.ts`).

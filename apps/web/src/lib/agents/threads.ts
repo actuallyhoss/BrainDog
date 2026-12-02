@@ -78,7 +78,7 @@ export type ThreadCard = {
   who: string;
   /** Who has it alone, "Claude", and the project it is on with its picture, which the row draws before its name. */
   by: string;
-  project: { key: string; name: string; picture: string | null } | null;
+  project: { key: string; name: string; picture: string | null; mark?: string | null; hue?: number | null } | null;
   /** The agent kind, for its mark. */
   agent: string | null;
   /** One plain line of where it stands: "Claude took it 23:03", "Claude asks you", "Done 23:14". */
@@ -184,7 +184,7 @@ export function threadCardOf(g: ThreadGroup, ctx: CardContext): ThreadCard {
     title: oneLine(g.first.said),
     who,
     by,
-    project: on ? { key: on.key, name: on.name, picture: on.picture ?? null } : null,
+    project: on ? { key: on.key, name: on.name, picture: on.picture ?? null, mark: on.mark ?? null, hue: on.hue } : null,
     agent: kind,
     status,
     tone,

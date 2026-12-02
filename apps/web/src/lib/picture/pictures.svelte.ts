@@ -23,7 +23,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { timelineTitle } from 'braindog-render';
 
 import { REGISTERS } from '../record/held.ts';
-import { pictureFieldOf, pictureOf } from './picture.ts';
+import { drawsGlyph, pictureFieldOf, pictureOf, projectList } from './picture.ts';
 
 /** How long a picture written here outranks what a screen's own read says. */
 export const HELD_MS = 30_000;
@@ -32,9 +32,15 @@ export const HELD_MS = 30_000;
 const NOW = new SvelteMap<string, string | null>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** The picture a row is drawn by: what this tab just wrote to it, else what the screen's read holds. */
-export function pictureNow(row: string, held: string | null | undefined): string | null {
-  return NOW.has(row) ? (NOW.get(row) ?? null) : (held ?? null);
+/**
+ * The picture a row is drawn by: what this tab just wrote to it, else what the screen's read holds. Handed the row's
+ * `mark`, a project that wears an icon is drawn by it, not by a picture it holds (`wearsIcon` in `picture.ts`); what
+ * this tab just wrote still comes first, since a picture chosen for a project takes its icon off.
+ */
+export function pictureNow(row: string, held: string | null | undefined, mark?: string | null): string | null {
+  if (NOW.has(row)) return NOW.get(row) ?? null;
+  if (mark !== undefined && held && projectList(row.slice(0, Math.max(0, row.indexOf('#')))) && drawsGlyph(mark)) return null;
+  return held ?? null;
 }
 
 /** Holds a picture this tab wrote to `row` (or `null`, one taken off), until every screen has read it again. */
