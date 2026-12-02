@@ -681,7 +681,13 @@
     },
     "shell-words.EXEMPT": {
       "lines": [
-        { "count": 6, "on": "2026-10-09", "why": "Paths the core may still name a pack word in, each for a stated reason." }, {"count": 5, "on": "2026-11-04", "why": "The mail footer no longer names the company, so apps/worker/src/mail.ts came out, and the site's copy no longer says gold, so that word left the site's entry."}
+        { "count": 6, "on": "2026-10-09", "why": "Paths the core may still name a pack word in, each for a stated reason." }, {"count": 5, "on": "2026-11-04", "why": "The mail footer no longer names the company, so apps/worker/src/mail.ts came out, and the site's copy no longer says gold, so that word left the site's entry."},
+        {
+          "count": 8,
+          "on": "2026-12-03",
+          "why": "Three generated files of the icon library went in, each with its words and why: the search words Lucide and Tabler publish for their icons (egypt, gold, payroll, salary in words.ts) and the icon name grid-goldenratio in the render directory and in the kernel's copy of the names. Words a person types to find an icon, matched for every record alike. 5 and 3 more is 8.",
+          "by": "2 December: \"make sure w ehave a very extensive icon library\""
+        }
       ]
     },
     "shell-words.HELD": { "lines": [ { "count": 6, "on": "2026-10-13", "why": "Files that spell one of the nine public words of one country the gate took on with SHL-A01, each held until a unit takes the word out: five until SHL-A07, the site's changelog until SHL-A20. A list of its own from its first line, so EXEMPT did not rise." },
@@ -729,7 +735,13 @@
     "sight.ALLOWED": {
       "lines": [
         { "count": 46, "on": "2026-10-20", "why": "The record's reads of rows that sit behind no sight check, each with its reason by file and function: the sight module itself, the record's own nightly and Slash paths read as NOBODY, the owner's and the decider's, reads that answer no row, and two write paths not yet held to the row. Sharing slice 3 completed the list and turned the gate on; an entry goes when its site is gated." },
-        { "count": 44, "on": "2026-10-22", "why": "Two entries came out with nothing put in their place, each reported by the gate as excusing a function with no ungated read of rows left: newest in packages/record/src/index.ts and usedBy in packages/record/src/methods/agents.ts. 46 less 2 is 44." }
+        { "count": 44, "on": "2026-10-22", "why": "Two entries came out with nothing put in their place, each reported by the gate as excusing a function with no ungated read of rows left: newest in packages/record/src/index.ts and usedBy in packages/record/src/methods/agents.ts. 46 less 2 is 44." },
+        {
+          "count": 50,
+          "on": "2026-12-03",
+          "why": "Six went in, each with its reason by file and function, for the conversations and messages he asked to have kept and the recaps the record writes: the session a tool permission is asked on (permits.ts runOfTarget), a message between two of his sessions and its answer (relay.ts relay, relayAnswer), how his own message to a session stands and starting it again (restart.ts of, afterSend), all the owner's alone, and the recaps written under no caller (recaps.ts). 44 and 6 more is 50.",
+          "by": "2 December: \"awesome let's build it all out, and build it very ver yvery well\""
+        }
       ]
     },
     "no-login.ALLOWED": {
