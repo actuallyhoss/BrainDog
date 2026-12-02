@@ -36,6 +36,9 @@ type Raw = Record<string, unknown>;
 /** The owner's switch: absent or `true`, an agent's page is published as it is written; `false`, it is asked first. */
 export const PAGES_DIRECT_PREF = 'agents.write_pages' satisfies PrefKey;
 
+/** The record writing a page itself (`recaps.ts`): published as it is, signed BrainDog, and only ever over its own. */
+export const RECORD_WRITER = 'braindog:recaps';
+
 /** The most blocks one page holds. */
 export const PAGE_BLOCKS_MOST = 24;
 
@@ -214,6 +217,9 @@ export function methods(deps: RecordDeps) {
   const personOf = (ctx: CallContext): string | null =>
     ctx.principal.kind === 'person' ? ctx.principal.id : ctx.principal.kind === 'token' ? ctx.principal.person : null;
 
+  /** Whether the record itself writes, as `recaps.ts` does: no run, no person, never asked first. */
+  const recordWrites = (ctx: CallContext): boolean => ctx.principal.kind === 'system' && ctx.principal.id === RECORD_WRITER;
+
   /** Whether the caller is an owner of the record, in person or through his own key. */
   const ownerCalls = (ctx: CallContext): boolean => {
     const who = personOf(ctx);
@@ -247,6 +253,7 @@ export function methods(deps: RecordDeps) {
     if (live === null) return null;
     const doc = live.body.doc;
     if (!isObject(doc)) return `page: ${slug} is a page of the record, not a recap, plan or report, so this tool does not write over it. Name a new page:.`;
+    if (recordWrites(ctx)) return doc.by === undefined && isObject(doc.made) && doc.made.record === true ? null : `page: ${slug} was not written by BrainDog, so BrainDog does not write over it.`;
     if (ownerCalls(ctx) && ctx.principal.kind === 'person') return null;
     if (run !== null && doc.by === run) return null;
     return `page: ${slug} was written by ${typeof doc.by === 'string' ? doc.by : 'somebody else'}, so this run does not write over it. Name a new page:, or leave page: out.`;
@@ -391,6 +398,7 @@ export function methods(deps: RecordDeps) {
       if (run !== null) for (const key of ['agent', 'client', 'model'] as const) if (isText(run.fields[key], 60)) made[key] = run.fields[key];
       /* THE SESSION BY ITS NAME, which the page says it was written by: the run's own title (`doing`). */
       if (run !== null && isText(run.fields.doing, 80)) made.name = run.fields.doing;
+      if (recordWrites(ctx)) Object.assign(made, { name: 'BrainDog', record: true });
       const doc: Raw = {
         kind,
         ...(project === null ? {} : { project }),
@@ -405,7 +413,7 @@ export function methods(deps: RecordDeps) {
 
       /* ── published, or asked ── */
       const owner = personOf(ctx);
-      const direct = ownerCalls(ctx) && (ctx.principal.kind === 'person' || owner === null || kernel.prefsOf(owner)[PAGES_DIRECT_PREF] !== false);
+      const direct = recordWrites(ctx) || (ownerCalls(ctx) && (ctx.principal.kind === 'person' || owner === null || kernel.prefsOf(owner)[PAGES_DIRECT_PREF] !== false));
       if (!direct) {
         const asked = kernel.propose(
           { question: `Publish the ${kind} "${clip((a.title as string).trim(), 80)}"?`, body_kind: 'change', body: { declaration_id: decl.id, to: decl } } as never,
