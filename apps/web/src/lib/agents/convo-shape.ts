@@ -69,7 +69,16 @@ export type Relay = {
   delivered: string | null;
   read: string | null;
   answered: string | null;
+  /** His message to a session that was not there: started again, being started, held for its machine, or not. */
+  restart?: Restart | null;
 };
+
+/** How his message to a closed session, or one on a machine asleep, stands: "Held until the MacBook wakes". */
+export type Restart = { state: 'starting' | 'held' | 'started' | 'failed'; at: string | null; text: string };
+const RESTART_STATES: readonly Restart['state'][] = ['starting', 'held', 'started', 'failed'];
+
+/** The words a restart is said in, with its time when it was started: "Started it again 14:02". */
+export const restartSaid = (r: Restart, clockOf: (iso: string) => string): string => (r.state === 'started' && r.at !== null ? `${r.text} ${clockOf(r.at)}` : r.text);
 
 export type Today = { since: string | null; asks: number | null; steps: number | null; sessions: number | null; builders: number | null; tokens: number | null };
 
@@ -230,7 +239,15 @@ export function relayOf(v: unknown): Relay | null {
     delivered: mark(o.delivered),
     read: mark(o.read),
     answered: mark(o.answered),
+    restart: restartOf(o.restart),
   };
+}
+
+function restartOf(v: unknown): Restart | null {
+  const o = obj(v);
+  const said = text(o?.text);
+  if (o === null || said === null || !RESTART_STATES.includes(o.state as Restart['state'])) return null;
+  return { state: o.state as Restart['state'], at: iso(o.at), text: said };
 }
 
 const isos = (v: unknown): string[] => arr(v).map(iso).filter((x): x is string => x !== null);

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { LiveRun, Thread } from '../record/instruct.ts';
-import { boardFromToday, boardOf, conversationFromToday, conversationOf, relayOf, sessionOf } from './convo-shape.ts';
+import { boardFromToday, boardOf, conversationFromToday, conversationOf, relayOf, restartSaid, sessionOf } from './convo-shape.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 
@@ -308,4 +308,12 @@ test('his message stops being a card once it is answered, on the thread or by th
   );
   const open = conversationOf({ session, turns: [turnAt(1, '2026-09-03T09:00:00Z', '2026-09-03T09:05:00Z', [relay('IN4', '2026-09-03T09:10:30Z', null)])], sheet: {} });
   assert.deepEqual(open?.turns[0]?.cards.map((x) => (x.kind === 'relay' ? x.relay.id : x.kind)), ['IN4'], 'read and not answered yet: still on its way');
+});
+
+test('A MESSAGE TO A SESSION THAT WAS NOT THERE SAYS HOW IT STANDS, and a shape it does not know is dropped', () => {
+  const base = { id: 'IN9', from: { run: null, name: 'You' }, to: { run: 'S2', name: 'Portage' }, kind: 'told', at: '2026-09-03T10:00:00Z', text: 'Made-up note', delivered: null, read: null, answered: null };
+  assert.deepEqual(relayOf({ ...base, restart: { state: 'held', at: null, text: 'Held until the MacBook wakes' } })?.restart, { state: 'held', at: null, text: 'Held until the MacBook wakes' });
+  assert.equal(relayOf({ ...base, restart: { state: 'asleep', text: 'x' } })?.restart, null);
+  assert.equal(relayOf(base)?.restart, null);
+  assert.equal(restartSaid({ state: 'started', at: '2026-09-03T10:02:00Z', text: 'Started it again' }, () => '10:02'), 'Started it again 10:02');
 });

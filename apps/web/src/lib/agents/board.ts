@@ -6,7 +6,7 @@
  * PURE, every line read by `board.test.ts`. The shapes are `convo-shape.ts`; the screen is `Board.svelte`.
  */
 
-import type { Lane, Relay, Session, SessionState, Today } from './convo-shape.ts';
+import { restartSaid, type Lane, type Relay, type Session, type SessionState, type Today } from './convo-shape.ts';
 
 /* ── numbers and time, said ─────────────────────────────────────────────── */
 
@@ -343,6 +343,7 @@ export type RelayLine = { key: string; from: string; to: string; read: boolean; 
 export function relayLine(r: Relay, now: number, zone?: string): RelayLine {
   const at = (iso: string | null) => (iso ? ` ${hm(iso, zone)}` : '');
   const status = [
+    r.restart ? restartSaid(r.restart, (iso) => hm(iso, zone)) : null,
     r.delivered !== null ? `Delivered${at(r.delivered)}` : null,
     r.read !== null ? `read${at(r.read)}` : null,
     r.answered !== null ? `replied${at(r.answered)}` : null,

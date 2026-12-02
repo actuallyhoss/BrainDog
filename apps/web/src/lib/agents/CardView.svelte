@@ -10,7 +10,7 @@
   import AskCard from './AskCard.svelte';
   import TrackLine from './TrackLine.svelte';
   import { clock, trackOf } from './board.ts';
-  import type { Asking, Card, Session } from './convo-shape.ts';
+  import { restartSaid, type Asking, type Card, type Restart, type Session } from './convo-shape.ts';
 
   let {
     cards,
@@ -60,8 +60,8 @@
   /* THE QUESTION THIS CARD IS, when it is the one still waiting: by its id, or by its words when it has none. */
   const waiting = (c: { id: string; q: string }): boolean => !!asking && (asking.id !== '' ? asking.id === c.id : c.q !== '' && asking.q === c.q);
 
-  const relayStatus = (r: { delivered: string | null; read: string | null; answered: string | null }): string => {
-    const parts: string[] = [];
+  const relayStatus = (r: { delivered: string | null; read: string | null; answered: string | null; restart?: Restart | null }): string => {
+    const parts: string[] = r.restart ? [restartSaid(r.restart, (iso) => clock(iso, now))] : [];
     if (r.delivered) parts.push(words.delivered(clock(r.delivered, now)));
     if (r.read) parts.push(words.read(clock(r.read, now)));
     if (r.answered) parts.push(words.answered(clock(r.answered, now)));
@@ -130,7 +130,7 @@
       <div class="mine">
         <span class="cardk"><Icon name="send" /><span>{words.fromYou}</span><span class="quiet">{clock(r.at, now)}</span></span>
         <p class="minet" dir="auto">{r.text}</p>
-        <TrackLine steps={t.steps} note={t.note} held={t.held} />
+        <TrackLine steps={t.steps} note={r.restart ? restartSaid(r.restart, (iso) => clock(iso, now)) : t.note} held={t.held || r.restart?.state === 'held'} />
       </div>
     {:else}
       {@const out = session === null || r.from.run === session.run}
