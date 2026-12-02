@@ -245,7 +245,7 @@
     block-size: 11px;
     border-radius: var(--r-pill);
     background: var(--ink);
-    box-shadow: 0 0 0 4px var(--tile);
+    outline: 4px solid var(--tile);
   }
 
   .askh {
@@ -303,7 +303,7 @@
     object-fit: cover;
     border-radius: var(--r-ctl);
     background: var(--soft-fill);
-    box-shadow: 0 0 0 1px var(--sep);
+    outline: 1px solid var(--sep);
   }
 
   .out {
@@ -383,24 +383,37 @@
     flex: none;
     inline-size: 8px;
     block-size: 8px;
+    position: relative;
     border-radius: var(--r-pill);
+    background: var(--info);
+  }
+
+  .sdot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
     background: var(--info);
     animation: beat 1.6s ease-out infinite;
   }
 
+  /* THE BEAT IS A COPY OF THE DOT growing out of it and fading, so nothing is drawn as a shadow. */
   @keyframes beat {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--info) 45%, transparent);
+      opacity: 0.45;
+      transform: scale(1);
     }
 
     100% {
-      box-shadow: 0 0 0 6px color-mix(in srgb, var(--info) 0%, transparent);
+      opacity: 0;
+      transform: scale(2.5);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .sdot {
+    .sdot::after {
       animation: none;
+      opacity: 0;
     }
   }
 
@@ -412,7 +425,7 @@
     padding: 12px 14px;
     border-radius: var(--r-field);
     background: var(--tile-2);
-    box-shadow: inset 0 0 0 1px var(--sep);
+    border: 1px solid var(--sep);
   }
 
   .g {
@@ -527,10 +540,9 @@
     inline-size: 9px;
     block-size: 9px;
     transform: rotate(45deg);
+    border: 1.5px solid var(--warn);
     background: var(--tile);
-    box-shadow:
-      inset 0 0 0 1.5px var(--warn),
-      0 0 0 3px var(--tile);
+    outline: 3px solid var(--tile);
   }
 
   .ans {

@@ -12,7 +12,7 @@
 <script lang="ts">
   import { apiBase } from '$lib/at.ts';
   import { heardTold, toldNow } from '$lib/home/told-now.svelte.ts';
-  import { at as href } from '$lib/at.ts';
+  import { at as inApp } from '$lib/at.ts';
   import { control, told } from '$lib/record/instruct.ts';
   import Icon from '../ui/Icon.svelte';
   import type { Asking, Session } from './convo-shape.ts';
@@ -132,7 +132,7 @@
         {/each}
       </div>
     {:else if inDecide}
-      <div class="callb"><a class="cap" data-weight="primary" href={href(`/decide/${encodeURIComponent(asking.id)}`)}>{words.inDecide}</a></div>
+      <div class="callb"><a class="cap" data-weight="primary" href={inApp(`/decide/${encodeURIComponent(asking.id)}`)}>{words.inDecide}</a></div>
     {:else if isThread || isTold}
       <form class="callb" onsubmit={(e) => (e.preventDefault(), void answer(said, said.trim()))}>
         <label class="sr" for="{uid}-said">{words.box}</label>
@@ -152,7 +152,7 @@
     padding: 14px;
     border-radius: 14px;
     background: var(--tile-2);
-    box-shadow: inset 0 0 0 1px var(--sep);
+    border: 1px solid var(--sep);
   }
 
   .callk {
@@ -223,10 +223,9 @@
     min-inline-size: 0;
     block-size: 30px;
     padding: 0 12px;
-    border: 0;
+    border: 1px solid var(--rule-strong);
     border-radius: var(--r-pill);
     background: var(--tile);
-    box-shadow: inset 0 0 0 1px var(--rule-strong);
     font: var(--fw-regular) var(--fs-body) / 1 var(--font-ui);
     color: var(--ink);
   }

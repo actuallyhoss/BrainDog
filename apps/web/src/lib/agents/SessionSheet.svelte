@@ -362,14 +362,14 @@
     inline-size: 16px;
     block-size: 16px;
     margin-block-start: 1.5px;
+    border: 1.5px solid var(--rule-strong);
     border-radius: var(--r-pill);
-    box-shadow: inset 0 0 0 1.5px var(--rule-strong);
     color: var(--tile);
   }
 
   .plan [data-state='done'] i {
+    border-color: var(--good);
     background: var(--good);
-    box-shadow: none;
   }
 
   .plan [data-state='done'] > span {
@@ -377,7 +377,7 @@
   }
 
   .plan [data-state='doing'] i {
-    box-shadow: inset 0 0 0 1.5px var(--info);
+    border-color: var(--info);
   }
 
   .plan [data-state='doing'] i::after {
@@ -509,7 +509,7 @@
     padding: 12px;
     border-radius: var(--r-field);
     background: var(--tile-2);
-    box-shadow: inset 0 0 0 1px var(--sep);
+    border: 1px solid var(--sep);
   }
 
   .sure p {

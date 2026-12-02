@@ -44,11 +44,14 @@
     padding: 5px 5px 5px 14px;
     border-radius: var(--r-pill);
     background: var(--tile);
-    box-shadow: inset 0 0 0 1px var(--rule-strong);
+    outline: 1px solid var(--rule-strong);
+    outline-offset: -1px;
   }
 
+  /* THE BOX, NOT THE FIELD IN IT, SHOWS WHERE THE KEYS GO: the box is never focused itself, so this is no focus ring lost. */
   .composer:focus-within {
-    box-shadow: inset 0 0 0 1.5px var(--focus);
+    outline: 1.5px solid var(--focus);
+    outline-offset: -1.5px;
   }
 
   input {

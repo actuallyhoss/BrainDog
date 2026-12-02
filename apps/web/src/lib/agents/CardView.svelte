@@ -177,11 +177,11 @@
     object-position: top;
     border-radius: 10px;
     background: var(--soft-fill);
-    box-shadow: 0 0 0 1px var(--sep);
+    outline: 1px solid var(--sep);
   }
 
   .shot:hover img {
-    box-shadow: 0 0 0 1px var(--rule-strong);
+    outline-color: var(--rule-strong);
   }
 
   .shot span {
@@ -209,7 +209,7 @@
     padding: 12px 14px;
     border-radius: var(--r-field);
     background: var(--tile-2);
-    box-shadow: inset 0 0 0 1px var(--sep);
+    border: 1px solid var(--sep);
   }
 
   .minet {
@@ -265,7 +265,7 @@
     padding: 12px 14px;
     border-radius: var(--r-field);
     background: var(--tile-2);
-    box-shadow: inset 0 0 0 1px var(--sep);
+    border: 1px solid var(--sep);
     color: inherit;
     text-decoration: none;
   }
@@ -275,7 +275,7 @@
   }
 
   .card.go:hover {
-    box-shadow: inset 0 0 0 1px var(--rule-strong);
+    border-color: var(--rule-strong);
   }
 
   .card.go > :global(.icon:last-child) {

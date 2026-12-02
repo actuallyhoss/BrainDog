@@ -51,8 +51,8 @@
   .st i {
     inline-size: 7px;
     block-size: 7px;
+    border: 1.5px solid var(--rule-strong);
     border-radius: var(--r-pill);
-    box-shadow: inset 0 0 0 1.5px var(--rule-strong);
     flex: none;
   }
 
@@ -66,12 +66,22 @@
   }
 
   .st[data-state='on'] i {
+    border-color: var(--good);
     background: var(--good);
-    box-shadow: none;
   }
 
   .st[data-state='next'] i {
-    box-shadow: inset 0 0 0 1.5px var(--info);
+    position: relative;
+    border-color: var(--info);
+  }
+
+  /* THE NEXT STEP RINGS: a copy of its ring growing and fading, so nothing is drawn as a shadow. */
+  .st[data-state='next'] i::after {
+    content: '';
+    position: absolute;
+    inset: -1.5px;
+    border: 1.5px solid var(--info);
+    border-radius: inherit;
     animation: ring 1.6s ease-out infinite;
   }
 
@@ -111,21 +121,20 @@
 
   @keyframes ring {
     0% {
-      box-shadow:
-        inset 0 0 0 1.5px var(--info),
-        0 0 0 0 color-mix(in srgb, var(--info) 40%, transparent);
+      opacity: 0.6;
+      transform: scale(1);
     }
 
     100% {
-      box-shadow:
-        inset 0 0 0 1.5px var(--info),
-        0 0 0 5px color-mix(in srgb, var(--info) 0%, transparent);
+      opacity: 0;
+      transform: scale(2.2);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .st[data-state='next'] i {
+    .st[data-state='next'] i::after {
       animation: none;
+      opacity: 0;
     }
   }
 

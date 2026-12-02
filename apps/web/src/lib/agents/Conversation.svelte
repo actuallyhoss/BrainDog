@@ -80,7 +80,7 @@
     () => `conversation:${apiBase()}:${run}:${String(from ?? '')}`,
     async () => {
       const out = await readConversation(apiBase(), run, recordNow(), undefined, undefined, from === null ? {} : { from });
-      return out.ok ? out : { ok: false, refusal: { code: 'REFUSED', fix: out.fix } };
+      return out.ok ? out : { ok: false, refusal: { code: out.code ?? 'UNREACHABLE', fix: out.fix } };
     },
     { empty: (v) => v === null },
   );
@@ -352,7 +352,7 @@
     {/if}
     {#each cv.turns as t, i (t.n)}
       {@const before = beforeOf(i > 0 ? cv.turns[i - 1]! : null, t)}
-      {#if before}<div class={before.kind}>{before.text}</div>{/if}
+      {#if before}<div class:day={before.kind === 'day'} class:gap={before.kind === 'gap'}>{before.text}</div>{/if}
       <TurnView turn={t} of={cv.total} session={cv.session} last={i === cv.turns.length - 1} {level} {now} {model} {owner} asking={cv.session.asking} track={trackFor(t.told)} onzoom={(z) => (zoom = z)} onanswered={() => void convo.reread()} />
     {/each}
     {#each pending as m (m.id)}
@@ -491,10 +491,9 @@
     place-items: center;
     inline-size: 34px;
     block-size: 34px;
-    border: 0;
+    border: 1px solid var(--card-edge);
     border-radius: var(--r-pill);
     background: var(--tile);
-    box-shadow: inset 0 0 0 1px var(--card-edge);
     color: var(--ink-2);
   }
 
@@ -517,10 +516,9 @@
     gap: 6px;
     block-size: 32px;
     padding: 0 12px;
-    border: 0;
+    border: 1px solid var(--card-edge);
     border-radius: var(--r-pill);
     background: var(--tile);
-    box-shadow: inset 0 0 0 1px var(--card-edge);
     color: var(--ink);
     font: var(--fw-medium) var(--fs-ctl) / 1 var(--font-ui);
     font-variant-numeric: tabular-nums;
@@ -583,6 +581,15 @@
   }
 
   .sdot[data-dot='working'] {
+    position: relative;
+    background: var(--info);
+  }
+
+  .sdot[data-dot='working']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
     background: var(--info);
     animation: beat 1.6s ease-out infinite;
   }
@@ -591,19 +598,23 @@
     background: var(--red-fill);
   }
 
+  /* THE BEAT IS A COPY OF THE DOT growing out of it and fading, so nothing is drawn as a shadow. */
   @keyframes beat {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--info) 45%, transparent);
+      opacity: 0.45;
+      transform: scale(1);
     }
 
     100% {
-      box-shadow: 0 0 0 6px color-mix(in srgb, var(--info) 0%, transparent);
+      opacity: 0;
+      transform: scale(2.5);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .sdot[data-dot='working'] {
+    .sdot[data-dot='working']::after {
       animation: none;
+      opacity: 0;
     }
   }
 
@@ -655,7 +666,7 @@
   .day,
   .gap {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raise);
     inline-size: max-content;
     max-inline-size: 100%;
     margin-block: 4px 12px;
@@ -706,7 +717,7 @@
     block-size: 11px;
     border-radius: var(--r-pill);
     background: var(--red-fill);
-    box-shadow: 0 0 0 4px var(--tile);
+    outline: 4px solid var(--tile);
   }
 
   .askh {
@@ -744,7 +755,7 @@
     padding: 8px 12px;
     border-radius: 14px;
     background: var(--tile);
-    box-shadow: inset 0 0 0 1px var(--sep);
+    border: 1px solid var(--sep);
     font-size: var(--fs-ctl);
     line-height: 1.4;
   }
@@ -798,8 +809,9 @@
   /* ITS EDGES ON THE PAGE'S GUTTER: the back button's and the sheet's own 16px in from it. */
   .cv {
     display: grid;
+    --pane-h: calc(100dvh - 72px); /* until `fill` measures it, on the element itself, which wins over this */
     grid-template-columns: minmax(0, 1fr) 326px;
-    block-size: var(--pane-h, calc(100dvh - 72px));
+    block-size: var(--pane-h);
     padding-inline: max(0px, calc(var(--gutter, 32px) - 16px));
   }
 
@@ -886,7 +898,7 @@
 
   .away {
     position: absolute;
-    z-index: 5;
+    z-index: calc(var(--z-sheet) - 1);
     inset: 0;
     border: 0;
     background: transparent;
@@ -894,7 +906,7 @@
 
   .pop {
     position: absolute;
-    z-index: 6;
+    z-index: var(--z-sheet);
     inset-block-start: 54px;
     inset-inline-end: 16px;
     display: flex;
@@ -1046,7 +1058,7 @@
     max-inline-size: 100%;
     block-size: auto;
     border-radius: 10px;
-    box-shadow: 0 0 0 1px var(--sep);
+    outline: 1px solid var(--sep);
   }
 
   /* ── a phone: one scroll, the bars floating over it ── */
@@ -1063,9 +1075,11 @@
     margin-block-start: auto;
   }
 
+  /* THE PHONE'S BARS ARE SOLID: the page's own ground, so what scrolls under them is hidden, never blurred (glass is the
+     shell's alone). Above the day and gap lines, which ride over the spine. */
   .ptop {
     position: sticky;
-    z-index: 3;
+    z-index: calc(var(--z-raise) + 1);
     inset-block-start: 0;
     display: flex;
     flex-direction: column;
@@ -1073,9 +1087,7 @@
     margin-inline: -10px;
     padding-block: calc(8px + env(safe-area-inset-top, 0px)) 8px;
     padding-inline: 10px;
-    background: color-mix(in oklab, var(--board) 92%, transparent);
-    -webkit-backdrop-filter: var(--glass-filter);
-    backdrop-filter: var(--glass-filter);
+    background: var(--board);
   }
 
   .pbar {
@@ -1087,6 +1099,7 @@
   .ph .circ {
     inline-size: 40px;
     block-size: 40px;
+    border: 0;
     background: var(--glass-regular);
     box-shadow: var(--glass-edge);
     color: var(--ink);
@@ -1149,7 +1162,7 @@
 
   .pfoot {
     position: sticky;
-    z-index: 3;
+    z-index: calc(var(--z-raise) + 1);
     inset-block-end: 0;
     display: flex;
     flex-direction: column;
@@ -1157,9 +1170,7 @@
     margin-inline: -10px;
     padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px));
     padding-inline: 10px;
-    background: color-mix(in oklab, var(--board) 92%, transparent);
-    -webkit-backdrop-filter: var(--glass-filter);
-    backdrop-filter: var(--glass-filter);
+    background: var(--board);
   }
 
   .pfoot .route {

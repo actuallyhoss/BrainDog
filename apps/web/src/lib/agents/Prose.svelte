@@ -94,7 +94,7 @@
     padding: 10px 12px;
     border-radius: var(--r-field);
     background: var(--tile-2);
-    box-shadow: inset 0 0 0 1px var(--sep);
+    border: 1px solid var(--sep);
     overflow-x: auto;
     white-space: pre;
   }

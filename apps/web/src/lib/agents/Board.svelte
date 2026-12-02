@@ -107,7 +107,7 @@
     () => `agents-board:${apiBase()}`,
     async () => {
       const out = await readBoard(apiBase(), recordNow());
-      return out.ok ? out : { ok: false, refusal: { code: 'REFUSED', fix: out.fix } };
+      return out.ok ? out : { ok: false, refusal: { code: out.code ?? 'UNREACHABLE', fix: out.fix } };
     },
   );
 
@@ -535,6 +535,15 @@
   }
 
   .sdot[data-dot='working'] {
+    position: relative;
+    background: var(--info);
+  }
+
+  .sdot[data-dot='working']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
     background: var(--info);
     animation: beat 1.6s ease-out infinite;
   }
@@ -547,19 +556,23 @@
     background: var(--good);
   }
 
+  /* THE BEAT IS A COPY OF THE DOT growing out of it and fading, so nothing is drawn as a shadow. */
   @keyframes beat {
     0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--info) 45%, transparent);
+      opacity: 0.45;
+      transform: scale(1);
     }
 
     100% {
-      box-shadow: 0 0 0 6px color-mix(in srgb, var(--info) 0%, transparent);
+      opacity: 0;
+      transform: scale(2.5);
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .sdot[data-dot='working'] {
+    .sdot[data-dot='working']::after {
       animation: none;
+      opacity: 0;
     }
   }
 
@@ -728,7 +741,7 @@
   /* a session */
   .srow + .srow,
   .oldr + .oldr {
-    box-shadow: 0 -1px 0 var(--sep);
+    border-block-start: 1px solid var(--sep);
   }
 
   .sbtn {
@@ -935,7 +948,7 @@
   }
 
   .rl + .rl {
-    box-shadow: 0 -1px 0 var(--sep);
+    border-block-start: 1px solid var(--sep);
   }
 
   .rlh {

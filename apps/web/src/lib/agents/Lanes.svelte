@@ -117,7 +117,7 @@
     margin-inline-start: -4px;
     border-radius: var(--r-pill);
     background: var(--tile);
-    box-shadow: inset 0 0 0 1.5px var(--warn);
+    border: 1.5px solid var(--warn);
   }
 
   .rel {
