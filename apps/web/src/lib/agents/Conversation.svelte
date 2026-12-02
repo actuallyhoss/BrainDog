@@ -38,6 +38,9 @@
 
   let { run, home }: { run: string; home: string } = $props();
 
+  /** How many earlier turns one press reads back: the record's own page of them. */
+  const EARLIER = 40;
+
   const words = {
     back: 'Back to Agents',
     levels: 'How much to show',
@@ -45,9 +48,8 @@
     next: 'Next ask',
     asks: 'All your asks',
     asksTitle: 'Your asks',
-    asksSub: (n: number) => `${pl(n, 'turn')}, oldest first`,
+    asksSub: (n: number, of: number) => (n >= of ? `${pl(n, 'turn')}, oldest first` : `The latest ${n.toLocaleString('en-US')} of ${pl(of, 'turn')}, oldest first`),
     sheet: 'About this session',
-    sheetSub: 'session',
     close: 'Close',
     more: (n: number) => `+${n.toLocaleString('en-US')} more`,
     tell: (name: string) => `Tell the ${name} session…`,
@@ -64,24 +66,30 @@
     gone: 'This session is not in your record, or what was kept of it was forgotten.',
     toAgents: 'Back to Agents',
     picture: 'A screenshot',
+    before: 'Already at work before your first ask here.',
+    earlier: (n: number, of: number) => (n === of ? `Show the ${pl(n, 'earlier turn')}` : `Show ${pl(n, 'earlier turn')} of ${of.toLocaleString('en-US')}`),
     endedNew: (project: string) => `It has ended, so this starts a new session on ${project}: the next one that opens there reads it first.`,
   } as const;
 
   const owner = $derived((page.data as { me?: { owner?: boolean } } | undefined)?.me?.owner === true);
   const wide = new MediaQuery('(width >= 900px)', true);
 
+  /* THE LATEST TURNS FIRST, as the record hands them; "Show earlier asks" reads back from an earlier turn. */
+  let from = $state<number | null>(null);
   const convo = read<Conversation | null>(
-    () => `conversation:${apiBase()}:${run}`,
+    () => `conversation:${apiBase()}:${run}:${String(from ?? '')}`,
     async () => {
-      const out = await readConversation(apiBase(), run, recordNow());
+      const out = await readConversation(apiBase(), run, recordNow(), undefined, undefined, from === null ? {} : { from });
       return out.ok ? out : { ok: false, refusal: { code: 'REFUSED', fix: out.fix } };
     },
     { empty: (v) => v === null },
   );
 
   let tickAt = $state(0);
+  /* THE RECORD'S CLOCK, read again each tick and whenever an answer lands (the first may land before the clock is known). */
   const now = $derived.by(() => {
     void tickAt;
+    void convo.value;
     return recordNow();
   });
 
@@ -99,8 +107,16 @@
   /* ── his messages from this tab ─────────────────────────────────────── */
 
   const mine = $derived(sentMessages.all.filter((m) => m.run === run));
-  const inTurns = $derived(new Set(turns.flatMap((t) => (t.told ? [t.told] : []))));
-  const pending = $derived(mine.filter((m) => !inTurns.has(m.id)));
+  /* ONE PLACE EACH: a message the record already shows (an ask's thread, or its own card) is not drawn again here. */
+  const inTurns = $derived(new Set(turns.flatMap((t) => [...(t.told ? [t.told] : []), ...t.cards.flatMap((x) => (x.kind === 'relay' ? [x.relay.id] : []))])));
+  const answers = $derived(turns.flatMap((t) => (t.answer ? [Date.parse(t.answer.at)] : [])));
+  /* AND ONE THAT IS ANSWERED IS AN ASK BY NOW: on the thread, or by the first answer after the session read it. */
+  const settled = (m: SentMessage): boolean => {
+    const t = sentMessages.track(m);
+    const seen = t.read || t.delivered;
+    return t.answered !== null || (!!seen && answers.some((a) => a >= Date.parse(seen)));
+  };
+  const pending = $derived(mine.filter((m) => !inTurns.has(m.id) && !settled(m)));
   const trackFor = (told: string | null | undefined): { track: ReturnType<typeof sentMessages.track>; queued: boolean; busy: boolean; host: string | null } | null => {
     const m = told ? mine.find((x) => x.id === told) : undefined;
     if (!m) return null;
@@ -238,16 +254,21 @@
     return () => target.removeEventListener('scroll', on);
   });
 
-  /* ON A LAPTOP THE COLUMNS FILL THE WORK'S HEIGHT, each scrolling on its own: the height the page's scroller shows. */
+  /* ON A LAPTOP THE COLUMNS FILL THE WORK'S HEIGHT, each scrolling on its own: what the page's scroller shows below
+     the columns' top, so a line the shell puts above them (a first-run question) takes its room from the columns, not
+     from under the composer. Asked again when the scroller or what it holds changes size. */
   function fill(node: HTMLElement): () => void {
     const sc = scrollerOf(node);
     const set = (): void => {
+      const doc = sc === document.scrollingElement;
       const cs = getComputedStyle(sc);
-      const h = sc === document.scrollingElement ? innerHeight : sc.clientHeight - parseFloat(cs.paddingBlockStart) - parseFloat(cs.paddingBlockEnd);
-      node.style.setProperty('--pane-h', `${String(Math.max(320, h))}px`);
+      const top = node.getBoundingClientRect().top + (doc ? scrollY : sc.scrollTop - sc.getBoundingClientRect().top);
+      const h = (doc ? innerHeight : sc.clientHeight - parseFloat(cs.paddingBlockEnd)) - top;
+      node.style.setProperty('--pane-h', `${String(Math.max(320, Math.floor(h)))}px`);
     };
     const ro = new ResizeObserver(set);
     ro.observe(sc);
+    if (sc.firstElementChild) ro.observe(sc.firstElementChild);
     set();
     return () => ro.disconnect();
   }
@@ -312,9 +333,9 @@
   <div class="al">
     {#each turns as t, i (t.n)}
       <button type="button" class="ali" aria-current={i === cur ? 'true' : undefined} onclick={() => ((asksOpen = false), (sheetOpen = false), goTurn(i))}>
-        <span class="when">{clock(t.ask.at, now)}</span>
+        <span class="when">{clock(t.ask?.at ?? t.at, now)}</span>
         <span class="alt">
-          <span class="alq" dir="auto">{t.ask.text}{#if t.more.length > 0}{' '}<span class="quiet">{words.more(t.more.length)}</span>{/if}</span>
+          <span class="alq" dir="auto">{t.ask?.text ?? words.before}{#if t.more.length > 0}{' '}<span class="quiet">{words.more(t.more.length)}</span>{/if}</span>
           <span class="alo" dir="auto">{outcomeOf(t)}</span>
         </span>
       </button>
@@ -325,10 +346,14 @@
 {#snippet theDoc(cv: Conversation)}
   <div class="doc" bind:this={doc}>
     <p class="intro">{introOf(cv, (iso) => clock(iso, now))}</p>
+    {#if (cv.turns[0]?.n ?? 1) > 1}
+      {@const first = cv.turns[0]?.n ?? 1}
+      <button type="button" class="earlier" onclick={() => (from = Math.max(1, first - EARLIER))}><Icon name="chevron-up" />{words.earlier(Math.min(EARLIER, first - 1), first - 1)}</button>
+    {/if}
     {#each cv.turns as t, i (t.n)}
       {@const before = beforeOf(i > 0 ? cv.turns[i - 1]! : null, t)}
       {#if before}<div class={before.kind}>{before.text}</div>{/if}
-      <TurnView turn={t} index={i} of={cv.turns.length} session={cv.session} last={i === cv.turns.length - 1} {level} {now} {model} {owner} asking={cv.session.asking} track={trackFor(t.told)} onzoom={(z) => (zoom = z)} onanswered={() => void convo.reread()} />
+      <TurnView turn={t} of={cv.total} session={cv.session} last={i === cv.turns.length - 1} {level} {now} {model} {owner} asking={cv.session.asking} track={trackFor(t.told)} onzoom={(z) => (zoom = z)} onanswered={() => void convo.reread()} />
     {/each}
     {#each pending as m (m.id)}
       {@const t = trackOf(sentMessages.track(m), { now, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
@@ -389,7 +414,7 @@
           {@render levels()}
           <div class="nav">
             <button type="button" class="circ sm" aria-label={words.prev} disabled={cur <= 0} onclick={() => goTurn(stepTo(cur, -1, turns.length))}><Icon name="chevron-up" /></button>
-            <button type="button" class="capg" aria-expanded={asksOpen} aria-label={words.asks} onclick={() => (asksOpen = !asksOpen)}><Icon name="list" /><span>{positionSaid(cur, turns.length)}</span></button>
+            <button type="button" class="capg" aria-expanded={asksOpen} aria-label={words.asks} onclick={() => (asksOpen = !asksOpen)}><Icon name="list" /><span>{positionSaid((turns[cur]?.n ?? cur + 1) - 1, c?.total ?? turns.length)}</span></button>
             <button type="button" class="circ sm" aria-label={words.next} disabled={cur >= turns.length - 1} onclick={() => goTurn(stepTo(cur, 1, turns.length))}><Icon name="chevron-down" /></button>
           </div>
         </div>
@@ -397,7 +422,7 @@
       {#if asksOpen}
         <button type="button" class="away" tabindex="-1" aria-label={words.close} onclick={() => (asksOpen = false)}></button>
         <div class="pop" role="dialog" aria-label={words.asksTitle}>
-          <div class="poph"><b>{words.asksTitle}</b><span class="quiet">{words.asksSub(turns.length)}</span></div>
+          <div class="poph"><b>{words.asksTitle}</b><span class="quiet">{words.asksSub(turns.length, c?.total ?? turns.length)}</span></div>
           {@render asksList()}
         </div>
       {/if}
@@ -422,10 +447,10 @@
     {@render theDoc(c)}
     <div class="pfoot">{@render foot(c)}</div>
   </div>
-  <Sheet bind:open={sheetOpen} title={s.name} subtitle={words.sheetSub} caret={false}>
+  <Sheet bind:open={sheetOpen} title={s.name} caret={false}>
     <SessionSheet convo={c} {now} {owner} {model} {home} onturn={(n) => ((sheetOpen = false), goTurn(turns.findIndex((t) => t.n === n)))} onchanged={() => void convo.reread()} />
   </Sheet>
-  <Sheet bind:open={asksOpen} title={words.asksTitle} subtitle={words.asksSub(turns.length)} caret={false}>
+  <Sheet bind:open={asksOpen} title={words.asksTitle} subtitle={words.asksSub(turns.length, c?.total ?? turns.length)} caret={false}>
     {@render asksList()}
   </Sheet>
 {/if}
@@ -604,6 +629,22 @@
     background: var(--rule-strong);
   }
 
+  .earlier {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-block-end: 14px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link);
+    font: var(--fw-medium) var(--fs-meta) / 1.4 var(--font-ui);
+  }
+
+  .earlier:hover {
+    text-decoration: underline;
+  }
+
   .intro {
     margin: 0 0 12px;
     font-size: var(--fs-meta);
@@ -754,10 +795,12 @@
   }
 
   /* ── a laptop: two columns, each its own scroll ── */
+  /* ITS EDGES ON THE PAGE'S GUTTER: the back button's and the sheet's own 16px in from it. */
   .cv {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 326px;
     block-size: var(--pane-h, calc(100dvh - 72px));
+    padding-inline: max(0px, calc(var(--gutter, 32px) - 16px));
   }
 
   .cmain {
@@ -1022,7 +1065,8 @@
     margin-inline: -10px;
     padding-block: calc(8px + env(safe-area-inset-top, 0px)) 8px;
     padding-inline: 10px;
-    background: color-mix(in oklab, var(--board) 72%, transparent);
+    background: color-mix(in oklab, var(--board) 92%, transparent);
+    -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
 
@@ -1105,7 +1149,8 @@
     margin-inline: -10px;
     padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px));
     padding-inline: 10px;
-    background: color-mix(in oklab, var(--board) 72%, transparent);
+    background: color-mix(in oklab, var(--board) 92%, transparent);
+    -webkit-backdrop-filter: var(--glass-filter);
     backdrop-filter: var(--glass-filter);
   }
 

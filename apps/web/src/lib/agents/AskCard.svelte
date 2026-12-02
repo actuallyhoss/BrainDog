@@ -4,18 +4,34 @@
   what each answer does, and the answers as buttons; a question with no answers to pick gets a line to type one in.
 
   WHERE THE ANSWER GOES IS THE QUESTION'S OWN: a question asked inside something he told an agent (`IN4`) is answered as
-  the thread's next word (`sendReply`), which the session hears at its next step; any other is a question in Decide,
-  answered there (`answerQuestion`). Answered, it says so in one line; an answer to a thread can be taken back until
-  the session reads it.
+  the thread's next word (`sendReply`), which the session hears at its next step; a question in Decide (`SG2`) is
+  answered there (`answerQuestion`), or opened there when it offers no answers to press; one the session asked in its
+  own window has no id, and is answered by telling the session. Answered, it says so in one line; an answer sent as a
+  message can be taken back until the session reads it.
 -->
 <script lang="ts">
   import { apiBase } from '$lib/at.ts';
   import { heardTold, toldNow } from '$lib/home/told-now.svelte.ts';
+  import { at as href } from '$lib/at.ts';
   import { control, told } from '$lib/record/instruct.ts';
   import Icon from '../ui/Icon.svelte';
-  import type { Asking } from './convo-shape.ts';
+  import type { Asking, Session } from './convo-shape.ts';
+  import { tellSession } from './send.ts';
 
-  let { asking, at = '', reason = '', onanswered }: { asking: Asking; at?: string; reason?: string; onanswered?: (() => void) | undefined } = $props();
+  let {
+    asking,
+    session = null,
+    at = '',
+    reason = '',
+    onanswered,
+  }: {
+    asking: Asking;
+    /** The session that asked, which a question with no id of its own is answered by telling. */
+    session?: Pick<Session, 'run' | 'name' | 'state' | 'where'> | null;
+    at?: string;
+    reason?: string;
+    onanswered?: (() => void) | undefined;
+  } = $props();
 
   const words = {
     asks: 'It asks you',
@@ -26,10 +42,16 @@
     decided: (said: string) => `Answered: “${said}”.`,
     undo: 'Undo',
     undone: 'Taken back. The question waits for you again.',
+    told: (said: string) => `Sent to the session: “${said}”.`,
+    inDecide: 'Answer it in Decide',
   } as const;
 
   const uid = $props.id();
   const isThread = $derived(/^IN[1-9][0-9]*$/u.test(asking.id));
+  /* ASKED IN ITS OWN WINDOW, with no thread and no question in Decide: the answer is a message to the session. */
+  const isTold = $derived(asking.id === '' && session !== null);
+  /* A QUESTION IN DECIDE WITH NO ANSWERS TO PRESS is answered on its own page, where its answers are. */
+  const inDecide = $derived(!isThread && !isTold && asking.id !== '' && asking.options.length === 0);
   let said = $state('');
   let busy = $state(false);
   let fault = $state<string | null>(null);
@@ -51,6 +73,13 @@
           return;
         }
         done = { said: label, reply: out.value.id };
+      } else if (isTold && session) {
+        const out = await tellSession(apiBase(), session, text, false, 'conversation');
+        if (!out.ok) {
+          fault = out.fix;
+          return;
+        }
+        done = { said: label, reply: out.message.id };
       } else {
         const { answerQuestion } = await import('$lib/record/decide-write.ts');
         const out = await answerQuestion(apiBase(), asking.id, text);
@@ -88,7 +117,7 @@
 {#if done}
   <div class="done-line" role="status">
     <Icon name="check" />
-    <span>{isThread ? words.answered(done.said) : words.decided(done.said)}</span>
+    <span>{isThread ? words.answered(done.said) : isTold ? words.told(done.said) : words.decided(done.said)}</span>
     {#if done.reply}<button type="button" class="undo" disabled={busy} onclick={() => void undo()}>{words.undo}</button>{/if}
   </div>
 {:else}
@@ -102,7 +131,9 @@
           <button type="button" class="cap" data-weight={i === 0 ? 'primary' : undefined} disabled={busy} onclick={() => void answer(o.value, o.label)}>{o.label}</button>
         {/each}
       </div>
-    {:else}
+    {:else if inDecide}
+      <div class="callb"><a class="cap" data-weight="primary" href={href(`/decide/${encodeURIComponent(asking.id)}`)}>{words.inDecide}</a></div>
+    {:else if isThread || isTold}
       <form class="callb" onsubmit={(e) => (e.preventDefault(), void answer(said, said.trim()))}>
         <label class="sr" for="{uid}-said">{words.box}</label>
         <input id="{uid}-said" class="field" type="text" bind:value={said} placeholder="{words.box}…" maxlength="2000" autocomplete="off" enterkeyhint="send" dir="auto" />
@@ -170,6 +201,7 @@
     background: var(--soft-fill);
     color: var(--ink);
     font: var(--fw-medium) var(--fs-ctl) / 1 var(--font-ui);
+    text-decoration: none;
     white-space: nowrap;
   }
 

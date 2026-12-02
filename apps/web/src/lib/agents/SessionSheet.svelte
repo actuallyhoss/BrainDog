@@ -81,11 +81,13 @@
   const at_ = (iso: string | null): string => clock(iso, now);
   const size = $derived(sizeRows(s, convo.turns, model, (iso) => clock(iso, now)));
   const runPage = $derived(rowHref(`session#${s.run.slice(1)}`) ?? `/r/session/${s.run.slice(1)}`);
-  const where = $derived([s.where.host, s.where.cwd ? s.where.cwd.split('/').filter(Boolean).pop() : null].filter((x): x is string => !!x).join(' · '));
+  const where = $derived([s.where.host, s.where.cwd ? s.where.cwd.split(/[\\/]/u).filter(Boolean).pop() : null].filter((x): x is string => !!x).join(' · '));
 
   /* WHICH BUILDERS ARE NAMED: the four with the most steps, or all once he asks. */
   let allBuilders = $state(false);
   const builders = $derived([...sheet.builders].sort((a, b) => (b.steps ?? 0) - (a.steps ?? 0)));
+  /* BETWEEN SESSIONS: what he told this one is on the conversation itself. */
+  const relay = $derived(sheet.relay.filter((r) => r.from.run !== null));
   const shownBuilders = $derived(allBuilders ? builders : builders.slice(0, 4));
   const turnOf = (name: string): number | null => convo.turns.find((t) => t.work?.builders.some((b) => b.name === name))?.n ?? null;
 
@@ -141,7 +143,7 @@
 {#if s.asking && owner}
   <section class="sec">
     {@render head('ask', words.waits, Math.max(1, sheet.waits))}
-    <AskCard asking={s.asking} onanswered={onchanged} />
+    <AskCard asking={s.asking} session={s} onanswered={onchanged} />
   </section>
 {/if}
 
@@ -167,8 +169,13 @@
 {#if sheet.pages.length > 0}
   <section class="sec">
     {@render head('doc', words.pages, sheet.pages.length)}
-    {#each sheet.pages as p (p.slug)}
-      <a class="lrow" href={at(`/p/${encodeURIComponent(p.slug)}`)}><span><b>{p.title}</b><span class="quiet">{[p.kind, p.version !== null ? words.version(p.version) : ''].filter(Boolean).join(' · ')}</span></span><Icon name="chevron" /></a>
+    {#each sheet.pages as p, i (i)}
+      {@const meta = [p.kind, p.version !== null ? words.version(p.version) : ''].filter(Boolean).join(' · ')}
+      {#if p.slug}
+        <a class="lrow" href={at(`/p/${encodeURIComponent(p.slug)}`)}><span><b>{p.title}</b><span class="quiet">{meta}</span></span><Icon name="chevron" /></a>
+      {:else}
+        <div class="lrow"><span><b>{p.title}</b><span class="quiet">{meta}</span></span></div>
+      {/if}
     {/each}
   </section>
 {/if}
@@ -201,13 +208,13 @@
   </section>
 {/if}
 
-{#if sheet.relay.length > 0}
+{#if relay.length > 0}
   <section class="sec">
-    {@render head('messages-square', words.relay, sheet.relay.length)}
-    {#each sheet.relay as r (r.id)}
+    {@render head('messages-square', words.relay, relay.length)}
+    {#each relay as r (r.id)}
       {@const other = r.from.run === s.run ? r.to : r.from}
       {@const label = r.from.run === s.run ? words.to(r.to?.name ?? '') : words.from(r.from.name)}
-      {#if other}
+      {#if other?.run}
         <a class="lrow" href={at(`/agents/${other.run}`)}><span><b>{label}</b><span class="quiet">{at_(r.at)}{r.text ? ` · ${r.text}` : ''}</span></span><Icon name="chevron" /></a>
       {/if}
     {/each}

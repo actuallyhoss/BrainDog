@@ -16,7 +16,7 @@
   for it on a record without it, said plainly in the numbers tile.
 -->
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { apiBase, at } from '$lib/at.ts';
   import { read } from '$lib/data/read.svelte.ts';
@@ -111,8 +111,10 @@
   );
 
   let tickAt = $state(0);
+  /* THE RECORD'S CLOCK, read again each tick and whenever an answer lands (the first may land before the clock is known). */
   const now = $derived.by(() => {
     void tickAt;
+    void board.value;
     return recordNow();
   });
 
@@ -144,8 +146,11 @@
   const start = $derived(projectKey === null ? null : (starts.get(projectKey) ?? null));
   const route = $derived(target === 'new' ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null) : routeLine(target));
 
+  /* ASKED ONCE A PAGE: a record with no projects answers none, and asking again on that answer would never stop. */
+  let projectsAsked = false;
   async function loadProjects(): Promise<void> {
-    if (projects.length > 0) return;
+    if (projectsAsked) return;
+    projectsAsked = true;
     const got = await control(apiBase())
       .projects([])
       .catch(() => new Map<string, Project>());
@@ -154,7 +159,7 @@
   }
 
   $effect(() => {
-    if (target === 'new') void loadProjects();
+    if (target === 'new') void untrack(loadProjects);
   });
 
   $effect(() => {
@@ -241,7 +246,13 @@
   const compactions = $derived(sessions.reduce((n, s) => n + (s.compactions ?? 0), 0));
   const flow = $derived(today ? flowSaid(today) : null);
   const flowLine = $derived(today ? flowSub(today, compactions) : null);
-  const relay = $derived((board.value?.relay ?? []).map((r) => relayLine(r, now)));
+  /* BETWEEN SESSIONS: what he sent them is in the Tell tile and on each conversation, so Relay is what they handed each other, newest first. */
+  const relay = $derived(
+    (board.value?.relay ?? [])
+      .filter((r) => r.from.run !== null)
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+      .map((r) => relayLine(r, now)),
+  );
   const machines = $derived.by(() => {
     const by = new Map<string, number>();
     for (const s of open) if (s.where.host) by.set(s.where.host, (by.get(s.where.host) ?? 0) + 1);
@@ -273,7 +284,7 @@
       <Icon name="chevron" />
     </a>
     {#if s.asking && owner}
-      <div class="sx"><AskCard asking={s.asking} onanswered={() => void board.reread()} /></div>
+      <div class="sx"><AskCard asking={s.asking} session={s} onanswered={() => void board.reread()} /></div>
     {:else if working && owner}
       <div class="sx act">
         <button type="button" class="cap" onclick={() => void aimAt(s.run)}><Icon name="send" />{words.tellIt}</button>
@@ -401,7 +412,7 @@
           {#if relay.length > 0}
             <div class="rls">
               {#each relay as r (r.key)}
-                <a class="rl" href={at(`/agents/${r.run}`)}>
+                <a class="rl" href={at(`/agents/${r.run ?? ''}`)}>
                   <span class="rlh">
                     <span class="rlw"><b>{r.from}</b>{#if r.read}<span class="rlv">read</span>{:else}<Icon name="arrow-right" size="s" />{/if}<b>{r.to}</b></span>
                     <span class="when">{r.when}</span>

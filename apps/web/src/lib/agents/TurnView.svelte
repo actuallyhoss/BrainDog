@@ -20,7 +20,6 @@
 
   let {
     turn,
-    index,
     of,
     session,
     last,
@@ -34,8 +33,7 @@
     onanswered,
   }: {
     turn: Turn;
-    /** Its place among his asks, from 0. */
-    index: number;
+    /** How many turns the conversation has, this one's number (`turn.n`) among them. */
     of: number;
     session: Session;
     last: boolean;
@@ -57,11 +55,16 @@
     stillWorking: (when: string) => `${when}, still working`,
     waitsOnYou: (when: string) => `${when}, waiting on your answer`,
     fold: 'Fold this ask',
+    failedB: 'did not finish',
     working: 'working, ',
     summarised: (when: string) => `Context summarised here, ${when}.`,
     kept: 'The session kept a summary; everything said before it is still here.',
     builders: 'Builders',
     picture: 'A picture you sent',
+    pictures: (n: number) => `${pl(n, 'picture')} sent with it, not kept here`,
+    before: 'Already at work before your first ask here.',
+    session0: 'The session',
+    more: (n: number) => `and ${n.toLocaleString('en-US')} more`,
   } as const;
 
   /* HIS WORD ON THIS TURN, over the level's: open or folded, whole or the first lines. `null` follows the level. */
@@ -79,31 +82,43 @@
   const handovers = $derived(turn.markers.filter((m) => m.kind === 'handover'));
   const gaps = $derived(turn.markers.filter((m) => m.kind === 'gap'));
   const compacts = $derived(turn.markers.filter((m) => m.kind === 'compact'));
+  /* A MODEL CHANGED, A TURN STOPPED ON AN ERROR, THE SESSION ENDED: said after the work, where they happened. */
+  const afters = $derived(turn.markers.filter((m) => m.kind === 'model' || m.kind === 'error' || m.kind === 'end'));
+  const askAt = $derived(turn.ask?.at ?? turn.at);
+  const unseen = $derived(turn.ask ? turn.ask.pictures - turn.ask.images.length : 0);
+  /* A BUILDER IS AT WORK while the record says it is running, or, where it says no state, while the turn is and it has not reported. */
+  const running = (b: { state: string | null; report: string | null }): boolean => (b.state !== null ? b.state === 'running' : live && b.report === null);
   const at = (iso: string | null): string => clock(iso, now);
   const shown = $derived(track ? trackOf(track.track, { now, fresh: false, busy: track.busy, queued: track.queued, host: track.host }) : null);
 </script>
 
-<section class="turn" id="ask-{turn.n}" data-turn={turn.n} data-live={live ? '' : undefined} aria-label="{words.you}, {at(turn.ask.at)}">
+<section class="turn" id="ask-{turn.n}" data-turn={turn.n} data-live={live ? '' : undefined} aria-label="{turn.ask ? words.you : words.session0}, {at(askAt)}">
   {#if !asksOnly}
     {#each gaps as m, i (i)}<p class="mk"><span>{m.text}</span></p>{/each}
     {#each handovers as m, i (i)}<p class="mk rel"><Icon name="messages-square" /><span><b>{m.text}</b>{#if m.at}{' '}<span class="mkst">{at(m.at)}</span>{/if}</span></p>{/each}
   {/if}
 
-  <div class="ask">
-    <span class="time"><b>{hm(turn.ask.at)}</b></span>
+  <div class="ask" data-none={turn.ask ? undefined : ''}>
+    <span class="time"><b>{hm(askAt)}</b></span>
     <i class="dot" aria-hidden="true"></i>
-    <div class="askh"><span class="you">{words.you}</span><span class="when">{at(turn.ask.at)}</span><span class="no">{words.of(index + 1, of)}</span></div>
-    <p class="q" dir="auto">{turn.ask.text}</p>
+    {#if turn.ask}
+      <div class="askh"><span class="you">{words.you}</span><span class="when">{at(turn.ask.at)}</span><span class="no">{words.of(turn.n, of)}</span></div>
+      <p class="q" dir="auto">{turn.ask.text}</p>
+    {:else}
+      <div class="askh"><span class="you">{words.session0}</span><span class="when">{at(turn.at)}</span></div>
+      <p class="q q0">{words.before}</p>
+    {/if}
     {#each turn.more as m, i (i)}
-      <p class="q" dir="auto">{#if hm(m.at) !== hm(i === 0 ? turn.ask.at : turn.more[i - 1]!.at)}<span class="qat">{hm(m.at)}</span>{/if}{m.text}</p>
+      <p class="q" dir="auto">{#if hm(m.at) !== hm(i === 0 ? askAt : turn.more[i - 1]!.at)}<span class="qat">{hm(m.at)}</span>{/if}{m.text}</p>
     {/each}
-    {#if turn.ask.images.length > 0}
+    {#if turn.ask && turn.ask.images.length > 0}
       <div class="pics">
         {#each turn.ask.images as p (p.sha)}
           <button type="button" class="pic" aria-label={words.picture} onclick={() => onzoom({ sha: p.sha, caption: '' })}><img src="{apiBase()}/api/files/{p.sha}" alt="" loading="lazy" decoding="async" /></button>
         {/each}
       </div>
     {/if}
+    {#if unseen > 0}<p class="unseen"><Icon name="image" />{words.pictures(unseen)}</p>{/if}
     {#if shown}<TrackLine steps={shown.steps} note={shown.note} />{/if}
   </div>
 
@@ -130,10 +145,16 @@
             <span class="gk"><Icon name={r.icon} />{r.label}</span>
             <div class="gv">
               <b>{r.count}</b>{#if r.tail}{' '}{r.tail}{/if}{#if r.failed}{' · '}<span class="bad">{r.failed}</span>{/if}
-              {#if r.label === words.builders}
+              {#if r.items.length > 0 && r.list}
+                <ul class="ran">{#each r.items as item, i (i)}<li dir="auto">{item}</li>{/each}</ul>
+                {#if r.more > 0}<span class="and">{words.more(r.more)}</span>{/if}
+              {:else if r.items.length > 0}
+                <span class="names" dir="auto">{r.items.join(', ')}{#if r.more > 0}{' '}<span class="and">{words.more(r.more)}</span>{/if}</span>
+              {/if}
+              {#if r.builders}
                 {#each turn.work.builders as b, i (i)}
                   <div class="b">
-                    <div class="bh">{#if live && b.report === null}<span class="sdot" aria-hidden="true"></span>{/if}<b>{b.name}</b><span>{builderMeta(b, at, live && b.report === null)}</span></div>
+                    <div class="bh">{#if running(b)}<span class="sdot" aria-hidden="true"></span>{/if}<b>{b.name}</b><span>{builderMeta(b, at, running(b))}</span>{#if b.state === 'failed'}<span class="bad">{words.failedB}</span>{/if}</div>
                     {#if b.report}<div class="br" dir="auto">{b.report}</div>{/if}
                   </div>
                 {/each}
@@ -141,14 +162,14 @@
             </div>
           </div>
         {/each}
-        {#if turn.work.builders.length > 0 && !rows.some((r) => r.label === words.builders)}
+        {#if turn.work.builders.length > 0 && !rows.some((r) => r.builders)}
           <div class="g">
             <span class="gk"><Icon name="split" />{words.builders}</span>
             <div class="gv">
               <b>{pl(turn.work.builders.length, 'builder')}</b>
               {#each turn.work.builders as b, i (i)}
                 <div class="b">
-                  <div class="bh"><b>{b.name}</b><span>{builderMeta(b, at, false)}</span></div>
+                  <div class="bh">{#if running(b)}<span class="sdot" aria-hidden="true"></span>{/if}<b>{b.name}</b><span>{builderMeta(b, at, running(b))}</span>{#if b.state === 'failed'}<span class="bad">{words.failedB}</span>{/if}</div>
                   {#if b.report}<div class="br" dir="auto">{b.report}</div>{/if}
                 </div>
               {/each}
@@ -160,24 +181,25 @@
     {/if}
 
     {#each compacts as m, i (i)}<p class="mk"><i class="dia" aria-hidden="true"></i><span><b>{words.summarised(hm(m.at))}</b> {m.text || words.kept}</span></p>{/each}
+    {#each afters as m, i (i)}<p class="mk" data-tone={m.kind === 'error' ? 'bad' : undefined}><Icon name={m.kind === 'error' ? 'alert' : m.kind === 'end' ? 'stop' : 'cpu'} /><span>{m.text}{#if m.at}{' '}<span class="mkst">{at(m.at)}</span>{/if}</span></p>{/each}
 
     {#if turn.answer}
       <div class="ans">
         <div class="ansh"><AgentMark kind="claude" size="s" /><span class="who">{words.session(session.name)}</span><span class="when">{at(turn.answer.at)}</span></div>
         <Prose text={turn.answer.text} bind:all={() => all, (v) => (allOver = v)} />
-        <CardView cards={turn.cards} {now} {asking} {owner} {onzoom} {onanswered} />
+        <CardView cards={turn.cards} {now} {session} {asking} {owner} {onzoom} {onanswered} />
       </div>
     {:else if live || (last && session.asking)}
       <div class="ans">
         <div class="ansh"><AgentMark kind="claude" size="s" /><span class="who">{words.session(session.name)}</span><span class="when">{live ? words.stillWorking(at(session.lastAt)) : words.waitsOnYou(at(session.lastAt))}</span></div>
         {#if session.now}<div class="prose-now" dir="auto">{session.now}</div>{/if}
-        <CardView cards={turn.cards} {now} {asking} {owner} {onzoom} {onanswered} />
+        <CardView cards={turn.cards} {now} {session} {asking} {owner} {onzoom} {onanswered} />
         {#if last && session.asking && owner && !turn.cards.some((c) => c.kind === 'question')}
-          <CardView cards={[{ kind: 'question', id: session.asking.id }]} {now} {asking} {owner} {onzoom} {onanswered} />
+          <CardView cards={[{ kind: 'question', id: session.asking.id, q: session.asking.q }]} {now} {session} {asking} {owner} {onzoom} {onanswered} />
         {/if}
       </div>
     {:else if turn.cards.length > 0}
-      <CardView cards={turn.cards} {now} {asking} {owner} {onzoom} {onanswered} />
+      <CardView cards={turn.cards} {now} {session} {asking} {owner} {onzoom} {onanswered} />
     {/if}
 
     {#if level === 'asks'}<button type="button" class="more" onclick={() => (one = false)}>{words.fold}</button>{/if}
@@ -233,7 +255,8 @@
     color: var(--ink-3);
   }
 
-  .when {
+  /* ON A LAPTOP THE ASK'S TIME IS ON THE SPINE; on a phone, with no spine, it is beside "You". */
+  .askh .when {
     display: none;
   }
 
@@ -550,7 +573,7 @@
       display: none;
     }
 
-    .when {
+    .askh .when {
       display: inline;
     }
 

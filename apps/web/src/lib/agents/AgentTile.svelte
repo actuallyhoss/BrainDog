@@ -32,11 +32,11 @@
 
 <section class="atile" data-flush={flush ? '' : undefined} aria-label={title ? undefined : label}>
   {#if title}
-    <div class="th">
+    <div class="atile-head">
       {#if icon}<Icon name={icon} />{/if}
       <h3>{title}</h3>
       {#if count !== undefined}<span class="n">{count.toLocaleString('en-US')}</span>{/if}
-      {#if aside}<span class="th-aside">{@render aside()}</span>{/if}
+      {#if aside}<span class="atile-aside">{@render aside()}</span>{/if}
     </div>
   {/if}
   {@render children()}
@@ -56,7 +56,7 @@
     padding: 6px;
   }
 
-  .th {
+  .atile-head {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -65,7 +65,7 @@
     color: var(--ink-2);
   }
 
-  .th h3 {
+  .atile-head h3 {
     margin: 0;
     font: var(--fw-semi) var(--fs-row) / var(--lead-row) var(--font-ui);
     color: var(--ink);
@@ -78,7 +78,7 @@
     font-weight: var(--fw-medium);
   }
 
-  .th-aside {
+  .atile-aside {
     margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
