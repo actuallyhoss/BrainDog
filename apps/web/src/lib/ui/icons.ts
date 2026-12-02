@@ -32,6 +32,9 @@
 import { CORE, loadSet, type CoreGlyph, type SetGlyph } from 'braindog-render/glyphs';
 /* The names only, never a path: `isGlyph` answers from the same set the renderer reads `{{icon:<name>}}` against. */
 import { GLYPH_NAMES, type AppGlyph } from 'braindog-render/glyphs/names';
+/* THE LIBRARY, every other Lucide and Tabler icon: what has been learnt of it, and no name or path of its own. */
+import { libraryHas, libraryLater, libraryPath, loadLibrary, onLibrary } from 'braindog-render/glyphs/library';
+import { createSubscriber } from 'svelte/reactivity';
 
 export const PATHS = {
   /* The places, in the rail's order. `today` is `calendar` with today's day filled in: the sun it was read as
@@ -161,7 +164,45 @@ export const HAND = {
  * `SetGlyph` IS A TYPE AND COSTS NOTHING AT RUN TIME. The paths it names are 188 strings that arrive
  * through `glyphSet()` below; only the names are carried up front, in `GLYPH_NAMES` (`braindog-render/glyphs/names`).
  */
-export type IconName = keyof typeof PATHS | CoreGlyph | SetGlyph;
+export type IconName = keyof typeof PATHS | CoreGlyph | SetGlyph | LibraryGlyph;
+
+declare const LIBRARY: unique symbol;
+/**
+ * A name of the library (`braindog-render/glyphs/library`): any other Lucide icon, or a Tabler one as `tb-<name>` or
+ * `tbf-<name>`. Nine thousand names are no type worth writing out, so a string becomes one only through `isGlyph`.
+ */
+export type LibraryGlyph = string & { readonly [LIBRARY]: true };
+
+/* THIS APP FETCHES THE LIBRARY AS IT DRAWS IT, so a name it has not learnt yet is a glyph arriving, not a word. */
+if (typeof window !== 'undefined') libraryLater();
+
+/**
+ * Read inside a component or a `$derived`, it draws again whenever the library learns a name or a shard arrives: a
+ * well whose mark was still arriving gets its picture, or its letter where the name was none.
+ */
+const seen = createSubscriber((update) => onLibrary(update));
+
+/* THE NAMES ASKED FOR IN ONE FRAME ARE FETCHED TOGETHER: a sidebar of twenty marks is one call, not twenty. */
+let wanted: Set<string> | null = null;
+const want = (name: string): void => {
+  if (wanted === null) {
+    wanted = new Set();
+    queueMicrotask(() => {
+      const asked = [...(wanted ?? [])];
+      wanted = null;
+      void loadLibrary(asked);
+    });
+  }
+  wanted.add(name);
+};
+
+/** A library icon's drawing once it has arrived; until then it is asked for, and the caller draws again when it comes. */
+const fromLibrary = (name: string): string | undefined => {
+  seen();
+  const d = libraryPath(name);
+  if (d === undefined && libraryHas(name) !== false) want(name);
+  return d;
+};
 
 /**
  * Whether `name` is a glyph this build can draw, now or once the set arrives.
@@ -172,7 +213,11 @@ export type IconName = keyof typeof PATHS | CoreGlyph | SetGlyph;
  * is text a stranger wrote, and `constructor` in an `icon:` would otherwise be found on a prototype and handed to
  * the drawer as a name.
  */
-export const isGlyph = (name: string): name is IconName => GLYPH_NAMES.has(name);
+export const isGlyph = (name: string): name is IconName => {
+  if (GLYPH_NAMES.has(name)) return true;
+  seen();
+  return libraryHas(name) !== false;
+};
 
 /** The set once it has arrived, so an `Icon` mounted afterwards draws at once rather than waiting. */
 let arrived: Readonly<Record<string, string>> | undefined;
@@ -249,12 +294,15 @@ const lucide = (name: string, set: Readonly<Record<string, string>> | undefined)
     ? CORE[name as CoreGlyph]
     : set && Object.hasOwn(set, name)
       ? set[name]
-      : undefined;
+      : GLYPH_NAMES.has(name)
+        ? undefined
+        : fromLibrary(name);
 
 /**
  * The shapes for `name`, in the order the app has always drawn: its own map first, so `home`, `search`
- * and `inbox` keep the shape the rail draws, then the core, then the set if it has arrived. A Lucide
- * glyph is one path. Undefined means "not yet", and only ever for a name only the set holds: `isGlyph`
+ * and `inbox` keep the shape the rail draws, then the core, then the set if it has arrived, then the
+ * library's shard once it has (asked for here, and drawn again when it comes). A Lucide or Tabler glyph is
+ * one path. Undefined means "not yet", and only ever for a name the set or the library holds: `isGlyph`
  * has refused everything else.
  */
 export const shapesOf = (name: IconName, set: Readonly<Record<string, string>> | undefined): readonly Shape[] | undefined => {

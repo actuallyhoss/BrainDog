@@ -1,6 +1,7 @@
 <!--
-  Draws one glyph, inline, `currentColor` only: the app's own from `icons.ts`, or any of the 251 in
-  `braindog-render/glyphs`, resolved in that order by `shapesOf`.
+  Draws one glyph, inline, `currentColor` only: the app's own from `icons.ts`, any of the 251 in
+  `braindog-render/glyphs`, or any of the library's nine thousand, resolved in that order by `shapesOf`. A library
+  icon draws once its shard arrives; Tabler's filled ones (`tbf-`) are filled rather than stroked.
 
   Stroke 1.75 with round caps and joins, for every glyph alike: the app's own (the design system's icon shapes)
   and a Lucide glyph a record names through `icon:`. A glyph is paths, circles,
@@ -19,6 +20,8 @@
      AND re-exported, not bare re-exported: a pass-through `export ... from` puts the names in the
      module's public surface without putting them in its scope, and the markup below needs them. */
   import { PATHS, glyphSet, glyphSetNow, shapesOf, type IconName } from './icons.ts';
+  import { GLYPH_NAMES } from 'braindog-render/glyphs/names';
+  import { isFilledGlyph } from 'braindog-render/glyphs/library';
 
   export { PATHS, type IconName };
 
@@ -40,9 +43,11 @@
   let set = $state(glyphSetNow());
   const shapes = $derived(shapesOf(name, set));
 
+  /* A LIBRARY ICON IS NO WAIT ON THE SET: `shapesOf` asked for its shard, and draws again when it comes. */
   $effect(() => {
-    if (shapes === undefined && set === undefined) void glyphSet().then((arrived) => (set = arrived));
+    if (shapes === undefined && set === undefined && GLYPH_NAMES.has(name)) void glyphSet().then((arrived) => (set = arrived));
   });
+  const filled = $derived(isFilledGlyph(name));
 </script>
 
 <svg
@@ -51,8 +56,8 @@
   data-size={size}
   data-along={ALONG.has(name) ? '' : undefined}
   viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
+  fill={filled ? 'currentColor' : 'none'}
+  stroke={filled ? 'none' : 'currentColor'}
   stroke-width="1.75"
   stroke-linecap="round"
   stroke-linejoin="round"
