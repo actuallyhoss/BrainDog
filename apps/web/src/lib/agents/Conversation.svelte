@@ -1050,9 +1050,17 @@
   }
 
   /* ── a phone: one scroll, the bars floating over it ── */
+  /* THE COMPOSER STANDS AT THE FOOT OF THE SCREEN even when there is little above it. */
   .ph {
+    display: flex;
+    flex-direction: column;
     min-inline-size: 0;
+    min-block-size: 100dvh;
     padding-inline: 10px;
+  }
+
+  .ph > .pfoot {
+    margin-block-start: auto;
   }
 
   .ptop {
