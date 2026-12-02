@@ -49,19 +49,19 @@ const RIGHT: Record<string, unknown>[] = [
   {
     kind: 'numbers',
     heading: 'The week in numbers',
-    items: [
+    parts: [
       { label: 'Areas shipped', value: 4, source: 'the deploy log', read_at: '2026-12-02T11:00:00Z', chart: 'dots', dots: ['good', 'good', 'warn', 'good'] },
       { label: 'Open', value: '{{chores.open}}', icon: 'list-checks' },
       { label: 'Build time', from: 13, value: 4, unit: 'min', source: 'CI timings', read_at: '2026-12-02', chart: 'two' },
     ],
   },
-  { kind: 'prose', heading: 'In short', items: ['Checkout is live.', { text: 'Search is faster.', jump: 'search' }] },
-  { kind: 'asks', heading: 'Yours first', items: ['SG1'] },
+  { kind: 'prose', heading: 'In short', parts: ['Checkout is live.', { text: 'Search is faster.', jump: 'search' }] },
+  { kind: 'asks', heading: 'Yours first', parts: ['SG1'] },
   { kind: 'section', heading: 'What shipped' },
-  { kind: 'shipped', key: 'search', heading: 'Search', status: { word: 'Live', tone: 'good' }, since: '2026-12-01T15:33:00Z', at: 'shop.example.com/search', refs: ['#12'], lines: ['Results come back in half the time.'], shots: [{ picture: PICTURE, caption: 'Results page' }] },
-  { kind: 'compare', items: [{ before: { picture: PICTURE }, after: { picture: { ...PICTURE, sha256: 'b'.repeat(64) } } }], like: true },
-  { kind: 'next', heading: "What's next", items: [{ title: 'Today', who: 'you', items: ['chores#1', { text: 'Read the draft', due: '2026-12-03' }] }] },
-  { kind: 'dates', items: [{ on: '2026-12-04', text: 'Next release.' }] },
+  { kind: 'shipped', key: 'search', heading: 'Search', state: { word: 'Live', tone: 'good' }, since: '2026-12-01T15:33:00Z', at: 'shop.example.com/search', refs: ['#12'], lines: ['Results come back in half the time.'], shots: [{ picture: PICTURE, caption: 'Results page' }] },
+  { kind: 'compare', parts: [{ before: { picture: PICTURE }, after: { picture: { ...PICTURE, sha256: 'b'.repeat(64) } } }], like: true },
+  { kind: 'next', heading: "What's next", parts: [{ title: 'Today', who: 'you', parts: ['chores#1', { text: 'Read the draft', due: '2026-12-03' }] }] },
+  { kind: 'dates', parts: [{ on: '2026-12-04', text: 'Next release.' }] },
   { kind: 'provenance', read: ['The deploy log'], unchecked: ['A real phone'], read_at: '2026-12-02T16:00:00Z', read_from: 'live shop' },
 ];
 
@@ -74,7 +74,7 @@ test('a recap written right installs, and its tasks and questions are answered a
   const asked = k.propose({ question: 'Ship the fix?', body_kind: 'options', body: { options: [{ id: 'go', label: 'Go', because: 'It is ready' }, { id: 'hold', label: 'Hold', because: 'Not yet' }] } }, 'p_1');
   assert.ok(asked.ok);
   const sg = (asked as { value: { id: string } }).value.id;
-  const blocks = RIGHT.map((b) => (b.kind === 'asks' ? { ...b, items: [sg] } : b));
+  const blocks = RIGHT.map((b) => (b.kind === 'asks' ? { ...b, parts: [sg] } : b));
   assert.equal(refusalOf(await k.install([pageOf(blocks, { kind: 'recap', period: { from: '2026-11-30', to: '2026-12-02' }, by: 'S12', written: '2026-12-02T16:06:00Z' })])), null);
 
   const ask = k.block(blocks[3] as unknown as PageBlock);
@@ -91,43 +91,43 @@ test('a recap written right installs, and its tasks and questions are answered a
   assert.equal(task?.kind === 'task' && task.done, false);
   assert.equal(task?.kind === 'task' && task.due, '2026-12-03');
 
-  const missing = k.block({ kind: 'next', items: [{ title: 'Later', items: ['chores#9'] }] } as unknown as PageBlock);
+  const missing = k.block({ kind: 'next', parts: [{ title: 'Later', parts: ['chores#9'] }] } as unknown as PageBlock);
   assert.equal((missing as { resolved?: Record<string, Resolved> }).resolved?.['chores#9']?.kind, 'missing');
   sql.close();
 });
 
 test('a bare typed number is refused, naming the number and the fix', () => {
-  const faults = recapFaults({ kind: 'numbers', items: [{ label: 'Finds', value: 334 }] });
+  const faults = recapFaults({ kind: 'numbers', parts: [{ label: 'Finds', value: 334 }] });
   assert.equal(faults.length, 1);
-  assert.equal(faults[0]?.at, 'items[0].value');
+  assert.equal(faults[0]?.at, 'parts[0].value');
   assert.match(faults[0]?.fix ?? '', /typed number/u);
   assert.match(faults[0]?.fix ?? '', /source:/u);
-  assert.deepEqual(recapFaults({ kind: 'numbers', items: [{ label: 'Finds', value: 334, source: 'the run', read_at: '2026-12-02' }] }), []);
-  assert.deepEqual(recapFaults({ kind: 'numbers', items: [{ label: 'Open', value: '{{chores.open}}' }] }), []);
+  assert.deepEqual(recapFaults({ kind: 'numbers', parts: [{ label: 'Finds', value: 334, source: 'the run', read_at: '2026-12-02' }] }), []);
+  assert.deepEqual(recapFaults({ kind: 'numbers', parts: [{ label: 'Open', value: '{{chores.open}}' }] }), []);
   /* A BEFORE WITH NOTHING BEHIND IT IS REFUSED AS THE VALUE IS. */
-  assert.equal(recapFaults({ kind: 'numbers', items: [{ label: 'Open', value: '{{chores.open}}', from: 12 }] })[0]?.at, 'items[0].from');
+  assert.equal(recapFaults({ kind: 'numbers', parts: [{ label: 'Open', value: '{{chores.open}}', from: 12 }] })[0]?.at, 'parts[0].from');
 });
 
 test('a picture that is not a stored picture is refused, and a shipped area needs proof', () => {
-  assert.match(recapFaults({ kind: 'shots', items: [{ picture: 'https://example.com/a.png' }] })[0]?.fix ?? '', /stored picture/u);
-  assert.match(recapFaults({ kind: 'shots', items: [{ picture: { ...PICTURE, mime: 'application/pdf' } }] })[0]?.fix ?? '', /PNG, JPEG/u);
+  assert.match(recapFaults({ kind: 'shots', parts: [{ picture: 'https://example.com/a.png' }] })[0]?.fix ?? '', /stored picture/u);
+  assert.match(recapFaults({ kind: 'shots', parts: [{ picture: { ...PICTURE, mime: 'application/pdf' } }] })[0]?.fix ?? '', /PNG, JPEG/u);
   const bare = recapFaults({ kind: 'shipped', heading: 'Search', lines: ['It works.'] });
   assert.equal(bare.length, 1);
   assert.match(bare[0]?.fix ?? '', /no proof/u);
-  assert.deepEqual(recapFaults({ kind: 'shipped', heading: 'Search', checks: [{ ok: false, text: 'A real phone' }] }), []);
+  assert.deepEqual(recapFaults({ kind: 'shipped', heading: 'Search', proof: [{ ok: false, text: 'A real phone' }] }), []);
 });
 
 test('every fault of a block is said, not only the first', () => {
-  const faults = recapFaults({ kind: 'numbers', items: [{ label: 'A', value: 1 }, { label: 'B', value: 2, tone: 'pink' }] });
+  const faults = recapFaults({ kind: 'numbers', parts: [{ label: 'A', value: 1 }, { label: 'B', value: 2, tone: 'pink' }] });
   assert.deepEqual(
     faults.map((f) => f.at),
-    ['items[0].value', 'items[1].value', 'items[1].tone'],
+    ['parts[0].value', 'parts[1].value', 'parts[1].tone'],
   );
 });
 
 test('a sentence of more than sixty words, and a lede of four sentences, are refused', () => {
   const long = Array.from({ length: 61 }, () => 'word').join(' ') + '.';
-  assert.match(recapFaults({ kind: 'prose', items: [long] })[0]?.fix ?? '', /more than 60 words/u);
+  assert.match(recapFaults({ kind: 'prose', parts: [long] })[0]?.fix ?? '', /more than 60 words/u);
   assert.match(recapFaults({ kind: 'lede', body: 'One. Two. Three. Four.' })[0]?.fix ?? '', /at most 3/u);
 });
 
@@ -138,6 +138,6 @@ test("a page's doc: is checked at install, and a recap block reading a list is r
   assert.equal(docFault({ kind: 'plan', by: 'S1' }), null);
   assert.equal(docFault({ kind: 'plan', colour: 'red' })?.at, 'doc.colour');
   assert.match(refusalOf(await k.install([pageOf([{ kind: 'lede', body: 'Hello.', source: 'register.chores' }])]))?.at ?? '', /source$/u);
-  assert.match(refusalOf(await k.install([pageOf([{ kind: 'numbers', items: [{ label: 'Finds', value: 334 }] }])]))?.fix ?? '', /typed number/u);
+  assert.match(refusalOf(await k.install([pageOf([{ kind: 'numbers', parts: [{ label: 'Finds', value: 334 }] }])]))?.fix ?? '', /typed number/u);
   sql.close();
 });

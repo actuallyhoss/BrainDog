@@ -16,45 +16,45 @@ export const RECAP_SENT: Readonly<Record<RecapDrawn, Readonly<Record<string, unk
     kind: 'numbers',
     key: 'numbers',
     heading: 'This week in numbers',
-    items: [
+    parts: [
       { label: 'Checkout time', icon: 'clock', from: '4.1', value: '1.8', unit: 's', tone: 'good', chart: 'two', line: 'Down by more than half', source: 'the speed report', read_at: '2026-12-01' },
       { label: 'Orders a day', icon: 'layout-list', value: 153, chart: 'bars', bars: [{ label: 'Mon', value: 40 }, { label: 'Tue', value: 52 }, { label: 'Wed', value: 61 }], source: 'the orders list', read_at: '2026-12-02' },
       { label: 'Checks passing', icon: 'check', value: 3, of: 4, chart: 'dots', dots: ['good', 'good', 'good', 'warn'], source: 'the test run', read_at: '2026-12-02' },
     ],
   },
-  prose: { kind: 'prose', heading: 'In short', items: ['Checkout takes one screen instead of three.', { text: 'Invoices show their tax line.', jump: 'invoices' }] },
-  asks: { kind: 'asks', key: 'asks', heading: 'Waiting on you', items: ['ship#4', 'ship#5'] },
+  prose: { kind: 'prose', heading: 'In short', parts: ['Checkout takes one screen instead of three.', { text: 'Invoices show their tax line.', jump: 'invoices' }] },
+  asks: { kind: 'asks', key: 'asks', heading: 'Waiting on you', parts: ['ship#4', 'ship#5'] },
   shipped: {
     kind: 'shipped',
     key: 'invoices',
     heading: 'Invoices',
-    status: { word: 'Live', tone: 'good' },
+    state: { word: 'Live', tone: 'good' },
     since: '2026-11-30T15:20:00Z',
     at: 'example.com/invoices',
     refs: [{ label: '#118', href: 'https://example.com/pr/118' }],
     body: 'The invoice screen, rebuilt.',
     lines: ['Tax shows on its own line', 'A paid invoice says when', 'Search finds an invoice by its number', 'Totals line up on a phone'],
-    checks: [{ ok: true, text: 'Every total matched the old screen.' }, { ok: false, text: 'Nobody has paid one with a card yet.' }],
+    proof: [{ ok: true, text: 'Every total matched the old screen.' }, { ok: false, text: 'Nobody has paid one with a card yet.' }],
   },
   compare: {
     kind: 'compare',
     heading: 'Checkout, before and after',
     like: true,
-    items: [{ label: 'Checkout', before: { picture: PICTURE(1), caption: 'Three screens' }, after: { picture: PICTURE(2), caption: 'One screen' } }],
+    parts: [{ label: 'Checkout', before: { picture: PICTURE(1), caption: 'Three screens' }, after: { picture: PICTURE(2), caption: 'One screen' } }],
   },
-  shots: { kind: 'shots', heading: 'The new screens', shape: 'wide', items: [{ picture: PICTURE(3), caption: 'An invoice' }, { picture: PICTURE(4), caption: 'Search' }] },
+  shots: { kind: 'shots', heading: 'The new screens', shape: 'wide', parts: [{ picture: PICTURE(3), caption: 'An invoice' }, { picture: PICTURE(4), caption: 'Search' }] },
   next: {
     kind: 'next',
     heading: "What's next",
-    items: [
-      { who: 'you', title: 'For you', items: ['ship#7', { text: 'Try paying an invoice with a card', due: '2026-12-04' }] },
-      { who: 'agents', title: 'The agents', items: ['ship#8'] },
+    parts: [
+      { who: 'you', title: 'For you', parts: ['ship#7', { text: 'Try paying an invoice with a card', due: '2026-12-04' }] },
+      { who: 'agents', title: 'The agents', parts: ['ship#8'] },
     ],
   },
   dates: {
     kind: 'dates',
     heading: 'Key dates',
-    items: [
+    parts: [
       { on: '2026-12-04', text: 'Card payments open' },
       { on: '2026-12-11', text: 'The old checkout goes' },
       { on: '2027-01-08', text: 'The first monthly report' },

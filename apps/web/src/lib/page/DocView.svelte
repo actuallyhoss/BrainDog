@@ -17,6 +17,7 @@
   import { Block } from 'braindog-render/svelte';
   import type { RecapHost } from 'braindog-render';
   import { apiBase, at as inApp } from '$lib/at.ts';
+  import { WORK } from '$lib/nav.ts';
   import { draw } from '$lib/record/blocks.ts';
   import type { LivePage } from '$lib/record/page-live.ts';
   import { answerQuestion } from '$lib/record/decide-write.ts';
@@ -71,11 +72,10 @@
   const icon = (name: string): string | null => (isGlyph(name) ? (pathOf(name, glyphSetNow()) ?? null) : null);
 
   /* WHAT THE READER CAN DO ON THE PAGE, each landing in the record: a stored picture by its hash, a task's own screen,
-     an ask answered (the same ask Work shows), a step ticked, and Work itself over the next steps, until Work is a page
-     of the app's own and not the add-on's. */
+     an ask answered (the same ask Work shows), a step ticked, and the Work tab itself over the next steps (`WORK`). */
   const host: RecapHost = {
     picture: (sha) => pictureSrc(sha),
-    work: inApp('/p/work'),
+    work: inApp(WORK),
     task: (ref) => {
       const to = rowHref(ref);
       return to === null ? null : inApp(to);

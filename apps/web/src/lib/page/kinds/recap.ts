@@ -28,14 +28,14 @@ const SHARED = ['kind', 'key', 'heading', 'body', 'icon', 'resolved', 'anchor', 
 /** Each kind's own keys, as the kernel takes them (`KIND_KEYS` in `kinds/keys.ts`; `recap.test.ts` holds the two equal). */
 export const OWN_KEYS: Readonly<Record<(typeof RECAP_DRAWN)[number], readonly string[]>> = {
   lede: [],
-  numbers: ['items'],
-  prose: ['items'],
-  asks: ['items'],
-  shipped: ['status', 'since', 'at', 'refs', 'lines', 'shots', 'shots_note', 'compare', 'chart', 'checks', 'asks', 'side', 'like', 'shape'],
-  compare: ['items', 'shape', 'like'],
-  shots: ['items', 'shape', 'show'],
-  next: ['items'],
-  dates: ['items'],
+  numbers: ['parts'],
+  prose: ['parts'],
+  asks: ['parts'],
+  shipped: ['state', 'since', 'at', 'refs', 'lines', 'shots', 'shots_note', 'compare', 'chart', 'proof', 'asks', 'side', 'like', 'shape'],
+  compare: ['parts', 'shape', 'like'],
+  shots: ['parts', 'shape', 'show'],
+  next: ['parts'],
+  dates: ['parts'],
   provenance: ['read', 'unchecked', 'read_at', 'read_from', 'next_at'],
 };
 

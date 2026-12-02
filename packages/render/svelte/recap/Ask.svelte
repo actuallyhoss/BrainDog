@@ -31,7 +31,7 @@
 </script>
 
 {#if !open}<div class="pg-ask" id={ask.anchor} data-done=""
-    ><p class="pg-askq">{ask.title}</p><p class="pg-askd"><Glyph name={RECAP_GLYPHS.ok} {opts} /><span>{RECAP_WORDS.answered}</span></p></div
+    ><p class="pg-askq">{ask.title}</p><p class="pg-askd"><Glyph name={RECAP_GLYPHS.ok} {opts} /><span>{RECAP_WORDS.decided}</span></p></div
   >{:else}<div class="pg-ask" id={ask.anchor}
     ><p class="pg-askq">{ask.title}</p><p class="pg-askm"
       ><span class="pg-you">{ask.whose}</span>{#if ask.when}<span class="sep" aria-hidden="true">·</span><span>{ask.when}</span>{/if}</p

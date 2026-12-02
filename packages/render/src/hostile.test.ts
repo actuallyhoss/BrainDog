@@ -193,7 +193,7 @@ test('NO VALUE A RECAP WAS SENT BECOMES MARKUP, in any of its kinds', () => {
   for (const kind of RECAP_DRAWN) {
     const sent = poisoned(RECAP_SENT[kind]) as Record<string, unknown>;
     const resolved = { [HOSTILE]: question, 'ship#4': question, 'ship#5': question, 'ship#7': task, 'ship#8': task };
-    const recap = { ...sent, items: kind === 'asks' ? [HOSTILE, 'ship#4'] : sent.items, asks: [HOSTILE], resolved };
+    const recap = { ...sent, parts: kind === 'asks' ? [HOSTILE, 'ship#4'] : sent.parts, asks: [HOSTILE], resolved };
     const block = { type: 'block', kind, rows: [], raw: '', start: 0, end: 0, recap } as unknown as Block;
     const html = toHTML([block], {
       resolve: () => HOSTILE,

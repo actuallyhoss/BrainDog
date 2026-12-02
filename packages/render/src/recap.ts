@@ -86,8 +86,9 @@ export const RECAP_WORDS = {
   who: 'Who has to act',
   done: 'Done',
   notDone: 'Not done',
-  answered: 'Answered',
-  allAnswered: 'all answered',
+  /* AN ASK ONCE ANSWERED IS DECIDED, the word Decide, search and Activity give a question that was answered. */
+  decided: 'Decided',
+  allDecided: 'all decided',
   yourCall: 'Your call',
   yourSignOff: 'Your sign-off',
   yours: 'Yours, from this',
@@ -104,7 +105,7 @@ export type Who = keyof typeof WHO_LABEL;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 export const moreChanges = (n: number): string => plural(n, 'more change', 'more changes');
 export const morePictures = (n: number): string => `${n} more`;
-export const openCount = (n: number): string => (n === 0 ? RECAP_WORDS.allAnswered : `${n} open`);
+export const openCount = (n: number): string => (n === 0 ? RECAP_WORDS.allDecided : `${n} open`);
 
 /* ── numbers and days ──────────────────────────────────────────────────── */
 
@@ -236,13 +237,13 @@ export type ShotsPlan = { shape: Shape; shown: Shot[]; rest: Shot[]; more: strin
 /** How many pictures show before the rest fold: four phones, two wide ones, unless the block says. */
 const SHOW: Record<Shape, number> = { phone: 4, wide: 2 };
 
-export function shotsPlan(items: unknown, shape: unknown, show: unknown, o: RecapOptions, note: unknown = null): ShotsPlan {
+export function shotsPlan(parts: unknown, shape: unknown, show: unknown, o: RecapOptions, note: unknown = null): ShotsPlan {
   /* A GROUP THAT SAYS NO SHAPE TAKES ITS FIRST PICTURE'S: a screen wider than it is tall is drawn wide, so a laptop's
      screenshot is never cut into a phone's frame. */
-  const first = list(items).map((i) => (isObject(i) && isObject(i.picture) ? i.picture : null)).find((p) => p !== null);
+  const first = list(parts).map((i) => (isObject(i) && isObject(i.picture) ? i.picture : null)).find((p) => p !== null);
   const wider = first !== undefined && first !== null && typeof first.width === 'number' && typeof first.height === 'number' && first.width > first.height;
   const s: Shape = shape === 'wide' || (shape !== 'phone' && wider) ? 'wide' : 'phone';
-  const all = list(items)
+  const all = list(parts)
     .map((i) => (isObject(i) ? shotOf(i.picture, o, s, i.label, i.caption) : null))
     .filter((x): x is Shot => x !== null);
   const cut = typeof show === 'number' && show > 0 ? Math.floor(show) : SHOW[s];
@@ -256,9 +257,9 @@ export type Pair = { label: string; before: Shot; after: Shot };
 export type CompareMode = 'slider' | 'side' | 'flip';
 export type ComparePlan = { shape: Shape; like: boolean; pairs: Pair[]; mode: CompareMode };
 
-export function comparePlan(items: unknown, shape: unknown, like: unknown, o: RecapOptions): ComparePlan {
+export function comparePlan(parts: unknown, shape: unknown, like: unknown, o: RecapOptions): ComparePlan {
   const s: Shape = shape === 'phone' ? 'phone' : 'wide';
-  const pairs = list(items).flatMap((p, i): Pair[] => {
+  const pairs = list(parts).flatMap((p, i): Pair[] => {
     if (!isObject(p) || !isObject(p.before) || !isObject(p.after)) return [];
     const before = shotOf(p.before.picture, o, s, RECAP_WORDS.before, p.before.caption);
     const after = shotOf(p.after.picture, o, s, RECAP_WORDS.after, p.after.caption);
@@ -361,7 +362,7 @@ function sourceLine(src: unknown, at: unknown, o: InlineOptions): string | null 
 export function numbersPlan(r: Raw, o: InlineOptions): { head: RecapHead; tiles: NumberTile[] } {
   return {
     head: headOf(r),
-    tiles: list(r.items).flatMap((f): NumberTile[] => {
+    tiles: list(r.parts).flatMap((f): NumberTile[] => {
       if (!isObject(f)) return [];
       const tone = toneOf(f.tone);
       return [
@@ -395,7 +396,7 @@ const lineOf = (v: unknown): Line | null => {
 const linesOf = (v: unknown): Line[] => list(v).map(lineOf).filter((l): l is Line => l !== null);
 
 export function prosePlan(r: Raw): { head: RecapHead; lines: Line[] } {
-  return { head: headOf(r), lines: linesOf(r.items) };
+  return { head: headOf(r), lines: linesOf(r.parts) };
 }
 
 /** What each task and question named on the page is now, as the kernel answered it for this reader (`resolved`). */
@@ -435,7 +436,7 @@ const refsOf = (v: unknown): string[] => list(v).filter((x): x is string => type
 
 export function asksPlan(r: Raw, o: InlineOptions): { head: RecapHead; asks: Ask[]; hidden: boolean } {
   const resolved = resolvedOf(r);
-  const refs = refsOf(r.items);
+  const refs = refsOf(r.parts);
   const asks = refs.map((ref) => askOf(ref, resolved[ref], o)).filter((a): a is Ask => a !== null);
   return { head: headOf(r, openCount(asks.filter((a) => a.open).length)), asks, hidden: asks.length < refs.length };
 }
@@ -443,7 +444,7 @@ export function asksPlan(r: Raw, o: InlineOptions): { head: RecapHead; asks: Ask
 /** The questions a block names that are open now, by handle: what "N wait on you" counts. */
 export function openAsks(r: Raw): string[] {
   const resolved = resolvedOf(r);
-  const refs = [...refsOf(r.items), ...refsOf(r.asks), ...list(r.items).flatMap((g) => (isObject(g) ? refsOf(g.items) : []))];
+  const refs = [...refsOf(r.parts), ...refsOf(r.asks), ...list(r.parts).flatMap((g) => (isObject(g) ? refsOf(g.parts) : []))];
   return [...new Set(refs)].filter((ref) => resolved[ref]?.kind === 'ask' && resolved[ref]?.open !== false);
 }
 
@@ -466,10 +467,10 @@ function dueOf(due: unknown, o: InlineOptions): { due: string | null; late: bool
 export function nextPlan(r: Raw, o: RecapOptions): NextPlan {
   const resolved = resolvedOf(r);
   let missing = false;
-  const groups = list(r.items).flatMap((g): StepGroup[] => {
+  const groups = list(r.parts).flatMap((g): StepGroup[] => {
     if (!isObject(g)) return [];
     const who: Who = g.who === 'agents' || g.who === 'others' ? g.who : 'you';
-    const steps = list(g.items).flatMap((s): Step[] => {
+    const steps = list(g.parts).flatMap((s): Step[] => {
       if (typeof s === 'string') {
         const x = resolved[s];
         if (x?.kind === 'ask') return [{ kind: 'ask', ref: s, title: String(x.title ?? s), done: x.open === false }];
@@ -518,7 +519,7 @@ export type ShippedPlan = {
   anchor: string | null;
   n: number | null;
   title: string;
-  status: { word: string; tone: Tone } | null;
+  state: { word: string; tone: Tone } | null;
   since: string | null;
   at: { text: string; href: string | null } | null;
   refs: { label: string; href: string | null }[];
@@ -530,7 +531,7 @@ export type ShippedPlan = {
   side: boolean;
   shots: ShotsPlan | null;
   compare: ComparePlan | null;
-  checks: { ok: boolean; text: string; href: string | null }[];
+  proof: { ok: boolean; text: string; href: string | null }[];
   asks: Ask[];
 };
 
@@ -567,7 +568,7 @@ export function shippedPlan(r: Raw, o: RecapOptions): ShippedPlan {
   const cut = what === null ? LINES_SHOWN : LINES_SHOWN - 1;
   const shown = lines.length <= cut + 1 ? lines : lines.slice(0, cut);
   const rest = lines.slice(shown.length);
-  const status = isObject(r.status) && str(r.status.word) ? { word: String(r.status.word), tone: toneOf(r.status.tone) ?? 'info' } : null;
+  const state = isObject(r.state) && str(r.state.word) ? { word: String(r.state.word), tone: toneOf(r.state.tone) ?? 'info' } : null;
   /* PROOF THAT CAME TO NOTHING IS NOT DRAWN: a group whose pictures were none of them readable and says nothing, or
      pairs none of which held two, leave no frame behind them. */
   const group = shotsPlan(r.shots, r.shape, null, o, r.shots_note);
@@ -578,7 +579,7 @@ export function shippedPlan(r: Raw, o: RecapOptions): ShippedPlan {
     anchor: anchorOf(r),
     n: typeof r.n === 'number' ? r.n : null,
     title: String(r.heading ?? ''),
-    status,
+    state,
     since: str(r.since) ? momentWords(String(r.since), o) : null,
     at: atOf(r.at),
     refs: list(r.refs).flatMap((x) => (typeof x === 'string' ? [{ label: x, href: null }] : isObject(x) && typeof x.label === 'string' ? [{ label: x.label, href: str(x.href) }] : [])),
@@ -590,7 +591,7 @@ export function shippedPlan(r: Raw, o: RecapOptions): ShippedPlan {
     side: r.side === true && compare !== null,
     shots,
     compare,
-    checks: list(r.checks).flatMap((c) => (isObject(c) && typeof c.text === 'string' ? [{ ok: c.ok === true, text: c.text, href: str(c.href) }] : [])),
+    proof: list(r.proof).flatMap((c) => (isObject(c) && typeof c.text === 'string' ? [{ ok: c.ok === true, text: c.text, href: str(c.href) }] : [])),
     asks: refsOf(r.asks)
       .map((ref) => askOf(ref, resolved[ref], o))
       .filter((a): a is Ask => a !== null),
@@ -614,16 +615,16 @@ const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'sh
  * the last days and every first of a month labelled on the axis. The list under it says each one, today's as Today.
  */
 export function datesPlan(r: Raw, o: InlineOptions): DatesPlan {
-  const items = list(r.items)
+  const parts = list(r.parts)
     .flatMap((e) => (isObject(e) && typeof e.on === 'string' && DAY.test(e.on) && typeof e.text === 'string' ? [{ on: e.on, text: e.text }] : []))
     .sort((a, b) => a.on.localeCompare(b.on));
   const today = todayKey(o);
   const ms = (d: string): number => Date.parse(`${d}T00:00:00Z`);
-  const lo = items.length ? ms(items[0]!.on) : 0;
-  const hi = items.length ? Math.max(ms(items.at(-1)!.on), lo + 86_400_000) : 1;
+  const lo = parts.length ? ms(parts[0]!.on) : 0;
+  const hi = parts.length ? Math.max(ms(parts.at(-1)!.on), lo + 86_400_000) : 1;
   const left = (t: number): string => `${Math.round(((t - lo) / (hi - lo)) * 1000) / 10}%`;
   const marks: DatesPlan['marks'] = [];
-  if (items.length) {
+  if (parts.length) {
     marks.push({ label: SHORT_DAY.format(lo), left: '0%', end: false });
     const first = new Date(lo);
     for (let t = Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1); t < hi; t = Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth() + 1, 1))
@@ -632,8 +633,8 @@ export function datesPlan(r: Raw, o: InlineOptions): DatesPlan {
     marks.push({ label: SHORT_DAY.format(hi), left: '100%', end: true });
   }
   return {
-    head: headOf(r, items.length ? String(items.length) : null),
-    events: items.map((e) => ({ day: SHORT_DAY.format(ms(e.on)), weekday: e.on === today ? RECAP_WORDS.today : WEEKDAY.format(ms(e.on)), text: e.text, left: left(ms(e.on)), now: e.on === today })),
+    head: headOf(r, parts.length ? String(parts.length) : null),
+    events: parts.map((e) => ({ day: SHORT_DAY.format(ms(e.on)), weekday: e.on === today ? RECAP_WORDS.today : WEEKDAY.format(ms(e.on)), text: e.text, left: left(ms(e.on)), now: e.on === today })),
     marks,
   };
 }
@@ -739,7 +740,7 @@ function proseHTML(r: Raw, k: HtmlKit): string {
 /** One ask as the page prints it: the question, whose call it is and since when, what answering does, its ways. */
 export function askHTML(a: Ask, k: HtmlKit): string {
   if (!a.open)
-    return `<div class="pg-ask" id="${k.escape(a.anchor)}" data-done=""><p class="pg-askq">${k.escape(a.title)}</p><p class="pg-askd">${gl(k, RECAP_GLYPHS.ok)}<span>${k.escape(RECAP_WORDS.answered)}</span></p></div>`;
+    return `<div class="pg-ask" id="${k.escape(a.anchor)}" data-done=""><p class="pg-askq">${k.escape(a.title)}</p><p class="pg-askd">${gl(k, RECAP_GLYPHS.ok)}<span>${k.escape(RECAP_WORDS.decided)}</span></p></div>`;
   return `<div class="pg-ask" id="${k.escape(a.anchor)}"><p class="pg-askq">${k.escape(a.title)}</p><p class="pg-askm"><span class="pg-you">${k.escape(a.whose)}</span>${
     a.when ? `<span class="sep" aria-hidden="true">·</span><span>${k.escape(a.when)}</span>` : ''
   }</p>${a.effect ? `<p class="pg-eff">${k.escape(a.effect)}</p>` : ''}${
@@ -824,8 +825,8 @@ function areaChartHTML(c: AreaChart, k: HtmlKit): string {
 function shippedHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
   const p = shippedPlan(r, o);
   const head = `<header class="pg-ah">${p.n !== null ? `<span class="pg-n">${p.n}</span>` : ''}<div class="pg-aht"><h3>${k.escape(p.title)}</h3>${
-    p.status || p.since
-      ? `<p class="pg-am">${p.status ? `<span class="pg-hw"${attrTone(p.status.tone)}><i></i>${k.escape(p.status.word)}</span>` : ''}${p.since ? `<span>${k.escape(p.since)}</span>` : ''}</p>`
+    p.state || p.since
+      ? `<p class="pg-am">${p.state ? `<span class="pg-hw"${attrTone(p.state.tone)}><i></i>${k.escape(p.state.word)}</span>` : ''}${p.since ? `<span>${k.escape(p.since)}</span>` : ''}</p>`
       : ''
   }</div></header>`;
   const refs =
@@ -845,8 +846,8 @@ function shippedHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
   const body = p.side
     ? `<div class="pg-acols">${text}<div class="pg-aside">${side}</div></div>${below ? `<div class="pg-proof">${below}</div>` : ''}`
     : `${text}${side || below ? `<div class="pg-proof">${side}${below}</div>` : ''}`;
-  const checks = p.checks.length
-    ? `<ul class="pg-checks">${p.checks
+  const proof = p.proof.length
+    ? `<ul class="pg-proof">${p.proof
         .map(
           (c) =>
             `<li class="pg-ck"${c.ok ? '' : ' data-no=""'}>${gl(k, c.ok ? RECAP_GLYPHS.ok : RECAP_GLYPHS.wait)}<span>${c.ok ? '' : `<b>${k.escape(RECAP_WORDS.uncheckedLead)}</b> `}${k.words(c.text)}${
@@ -856,7 +857,7 @@ function shippedHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
         .join('')}</ul>`
     : '';
   const asks = p.asks.length ? `<div class="pg-aasks"><p class="pg-aasksh">${gl(k, RECAP_GLYPHS.hand)}${k.escape(RECAP_WORDS.yours)}</p>${p.asks.map((a) => askHTML(a, k)).join('')}</div>` : '';
-  return `<article class="pg-tile pg-area"${idAttr(k, p.anchor)}>${head}${refs}${body}${checks}${asks}</article>`;
+  return `<article class="pg-tile pg-area"${idAttr(k, p.anchor)}>${head}${refs}${body}${proof}${asks}</article>`;
 }
 
 function stepHTML(s: Step, who: Who, k: HtmlKit): string {
@@ -873,7 +874,7 @@ function stepHTML(s: Step, who: Who, k: HtmlKit): string {
   }
   if (s.kind === 'ask')
     return `<div class="pg-st"${s.done ? ' data-done=""' : ''}>${gl(k, s.done ? RECAP_GLYPHS.ok : RECAP_GLYPHS.hand, 'pg-sti')}<span class="pg-rm"><span class="pg-rt">${k.escape(s.title)}</span></span>${
-      s.done ? `<span class="pg-due" data-tone="good">${k.escape(RECAP_WORDS.answered)}</span>` : `<a class="pg-cap" data-sm="" href="#${k.escape(askAnchor(s.ref))}">${k.escape(RECAP_WORDS.answer)}</a>`
+      s.done ? `<span class="pg-due" data-tone="good">${k.escape(RECAP_WORDS.decided)}</span>` : `<a class="pg-cap" data-sm="" href="#${k.escape(askAnchor(s.ref))}">${k.escape(RECAP_WORDS.answer)}</a>`
     }</div>`;
   return `<div class="pg-st"><span class="pg-sti" aria-hidden="true"><span class="pg-dot"></span></span><span class="pg-rm"><span class="pg-rt">${k.escape(s.title)}</span></span>${due(s.due, s.late)}</div>`;
 }
@@ -934,9 +935,9 @@ export function recapHTML(kind: string, block: object, k: HtmlKit, o: RecapOptio
     case 'shipped':
       return shippedHTML(r, k, o);
     case 'compare':
-      return `<div class="pg-b"${idAttr(k, anchorOf(r))}>${headHTML(headOf(r), k)}<section class="pg-tile pg-cmpt">${compareHTML(comparePlan(r.items, r.shape, r.like, o), k)}</section></div>`;
+      return `<div class="pg-b"${idAttr(k, anchorOf(r))}>${headHTML(headOf(r), k)}<section class="pg-tile pg-cmpt">${compareHTML(comparePlan(r.parts, r.shape, r.like, o), k)}</section></div>`;
     case 'shots':
-      return `<div class="pg-b"${idAttr(k, anchorOf(r))}>${headHTML(headOf(r), k)}<section class="pg-tile pg-shots">${shotsHTML(shotsPlan(r.items, r.shape, r.show, o), k)}</section></div>`;
+      return `<div class="pg-b"${idAttr(k, anchorOf(r))}>${headHTML(headOf(r), k)}<section class="pg-tile pg-shots">${shotsHTML(shotsPlan(r.parts, r.shape, r.show, o), k)}</section></div>`;
     case 'next':
       return nextHTML(r, k, o);
     case 'dates':

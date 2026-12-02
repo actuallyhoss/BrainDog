@@ -134,7 +134,7 @@ export function longSentence(text: string): string | null {
 
 const sentences = (text: string): number => text.split(/(?<=[.!?])\s+/u).filter((s) => s.trim() !== '').length;
 
-/** A line of words, or one with a `jump:` to another block: what `prose`, `provenance` and `checks` list. */
+/** A line of words, or one with a `jump:` to another block: what `prose`, `provenance` and `proof` list. */
 function lineText(v: unknown): string | null {
   if (typeof v === 'string') return v;
   if (isObject(v) && typeof v.text === 'string') return v.text;
@@ -329,29 +329,29 @@ export function recapFaults(block: Raw): Faults {
     }
     case 'numbers': {
       push(HEADING(b, 'numbers', false));
-      const fault = listFault(b.items, 'items', NUMBERS_MOST, 'is the numbers: [{ label, value, source, read_at, chart }].');
+      const fault = listFault(b.parts, 'parts', NUMBERS_MOST, 'is the numbers: [{ label, value, source, read_at, chart }].');
       if (fault) push(fault);
-      else (b.items as unknown[]).forEach((f, i) => out.push(...numberFaults(f, `items[${i}]`)));
+      else (b.parts as unknown[]).forEach((f, i) => out.push(...numberFaults(f, `parts[${i}]`)));
       break;
     }
     case 'prose': {
       push(HEADING(b, 'prose', false));
-      out.push(...linesFaults(b.items, 'items', 'is the sentences: [{ text, jump }], or plain lines.'));
+      out.push(...linesFaults(b.parts, 'parts', 'is the sentences: [{ text, jump }], or plain lines.'));
       break;
     }
     case 'asks': {
       push(HEADING(b, 'asks', false));
-      const fault = listFault(b.items, 'items', RECAP_LIST_MOST, 'is what waits on the person, by id: [SG12, SG13].');
+      const fault = listFault(b.parts, 'parts', RECAP_LIST_MOST, 'is what waits on the person, by id: [SG12, SG13].');
       if (fault) push(fault);
-      else (b.items as unknown[]).forEach((r, i) => push(refFault(r, `items[${i}]`, true)));
+      else (b.parts as unknown[]).forEach((r, i) => push(refFault(r, `parts[${i}]`, true)));
       break;
     }
     case 'shipped': {
       push(HEADING(b, 'shipped', true));
-      if (b.status !== undefined) {
-        const s = b.status;
-        if (!isObject(s) || !isText(s.word, 48)) push(invalid('status: is { word, tone }, such as { word: Live, tone: good }.', 'status'));
-        else push(toneFault(s.tone, 'status.tone'));
+      if (b.state !== undefined) {
+        const s = b.state;
+        if (!isObject(s) || !isText(s.word, 48)) push(invalid('state: is { word, tone }, such as { word: Live, tone: good }.', 'state'));
+        else push(toneFault(s.tone, 'state.tone'));
       }
       if (b.since !== undefined) push(dayFault(b.since, 'since', true));
       if (b.at !== undefined && !isText(b.at, 120)) push(invalid('at: is where it is live, an address or a few words.', 'at'));
@@ -371,12 +371,12 @@ export function recapFaults(block: Raw): Faults {
       if (b.compare !== undefined) out.push(...pairsFaults(b.compare, 'compare'));
       if (b.shots_note !== undefined && !isText(b.shots_note, 120)) push(invalid('shots_note: is one line on the pictures, such as No before: new page.', 'shots_note'));
       if (b.chart !== undefined) out.push(...areaChartFaults(b.chart, 'chart'));
-      if (b.checks !== undefined) {
-        const fault = listFault(b.checks, 'checks', RECAP_LIST_MOST, 'is what was checked and what was not: [{ ok, text }].');
+      if (b.proof !== undefined) {
+        const fault = listFault(b.proof, 'proof', RECAP_LIST_MOST, 'is what was checked and what was not: [{ ok, text }].');
         if (fault) push(fault);
-        else (b.checks as unknown[]).forEach((c, i) => {
-          if (!isObject(c) || typeof c.ok !== 'boolean' || !isText(c.text, 240)) push(invalid(`checks[${i}]: is { ok: true or false, text, href }.`, 'checks'));
-          else if (c.href !== undefined && !linkable(c.href)) push(invalid(`checks[${i}].href: is an https address or a path in the record.`, 'checks'));
+        else (b.proof as unknown[]).forEach((c, i) => {
+          if (!isObject(c) || typeof c.ok !== 'boolean' || !isText(c.text, 240)) push(invalid(`proof[${i}]: is { ok: true or false, text, href }.`, 'proof'));
+          else if (c.href !== undefined && !linkable(c.href)) push(invalid(`proof[${i}].href: is an https address or a path in the record.`, 'proof'));
         });
       }
       if (b.asks !== undefined) {
@@ -388,66 +388,66 @@ export function recapFaults(block: Raw): Faults {
       /* ITS PICTURES' SHAPE AND WHETHER ITS PAIRS ARE ONE SCREEN, as a shots and a compare block say them. */
       if (b.shape !== undefined && !(SHOT_SHAPES as readonly unknown[]).includes(b.shape)) push(invalid(`shape: is the shape of its shots, ${SHOT_SHAPES.join(' or ')}.`, 'shape', SHOT_SHAPES));
       if (b.like !== undefined && typeof b.like !== 'boolean') push(invalid('like: true says each pair in compare: is the same screen, so a slider can cross them.', 'like'));
-      /* A SHIPPED AREA WITH NOTHING BEHIND IT IS REFUSED: a pull request, a link, a picture, or a check that says it
+      /* A SHIPPED AREA WITH NOTHING BEHIND IT IS REFUSED: a pull request, a link, a picture, or a line in `proof` that says it
          was not checked. "It works" with none of those is the sentence a recap must not say. */
-      const proof =
+      const backed =
         (isList(b.refs) && b.refs.length > 0) ||
         linkable(typeof b.at === 'string' && !b.at.startsWith('/') && !b.at.startsWith('https://') ? `https://${b.at}` : b.at) ||
         (isList(b.shots) && b.shots.length > 0) ||
         (isList(b.compare) && b.compare.length > 0) ||
-        (isList(b.checks) && b.checks.some((c) => isObject(c) && c.ok === false));
-      if (!proof) push(invalid('This area has no proof. Add refs:, a link in at:, shots: or compare:, or a check with ok: false that says what was not checked.', 'refs'));
+        (isList(b.proof) && b.proof.some((c) => isObject(c) && c.ok === false));
+      if (!backed) push(invalid('This area has no proof. Add refs:, a link in at:, shots: or compare:, or a line in proof: with ok: false that says what was not checked.', 'refs'));
       break;
     }
     case 'compare': {
       push(HEADING(b, 'compare', false));
-      out.push(...pairsFaults(b.items, 'items'));
+      out.push(...pairsFaults(b.parts, 'parts'));
       if (b.shape !== undefined && !(SHOT_SHAPES as readonly unknown[]).includes(b.shape)) push(invalid(`shape: is ${SHOT_SHAPES.join(' or ')}.`, 'shape', SHOT_SHAPES));
       if (b.like !== undefined && typeof b.like !== 'boolean') push(invalid('like: true says the two are the same screen, so a slider can cross them.', 'like'));
       break;
     }
     case 'shots': {
       push(HEADING(b, 'shots', false));
-      out.push(...picturesFaults(b.items, 'items'));
+      out.push(...picturesFaults(b.parts, 'parts'));
       if (b.shape !== undefined && !(SHOT_SHAPES as readonly unknown[]).includes(b.shape)) push(invalid(`shape: is ${SHOT_SHAPES.join(' or ')}.`, 'shape', SHOT_SHAPES));
       if (b.show !== undefined && !(isWhole(b.show) && b.show > 0)) push(invalid('show: is how many pictures show before the rest fold, a whole number.', 'show'));
       break;
     }
     case 'next': {
       push(HEADING(b, 'next', false));
-      const fault = listFault(b.items, 'items', RECAP_LIST_MOST, 'is the groups: [{ title, who: you, items: [tasks#12, SG4, { text, due }] }].');
+      const fault = listFault(b.parts, 'parts', RECAP_LIST_MOST, 'is the groups: [{ title, who: you, parts: [tasks#12, SG4, { text, due }] }].');
       if (fault) {
         push(fault);
         break;
       }
       let steps = 0;
-      (b.items as unknown[]).forEach((g, i) => {
-        const at = `items[${i}]`;
-        if (!isObject(g)) return void push(invalid(`${at}: is { title, who, items }.`, at));
+      (b.parts as unknown[]).forEach((g, i) => {
+        const at = `parts[${i}]`;
+        if (!isObject(g)) return void push(invalid(`${at}: is { title, who, parts }.`, at));
         push(textFault(g.title, `${at}.title`, 'is the group, a few words, such as Today.', 80));
         if (g.who !== undefined && !(NEXT_WHO as readonly unknown[]).includes(g.who)) push(invalid(`${at}.who: is ${NEXT_WHO.join(', ')}.`, `${at}.who`, NEXT_WHO));
-        const f = listFault(g.items, `${at}.items`, RECAP_LIST_MOST, 'is the steps: tasks by handle, questions by id, or { text, due }.');
+        const f = listFault(g.parts, `${at}.parts`, RECAP_LIST_MOST, 'is the steps: tasks by handle, questions by id, or { text, due }.');
         if (f) return void push(f);
-        (g.items as unknown[]).forEach((s, j) => {
+        (g.parts as unknown[]).forEach((s, j) => {
           steps += 1;
-          if (typeof s === 'string') return void push(refFault(s, `${at}.items[${j}]`, true));
-          if (!isObject(s)) return void push(invalid(`${at}.items[${j}]: is a task, tasks#12, a question, SG4, or { text, due }.`, at));
-          push(textFault(s.text, `${at}.items[${j}].text`, 'is the step, a line.', 240));
-          if (s.due !== undefined) push(dayFault(s.due, `${at}.items[${j}].due`, true));
+          if (typeof s === 'string') return void push(refFault(s, `${at}.parts[${j}]`, true));
+          if (!isObject(s)) return void push(invalid(`${at}.parts[${j}]: is a task, tasks#12, a question, SG4, or { text, due }.`, at));
+          push(textFault(s.text, `${at}.parts[${j}].text`, 'is the step, a line.', 240));
+          if (s.due !== undefined) push(dayFault(s.due, `${at}.parts[${j}].due`, true));
         });
       });
-      if (steps > NEXT_STEPS_MOST) push(invalid(`items: holds ${steps} steps, and a block draws at most ${NEXT_STEPS_MOST}. Link the rest in Work.`, 'items'));
+      if (steps > NEXT_STEPS_MOST) push(invalid(`parts: holds ${steps} steps, and a block draws at most ${NEXT_STEPS_MOST}. Link the rest in Work.`, 'parts'));
       break;
     }
     case 'dates': {
       push(HEADING(b, 'dates', false));
-      const fault = listFault(b.items, 'items', RECAP_LIST_MOST, 'is the dated events: [{ on: 2026-12-04, text }].');
+      const fault = listFault(b.parts, 'parts', RECAP_LIST_MOST, 'is the dated events: [{ on: 2026-12-04, text }].');
       if (fault) push(fault);
       else
-        (b.items as unknown[]).forEach((e, i) => {
-          if (!isObject(e)) return void push(invalid(`items[${i}]: is { on, text }.`, 'items'));
-          push(dayFault(e.on, `items[${i}].on`));
-          push(textFault(e.text, `items[${i}].text`, 'is what happens that day, a line.', 240));
+        (b.parts as unknown[]).forEach((e, i) => {
+          if (!isObject(e)) return void push(invalid(`parts[${i}]: is { on, text }.`, 'parts'));
+          push(dayFault(e.on, `parts[${i}].on`));
+          push(textFault(e.text, `parts[${i}].text`, 'is what happens that day, a line.', 240));
         });
       break;
     }
@@ -504,9 +504,9 @@ export function docFault(doc: unknown): Refusal | null {
  * `pages.ts` `pathsOf` reads them as it reads a heading, so `{{tasks.open}}` in a number is answered in `values`.
  */
 export function recapTexts(block: Raw): string[] {
-  if (block.kind !== 'numbers' || !isList(block.items)) return [];
+  if (block.kind !== 'numbers' || !isList(block.parts)) return [];
   const out: string[] = [];
-  for (const f of block.items) {
+  for (const f of block.parts) {
     if (!isObject(f)) continue;
     for (const v of [f.value, f.from, f.of]) if (typeof v === 'string') out.push(v);
     if (isList(f.bars)) for (const b of f.bars) if (isObject(b) && typeof b.value === 'string') out.push(b.value);
@@ -518,9 +518,9 @@ export function recapTexts(block: Raw): string[] {
 function refsOf(block: Raw): string[] {
   const out = new Set<string>();
   const add = (v: unknown): void => void (typeof v === 'string' && (ROW_REF.test(v) || QUESTION_REF.test(v)) && out.add(v));
-  if (block.kind === 'asks' && isList(block.items)) block.items.forEach(add);
+  if (block.kind === 'asks' && isList(block.parts)) block.parts.forEach(add);
   if (block.kind === 'shipped' && isList(block.asks)) block.asks.forEach(add);
-  if (block.kind === 'next' && isList(block.items)) for (const g of block.items) if (isObject(g) && isList(g.items)) g.items.forEach(add);
+  if (block.kind === 'next' && isList(block.parts)) for (const g of block.parts) if (isObject(g) && isList(g.parts)) g.parts.forEach(add);
   return [...out];
 }
 

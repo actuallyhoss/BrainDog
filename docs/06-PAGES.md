@@ -465,14 +465,14 @@ store, and refuses a hash the store does not hold.
 | Kind | Keys | What it is |
 |---|---|---|
 | `lede` | `body` | The page in at most three sentences. A page opens with it |
-| `numbers` | `items: [{ label, icon?, value, from?, of?, unit?, tone?, line?, chart?, bars?, dots?, jump?, source, read_at }]`, at most 6 | The figures that matter. `chart` is `dots \| bars \| range \| two \| share`; `two` and `range` need `from`, `share` needs `of` |
-| `prose` | `items: [text \| { text, jump }]` | A short list that says it all |
-| `asks` | `items: [SG12 \| tasks#12]` | What waits on the reader, answered in place |
-| `shipped` | `status: { word, tone }`, `since`, `at`, `refs`, `lines`, `shots`, `shots_note`, `compare`, `chart`, `checks: [{ ok, text }]`, `asks`, `side`, `shape`, `like` | One area that shipped, with its proof: refused with none of `refs`, `at`, `shots`, `compare` or a check with `ok: false` |
-| `compare` | `items: [{ label, before: { picture, caption }, after: { picture, caption } }]`, at most 4, `shape`, `like` | Two pictures of one thing: a slider when `like: true`, side by side otherwise, hold to flip on a phone |
-| `shots` | `items: [{ picture, caption?, label? }]`, `shape: phone \| wide`, `show` | A group of pictures with a lightbox; with no `shape`, the first picture's |
-| `next` | `items: [{ who: you \| agents \| others, title, items: [SG12 \| tasks#12 \| { text, due? }] }]` | The work after this, by who acts |
-| `dates` | `items: [{ on, text }]` | Dated events, drawn to scale |
+| `numbers` | `parts: [{ label, icon?, value, from?, of?, unit?, tone?, line?, chart?, bars?, dots?, jump?, source, read_at }]`, at most 6 | The figures that matter. `chart` is `dots \| bars \| range \| two \| share`; `two` and `range` need `from`, `share` needs `of` |
+| `prose` | `parts: [text \| { text, jump }]` | A short list that says it all |
+| `asks` | `parts: [SG12 \| tasks#12]` | What waits on the reader, answered in place |
+| `shipped` | `state: { word, tone }`, `since`, `at`, `refs`, `lines`, `shots`, `shots_note`, `compare`, `chart`, `proof: [{ ok, text }]`, `asks`, `side`, `shape`, `like` | One area that shipped, with its proof: refused with none of `refs`, `at`, `shots`, `compare` or a `proof` line with `ok: false` |
+| `compare` | `parts: [{ label, before: { picture, caption }, after: { picture, caption } }]`, at most 4, `shape`, `like` | Two pictures of one thing: a slider when `like: true`, side by side otherwise, hold to flip on a phone |
+| `shots` | `parts: [{ picture, caption?, label? }]`, `shape: phone \| wide`, `show` | A group of pictures with a lightbox; with no `shape`, the first picture's |
+| `next` | `parts: [{ who: you \| agents \| others, title, parts: [SG12 \| tasks#12 \| { text, due? }] }]` | The work after this, by who acts |
+| `dates` | `parts: [{ on, text }]` | Dated events, drawn to scale |
 | `provenance` | `read`, `unchecked`, `read_at`, `read_from`, `next_at` | What was read, what was not checked, and when the next one comes |
 
 A `section` (`heading`, `body`) groups the areas under it. Each kind's example as sent is in the design book

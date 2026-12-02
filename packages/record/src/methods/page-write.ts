@@ -8,7 +8,7 @@
  *
  * THE WHOLE WRITE IS REFUSED, EVERY FAULT NAMED. A kernel install says the first thing wrong; an agent fixing one
  * fault a call would send a page of twenty blocks back twenty times. So every block is checked here first, each fault
- * named by where it is (`blocks[3] numbers: items[0].value ...`) with its fix, and nothing is written until none is left.
+ * named by where it is (`blocks[3] numbers: parts[0].value ...`) with its fix, and nothing is written until none is left.
  *
  * A PICTURE IS ONE THE FILE STORE HOLDS. The agent puts the file in first (`braindog shot <file>`, or PUT /api/files)
  * and names it by its sha256; the tool reads the stored bytes, keeps only a PNG, JPEG, GIF, WebP or AVIF, and fills in

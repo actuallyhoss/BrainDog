@@ -76,9 +76,9 @@
         >{#each p.asks as a}<Ask ask={a} {opts} />{/each}{#if p.hidden}<p class="pg-none">{RECAP_WORDS.notYours}</p>{/if}</section
       ></div
     >{:else if block.kind === 'shipped'}<Area plan={shippedPlan(r, opts)} {opts} />{:else if block.kind === 'compare'}<div class="pg-b" {id}
-      >{@render head(headOf(r))}<section class="pg-tile pg-cmpt"><Compare plan={comparePlan(r.items, r.shape, r.like, opts)} {opts} /></section></div
+      >{@render head(headOf(r))}<section class="pg-tile pg-cmpt"><Compare plan={comparePlan(r.parts, r.shape, r.like, opts)} {opts} /></section></div
     >{:else if block.kind === 'shots'}<div class="pg-b" {id}
-      >{@render head(headOf(r))}<section class="pg-tile pg-shots"><Shots plan={shotsPlan(r.items, r.shape, r.show, opts)} {opts} /></section></div
+      >{@render head(headOf(r))}<section class="pg-tile pg-shots"><Shots plan={shotsPlan(r.parts, r.shape, r.show, opts)} {opts} /></section></div
     >{:else if block.kind === 'next'}<Next plan={nextPlan(r, opts)} id={id ?? null} {opts} />{:else if block.kind === 'dates'}{@const p = datesPlan(r, opts)}<div class="pg-b" {id}
       >{@render head(p.head)}<section class="pg-tile pg-tl"
         ><div class="pg-tls" aria-hidden="true"

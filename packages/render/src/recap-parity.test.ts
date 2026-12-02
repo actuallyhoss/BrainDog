@@ -89,7 +89,7 @@ const CASES: Record<string, Record<string, unknown>> = {
   'figures with every chart': {
     kind: 'numbers',
     heading: 'Numbers',
-    items: [
+    parts: [
       { label: 'Rooms', from: 12, value: 4400, chart: 'two', tone: 'good', jump: 'rooms', source: 'the rooms list', read_at: '2026-12-02' },
       { label: 'Checks', value: '5', chart: 'dots', dots: ['good', 'good', 'bad', 'warn', 'info'] },
       { label: 'Range', from: '1', value: '9', chart: 'range' },
@@ -101,15 +101,15 @@ const CASES: Record<string, Record<string, unknown>> = {
   'asks, one open and one answered, and one hidden': {
     kind: 'asks',
     heading: 'Asks',
-    items: ['plan#1', 'plan#2', 'plan#3'],
+    parts: ['plan#1', 'plan#2', 'plan#3'],
     resolved: { 'plan#1': QUESTION('Which plan ships first?'), 'plan#2': QUESTION('Name the beta?', false), 'plan#3': { kind: 'missing', ref: 'plan#3' } },
   },
-  'an area beside its pair, shots under it, checks and its asks': {
+  'an area beside its pair, shots under it, proof and its asks': {
     kind: 'shipped',
     key: 'area',
     n: 2,
     heading: 'Search',
-    status: { word: 'Live', tone: 'good' },
+    state: { word: 'Live', tone: 'good' },
     since: '2026-12-01T10:00:00Z',
     at: 'https://example.com/search/',
     refs: ['#12', { label: '#13', href: 'https://example.com/pr/13' }],
@@ -120,7 +120,7 @@ const CASES: Record<string, Record<string, unknown>> = {
     shape: 'phone',
     shots: [1, 2, 3, 4, 5, 6].map((n) => ({ picture: pic(String(n), 390, 844), caption: `Screen ${n}`, label: n === 1 ? 'Home' : undefined })),
     chart: { heading: 'Load time', bars: [{ label: 'Before', value: 900, note: 'ms' }, { label: 'Now', value: 300, note: 'ms' }], split: { heading: 'Where it goes', parts: [{ label: 'Fonts', value: 2 }, { label: 'Code', value: 5 }] }, source: 'the speed report' },
-    checks: [{ ok: true, text: 'Loads on a phone' }, { ok: false, text: 'Not tried on a tablet', href: '/p/work' }],
+    proof: [{ ok: true, text: 'Loads on a phone' }, { ok: false, text: 'Not tried on a tablet', href: '/p/work' }],
     asks: ['plan#1'],
     resolved: { 'plan#1': QUESTION('Turn it on for everyone?') },
   },
@@ -129,19 +129,19 @@ const CASES: Record<string, Record<string, unknown>> = {
   'two pairs side by side, not like for like': {
     kind: 'compare',
     heading: 'Two',
-    items: [
+    parts: [
       { label: 'Home', before: { picture: pic('c') }, after: { picture: pic('d'), caption: 'After' } },
       { label: 'Menu', before: { picture: pic('e') }, after: { picture: pic('f') } },
     ],
   },
-  'phone shots with a fold': { kind: 'shots', shape: 'phone', items: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ picture: pic(String(n)), caption: `c${n}` })) },
+  'phone shots with a fold': { kind: 'shots', shape: 'phone', parts: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ picture: pic(String(n)), caption: `c${n}` })) },
   'next steps for three, with gone ones': {
     kind: 'next',
     heading: 'Next',
-    items: [
-      { who: 'agents', title: 'Agents', items: ['w#1'] },
-      { who: 'you', title: 'You', items: ['w#2', 'w#3', 'plan#1', 'gone#1', { text: 'Read the guide', due: '2026-11-30' }] },
-      { who: 'others', title: 'Others', items: ['w#4'] },
+    parts: [
+      { who: 'agents', title: 'Agents', parts: ['w#1'] },
+      { who: 'you', title: 'You', parts: ['w#2', 'w#3', 'plan#1', 'gone#1', { text: 'Read the guide', due: '2026-11-30' }] },
+      { who: 'others', title: 'Others', parts: ['w#4'] },
     ],
     resolved: {
       'w#1': TASK('Write the docs'),
@@ -154,7 +154,7 @@ const CASES: Record<string, Record<string, unknown>> = {
   'dates across a new year, today among them': {
     kind: 'dates',
     heading: 'Dates',
-    items: [
+    parts: [
       { on: '2026-12-02', text: 'Today' },
       { on: '2026-11-20', text: 'Started' },
       { on: '2027-02-10', text: 'Launch' },
@@ -225,16 +225,16 @@ test('SIDE BY SIDE UNLESS LIKE FOR LIKE: the slider is chosen only where the age
 });
 
 test('pictures past what fits fold behind how many, and one extra is never folded', () => {
-  const items = (n: number) => Array.from({ length: n }, (_, i) => ({ picture: pic(String(i % 10)) }));
-  assert.deepEqual([shotsPlan(items(5), 'phone', null, BASE).shown.length, shotsPlan(items(5), 'phone', null, BASE).rest.length], [5, 0]);
-  const six = shotsPlan(items(6), 'phone', null, BASE);
+  const parts = (n: number) => Array.from({ length: n }, (_, i) => ({ picture: pic(String(i % 10)) }));
+  assert.deepEqual([shotsPlan(parts(5), 'phone', null, BASE).shown.length, shotsPlan(parts(5), 'phone', null, BASE).rest.length], [5, 0]);
+  const six = shotsPlan(parts(6), 'phone', null, BASE);
   assert.deepEqual([six.shown.length, six.rest.length, six.more], [4, 2, '2 more']);
-  assert.equal(shotsPlan(items(3), 'wide', null, BASE).rest.length, 0);
-  assert.equal(shotsPlan(items(4), 'wide', null, BASE).rest.length, 2);
+  assert.equal(shotsPlan(parts(3), 'wide', null, BASE).rest.length, 0);
+  assert.equal(shotsPlan(parts(4), 'wide', null, BASE).rest.length, 2);
 });
 
 test('an area folds its lines past three, or past two under a line that says what it is, and its pictures take their own ratio', () => {
-  const area = shippedPlan(CASES['an area beside its pair, shots under it, checks and its asks']!, host());
+  const area = shippedPlan(CASES['an area beside its pair, shots under it, proof and its asks']!, host());
   assert.deepEqual([area.shown.length, area.rest.length, area.more], [3, 2, '2 more changes']);
   assert.equal(area.side, true);
   assert.equal(area.shots?.shown[0]?.ratio, '390/844');
@@ -286,7 +286,7 @@ test('KEY DATES ARE TO SCALE: first and last at the ends, the rest where they fa
 test('what waits on the reader is every open question a block names, once', () => {
   assert.deepEqual(openAsks(CASES['asks, one open and one answered, and one hidden']!), ['plan#1']);
   assert.deepEqual(openAsks(CASES['next steps for three, with gone ones']!), ['plan#1']);
-  assert.deepEqual(openAsks(CASES['an area beside its pair, shots under it, checks and its asks']!), ['plan#1']);
+  assert.deepEqual(openAsks(CASES['an area beside its pair, shots under it, proof and its asks']!), ['plan#1']);
 });
 
 test('no recap kind is drawn with a caption over it: its heading is its own', () => {

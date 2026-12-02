@@ -33,7 +33,7 @@ test('A SHIPPED AREA DRAWS AS ONE SEGMENT WITH THE BLOCK ON IT, its number and p
     kind: 'shipped',
     key: 'search',
     heading: 'Search',
-    status: { word: 'Live', tone: 'good' },
+    state: { word: 'Live', tone: 'good' },
     refs: ['#12'],
     lines: ['Results come back in half the time.'],
     anchor: 'search',
@@ -67,11 +67,11 @@ test('A LEDE IS DRAWN BY ITS BODY; ONE WITH NO WORDS IS DRAWN AS NOTHING, as eve
 test('A KIND WITH NONE OF ITS OWN KEYS SAYS NOTHING, so a block from another build draws no empty frame', () => {
   assert.equal(recapOfAnswer('numbers', { kind: 'numbers', heading: 'Numbers' }), null);
   assert.equal(recapOfAnswer('numbers', null), null);
-  assert.deepEqual(recapOfAnswer('numbers', { kind: 'numbers', items: [], stray: 1 }), { kind: 'numbers', items: [] });
+  assert.deepEqual(recapOfAnswer('numbers', { kind: 'numbers', parts: [], stray: 1 }), { kind: 'numbers', parts: [] });
 });
 
 test('THE KIND IS THE DRAWER\'S, whatever the answer claims', () => {
-  assert.equal(recapOfAnswer('asks', { kind: 'shipped', items: ['SG1'] })?.kind, 'asks');
+  assert.equal(recapOfAnswer('asks', { kind: 'shipped', parts: ['SG1'] })?.kind, 'asks');
 });
 
 test('THE KEYS KEPT ARE THE KEYS THE KERNEL TAKES, kind by kind, so a key it takes is never cut off before the drawer', () => {

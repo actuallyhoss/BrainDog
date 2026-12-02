@@ -63,7 +63,7 @@
     >{:else if s.kind === 'ask'}<div class="pg-st" data-done={s.done ? '' : undefined}
       ><Glyph name={s.done ? RECAP_GLYPHS.ok : RECAP_GLYPHS.hand} {opts} cls="pg-sti" /><span class="pg-rm"><span class="pg-rt">{s.title}</span></span>{#if s.done}<span
           class="pg-due"
-          data-tone="good">{RECAP_WORDS.answered}</span
+          data-tone="good">{RECAP_WORDS.decided}</span
         >{:else}<a class="pg-cap" data-sm="" href="#{askAnchor(s.ref)}">{RECAP_WORDS.answer}</a>{/if}</div
     >{:else}<div class="pg-st"
       ><span class="pg-sti" aria-hidden="true"><span class="pg-dot"></span></span><span class="pg-rm"><span class="pg-rt">{s.title}</span></span>{@render due(s.due, s.late)}</div

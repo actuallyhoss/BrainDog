@@ -12,12 +12,12 @@ const ASK = (ref: string, open = true) => ({ kind: 'ask', ref, title: 'Ship it?'
 
 const BLOCKS = [
   { kind: 'lede', body: 'Search is live. One call waits on you.' },
-  { kind: 'numbers', heading: 'The week in numbers', items: [] },
-  { kind: 'asks', key: 'yours', heading: 'Yours first', items: ['SG1', 'SG2'], resolved: { SG1: ASK('SG1'), SG2: ASK('SG2', false) } },
+  { kind: 'numbers', heading: 'The week in numbers', parts: [] },
+  { kind: 'asks', key: 'yours', heading: 'Yours first', parts: ['SG1', 'SG2'], resolved: { SG1: ASK('SG1'), SG2: ASK('SG2', false) } },
   { kind: 'section', heading: 'What shipped' },
   { kind: 'shipped', key: 'search', heading: 'Search', refs: ['#12'], asks: ['SG3'], resolved: { SG3: ASK('SG3') } },
   { kind: 'shipped', heading: 'Invoices', refs: ['#13'] },
-  { kind: 'next', items: [] },
+  { kind: 'next', parts: [] },
   { kind: 'provenance', read: ['The request log'], read_at: '2026-12-02T11:00:00Z', read_from: 'the request log', next_at: '2026-12-09' },
 ];
 
@@ -77,7 +77,7 @@ test('AREAS WITH NO SECTION BEFORE THEM ARE ONE LINE, the first standing for the
 });
 
 test('WHAT WAITS ON THE READER is every open ask on the page, each once, and where the first is', () => {
-  const laid = laidOut([...BLOCKS, { kind: 'asks', items: ['SG1'], resolved: { SG1: ASK('SG1') } }]) as unknown as Record<string, unknown>[];
+  const laid = laidOut([...BLOCKS, { kind: 'asks', parts: ['SG1'], resolved: { SG1: ASK('SG1') } }]) as unknown as Record<string, unknown>[];
   assert.deepEqual(waitsOf(laid), { refs: ['SG1', 'SG3'], place: 'pg-yours' });
   assert.deepEqual(waitsOf([]), { refs: [], place: null });
 });
@@ -94,5 +94,5 @@ test('WHAT THE AGENT SENT is the block without what the read and the frame added
     { kind: 'shipped', n: 2 },
     { kind: 'asks', n: 1 },
   ]);
-  assert.equal(jsonOf({ refs: ['#12', '#13'], status: { word: 'Live' } }), '{\n  "refs": ["#12", "#13"],\n  "status": {\n    "word": "Live"\n  }\n}');
+  assert.equal(jsonOf({ refs: ['#12', '#13'], state: { word: 'Live' } }), '{\n  "refs": ["#12", "#13"],\n  "state": {\n    "word": "Live"\n  }\n}');
 });

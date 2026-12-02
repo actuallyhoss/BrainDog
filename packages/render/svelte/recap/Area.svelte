@@ -38,8 +38,8 @@
 <article class="pg-tile pg-area" id={plan.anchor ?? undefined}
   ><header class="pg-ah"
     >{#if plan.n !== null}<span class="pg-n">{plan.n}</span>{/if}<div class="pg-aht"
-      ><h3>{plan.title}</h3>{#if plan.status || plan.since}<p class="pg-am"
-          >{#if plan.status}<span class="pg-hw" data-tone={plan.status.tone}><i></i>{plan.status.word}</span>{/if}{#if plan.since}<span>{plan.since}</span>{/if}</p
+      ><h3>{plan.title}</h3>{#if plan.state || plan.since}<p class="pg-am"
+          >{#if plan.state}<span class="pg-hw" data-tone={plan.state.tone}><i></i>{plan.state.word}</span>{/if}{#if plan.since}<span>{plan.since}</span>{/if}</p
         >{/if}</div
     ></header
   >{#if plan.at || plan.refs.length}<p class="pg-refs"
@@ -51,8 +51,8 @@
     >{/if}{#if plan.side}<div class="pg-acols">{@render words()}<div class="pg-aside">{#if plan.compare}<Compare plan={plan.compare} {opts} />{/if}</div></div
     >{#if plan.shots}<div class="pg-proof">{@render below()}</div>{/if}{:else}{@render words()}{#if plan.compare || plan.shots}<div class="pg-proof"
         >{#if plan.compare}<Compare plan={plan.compare} {opts} />{/if}{@render below()}</div
-      >{/if}{/if}{#if plan.checks.length}<ul class="pg-checks"
-      >{#each plan.checks as c}<li class="pg-ck" data-no={c.ok ? undefined : ''}
+      >{/if}{/if}{#if plan.proof.length}<ul class="pg-proof"
+      >{#each plan.proof as c}<li class="pg-ck" data-no={c.ok ? undefined : ''}
           ><Glyph name={c.ok ? RECAP_GLYPHS.ok : RECAP_GLYPHS.wait} {opts} /><span
             >{#if !c.ok}<b>{RECAP_WORDS.uncheckedLead}</b>{' '}{/if}<Text nodes={inline(c.text, opts)} {opts} />{#if c.href}{' '}<a href={c.href}>{RECAP_WORDS.openInWork}</a>{/if}</span
           ></li

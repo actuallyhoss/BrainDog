@@ -24,14 +24,12 @@ export type Listed = {
   waits: number;
 };
 
-/** The filter's four places. A kind the record names that is not a recap or a plan is a report. */
+/** The filter's four places, worded in the page's tabs. A kind the record names that is not a recap or a plan is a report. */
 export type KindFilter = 'all' | 'recap' | 'plan' | 'report';
-export const KIND_FILTERS: readonly KindFilter[] = ['all', 'recap', 'plan', 'report'];
 export const kindOf = (p: Pick<Listed, 'kind'>): Exclude<KindFilter, 'all'> => (p.kind === 'recap' || p.kind === 'plan' ? p.kind : 'report');
 
 export const PAGES_WORDS = {
   title: 'Pages',
-  filter: { all: 'All', recap: 'Recaps', plan: 'Plans', report: 'Reports' } as Record<KindFilter, string>,
   kind: { recap: 'Recap', plan: 'Plan', report: 'Report' } as Record<Exclude<KindFilter, 'all'>, string>,
   kinds: 'Kind of page',
   everyProject: 'Every project',

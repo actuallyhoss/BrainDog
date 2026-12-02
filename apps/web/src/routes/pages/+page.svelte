@@ -26,7 +26,7 @@
   import PageHead from '$lib/ui/PageHead.svelte';
   import ProjectWell from '$lib/ui/ProjectWell.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
-  import { KIND_FILTERS, PAGES_WORDS as W, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
+  import { PAGES_WORDS as W, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
 
   let pages = $state<Listed[] | null>(null);
   let failed = $state<string | null>(null);
@@ -113,9 +113,12 @@
 
     <div class="pl-filter">
       <div class="pg-seg" role="group" aria-label={W.kinds}>
-        {#each KIND_FILTERS as k (k)}
-          <button type="button" aria-pressed={kind === k} onclick={() => (kind = k)}>{W.filter[k]}<span class="n">{counts[k]}</span></button>
-        {/each}
+        <!-- THE TABS ARE WORDED IN THE MARKUP, as Work words its own (Yours, Moving, Later): a tab's word is drawn and never
+             read back, and the kind it picks is the value it sets. -->
+        <button type="button" aria-pressed={kind === 'all'} onclick={() => (kind = 'all')}>All<span class="n">{counts.all}</span></button>
+        <button type="button" aria-pressed={kind === 'recap'} onclick={() => (kind = 'recap')}>Recaps<span class="n">{counts.recap}</span></button>
+        <button type="button" aria-pressed={kind === 'plan'} onclick={() => (kind = 'plan')}>Plans<span class="n">{counts.plan}</span></button>
+        <button type="button" aria-pressed={kind === 'report'} onclick={() => (kind = 'report')}>Reports<span class="n">{counts.report}</span></button>
       </div>
       {#if projects.length > 0}
         <label class="pl-sel">

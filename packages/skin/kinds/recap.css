@@ -844,7 +844,7 @@
     min-inline-size: 0;
   }
 
-  .pg-checks {
+  .pg-proof {
     display: flex;
     flex-direction: column;
     gap: 6px;

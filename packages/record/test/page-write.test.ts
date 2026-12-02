@@ -78,9 +78,9 @@ async function record() {
 
 const recap = (sha: string, question: string): Record<string, unknown>[] => [
   { kind: 'lede', body: 'The new search is live. One call waits on you.' },
-  { kind: 'numbers', items: [{ label: 'Searches', value: 120, source: 'the request log', read_at: '2026-12-02' }] },
-  { kind: 'asks', items: [question] },
-  { kind: 'shots', items: [{ picture: { sha256: sha }, caption: 'Results page' }] },
+  { kind: 'numbers', parts: [{ label: 'Searches', value: 120, source: 'the request log', read_at: '2026-12-02' }] },
+  { kind: 'asks', parts: [question] },
+  { kind: 'shots', parts: [{ picture: { sha256: sha }, caption: 'Results page' }] },
   { kind: 'provenance', read: ['The request log'], read_at: '2026-12-02T11:00:00Z' },
 ];
 
@@ -104,10 +104,10 @@ test('A RECAP WRITTEN RIGHT IS PUBLISHED: its address, version 1, what waits, an
   assert.equal(got.waits, 1, 'the open question on the page waits');
 
   const live = api.kernel.declarations().find((d) => d.id === `page.${got.page}`)!;
-  const body = JSON.parse(live.body) as { doc: Record<string, unknown>; blocks: { kind: string; items?: { picture?: Record<string, unknown> }[] }[] };
+  const body = JSON.parse(live.body) as { doc: Record<string, unknown>; blocks: { kind: string; parts?: { picture?: Record<string, unknown> }[] }[] };
   assert.match(String(body.doc.by), /^S[1-9][0-9]*$/u, 'signed by the run that wrote it');
   assert.equal(body.doc.written, new Date(NOW).toISOString());
-  const picture = body.blocks.find((b) => b.kind === 'shots')!.items![0]!.picture!;
+  const picture = body.blocks.find((b) => b.kind === 'shots')!.parts![0]!.picture!;
   assert.deepEqual(picture, { sha256: sha, mime: 'image/png', bytes: 64, name: 'picture.png', width: 1200, height: 800 });
 
   const again = value<Written>(await api.writePage({ page: got.page, title: 'Week of 30 Nov', doc: { kind: 'recap' }, blocks: recap(sha, question) } as never, agent));
@@ -119,13 +119,13 @@ test('EVERY FAULT IS NAMED IN ONE REFUSAL, and nothing is written', async () => 
   const sha = put(png(10, 10));
   const blocks = [
     { kind: 'lede', body: 'A page with every fault.', colour: 'red' },
-    { kind: 'chart', items: [] },
-    { kind: 'numbers', items: [{ label: 'Finds', value: 334 }] },
-    { kind: 'shots', items: [{ picture: { sha256: 'f'.repeat(64) } }, { picture: { sha256: sha } }] },
+    { kind: 'chart', parts: [] },
+    { kind: 'numbers', parts: [{ label: 'Finds', value: 334 }] },
+    { kind: 'shots', parts: [{ picture: { sha256: 'f'.repeat(64) } }, { picture: { sha256: sha } }] },
     { kind: 'drawn', code: '<p>one</p>' },
     { kind: 'drawn', code: '<p>two</p>' },
     { kind: 'drawn', code: '<p>three</p>' },
-    { kind: 'asks', items: [question] },
+    { kind: 'asks', parts: [question] },
     { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02' },
   ];
   const r = refused(await api.writePage({ title: 'Faults', doc: { kind: 'recap' }, blocks } as never, agentIn('c-one')));
@@ -134,7 +134,7 @@ test('EVERY FAULT IS NAMED IN ONE REFUSAL, and nothing is written', async () => 
   assert.match(r.fix, /blocks\[0\] lede: colour: is not a key of a lede block/u);
   assert.match(r.fix, /blocks\[1\]\.kind: chart is not a kind a page is written in/u);
   assert.match(r.fix, /blocks\[2\] numbers: .*typed number/u);
-  assert.match(r.fix, /blocks\[3\] shots: items\[0\]\.picture names ffffffffffff…, and no file is kept/u);
+  assert.match(r.fix, /blocks\[3\] shots: parts\[0\]\.picture names ffffffffffff…, and no file is kept/u);
   assert.match(r.fix, /holds 3 drawn blocks, and a page holds at most 2/u);
   assert.equal(api.kernel.declarations().filter((d) => d.kind === 'page' && d.id.startsWith('page.recap')).length, 0, 'nothing was written');
 });
