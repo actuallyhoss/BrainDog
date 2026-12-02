@@ -85,6 +85,7 @@ export const ALLOWED = [
   { file: `${R}/methods/restart.ts`, fn: 'afterSend', why: `${OWNER}the session his own message is for, read after instruct (the owner's alone) to start it again on its machine; nothing read is answered but how it stands.` },
   { file: `${R}/methods/relay.ts`, fn: 'relayAnswer', why: `${OWNER}a session's answer to a message another of his sessions sent it, checking both are sessions before the answer goes back; nothing read is answered to the caller.` },
   { file: `${R}/methods/tools-seen.ts`, fn: '*', why: `${SYSTEM}the tools a run reported using, matched against the tools list as bookkeeping; nothing read is answered.` },
+  { file: `${R}/methods/recaps.ts`, fn: '*', why: `${SYSTEM}the recaps the record writes itself, weekly and as a session ends, read under no caller; the page names each question and task by its id, resolved for each reader as it is read.` },
   { file: `${R}/methods/capture.ts`, fn: 'replayed', why: 'A capture replayed: the rows this same op wrote before, found by its op id, answered to the caller who wrote them.' },
 
   /* THE OWNER'S AND THE DECIDER'S: the keychain, and questions drawn for whoever `holds` lets answer them. */

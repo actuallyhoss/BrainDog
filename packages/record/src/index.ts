@@ -259,6 +259,7 @@ import { maskMoneyText, sharesFor as heldSharesOf } from '@braindog/kernel';
 import { staleCount, staleFor as staleLines } from './methods/stale.ts';
 import { learnedOrder, learnedSorted, replacedIn, replacesField } from './methods/learnings.ts';
 import { briefFactsFor } from './methods/briefing.ts';
+import { recaps } from './methods/recaps.ts';
 import { rulesBrief } from './briefing.ts';
 import { doorFacts, doorIsOff, turnedAway as doorTurnedAway, type DoorFacts } from './methods/door-switch.ts';
 import { briefSlot, briefTick } from './brief-write.ts';
@@ -1342,6 +1343,8 @@ export const PREF_KEYS = [
   'agents.self_update',
   'agents.keep_conversations',
   'agents.write_pages',
+  'agents.write_recaps',
+  'agents.recaps_off',
 ] as const;
 export type PrefKey = (typeof PREF_KEYS)[number];
 /** The most pages one person makes places of their own (`nav.places`). */
@@ -1506,6 +1509,10 @@ export type Prefs = {
   'agents.keep_conversations'?: boolean;
   /** Whether an agent's recap, plan or report is published as it is written (`methods/page-write.ts`). Absent is on; `false` asks him first. */
   'agents.write_pages'?: boolean;
+  /** Whether the record writes each project's weekly recap, and one when a session ends (`methods/recaps.ts`). Absent is on. */
+  'agents.write_recaps'?: boolean;
+  /** The projects whose weekly recaps stopped after two went unread, by handle, to when and the name (`methods/recaps.ts`). */
+  'agents.recaps_off'?: Record<string, { at: string; name: string }>;
   /**
    * WHAT THE BELL SAID THAT THIS PERSON HAS SINCE OPENED (9 Nov, his words: "if i open the page related to the
    * notification, it should automatically clear it"): each address a bell line opens, record-relative (`/r/tasks/526`,
@@ -14390,6 +14397,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
         const due =
           (await firstPartyDue(today)) ||
           noticesDue() ||
+          recaps(methodDeps()).due(clock.now()) ||
           (state.on && (state.last !== today || lookStepOf(today) !== null || headlinesAgainDue(today) || briefAgainDue(clock.now())));
         return { ran: false, why: due ? 'later' : state.on ? 'today' : 'off' };
       }
@@ -14400,6 +14408,8 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       await gitPass(today).catch(() => undefined);
       /* AND WHAT THE STORE SAYS OF WHAT IS HELD, once an hour, whether Slash is on or not (`noticesTick`). */
       updates.push(...(await noticesTick().catch(() => ["The store's word on the plugins here could not be read, and is read again in an hour."])));
+      /* AND THE RECAPS THE RECORD WRITES ITSELF, weekly and as a session ends, whether Slash is on or not (`methods/recaps.ts`). */
+      updates.push(...(await recaps(methodDeps()).run(clock.now()).catch(() => ['The recaps BrainDog writes could not be written, and are tried on the next tick.'])));
       const state = slashDailyState();
       if (!state.on) return { ran: false, why: 'off' };
       /* THE DAY'S LOOK BEGUN ON AN EARLIER TICK GOES ON FROM THE STEP IT KEPT. */
@@ -15898,6 +15908,21 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
         if (value === true && agentBehind(ctx))
           return no('NEEDS_BROWSER_SESSION', `Only you turn on "Keep my agents' conversations", in Settings > Agents.`, { at: 'principal' });
         kept = value as boolean | null;
+      } else if (key === 'agents.write_recaps' || key === 'agents.recaps_off') {
+        /* RECAPS THE RECORD WRITES ITSELF ARE HIS TO STOP AND TO START AGAIN, IN A BROWSER. AN AGENT MAY TURN THEM OFF, NEVER
+           ON: it may not take a project out of what stopped, nor turn the whole switch back on. */
+        const owner = admin(ctx, 'turn the recaps BrainDog writes on or off');
+        if (owner) return { ok: false as const, refusal: owner };
+        if (key === 'agents.write_recaps' && value !== null && typeof value !== 'boolean') return no('VALUE_MALFORMED', `${key} is true or false, or null to take it away.`, { at: 'value' });
+        const one = (x: unknown): boolean => x !== null && typeof x === 'object' && typeof (x as { at?: unknown }).at === 'string' && typeof (x as { name?: unknown }).name === 'string';
+        const map = (v: unknown): v is Record<string, { at: string; name: string }> => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 200 && Object.values(v).every(one);
+        if (key === 'agents.recaps_off' && value !== null && !map(value))
+          return no('VALUE_MALFORMED', `${key} is the projects whose recaps are off, each by its handle: { "projects#3": { "at": "2026-12-07T08:00:00Z", "name": "Kiln" } }.`, { at: 'value' });
+        const was = kernel.prefsOf(self)['agents.recaps_off'];
+        const back = key === 'agents.recaps_off' && map(was) && Object.keys(was).some((k) => !map(value) || !Object.hasOwn(value, k));
+        if (agentBehind(ctx) && ((key === 'agents.write_recaps' && value !== false) || back))
+          return no('NEEDS_BROWSER_SESSION', 'Only you turn the recaps BrainDog writes back on, in Settings > Agents.', { at: 'principal' });
+        kept = value as boolean | Record<string, { at: string; name: string }> | null;
       } else if (key === SELF_UPDATE_PREF) {
         /* "KEEP BRAINDOG'S COMMAND LINE, HOOKS AND SKILL UP TO DATE BY ITSELF" IS THE OWNER'S, IN A BROWSER: with it on, the
            command on his machines puts in a newer build that nobody pressed for, so it is held to `admin`'s door as his
