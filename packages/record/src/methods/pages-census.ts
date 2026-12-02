@@ -20,14 +20,16 @@
  * answered as naming nothing, which is what a page would show them.
  */
 
-import { GLYPH_NAMES } from 'braindog-render/glyphs/names';
-import { censusOf, pathsOf, sourceReadsWhole, viewerOfRead, whollyWithheld, type BlockResult, type Census, type PageBlock, type PageResult } from '@braindog/kernel';
+import { GLYPH_LIST, censusOf, pathsOf, sourceReadsWhole, viewerOfRead, whollyWithheld, type BlockResult, type Census, type PageBlock, type PageResult } from '@braindog/kernel';
 import type { Refusal, Result } from '@braindog/ports';
 
 import { lintAnswer, ROUND_MS, ROUND_PAGES } from '../page-lint.ts';
 import { hostSourcesOf } from '../sources/index.ts';
 import type { CallContext } from '../index.ts';
 import type { RecordDeps } from './index.ts';
+
+/** Every name a page's `icon:` may give and a host draws: the bundled set, the library and every alias (`GLYPH_LIST`). */
+const DRAWN: ReadonlySet<string> = new Set(GLYPH_LIST);
 
 /** One page counted, with its title for a person to read beside its address. */
 export type PageCensus = Census & { title: string };
@@ -158,7 +160,7 @@ function shared(deps: RecordDeps) {
       /* OVER EVERY BLOCK, as `drawnWithheld` in `index.ts` asks it, so a census counts exactly the pages `pages` lists. */
       if (whollyWithheld(held.blocks)) continue;
       const dashes = lintAnswer(held, null).filter((f) => DASH_RULES.has(f.rule)).length;
-      const counted = censusOf(held, dashes, { held: p.stored ? 'stored' : 'generated', glyphs: GLYPH_NAMES });
+      const counted = censusOf(held, dashes, { held: p.stored ? 'stored' : 'generated', glyphs: DRAWN });
       out.pages.push({ ...counted, title: answer.title });
     }
     return out;

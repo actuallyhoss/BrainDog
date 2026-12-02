@@ -105,7 +105,7 @@ const GROUP_SAYS = exported(render, 'GROUP_SAYS') as Readonly<Record<string, str
 export const GLYPHS: Readonly<Record<string, string>> | undefined =
   typeof MARK_GROUPS === 'function'
     ? {
-        use: "a glyph name for a page's icon, a card's mark or {{icon:<glyph>}} in any text; a control, such as x, pencil or a chevron, is never a mark",
+        use: "a glyph name for a page's icon, a card's mark or {{icon:<glyph>}} in any text; a control, such as x, pencil or a chevron, is never a mark. Beyond the names below, any Lucide icon by its own name (cake) and any Tabler icon as tb-<name> (tb-paw), or tbf-<name> filled",
         ...glyphLines(MARK_GROUPS(), GROUP_SAYS),
       }
     : undefined;
