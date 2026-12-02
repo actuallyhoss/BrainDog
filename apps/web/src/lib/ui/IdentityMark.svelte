@@ -28,7 +28,7 @@
 </script>
 
 <span class="thing" data-size={size} data-retired={identity.retired ? '' : undefined}>
-  <IconWell name={glyph} {letter} size={size === 'md' ? 'l' : 'm'} slot={identity.retired ? 'slate' : slotOf(identity.hue)} picture={identity.picture} {change} />
+  <IconWell name={glyph} {letter} size={size === 'md' ? 'l' : 'm'} slot={identity.retired ? 'slate' : slotOf(identity.hue)} picture={identity.iconFirst && glyph !== undefined ? null : identity.picture} {change} />
   <span class="name">{identity.name}</span>
 </span>
 

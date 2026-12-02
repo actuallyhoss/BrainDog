@@ -12,6 +12,7 @@ import { REGISTERS } from '../record/held.ts';
 import { drawsGlyph, glyphOf, pictureHeldBy, pictureOfRow, projectList } from './picture.ts';
 import { glyphPatch, picturePatch } from './picture-patch.ts';
 import { holdPicture, pictureNow } from './pictures.svelte.ts';
+import { learnLibrary, libraryLater } from 'braindog-render/glyphs/library';
 
 const SHA = 'a'.repeat(64);
 const FILE = { sha256: SHA, mime: 'image/png', bytes: 10, name: 'picture.png' };
@@ -75,4 +76,16 @@ test('A PICTURE CHOSEN FOR A PROJECT TAKES ITS ICON OFF; AN ICON CHOSEN TAKES IT
   const target = { register: 'things', seq: 3, name: 'Kiln', round: false, picture: null, mark: 'K' };
   assert.deepEqual(glyphPatch(target, 'rocket'), { [mark]: 'rocket', [picture]: null }, 'a logo nobody saw goes too');
   assert.deepEqual(glyphPatch({ ...target, register: 'folk' }, 'rocket'), { mark: 'rocket' });
+});
+
+test('A MARK STILL ARRIVING KEEPS THE PICTURE WITH THE ROW, and the drawer, which hears the library, decides', () => {
+  const picture = REGISTERS.things?.identity?.picture as string;
+  libraryLater();
+  const row = { name: 'Kiln', mark: 'tb-kiln-x', [picture]: FILE };
+  assert.equal(pictureOfRow('things', row), SHA, 'not known to be an icon yet, so the row keeps its picture');
+  assert.equal(pictureNow('things#9', SHA, 'tb-kiln-x'), null, 'drawn as the icon arriving');
+  learnLibrary([['tb-kiln-x', false]]);
+  assert.equal(pictureNow('things#9', SHA, 'tb-kiln-x'), SHA, 'no such icon: the picture comes back');
+  learnLibrary([['tb-kiln-y', true]]);
+  assert.equal(pictureOfRow('things', { ...row, mark: 'tb-kiln-y' }), null, 'known to be one: the icon');
 });

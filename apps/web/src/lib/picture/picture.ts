@@ -15,6 +15,8 @@
  */
 
 import { markOf } from 'braindog-render';
+import { libraryHas } from 'braindog-render/glyphs/library';
+import { GLYPH_NAMES } from 'braindog-render/glyphs/names';
 
 import { apiBase } from '../at.ts';
 import { REGISTERS } from '../record/held.ts';
@@ -67,11 +69,26 @@ const markFieldIn = (register: string): string | null => {
   return typeof field === 'string' && field !== '' ? field : null;
 };
 
-/** Whether a row is a project wearing an icon, so its picture, if it holds one, is not what it is drawn by. */
+/**
+ * Whether a mark is KNOWN to draw a glyph now: the set holds it, or the library has said it does. A library name not
+ * answered yet is not known, unlike for `glyphOf`, because what asks this keeps its answer where nothing asks again.
+ */
+const knownGlyph = (mark: unknown): boolean => {
+  if (typeof mark !== 'string' || mark.trim().length < 2) return false;
+  const said = markOf(mark, '');
+  return said !== null && said.length > 1 && (GLYPH_NAMES.has(said) || libraryHas(said) === true);
+};
+
+/**
+ * Whether a row is a project wearing an icon, so its picture, if it holds one, is not what it is drawn by. KNOWN TO,
+ * since the answer is kept with the row (`identityOfRow`, the sidebar's projects): a mark still arriving keeps the
+ * picture here, and the drawer, which hears the library, puts the icon over it (`pictureNow`, `IdentityMark`), or the
+ * picture back where the mark turned out to be no icon.
+ */
 export function wearsIcon(register: string, fields: Readonly<Record<string, unknown>>): boolean {
   if (!projectList(register)) return false;
   const mark = markFieldIn(register);
-  return mark !== null && drawsGlyph(fields[mark]);
+  return mark !== null && knownGlyph(fields[mark]);
 }
 
 /**

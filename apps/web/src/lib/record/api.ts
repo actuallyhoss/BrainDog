@@ -28,7 +28,7 @@ import type { BlockResult as Answer } from '@braindog/kernel';
 
 import { amountOf, currencyOf } from './money.ts';
 import { isGlyph, type IconName } from '../ui/icons.ts';
-import { pictureOfRow } from '../picture/picture.ts';
+import { pictureOfRow, projectList } from '../picture/picture.ts';
 import type { RunPresence } from '../ui/presence-words.ts';
 import { copy } from '../copy.ts';
 /* No cycle: `voice.ts` reads the copy and two word lists, never this file. */
@@ -607,6 +607,8 @@ export type Identity = {
   retired: boolean;
   /** The hash of its picture, its logo, where the list names one and the row holds it (`ui/picture.ts`): drawn in place of the mark. */
   picture?: string | null;
+  /** A project's (`projectList`): its icon, where its mark names one, is drawn before its picture. */
+  iconFirst?: boolean;
 };
 
 /** One row's identity, from its own fields, when its register declares a mark. The sample's rows and a record's are read alike. */
@@ -622,6 +624,7 @@ export function identityOfRow(register: string, fields: Readonly<Record<string, 
     // A retired row is achromatic. It still has a mark; it no longer has a claim on a hue.
     retired: lane === 'retired' || lane === 'parked',
     picture: pictureOfRow(register, fields),
+    ...(projectList(register) ? { iconFirst: true } : {}),
   };
 }
 
