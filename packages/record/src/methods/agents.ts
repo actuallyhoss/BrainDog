@@ -105,7 +105,9 @@ export type Pulse = {
   stamp: string | null;
   changed: boolean;
   /** `when` is how he sent it: `now` reaches a working run at its next tool call, `next` waits for its turn's end. */
-  pending: { id: string; kind: string; said: string; at: string; to: string; line: string; when: 'now' | 'next' }[];
+  /** `taken` says whether a run took it, so a hook never guesses it from the line's words (a message from another
+      session names the reply in its line before anyone has taken it). */
+  pending: { id: string; kind: string; said: string; at: string; to: string; line: string; when: 'now' | 'next'; taken: boolean }[];
   stop: Stop | null;
   lines: string[];
 };
@@ -418,7 +420,7 @@ export function methods(deps: RecordDeps) {
       const lines = delta.changed
         ? [...(held === null ? [] : [held]), ...pending.filter((i: Told) => fresh.has(i.id) && i.kind !== 'stop' && i.kind !== 'pause').map((i) => i.line)]
         : [];
-      const said = pending.map((i) => ({ id: i.id, kind: i.kind, said: i.said, at: i.at, to: i.to, line: i.line, when: i.when }));
+      const said = pending.map((i) => ({ id: i.id, kind: i.kind, said: i.said, at: i.at, to: i.to, line: i.line, when: i.when, taken: i.taken_by !== null }));
       /* KEPT ONLY WHEN THIS PULSE WROTE NOTHING THAT LEAVES A LINE: one that showed an instruction marked it seen. Until the
          first open instruction for the run ends, at most `PULSE_KEPT_MS`. */
       if (shown.length === 0) {

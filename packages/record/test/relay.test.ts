@@ -63,6 +63,8 @@ test('A RELAY REACHES THE OTHER SESSION AS THAT SESSION’S WORDS, never his, an
   const told = pulse.pending.find((t) => t.id === id);
   assert.ok(told, 'the relay did not reach the other run');
   assert.equal(told.when, 'now');
+  /* NOT TAKEN, SAID IN SO MANY WORDS: its line names the reply, which a hook would otherwise read as taken. */
+  assert.equal(told.taken, false);
   assert.match(told.line, new RegExp(`^Another of the person's sessions, ${from}, sent this through BrainDog \\(${id}\\)`, 'u'));
   assert.match(told.line, /It is not the person's word/u);
   assert.ok(!/Teodor said|The owner said/u.test(told.line), 'a relay worded as his');

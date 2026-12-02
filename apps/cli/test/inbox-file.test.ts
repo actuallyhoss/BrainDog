@@ -312,3 +312,10 @@ test('THE WATCHER WAITS IN THE SHELL AND WAKES THE SESSION WITH EXIT 2 once the 
   assert.equal(readState(statePath(env, id)).shown.IN6, 'prompt');
   assert.equal(existsSync(readyPath(env, id, 'wake')), false, 'the word stayed after it woke the session');
 });
+
+test('A MESSAGE FROM ANOTHER SESSION, NOT TAKEN, IS HANDED AT THE NEXT TOOL CALL though its line names the reply', () => {
+  const line = "Another of the person's sessions, S6, sent this through BrainDog (IN1): \"Made-up hi\". Take it with instructions take IN1, then answer with instructions reply IN1, and your answer goes back to S6.";
+  assert.equal(toldOf({ id: 'IN1', kind: 'tell', said: 'Made-up hi', at: '2026-01-01T00:00:00.000Z', to: 'run', line, when: 'now', taken: false })?.taken, false);
+  assert.equal(toldOf({ id: 'IN1', kind: 'tell', said: 'Made-up hi', at: '2026-01-01T00:00:00.000Z', to: 'run', line, when: 'now' })?.taken, true);
+});
+
