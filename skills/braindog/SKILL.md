@@ -69,6 +69,9 @@ nothing narrower fits), so the person sees it inside BrainDog and not only in a 
   red only for what is late, failing or below nought, names never ids.
 - The page loads nothing from elsewhere: no links out, no fonts or scripts from the web. Sent again under the same
   title, it is the next version.
+- A recap of what your session did is typed blocks, not HTML: `act {call:"writePage", args:{doc:{kind:"recap"}, blocks}}`.
+  BrainDog also writes each project's recap itself every Monday and when a session ends. Yours stands beside it under
+  its own address; neither writes over the other, so say what only you know.
 
 ## Anything else the app does
 
