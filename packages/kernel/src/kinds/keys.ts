@@ -21,7 +21,7 @@ export const KIND_KEYS = {
   numbers: ['items'],
   prose: ['items'],
   asks: ['items'],
-  shipped: ['status', 'since', 'at', 'refs', 'lines', 'shots', 'shots_note', 'compare', 'chart', 'checks', 'asks', 'side'],
+  shipped: ['status', 'since', 'at', 'refs', 'lines', 'shots', 'shots_note', 'compare', 'chart', 'checks', 'asks', 'side', 'shape', 'like'],
   compare: ['items', 'shape', 'like'],
   shots: ['items', 'shape', 'show'],
   next: ['items'],

@@ -385,6 +385,9 @@ export function recapFaults(block: Raw): Faults {
         else (b.asks as unknown[]).forEach((r, i) => push(refFault(r, `asks[${i}]`, true)));
       }
       if (b.side !== undefined && typeof b.side !== 'boolean') push(invalid('side: true draws the proof beside the words.', 'side'));
+      /* ITS PICTURES' SHAPE AND WHETHER ITS PAIRS ARE ONE SCREEN, as a shots and a compare block say them. */
+      if (b.shape !== undefined && !(SHOT_SHAPES as readonly unknown[]).includes(b.shape)) push(invalid(`shape: is the shape of its shots, ${SHOT_SHAPES.join(' or ')}.`, 'shape', SHOT_SHAPES));
+      if (b.like !== undefined && typeof b.like !== 'boolean') push(invalid('like: true says each pair in compare: is the same screen, so a slider can cross them.', 'like'));
       /* A SHIPPED AREA WITH NOTHING BEHIND IT IS REFUSED: a pull request, a link, a picture, or a check that says it
          was not checked. "It works" with none of those is the sentence a recap must not say. */
       const proof =
