@@ -177,7 +177,9 @@ const FIGURES = [
  * kind the kernel admits that draws what the page itself reads. Not here, so never sent, not even their heading:
  * `capture`, `inputs` and `form` write; a `link` block is links; `feed`, `queue` and `agents` read the whole record's
  * log and questions and name rows of every list; a `diff` names who changed a row and when; a `project` block is the
- * project's own shape, which the app reads beside the page from across the record. A kind added later is not sent until
+ * project's own shape, which the app reads beside the page from across the record; and the kinds a recap is written in
+ * (`RECAP_KINDS`) name tasks and questions from any list and draw the record's stored pictures, so a recap is read
+ * signed in, and Share on one hands over the app's own address. A kind added later is not sent until
  * it is put here, which `shares-allow.test.ts` asks of every kind the kernel knows.
  */
 export const SHARE_KINDS: ReadonlySet<string> = new Set([

@@ -20,6 +20,7 @@ import { methods as shareMethods, SHARE_KINDS, SHARE_SOURCES, shareDraws, shareK
 import type { RecordDeps } from '../src/methods/index.ts';
 import { SOURCE_MODULES } from '../../kernel/src/sources/index.ts';
 import { BLOCK_KIND_MODULES } from '../../kernel/src/kinds/index.ts';
+import { RECAP_KINDS } from '../../kernel/src/kinds/recap.ts';
 import { OWNER } from '../../../fixtures/names.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
 
@@ -37,9 +38,10 @@ test('SEC2: EVERY COMPUTED SOURCE IS HELD BACK FROM A LINK UNLESS SHARE_SOURCES 
 });
 
 test('SEC2: EVERY KIND THAT READS ITSELF IS ON ONE SIDE BY A DECISION, and the ones that write or read across are off', () => {
-  const off = new Set(['link', 'form', 'project']);
+  /* A RECAP'S KINDS name tasks and questions from across the record and draw the record's stored pictures, so none is on a link. */
+  const off = new Set(['link', 'form', 'project', ...RECAP_KINDS]);
   for (const kind of Object.keys(BLOCK_KIND_MODULES)) assert.equal(shareKind(kind), !off.has(kind), kind);
-  for (const kind of ['capture', 'inputs', 'form', 'link', 'feed', 'queue', 'agents', 'diff', 'project', 'something-new']) assert.equal(shareKind(kind), false, kind);
+  for (const kind of ['capture', 'inputs', 'form', 'link', 'feed', 'queue', 'agents', 'diff', 'project', ...RECAP_KINDS, 'something-new']) assert.equal(shareKind(kind), false, kind);
   for (const kind of SHARE_KINDS) assert.equal(shareKind(kind), true, kind);
 });
 
