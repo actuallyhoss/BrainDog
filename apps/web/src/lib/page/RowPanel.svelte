@@ -32,7 +32,6 @@
 -->
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { markOf } from 'braindog-render';
   import { changer } from '$lib/picture/changer.svelte.ts';
   import { pictureFieldOf, pictureOf, pictureSrc, roundOf, type PictureTarget } from '$lib/picture/picture.ts';
   import { pictureNow } from '$lib/picture/pictures.svelte.ts';
@@ -43,7 +42,7 @@
   import Button from '$lib/ui/Button.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import { slotOf } from '$lib/ui/face.ts';
-  import { isGlyph } from '$lib/ui/icons.ts';
+  import { isGlyph, markNow } from '$lib/ui/icons.ts';
   import Panel from '$lib/ui/Panel.svelte';
   import RowForm from '$lib/ui/RowForm.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
@@ -74,7 +73,7 @@
     const v = entry && markField !== null ? entry.fields[markField] : null;
     return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
   });
-  const markDrawn = $derived(identity ? markOf(identity.mark, identity.name) : null);
+  const markDrawn = $derived(identity ? markNow(identity.mark, identity.name) : null);
   /* A mark longer than one letter is a glyph's name, as `IdentityMark` reads it. */
   const markGlyph = $derived(markDrawn !== null && markDrawn.length > 1 && isGlyph(markDrawn) ? markDrawn : null);
 

@@ -18,6 +18,7 @@
   import { markGlyphOf } from '../../src/cards.ts';
   import { slotOf } from '../../src/slot.ts';
   import { glyphPaint, glyphPath } from '../../src/inline.ts';
+  import { onLibrary } from '../../src/glyphs/library.ts';
   import { ariaSort, cardCells, cardPlan, moveCell, type CardCell, type Cell, type Column, type TableRow } from '../types.ts';
   import { glyphColumn, cellIn, tableCellBody, TABLE_ROWS_LABEL } from '../../src/table.ts';
   import { MISSING } from '../../src/format.ts';
@@ -122,6 +123,10 @@
   const win = $derived(windowOf({ count: lines.length, rowPx: px, top: view.top, height: view.height || screen, overscan }));
   const onScreen = $derived(lines.slice(win.from, win.to).map((line, i) => ({ line, n: win.from + i })));
 
+  /* A SCOPE'S MARK IS READ AGAIN WHEN A HOST THAT FETCHES THE LIBRARY LEARNS A NAME (`libraryLater`): one not answered
+     yet was taken for an icon arriving, and one that is none is drawn as its letter. */
+  let learnt = $state(0);
+  $effect(() => onLibrary(() => learnt++));
   let caret = $state<Cell>({ row: 0, col: 0 });
   const at = $derived(focus ?? caret);
   /** The line a row of the walk stands on: its `aria-rowindex` less the header's one and the first index's one. */
@@ -286,7 +291,7 @@
 </script>
 
 <!-- `Table`'s SCOPE CHIP, CELL BODY AND CARD, the same markup, so a table drawn through the window reads as one drawn without. -->
-{#snippet scopeChip(cells: ScopeCells, said: string)}{@const everywhere = said === cells.everywhere}{@const m = everywhere ? undefined : cells.marks.get(said)}<span class="scope-chip" data-everywhere={everywhere ? '' : undefined}>{#if everywhere && cells.glyph}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={cells.glyph} /></svg>{:else if m?.picture}<span class="scope-mark" data-picture="" aria-hidden="true"><img class="scope-picture" src={m.picture} alt="" width="16" height="16" loading="lazy" decoding="async" /></span>{:else if m?.mark}{@const sm = markOf(m.mark, said)}{@const sg = markGlyphOf(sm)}{#if sm}<span class="scope-mark" data-glyph={sg ?? undefined} style={m.hue === null ? undefined : `--hue:${m.hue}`} data-slot={m.hue === null ? undefined : slotOf(m.hue)} aria-hidden="true">{#if sg}{@const d = markArt(sg)}{#if d}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path {d} {...glyphPaint(sg)} /></svg>{/if}{:else}{sm}{/if}</span>{/if}{/if}<span class="scope-name">{said}</span></span>{/snippet}
+{#snippet scopeChip(cells: ScopeCells, said: string)}{@const everywhere = said === cells.everywhere}{@const m = everywhere ? undefined : cells.marks.get(said)}<span class="scope-chip" data-everywhere={everywhere ? '' : undefined}>{#if everywhere && cells.glyph}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={cells.glyph} /></svg>{:else if m?.picture}<span class="scope-mark" data-picture="" aria-hidden="true"><img class="scope-picture" src={m.picture} alt="" width="16" height="16" loading="lazy" decoding="async" /></span>{:else if m?.mark}{@const sm = (void learnt, markOf(m.mark, said))}{@const sg = markGlyphOf(sm)}{#if sm}<span class="scope-mark" data-glyph={sg ?? undefined} style={m.hue === null ? undefined : `--hue:${m.hue}`} data-slot={m.hue === null ? undefined : slotOf(m.hue)} aria-hidden="true">{#if sg}{@const d = markArt(sg)}{#if d}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path {d} {...glyphPaint(sg)} /></svg>{/if}{:else}{sm}{/if}</span>{/if}{/if}<span class="scope-name">{said}</span></span>{/snippet}
 
 {#snippet cellBody(row: TableRow, column: Column, value: string | null)}{#if cellSnippet}{@render cellSnippet(row, column, value)}{:else if scope && value && scoped.has(column.field)}{@render scopeChip(scope, value)}{:else}{@const drawn = tableCellBody(value, home, now)}{#if drawn.working}<span role="img" aria-label={WORKING_LABEL} title={WORKING_LABEL}>{WORKING_GLYPH}</span>{' '}{/if}{#if drawn.body.kind === 'missing'}<span class="missing">{MISSING}</span>{:else if drawn.body.kind === 'coded'}{@const end = drawn.body.rest.search(/\s|$/u)}<span class="amount" data-sign={cellIn(drawn.body) ? 'in' : undefined}>{drawn.body.sign}<span class="amount-code">{drawn.body.currency}</span>{AMOUNT_SPACE}{drawn.body.rest.slice(0, end)}</span>{drawn.body.rest.slice(end)}{:else if cellIn(drawn.body)}<span class="amount" data-sign="in">{drawn.body.text}</span>{:else}{drawn.body.text}{/if}{/if}{/snippet}
 

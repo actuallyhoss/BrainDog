@@ -35,6 +35,7 @@ import { GLYPH_NAMES, type AppGlyph } from 'braindog-render/glyphs/names';
 /* THE LIBRARY, every other Lucide and Tabler icon: what has been learnt of it, and no name or path of its own. */
 import { libraryHas, libraryLater, libraryPath, loadLibrary, onLibrary } from 'braindog-render/glyphs/library';
 import { createSubscriber } from 'svelte/reactivity';
+import { markOf } from 'braindog-render';
 
 export const PATHS = {
   /* The places, in the rail's order. `today` is `calendar` with today's day filled in: the sun it was read as
@@ -194,6 +195,16 @@ const want = (name: string): void => {
     });
   }
   wanted.add(name);
+};
+
+/**
+ * `markOf` (`braindog-render`), read again whenever the library learns a name. `markOf` takes a library name not
+ * answered yet for an icon arriving, so a drawer that keeps its answer in a `$derived` must hear the library, or a mark
+ * that turned out to be no icon (`paw`, where the icon is `paw-print`) stays drawn as its word rather than its letter.
+ */
+export const markNow = (value: string, title?: string): string | null => {
+  seen();
+  return markOf(value, title);
 };
 
 /** A library icon's drawing once it has arrived; until then it is asked for, and the caller draws again when it comes. */

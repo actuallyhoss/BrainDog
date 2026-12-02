@@ -32,6 +32,7 @@
   /* From the module and not the root, which does not export it: the word is this drawer's and `html.ts`'s alone. */
   import { CARDS_NEXT, RUN_OPEN, cardTrend, helpersOf, isDimmed, markGlyphOf, runFaceOf, runMarkOf, type Helpers, type RunCell, type RunFace } from '../src/cards.ts';
   import { cellNamesNothing, glyphPaint, glyphPath, glyphWaits } from '../src/inline.ts';
+  import { onLibrary } from '../src/glyphs/library.ts';
   import { hueOf } from '../src/cards.ts';
   import { pictureSrc } from '../src/gallery.ts';
   import { hrefFor, runSlotStyle, trendNewest, written } from '../src/html.ts';
@@ -122,6 +123,9 @@
     });
     if (waits) void opts.iconSet?.().then(() => landed++, () => {});
   });
+  /* AND WHEN A HOST THAT FETCHES THE LIBRARY (`libraryLater`) LEARNS A NAME: a mark not answered yet was taken for an
+     icon arriving, and one that is none is drawn as its letter. */
+  $effect(() => onLibrary(() => landed++));
   const markArt = (glyph: string): string | null => {
     void landed;
     return glyphPath(glyph, opts);

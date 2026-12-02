@@ -13,12 +13,11 @@
   Decoration: the name is always written beside it, so it is hidden from a screen reader.
 -->
 <script lang="ts">
-  import { markOf } from 'braindog-render';
   import { pictureNow } from '$lib/picture/pictures.svelte.ts';
   import type { PictureTarget } from '$lib/picture/picture.ts';
   import { slotOf } from './face.ts';
   import IconWell from './IconWell.svelte';
-  import { isGlyph, type IconName } from './icons.ts';
+  import { isGlyph, markNow, type IconName } from './icons.ts';
 
   let {
     mark,
@@ -41,7 +40,7 @@
     change?: PictureTarget | null | undefined;
   } = $props();
 
-  const said = $derived(markOf(mark, name));
+  const said = $derived(markNow(mark, name));
   const glyph = $derived(said !== null && said.length > 1 && isGlyph(said) ? (said as IconName) : undefined);
   const letter = $derived(glyph === undefined && said ? said : undefined);
   const drawn = $derived(row ? pictureNow(row, picture, mark) : glyph === undefined ? picture : null);

@@ -13,16 +13,15 @@
   `change` (handed where the reader may write the row) makes the well the picture changer's button.
 -->
 <script lang="ts">
-  import { markOf } from 'braindog-render';
   import type { PictureTarget } from '$lib/picture/picture.ts';
   import type { Identity } from '../record/api.ts';
   import { slotOf } from './face.ts';
   import IconWell from './IconWell.svelte';
-  import { isGlyph, type IconName } from './icons.ts';
+  import { isGlyph, markNow, type IconName } from './icons.ts';
 
   let { identity, size = 'sm', change }: { identity: Identity; size?: 'sm' | 'md'; change?: PictureTarget | null | undefined } = $props();
 
-  const mark = $derived(markOf(identity.mark, identity.name));
+  const mark = $derived(markNow(identity.mark, identity.name));
   /* A mark longer than one letter is a glyph's name: `markOf` answers a letter or a name the set holds. */
   const glyph = $derived(mark !== null && mark.length > 1 && isGlyph(mark) ? (mark as IconName) : undefined);
   const letter = $derived(glyph === undefined && mark ? mark : undefined);

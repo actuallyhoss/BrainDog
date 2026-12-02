@@ -32,6 +32,7 @@
   import { markGlyphOf } from '../../src/cards.ts';
   import { slotOf } from '../../src/slot.ts';
   import { glyphPaint, glyphPath } from '../../src/inline.ts';
+  import { onLibrary } from '../../src/glyphs/library.ts';
   import { ariaSort, cardCells, cardPlan, chunkRows, moveCell, type CardCell, type Cell, type Column, type TableRow } from '../types.ts';
   import { glyphColumn, intrinsicRows, sameRows, cellIn, tableCellBody, tracksOf, TABLE_CHUNK, TABLE_ROWS_LABEL } from '../../src/table.ts';
   import { MISSING } from '../../src/format.ts';
@@ -237,6 +238,10 @@
    * rover works for a caller that passes nothing, which is every `comparison` block this package
    * draws through `Block.svelte`, and a caller that binds still owns the value.
    */
+  /* A SCOPE'S MARK IS READ AGAIN WHEN A HOST THAT FETCHES THE LIBRARY LEARNS A NAME (`libraryLater`): one not answered
+     yet was taken for an icon arriving, and one that is none is drawn as its letter. */
+  let learnt = $state(0);
+  $effect(() => onLibrary(() => learnt++));
   let caret = $state<Cell>({ row: 0, col: 0 });
   const at = $derived(focus ?? caret);
   const isFocused = (r: number, c: number) => at.row === r && at.col === c;
@@ -346,7 +351,7 @@
   mark is the project's character, drawn as `Cards.svelte` draws a card's, and hidden from a screen reader, which reads
   the name. The same markup as `Cards.svelte`'s chip, so a scope reads alike in a table and on a card.
 -->
-{#snippet scopeChip(cells: ScopeCells, said: string)}{@const everywhere = said === cells.everywhere}{@const m = everywhere ? undefined : cells.marks.get(said)}<span class="scope-chip" data-everywhere={everywhere ? '' : undefined}>{#if everywhere && cells.glyph}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={cells.glyph} /></svg>{:else if m?.picture}<span class="scope-mark" data-picture="" aria-hidden="true"><img class="scope-picture" src={m.picture} alt="" width="16" height="16" loading="lazy" decoding="async" /></span>{:else if m?.mark}{@const sm = markOf(m.mark, said)}{@const sg = markGlyphOf(sm)}{#if sm}<span class="scope-mark" data-glyph={sg ?? undefined} style={m.hue === null ? undefined : `--hue:${m.hue}`} data-slot={m.hue === null ? undefined : slotOf(m.hue)} aria-hidden="true">{#if sg}{@const d = markArt(sg)}{#if d}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path {d} {...glyphPaint(sg)} /></svg>{/if}{:else}{sm}{/if}</span>{/if}{/if}<span class="scope-name">{said}</span></span>{/snippet}
+{#snippet scopeChip(cells: ScopeCells, said: string)}{@const everywhere = said === cells.everywhere}{@const m = everywhere ? undefined : cells.marks.get(said)}<span class="scope-chip" data-everywhere={everywhere ? '' : undefined}>{#if everywhere && cells.glyph}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={cells.glyph} /></svg>{:else if m?.picture}<span class="scope-mark" data-picture="" aria-hidden="true"><img class="scope-picture" src={m.picture} alt="" width="16" height="16" loading="lazy" decoding="async" /></span>{:else if m?.mark}{@const sm = (void learnt, markOf(m.mark, said))}{@const sg = markGlyphOf(sm)}{#if sm}<span class="scope-mark" data-glyph={sg ?? undefined} style={m.hue === null ? undefined : `--hue:${m.hue}`} data-slot={m.hue === null ? undefined : slotOf(m.hue)} aria-hidden="true">{#if sg}{@const d = markArt(sg)}{#if d}<svg class="scope-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path {d} {...glyphPaint(sg)} /></svg>{/if}{:else}{sm}{/if}</span>{/if}{/if}<span class="scope-name">{said}</span></span>{/snippet}
 
 <!--
   ONE CELL BODY, DRAWN BY BOTH ARMS.

@@ -22,12 +22,11 @@
 -->
 <script lang="ts">
   import { untrack, type Component } from 'svelte';
-  import { markOf } from 'braindog-render';
   import Button from '$lib/ui/Button.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
   import { initialOf, initialsOf, slotOf } from '$lib/ui/face.ts';
-  import { isGlyph, type IconName } from '$lib/ui/icons.ts';
+  import { isGlyph, markNow, type IconName } from '$lib/ui/icons.ts';
   import { mayBeMark } from '../page/mark-pick.ts';
   import { centred, cover, decoded, held, squared, zoomed, ZOOM_MOST, type View } from './crop.ts';
   import { pictureIn } from './dropped.ts';
@@ -63,7 +62,7 @@
 
   /* WHAT IT IS DRAWN BY NOW, as every drawer draws it: the picture, else the glyph, else its letters. */
   const now = $derived(pictureNow(rowKey(target), target.picture, target.mark ?? null));
-  const mark = $derived(target.mark === undefined ? null : markOf(target.mark ?? '', target.name));
+  const mark = $derived(target.mark === undefined ? null : markNow(target.mark ?? '', target.name));
   const glyph = $derived(mark !== null && mark.length > 1 && isGlyph(mark) ? (mark as IconName) : null);
   const letters = $derived(target.round ? initialOf(target.name) : (mark ?? initialsOf(target.name)));
   const keepsMark = $derived(target.mark !== undefined);
