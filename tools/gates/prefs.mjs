@@ -705,8 +705,13 @@ export default async function prefs(root = join(import.meta.dirname, '..', '..')
    * published as it is written or asked of the owner first (`methods/page-write.ts`), so two loads that differ only in
    * it draw the same page until an agent writes one, which a fixture loading a URL does not stage. The record tests
    * both ways in `packages/record/test/page-write.test.ts`.
+   *
+   * `agents.write_recaps` AND `agents.recaps_off` ARE EXCUSED BECAUSE THE RECORD APPLIES THEM. The first says whether the
+   * record writes each project's recap itself, the second which projects stopped after two went unread
+   * (`methods/recaps.ts`); two loads that differ only in them draw the same page until a Monday passes or a session ends,
+   * which a fixture loading a URL does not stage. The record tests both in `packages/record/test/recaps.test.ts`.
    */
-  const RECORD_EXCUSED = new Set(['nav.order', 'nav.hidden', 'nav.pins', 'notify.muted', 'look.shot', 'push.off', 'name.asked', 'packs.known_keys', 'agents.answer_on_word', 'agents.bypass', 'widgets.held', 'bell.opened', 'agents.write_pages']);
+  const RECORD_EXCUSED = new Set(['nav.order', 'nav.hidden', 'nav.pins', 'notify.muted', 'look.shot', 'push.off', 'name.asked', 'packs.known_keys', 'agents.answer_on_word', 'agents.bypass', 'widgets.held', 'bell.opened', 'agents.write_pages', 'agents.write_recaps', 'agents.recaps_off']);
   const recordSrc = await readFile(join(root, 'packages', 'record', 'src', 'index.ts'), 'utf8').catch(() => '');
   const keysSaid = /export const PREF_KEYS = \[([^\]]*)\]/u.exec(recordSrc)?.[1];
   const RECORD_KEYS = keysSaid === undefined ? [] : [...keysSaid.matchAll(/'([^']+)'/gu)].map((m) => m[1]);

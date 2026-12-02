@@ -50,6 +50,7 @@
   import Bypass from '$lib/agents/Bypass.svelte';
   import Apart from '$lib/agents/Apart.svelte';
   import KeepConversations from '$lib/agents/KeepConversations.svelte';
+  import WriteRecaps from '$lib/agents/WriteRecaps.svelte';
   import SelfUpdate from '$lib/agents/SelfUpdate.svelte';
   import { selfUpdateWords } from '$lib/agents/self-update.ts';
   import { page } from '$app/state';
@@ -807,6 +808,7 @@
   <Tile icon="session" title={words.conversations} data-wide data-part="conversations">
     <div class="answering">
       <KeepConversations prefs={(shell.me as { prefs?: Record<string, unknown> }).prefs} />
+      <WriteRecaps prefs={(shell.me as { prefs?: Record<string, unknown> }).prefs} />
     </div>
   </Tile>
 
