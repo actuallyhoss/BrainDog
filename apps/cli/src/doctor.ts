@@ -26,6 +26,8 @@ import { parseArgs } from 'node:util';
 import { unbom } from './unbom.ts';
 import { CLIENTS, clientOf, type Client } from './clients/index.ts';
 import { BRAINDOG_SERVER, descriptionOf, holdsTokenShape, isOldServer, readReplace, serversFileOf, wordsOf, type Replace } from './install.ts';
+import { deliveryLines, deliveryOf, runnerHere, type Delivery, type RunnerHere } from './delivery.ts';
+import { hostsPath } from './http.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -43,7 +45,8 @@ export type Place = { kind: Kind; file: string; entry: string; says: string };
 export type Profile = { dir: string; server: 'this' | 'other' | 'none'; start: boolean; end: boolean };
 /** One agent app found on this machine other than Claude Code (whose profiles say it): BrainDog's server there, and the old tool's. */
 export type App = { app: string; server: 'this' | 'other' | 'none'; replaced: boolean; unread: boolean };
-export type Report = { replaced: string | null; profiles: Profile[]; apps: App[]; places: Place[] };
+/** `ways` is how his messages reach a session on this machine and what each needs (`delivery.ts`); it lists nothing to fix. */
+export type Report = { replaced: string | null; profiles: Profile[]; apps: App[]; places: Place[]; ways: Delivery[] };
 /** One process of the machine, as `ps` lists it: its number, its parent's, when it started (ms) and its command. */
 export type Proc = { pid: number; ppid: number; started: number; command: string };
 /** The installed command: the file a server runs, and when it last changed (ms). */
@@ -62,6 +65,8 @@ export type Seen = {
   env?: Env;
   processes?: Proc[];
   installed?: Installed | null;
+  /** The runner as this machine has it, for the way a closed session is started again; left out, none. */
+  runner?: RunnerHere;
 };
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -205,6 +210,12 @@ function hooksOf(file: string): { event: string; command: string }[] {
 
 /** BrainDog's own hook for an event, by its script's name and its last word, as `install` tells one (`isOurs`). */
 const isOurHook = (command: string, which: string): boolean => new RegExp(`braindog-hook\\.(?:sh|ps1)["']?\\s+${which}\\s*$`, 'u').test(command);
+/** The last words of every BrainDog hook a settings file holds: start, prompt, tool, stop, watch, permit and the rest. */
+const ourWords = (file: string): string[] =>
+  hooksOf(file).flatMap((h) => {
+    const m = /braindog-hook\.(?:sh|ps1)["']?\s+([a-z]+)\s*$/u.exec(h.command);
+    return m?.[1] === undefined ? [] : [m[1]];
+  });
 
 /**
  * THE HOOKS BESIDE THE START AND THE END, by their event and word as `install` writes them, the conversation's among them. Without the prompt and
@@ -434,7 +445,10 @@ export function planDoctor(seen: Seen): Report {
     for (const name of STARTUP) places.push(...linePlaces('startup', join(seen.home, name), readText(join(seen.home, name)), r, `a start-up line that names ${r.name}`));
   }
   places.push(...processPlaces(seen.processes ?? [], seen.installed));
-  return { replaced: r?.name ?? null, profiles, apps, places };
+  /* HOW HIS MESSAGES REACH A SESSION, for every profile BrainDog is installed in. */
+  const installed = profiles.filter((p) => p.start).map((p) => ({ name: profileName(p.dir, seen.home, ccenvHome(seen.home, seen.env ?? {})), hooks: ourWords(join(p.dir, 'settings.json')) }));
+  const ways = installed.length === 0 ? [] : deliveryOf(installed, seen.runner ?? { enrolled: false, service: false, resume: false });
+  return { replaced: r?.name ?? null, profiles, apps, places, ways };
 }
 
 const count = (n: number, one: string, many: string): string => `${String(n)} ${n === 1 ? one : many}`;
@@ -490,6 +504,7 @@ export function printDoctor(report: Report, home?: string, ccenv?: string): stri
   const stale = new Map<string, number>();
   for (const place of report.places) if (place.kind === 'process') stale.set(place.file, (stale.get(place.file) ?? 0) + 1);
   for (const [app, n] of stale) lines.push(`Started before this command was updated: restart ${app}${n > 1 ? ` (${String(n)} servers)` : ''}.`);
+  lines.push(...deliveryLines(report.ways ?? []));
   const n = report.places.length;
   /* NO PROFILE AND NO APP IS NOT "NOTHING TO FIX": BrainDog is not set up here at all (D24), and the one line is how. */
   if (notSetUp(report)) lines.push('BrainDog is not set up on this machine: no Claude Code profile or other app was found. Run braindog setup <the address of your BrainDog> to set it up.');
@@ -577,7 +592,7 @@ export function installedOf(file: string | undefined = BRAINDOG_SERVER.args[0]):
 }
 
 /** What the verb reads beyond the arguments, each one a test's to hand in: no real home, schedule or process then. */
-export type DoctorIo = { home?: string; env?: Env; crontab?: () => string | null; clients?: readonly Client[]; ps?: () => Proc[]; installed?: () => Installed | null };
+export type DoctorIo = { home?: string; env?: Env; crontab?: () => string | null; clients?: readonly Client[]; ps?: () => Proc[]; installed?: () => Installed | null; runner?: () => RunnerHere };
 
 /**
  * The verb: its arguments read, the plan made and printed. THROWS ONE SENTENCE for an argument it does not take or a
@@ -612,6 +627,7 @@ export function doctor(args: string[], io: DoctorIo = {}): { lines: string[]; re
     env,
     processes: (io.ps ?? psOf)(),
     installed: (io.installed ?? installedOf)(),
+    runner: io.runner?.() ?? runnerHere(home, hostsPath(env)),
   });
   return { lines: printDoctor(report, home, ccenvHome(home, env)), report, json: values.json === true, code: report.places.length > 0 || notSetUp(report) ? 1 : 0 };
 }
