@@ -122,9 +122,27 @@ export function recaps(deps: RecordDeps) {
   };
 
   /** The runs at work between two instants: made before the end and changed after the start. */
+  /*
+   * A SESSION WORKED IN A WEEK when it began in it, kept a line of its conversation in it, or was written in it by anyone
+   * but the record. The record's own housekeeping (a quiet session closed on Monday morning) touches a session without
+   * it working, and counted as work it gave a project a recap for a week nothing happened in.
+   */
   const runsBetween = (fromIso: string, toIso: string): Entry[] =>
     sql
-      .all<{ id: string }>('SELECT id FROM entry WHERE register = ? AND deleted_at IS NULL AND created_at < ? AND updated_at >= ? ORDER BY created_at', RUN.id, toIso, fromIso)
+      .all<{ id: string }>(
+        `SELECT e.id FROM entry e WHERE e.register = ? AND e.deleted_at IS NULL AND e.created_at < ? AND e.updated_at >= ?
+           AND (e.created_at >= ? OR EXISTS (SELECT 1 FROM convo_line c WHERE c.run = e.id AND c.at >= ? AND c.at < ?)
+             OR EXISTS (SELECT 1 FROM event v WHERE v.target = 'entry:' || e.id AND v.ts >= ? AND v.ts < ? AND v.actor <> 'system'))
+         ORDER BY e.created_at`,
+        RUN.id,
+        toIso,
+        fromIso,
+        fromIso,
+        fromIso,
+        toIso,
+        fromIso,
+        toIso,
+      )
       .map((r) => kernel.get(r.id))
       .filter((e): e is Entry => e !== null);
 
@@ -201,13 +219,13 @@ export function recaps(deps: RecordDeps) {
     return { done, open: open.sort((a, b) => b.at.localeCompare(a.at)).map((o) => o.handle), taken };
   };
 
-  /** The questions still waiting that a project's sessions asked, or that are about the project, by their ids. */
-  const asksOf = (p: { id: string; ref: string }, runs: readonly string[]): string[] => {
+  /** The questions still waiting that a project's sessions asked, or (`about`) that are about the project, by their ids. */
+  const asksOf = (p: { id: string; ref: string }, runs: readonly string[], about = true): string[] => {
     const open = deps.everyOpen?.() ?? kernel.openSuggestions({ apart: 'with' });
     if (!open.ok) return [];
     const by = new Set(runs);
     return open.value
-      .filter((s) => by.has(String(s.opened_by ?? '')) || (isObject(s.body) && (s.body.about === p.ref || s.body.about === p.id)))
+      .filter((s) => by.has(String(s.opened_by ?? '')) || (about && isObject(s.body) && (s.body.about === p.ref || s.body.about === p.id)))
       .sort((a, b) => String(a.opened_at ?? '').localeCompare(String(b.opened_at ?? '')))
       .map((s) => String(s.id))
       .filter((id) => /^SG[1-9][0-9]*$/u.test(id));
@@ -359,7 +377,8 @@ export function recaps(deps: RecordDeps) {
       const fromIso = new Date(startOf(week, tz)).toISOString();
       const toIso = new Date(nowMs + 1).toISOString();
       const mine = sessionIn(r, fromIso, toIso);
-      const asked = asksOf(p, [kernel.nameOf(r.id)]);
+      /* ITS OWN QUESTIONS ONLY: one about the project that another asked is no reason to write as this one ends. */
+      const asked = asksOf(p, [kernel.nameOf(r.id)], false);
       if (mine.shipped.length === 0 && asked.length === 0) continue;
       const got = await writeFor(p, factsFor(p, week, localOf(nowMs, tz).date, fromIso, toIso, nowMs, tz));
       said.push(typeof got === 'string' ? `The recap for ${p.name} could not be written: ${got}` : `Wrote ${p.name}'s recap as the session ended (version ${got.version}).`);

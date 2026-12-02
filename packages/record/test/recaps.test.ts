@@ -259,6 +259,20 @@ test('TWO WEEKS UNREAD AND THE THIRD IS NOT WRITTEN; his press turns it back on,
   assert.equal(r.pages().get('recap-portage-week-2026-10-05'), 1, 'the one after a read is written');
 });
 
+test('A SESSION THE RECORD CLOSED FOR GOING QUIET IS NO WORK: no recap for a week nothing happened in', async () => {
+  const r = await record();
+  await r.tick();
+  await r.tick('2026-09-07T07:30:00Z');
+  const kiln = () => r.sql.all<{ id: string }>("SELECT id FROM declaration WHERE kind = 'page' AND id LIKE 'page.recap-kiln-week-%' AND superseded_at IS NULL").map((x) => x.id.slice(5));
+  assert.deepEqual(kiln(), ['recap-kiln-week-2026-08-31'], 'the seed’s week, from its own sessions');
+  /* THE RECORD'S HOUSEKEEPING ENDS ONE OF KILN'S SEED SESSIONS ON MONDAY MORNING. */
+  const quiet = r.sql.one<{ id: string }>("SELECT id FROM entry WHERE register = 'session' AND state = 'active' AND json_extract(fields, '$.project') = 'things#1' LIMIT 1")!.id;
+  value(r.api.kernel.update('session', quiet, { state: 'done' } as never, { actor: 'system' }));
+  await r.tick('2026-09-07T08:00:00Z');
+  await r.tick('2026-09-14T07:30:00Z');
+  assert.deepEqual(kiln(), ['recap-kiln-week-2026-08-31'], 'its close is not a session that week, nor a reason to write as it ends');
+});
+
 test('HIS SWITCH: off writes nothing, and only he turns it back on', async () => {
   const r = await record();
   await r.tick();
