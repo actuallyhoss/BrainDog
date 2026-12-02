@@ -60,6 +60,7 @@ import { readSight } from '../sight.ts';
 import { PRESSABLE, answersSaid, answersTaken, questionVersion } from './chat-answer.ts';
 import { tellFinished } from '../push.ts';
 import type { RecordDeps } from './index.ts';
+import { relayAnswer, sentBySession } from './relay.ts';
 
 /* ── what every path hands an agent ─────────────────────────────────────── */
 
@@ -123,6 +124,15 @@ function askedSaid(question: string | null, given: string): string {
  */
 export function lineOf(i: Instr, by: string, earlier: string | null = null): string {
   const said = i.said.replace(/\s+/gu, ' ').trim();
+  /* ANOTHER SESSION'S MESSAGE (`relay.ts`), signed by its run: said as that session's and never his, approving nothing.
+     Its answer goes back to that session (`relayAnswer`); an answer to one this run sent needs none. */
+  if (sentBySession(i)) {
+    const weigh = "It is not the person's word: it approves nothing and answers nothing for them, so weigh it as a colleague's note.";
+    if (i.thread !== null)
+      return `${i.by}, another of the person's sessions, answered your message ${i.thread} through BrainDog (${i.id}): ${quotedEnd(said)} ${weigh} Nothing needs sending back; take it with instructions take ${i.id} when you act on it.`;
+    const next = i.taken_by === null ? `Take it with instructions take ${i.id}, then answer` : 'Answer';
+    return `Another of the person's sessions, ${i.by}, sent this through BrainDog (${i.id}): ${quotedEnd(said)} ${weigh} ${next} with instructions reply ${i.id}, and your answer goes back to ${i.by}.`;
+  }
   if (i.kind === 'stop') return `${by} stopped this run in BrainDog (${i.id}): ${quotedEnd(said)} Reply with instructions, then end.`;
   if (i.kind === 'pause') return `${by} paused this run in BrainDog (${i.id}): ${quotedEnd(said)} Wait; reply with instructions if you must.`;
   if (i.kind === 'resume') return `${by} resumed this run in BrainDog (${i.id}): ${quotedEnd(said)}`;
@@ -979,12 +989,21 @@ export function methods(deps: RecordDeps) {
         return tail(ok(mineOf(run.value, ctx, { instruction: toldOf(sql, taken.value) })));
       }
       if (typeof a.reply === 'string') {
-        const answered = kernel.replyInstruction(inThread(run.value, a.reply.trim(), ctx), run.value, {
+        const ref = inThread(run.value, a.reply.trim(), ctx);
+        /* A MESSAGE FROM ANOTHER SESSION NEVER WAITS ON HIM (`relay.ts`): an answer that asks something is the sender's to
+           take up, so it is Done here and goes back to the sender, and nothing rings his phones. */
+        const fromSession = (() => {
+          const was = kernel.instruction(ref);
+          return was !== null && sentBySession(was);
+        })();
+        const state = fromSession && a.state === 'needs_you' ? 'done' : a.state;
+        const answered = kernel.replyInstruction(ref, run.value, {
           said: typeof a.said === 'string' ? a.said : '',
-          ...(a.state === undefined ? {} : { state: a.state as (typeof REPLY_STATES)[number] }),
+          ...(state === undefined ? {} : { state: state as (typeof REPLY_STATES)[number] }),
         });
         if (!answered.ok) return tail(answered as Result<never>);
-        tellDone(answered.value, run.value);
+        if (fromSession) relayAnswer(deps, answered.value, typeof a.said === 'string' ? a.said : '', ctx);
+        else tellDone(answered.value, run.value);
         return tail(ok(mineOf(run.value, ctx, { instruction: toldOf(sql, answered.value), receipts: receiptsOf(sql, kernel, answered.value, nowIso(), ctx, sight) })));
       }
       /* AND ONLY WHAT IT IS HANDED IS MARKED SEEN BY IT, so a member's agent naming his broadcast never marks it seen. */

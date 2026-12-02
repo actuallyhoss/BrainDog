@@ -14610,6 +14610,20 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
         return no('NEEDS_BROWSER_SESSION', 'Only a person tells an agent, signed in to BrainDog. An agent answers with instructions.', { at: 'principal' });
       return attempt(sql, transaction, () => instructRun(instructionDeps(), w.actor, input));
     },
+    /**
+     * ONE SESSION'S MESSAGE TO ANOTHER (the record's `relay`): a tell to one run, sent now, signed by the sending run's
+     * name and never a person's, carrying nothing that acts as his word (no answers, rows, leave to change files or job).
+     */
+    relay: (w: WriteContext, input: { said: string; to_run: string; thread?: string | undefined }): Result<Instr> => {
+      const barred = schemaRefusal(state);
+      if (barred) return barred;
+      if (w.principal?.kind !== 'token' || !/^S[1-9][0-9]*$/u.test(w.actor))
+        return no('FORBIDDEN', 'A message between sessions is sent by the session itself.', { at: 'principal' });
+      /* AN ANSWER GOES BACK INSIDE THE MESSAGE'S OWN THREAD, so both conversations draw the two as one exchange. */
+      return attempt(sql, transaction, () =>
+        instructRun(instructionDeps(), w.actor, { said: input.said, kind: 'tell', to: 'run', to_run: input.to_run, when: 'now', ...(input.thread === undefined ? {} : { thread: input.thread }) }),
+      );
+    },
     /** He takes back an instruction no run has taken yet. */
     withdrawInstruction: (w: WriteContext, id: string): Result<Instr> => {
       const barred = schemaRefusal(state);

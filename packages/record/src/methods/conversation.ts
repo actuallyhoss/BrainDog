@@ -96,10 +96,12 @@ export function methods(deps: RecordDeps) {
     const rows = sql.all<{ id: string }>(
       `SELECT e.id FROM entry e WHERE e.register = ? AND e.deleted_at IS NULL AND e.created_at >= ? AND (? IS NULL
          OR json_extract(e.fields, '$.to_run') = ? OR json_extract(e.fields, '$.taken_by') = ? OR json_extract(e.fields, '$.seen_by') = ?
-         OR e.id IN (SELECT instruction FROM instruction_seen WHERE run = ?) OR e.id IN (SELECT instruction FROM instruction_delivered WHERE run = ?))
+         OR e.id IN (SELECT instruction FROM instruction_seen WHERE run = ?) OR e.id IN (SELECT instruction FROM instruction_delivered WHERE run = ?)
+         OR (SELECT actor FROM event WHERE target = 'entry:' || e.id AND kind = 'create' ORDER BY ts LIMIT 1) = ?)
        ORDER BY e.created_at DESC LIMIT 100`,
       INSTRUCTIONS,
       since,
+      run,
       run,
       run,
       run,

@@ -100,6 +100,7 @@ import { methods as zone } from './zone.ts';
 import { methods as attachmentsMethods } from './attachments.ts';
 import { methods as conversationMethods } from './conversation.ts';
 import { methods as permitsMethods } from './permits.ts';
+import { methods as relayMethods } from './relay.ts';
 /* END METHODS */
 
 /**
@@ -357,6 +358,7 @@ export function methods(deps: RecordDeps) {
     ...attachmentsMethods(deps),
     ...conversationMethods(deps),
     ...permitsMethods(deps),
+    ...relayMethods(deps),
     /* END METHODS */
   };
 }
