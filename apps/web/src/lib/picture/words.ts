@@ -9,6 +9,11 @@ export const PICTURE_WORDS = {
   glyph: 'Pick a glyph instead',
   glyphHeading: 'Pick a glyph',
   noGlyph: 'No glyph',
+  /** A project's, which is drawn by its icon first (his word of 2 December): the icons open, a picture second. */
+  iconHeading: 'Change the icon',
+  iconHelp: 'Pick an icon. The ones that fit come first.',
+  usePicture: 'Use a picture instead',
+  noIcon: 'No icon',
   remove: 'Remove the picture',
   move: 'Drag to place it. Zoom to fit.',
   zoom: 'Zoom',
@@ -26,5 +31,6 @@ export const PICTURE_WORDS = {
   changed: (name: string): string => `Changed the picture of “${name}”.`,
   removed: (name: string): string => `Took the picture off “${name}”.`,
   marked: (name: string): string => `Changed the mark of “${name}”.`,
+  iconed: (name: string): string => `Changed the icon of “${name}”.`,
   unmarked: (name: string): string => `Took the glyph off “${name}”.`,
 } as const;

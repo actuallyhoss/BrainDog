@@ -6,6 +6,10 @@
   from the glyph picker the panel always used; or the picture taken off. Each writes one field (a glyph also takes a
   picture off, since a picture is drawn over it) with its receipt and Undo (`picture-write.ts`).
 
+  A PROJECT OPENS ON ITS ICONS (his word of 2 December: fitting icons rather than uploaded logos): the picker is open at
+  once with the icons that fit its name first, and a picture is the second way, one press away. A person and an
+  organisation open on their picture as before.
+
   SMALL BEFORE IT LEAVES THE BROWSER. What the frame shows is drawn at `PICTURE_SIDE` a side and sent as WebP, or PNG
   where the browser writes no WebP, so a photo off a phone is tens of kilobytes, never its megabytes.
 
@@ -28,7 +32,7 @@
   import { centred, cover, decoded, held, squared, zoomed, ZOOM_MOST, type View } from './crop.ts';
   import { pictureIn } from './dropped.ts';
   import { glyphPatch, picturePatch, pictureSaid, sendPicture, writePicture } from './picture-write.ts';
-  import { pictureFieldOf, pictureSrc, rowKey, type PictureTarget } from './picture.ts';
+  import { pictureFieldOf, pictureSrc, projectList, rowKey, type PictureTarget } from './picture.ts';
   import { pictureNow } from './pictures.svelte.ts';
   import { PICTURE_WORDS as W } from './words.ts';
 
@@ -58,7 +62,7 @@
   });
 
   /* WHAT IT IS DRAWN BY NOW, as every drawer draws it: the picture, else the glyph, else its letters. */
-  const now = $derived(pictureNow(rowKey(target), target.picture));
+  const now = $derived(pictureNow(rowKey(target), target.picture, target.mark ?? null));
   const mark = $derived(target.mark === undefined ? null : markOf(target.mark ?? '', target.name));
   const glyph = $derived(mark !== null && mark.length > 1 && isGlyph(mark) ? (mark as IconName) : null);
   const letters = $derived(target.round ? initialOf(target.name) : (mark ?? initialsOf(target.name)));
@@ -66,6 +70,9 @@
   /* A LIST THAT KEEPS NO PICTURE YET (its add-on not updated) is offered its glyphs alone: nothing to choose, drop, paste
      or take off. */
   const keepsPicture = $derived(pictureFieldOf(target.register) !== null);
+  /* A PROJECT IS DRAWN BY ITS ICON, so its icons come first and a picture is asked for. */
+  const iconsFirst = $derived(keepsMark && projectList(target.register));
+  let pictures = $state(false);
 
   /* THE PICTURE BEING PLACED: decoded once, and where it lies under the frame. */
   type Picked = { image: CanvasImageSource; w: number; h: number; drop: () => void };
@@ -77,16 +84,17 @@
   let glyphs = $state(false);
   let chooser = $state<HTMLInputElement | null>(null);
 
-  type Picker = Component<{ value?: string | null; onpick: (name: string) => void }>;
+  type Picker = Component<{ value?: string | null; onpick: (name: string) => void; about?: { name: string; notes?: string | undefined } | null; marks?: boolean }>;
   let GlyphPicker = $state.raw<Picker | null>(null);
 
   function start(with_: File | null) {
     said = '';
     glyphs = false;
+    pictures = false;
     let_go();
     if (with_) void take(with_);
-    /* WITH NO PICTURE TO KEEP, THE GLYPHS ARE ALL IT OFFERS, so they are open at once. */
-    else if (!keepsPicture && keepsMark) void showGlyphs();
+    /* WITH NO PICTURE TO KEEP, THE GLYPHS ARE ALL IT OFFERS, and a project's come first: either way they are open at once. */
+    else if (keepsMark && (iconsFirst || !keepsPicture)) void showGlyphs(true);
   }
 
   function let_go() {
@@ -156,7 +164,7 @@
     if (patch && writePicture(target, patch, pictureSaid(target.name, null), null)) close();
   }
 
-  async function showGlyphs() {
+  async function showGlyphs(open?: boolean) {
     said = '';
     if (!GlyphPicker) {
       try {
@@ -166,7 +174,7 @@
         return;
       }
     }
-    glyphs = !glyphs;
+    glyphs = open ?? !glyphs;
   }
 
   /** A glyph picked, or `null` for none: the mark's field, and a picture taken off with it. */
@@ -177,7 +185,7 @@
     }
     if (name === (target.mark ?? null) && now === null) return close();
     const patch = glyphPatch(target, name);
-    if (patch && writePicture(target, patch, name === null ? W.unmarked(target.name) : W.marked(target.name), null)) close();
+    if (patch && writePicture(target, patch, name === null ? W.unmarked(target.name) : iconsFirst ? W.iconed(target.name) : W.marked(target.name), null)) close();
   }
 
   /* ── placing it: a drag, the wheel, the zoom and the arrow keys ── */
@@ -260,7 +268,7 @@
   const slot = $derived(slotOf(target.hue ?? null));
 </script>
 
-<Sheet bind:open={shown} title={keepsPicture ? W.heading : W.glyphHeading} subtitle={target.name} fit narrow onclose={closed}>
+<Sheet bind:open={shown} title={iconsFirst ? W.iconHeading : keepsPicture ? W.heading : W.glyphHeading} subtitle={target.name} fit narrow onclose={closed}>
   <div
     class="ps"
     role="group"
@@ -318,21 +326,26 @@
         <span class="ps-well" data-round={target.round ? '' : undefined} data-slot={slot} aria-hidden="true">
           {#if now}<img class="ps-img" src={pictureSrc(now)} alt="" width="64" height="64" decoding="async" />{:else if glyph}<Icon name={glyph} size="l" />{:else}{letters}{/if}
         </span>
-        {#if keepsPicture}
+        {#if keepsPicture && (!iconsFirst || pictures)}
           <div class="ps-drop">
             <p class="ps-help">{W.drop}</p>
             <Button weight="ink" onclick={() => chooser?.click()}><Icon name="upload" size="s" />{W.choose}</Button>
+          </div>
+        {:else if iconsFirst}
+          <div class="ps-drop">
+            <p class="ps-help">{W.iconHelp}</p>
+            {#if keepsPicture}<Button size="sm" onclick={() => (pictures = true)}><Icon name="image" size="s" />{W.usePicture}</Button>{/if}
           </div>
         {/if}
       </div>
       {#if keepsMark}
         <div class="ps-glyphs">
-          <Button size="sm" aria-expanded={glyphs ? 'true' : 'false'} onclick={() => void showGlyphs()}>{keepsPicture ? W.glyph : W.glyphHeading}</Button>
+          {#if !iconsFirst}<Button size="sm" aria-expanded={glyphs ? 'true' : 'false'} onclick={() => void showGlyphs()}>{keepsPicture ? W.glyph : W.glyphHeading}</Button>{/if}
           {#if glyphs && GlyphPicker}
             {@const Picker = GlyphPicker}
-            <div class="ps-picker" role="group" aria-label={W.glyphHeading}>
-              <Picker value={target.mark ?? null} onpick={(name) => pickGlyph(name)} />
-              {#if target.mark}<Button size="sm" onclick={() => pickGlyph(null)}>{W.noGlyph}</Button>{/if}
+            <div class="ps-picker" role="group" aria-label={iconsFirst ? W.iconHeading : W.glyphHeading}>
+              <Picker value={target.mark ?? null} onpick={(name) => pickGlyph(name)} about={{ name: target.name, notes: target.about }} marks />
+              {#if target.mark}<Button size="sm" onclick={() => pickGlyph(null)}>{iconsFirst ? W.noIcon : W.noGlyph}</Button>{/if}
             </div>
           {/if}
         </div>

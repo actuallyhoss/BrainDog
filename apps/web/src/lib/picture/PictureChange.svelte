@@ -14,12 +14,13 @@
   THE CHANGER IS LOADED THE FIRST TIME IT IS ASKED FOR, never as the screen draws, and kept for the next.
 
   A LIST THAT KEEPS NO PICTURE YET (a record whose add-on has not taken its update) changes its glyph alone: a pencil in
-  place of the camera, "Change the mark", and no picture taken from a drop.
+  place of the camera, "Change the mark", and no picture taken from a drop. A PROJECT, drawn by its icon, says "Change
+  the icon" over a pencil, and a picture dropped on it is still taken.
 -->
 <script lang="ts">
   import type { Component, Snippet } from 'svelte';
   import Icon from '$lib/ui/Icon.svelte';
-  import { pictureFieldOf, type PictureTarget } from './picture.ts';
+  import { pictureFieldOf, projectList, type PictureTarget } from './picture.ts';
   import { pictureIn } from './dropped.ts';
   import { CHANGE_WORDS } from './change-words.ts';
 
@@ -76,7 +77,8 @@
 
   /* WHETHER ITS LIST KEEPS A PICTURE, or only a mark. */
   const pictured = $derived(pictureFieldOf(target.register) !== null);
-  const label = $derived(pictured ? CHANGE_WORDS.changeOf(target.name) : CHANGE_WORDS.markOf(target.name));
+  const iconed = $derived(target.mark !== undefined && projectList(target.register));
+  const label = $derived(iconed ? CHANGE_WORDS.iconOf(target.name) : pictured ? CHANGE_WORDS.changeOf(target.name) : CHANGE_WORDS.markOf(target.name));
   const carries = (e: DragEvent): boolean => pictured && Array.from(e.dataTransfer?.types ?? []).includes('Files');
 </script>
 
@@ -123,7 +125,7 @@
   }}
 >
   {@render children()}
-  <span class="pc-over" aria-hidden="true"><Icon name={pictured ? 'camera' : 'edit'} size={big ? 'm' : 's'} />{#if big}<span class="pc-word">{CHANGE_WORDS.change}</span>{/if}</span>
+  <span class="pc-over" aria-hidden="true"><Icon name={pictured && !iconed ? 'camera' : 'edit'} size={big ? 'm' : 's'} />{#if big}<span class="pc-word">{CHANGE_WORDS.change}</span>{/if}</span>
 </button>
 {#if said}<span class="pc-said" role="status">{said}</span>{/if}
 {#if Sheet}

@@ -6,6 +6,8 @@ export const CHANGE_WORDS = {
   changeOf: (name: string): string => (name.trim() === '' ? 'Change the picture' : `Change the picture of ${name}`),
   /** The same where its list keeps a glyph and no picture yet. */
   markOf: (name: string): string => (name.trim() === '' ? 'Change the mark' : `Change the mark of ${name}`),
+  /** A project's, which is drawn by its icon (his word of 2 December). */
+  iconOf: (name: string): string => (name.trim() === '' ? 'Change the icon' : `Change the icon of ${name}`),
   /** Said where the changer, loaded the first time it is asked for, could not be. */
   unloaded: 'The changer could not be loaded. Try again.',
 } as const;
