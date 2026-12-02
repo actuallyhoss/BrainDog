@@ -699,6 +699,7 @@
   /* ── where it stands ── */
   .st-text {
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--ink);
     font-size: var(--fs-body);
     line-height: 1.6;
@@ -924,6 +925,7 @@
   .rt {
     flex: 1;
     min-inline-size: 0;
+    overflow-wrap: anywhere;
     color: var(--ink);
     font-size: var(--fs-body);
     font-weight: var(--fw-medium);
@@ -1083,6 +1085,7 @@
 
   .tl-x {
     min-inline-size: 0;
+    overflow-wrap: anywhere;
     color: var(--ink);
     text-decoration: none;
   }
