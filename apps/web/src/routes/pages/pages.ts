@@ -1,0 +1,96 @@
+/**
+ * PAGES: every recap, plan and report agents wrote through the page write, newest first (`docPages`). What the list
+ * works out lives here, so it is tested without a browser: the kinds and their counts, the projects to narrow by, what
+ * is new for this reader, the line under the title, and each row's words.
+ */
+
+import { writtenWords, plainDay } from '../../lib/page/doc.ts';
+import type { RecapOptions } from 'braindog-render';
+
+/** One page as the record lists it (`packages/record/src/methods/page-write.ts` `DocPage`). */
+export type Listed = {
+  slug: string;
+  title: string;
+  kind: string;
+  project: string | null;
+  project_ref: string | null;
+  by: string | null;
+  who: string | null;
+  version: number;
+  written: string | null;
+  period: { from: string; to: string } | null;
+  lede: string | null;
+  next_at: string | null;
+  waits: number;
+};
+
+/** The filter's four places. A kind the record names that is not a recap or a plan is a report. */
+export type KindFilter = 'all' | 'recap' | 'plan' | 'report';
+export const KIND_FILTERS: readonly KindFilter[] = ['all', 'recap', 'plan', 'report'];
+export const kindOf = (p: Pick<Listed, 'kind'>): Exclude<KindFilter, 'all'> => (p.kind === 'recap' || p.kind === 'plan' ? p.kind : 'report');
+
+export const PAGES_WORDS = {
+  title: 'Pages',
+  filter: { all: 'All', recap: 'Recaps', plan: 'Plans', report: 'Reports' } as Record<KindFilter, string>,
+  kind: { recap: 'Recap', plan: 'Plan', report: 'Report' } as Record<Exclude<KindFilter, 'all'>, string>,
+  kinds: 'Kind of page',
+  everyProject: 'Every project',
+  project: 'Project',
+  newForYou: 'New for you',
+  columns: { page: 'Page', kind: 'Kind', by: 'Made by', version: 'Version', when: 'When', waits: 'Waits on you' },
+  notRead: 'Not read yet',
+  noneMatch: 'No page matches.',
+  showEvery: 'Show every page',
+  emptyTitle: 'No pages yet',
+  emptyBody: 'When an agent writes a recap, a plan or a report, it is listed here, newest first.',
+  couldNotRead: 'BrainDog could not read the pages just now.',
+  autoLead: 'Recaps write themselves.',
+  next: 'Next:',
+  /** "3 pages · 1 new for you · 4 things wait on you in them". */
+  head: (pages: number, fresh: number, waits: number): string =>
+    [
+      `${pages} ${pages === 1 ? 'page' : 'pages'}`,
+      `${fresh} new for you`,
+      waits === 0 ? 'nothing in them waits on you' : `${waits} ${waits === 1 ? 'thing waits' : 'things wait'} on you in them`,
+    ].join(' · '),
+  waits: (n: number): string => (n === 0 ? 'Nothing waits' : `${n} ${n === 1 ? 'waits' : 'wait'} on you`),
+  version: (n: number): string => `version ${n}`,
+  v: (n: number): string => `v${n}`,
+};
+
+/** Who made a page, as a person reads it: the session by its name, a session, or you. */
+export function madeBy(p: Pick<Listed, 'who' | 'by' | 'project'>): string {
+  if (p.who) return `${p.who} session`;
+  if (p.by) return p.project ? `${/^[AEIOU]/iu.test(p.project) ? 'An' : 'A'} ${p.project} session` : 'A session';
+  return 'You';
+}
+
+/** When a page was written, as the list says it: `today 16:06`, `Mon 30 Nov, 09:12`. */
+export const whenOf = (p: Pick<Listed, 'written'>, o: RecapOptions): string => (p.written ? writtenWords(p.written, o) : '');
+
+/** The pages a filter keeps, in the record's order. */
+export const narrowed = (pages: readonly Listed[], kind: KindFilter, project: string | null): Listed[] =>
+  pages.filter((p) => (kind === 'all' || kindOf(p) === kind) && (project === null || p.project === project));
+
+/** How many pages each place of the filter holds. */
+export function kindCounts(pages: readonly Listed[]): Record<KindFilter, number> {
+  const out: Record<KindFilter, number> = { all: pages.length, recap: 0, plan: 0, report: 0 };
+  for (const p of pages) out[kindOf(p)] += 1;
+  return out;
+}
+
+/** The projects the pages are about, each once, in the order they are first listed. */
+export const projectsOf = (pages: readonly Listed[]): string[] => [...new Set(pages.flatMap((p) => (p.project ? [p.project] : [])))];
+
+/**
+ * THE NEXT RECAPS THE PAGES PROMISE: for each project, its newest recap's `next_at` where that is today or later,
+ * soonest first. "Shop on Fri 4 Dec" is said only where a recap said it.
+ */
+export function nextRecaps(pages: readonly Listed[], today: string, zone?: string): string[] {
+  const newest = new Map<string, Listed>();
+  for (const p of pages) if (kindOf(p) === 'recap' && !newest.has(p.project ?? '')) newest.set(p.project ?? '', p);
+  return [...newest.values()]
+    .flatMap((p) => (p.next_at && p.next_at.slice(0, 10) >= today ? [{ at: p.next_at, name: p.project }] : []))
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map((x) => (x.name ? `${x.name} on ${plainDay(x.at, zone)}` : plainDay(x.at, zone)));
+}
