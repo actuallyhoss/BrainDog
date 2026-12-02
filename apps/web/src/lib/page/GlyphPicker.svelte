@@ -283,7 +283,7 @@
 
   <div
     id="{uid}-grid"
-    class="grid"
+    class="pk-grid"
     role="listbox"
     aria-label={GLYPH_WORDS.all}
     bind:this={scroller}
@@ -291,12 +291,12 @@
     bind:clientHeight={viewH}
     onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   >
-    <div class="space" style:block-size="{laid.height}px">
+    <div class="pk-space" style:block-size="{laid.height}px">
       {#each drawn as row (row.kind === 'head' ? `h:${row.section}` : `r:${row.section}:${row.first}`)}
         {#if row.kind === 'head'}
-          <div class="head" style:transform="translateY({row.top}px)" aria-hidden="true"><Icon name={row.icon as IconName} size="s" /><span>{row.label}</span></div>
+          <div class="pk-head" style:transform="translateY({row.top}px)" aria-hidden="true"><Icon name={row.icon as IconName} size="s" /><span>{row.label}</span></div>
         {:else}
-          <div class="row" role="none" style:transform="translateY({row.top}px)" style:grid-template-columns="repeat({cols}, 44px)">
+          <div class="pk-row" role="none" style:transform="translateY({row.top}px)" style:grid-template-columns="repeat({cols}, 44px)">
             {#each row.names as name, k (name)}
               {@const i = row.first + k}
               {@const picked = name === value}
@@ -400,8 +400,9 @@
   }
 
   /* THE GRID SCROLLS IN PLACE, so the sheet's own buttons stay where they were; on a phone it takes under half the
-     screen, so the keyboard and the field both fit above it. */
-  .grid {
+     screen, so the keyboard and the field both fit above it. ITS CLASSES ARE `pk-`, because the skin's own `.grid` and
+     `.row` (`packages/skin/blocks.css`) pad a row and rule a line under it on every screen. */
+  .pk-grid {
     position: relative;
     block-size: min(22rem, 46dvh);
     overflow-y: auto;
@@ -409,18 +410,18 @@
     contain: strict;
   }
 
-  .space {
+  .pk-space {
     position: relative;
   }
 
-  .head,
-  .row {
+  .pk-head,
+  .pk-row {
     position: absolute;
     inset-block-start: 0;
     inset-inline: 0;
   }
 
-  .head {
+  .pk-head {
     display: flex;
     align-items: center;
     gap: var(--sp-1);
@@ -431,7 +432,7 @@
     font-weight: 500;
   }
 
-  .row {
+  .pk-row {
     display: grid;
     gap: 4px;
     justify-content: space-between;
