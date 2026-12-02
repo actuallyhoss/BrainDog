@@ -59,6 +59,8 @@ export type ShapeRead = {
   sessions: SessionRow[];
   /** The day the row last moved into the state it is in now, read off its history, or `null` where no line says so. */
   stateSince: string | null;
+  /** WHO LAST WROTE EACH FIELD AND WHEN, off its history, newest first: the status on its page says who wrote it and how old it is. */
+  written: Readonly<Record<string, { by: string; at: string }>>;
   /** Who worked on it last and how long ago in words, from its newest run on any day: the hero's news. */
   last: { name: string; said: string } | null;
   /** The key number its card leads with, as the `kpis` source answered it, where it keeps one. */
@@ -230,6 +232,8 @@ export async function shapeFrom(base: string, said: unknown, io?: NonNullable<Cl
   const lines = Array.isArray(said.history) ? linesOf(r, said.history as (Event & Suggested)[]) : [];
   const history = lines.map((l) => ({ note: l.note, by: /^p_/u.test(l.by) ? '' : l.by, at: l.at }));
   const stateSince = stateSinceOf(lines, decl!.state, fields);
+  const written: Record<string, { by: string; at: string }> = {};
+  for (const l of lines) if (l.field && !Object.hasOwn(written, l.field)) written[l.field] = { by: /^p_/u.test(l.by) ? '' : l.by, at: l.at };
   /* ITS WORK, by what its list declares, the list learnt where the tab has not yet. */
   const work = said.work?.list ?? null;
   if (work !== null && REGISTERS[work] === undefined) await learn(client.schema, work, asked);
@@ -260,6 +264,7 @@ export async function shapeFrom(base: string, said: unknown, io?: NonNullable<Cl
     incoming,
     history,
     stateSince,
+    written,
     money: { in: scalar('project-in-month'), out: scalar('project-out-month'), owed: scalar('project-owed') },
     inByMonth: months(MONEY_IN),
     outByMonth: months(MONEY_OUT),

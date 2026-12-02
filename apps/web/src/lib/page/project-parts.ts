@@ -50,6 +50,9 @@ export function partLaid(part: string, h: PartsHave): PartLaid {
   switch (part) {
     case 'hero':
       return at(h.hero, 12);
+    /* THE WHOLE PAGE AS ONE SHEET (`project-sheet.ts`), drawn where the hero is: it holds the screen while the read is out. */
+    case 'sheet':
+      return at(h.hero, 12);
     case 'path':
       return at(h.path, h.money ? 8 : 12);
     case 'money':
@@ -83,7 +86,7 @@ export function partLaid(part: string, h: PartsHave): PartLaid {
  * at eight beside its lane's tile at four, the numbers at eight beside the work at four, the dates at six beside who is
  * on it and what it runs on at three each, the agents at six beside what was decided or what happened).
  */
-const SHARE: Readonly<Record<string, number>> = { hero: 8, side: 4, numbers: 8, 'what-is-open': 4, dates: 6, 'who-is-on-it': 3, 'runs-on': 3, 'agents-here': 6, decisions: 6, happened: 6, path: 8, money: 4 };
+const SHARE: Readonly<Record<string, number>> = { sheet: 12, hero: 8, side: 4, numbers: 8, 'what-is-open': 4, dates: 6, 'who-is-on-it': 3, 'runs-on': 3, 'agents-here': 6, decisions: 6, happened: 6, path: 8, money: 4 };
 
 /**
  * The parts of one block that are drawn, each with its width and the line of the block it sits on. The parts that show
@@ -185,3 +188,21 @@ export function columned<B extends Row>(blocks: readonly B[]): B[] {
   return out;
 }
 
+/**
+ * A PROJECT'S PAGE AS ONE SHEET (the rewrite of 2 Dec): the template declares three rows of parts, and the sheet lays
+ * every part itself (`ProjectSheet.svelte`), so the first project block draws it and the others stand empty. Arranging
+ * still moves the blocks as they are declared.
+ */
+export const SHEET = 'sheet';
+
+/** The page's blocks with the first project block drawing the whole sheet, and every other one left out as empty. */
+export function sheeted<B extends Row>(blocks: readonly B[]): B[] {
+  let first = true;
+  return blocks.map((b) => {
+    if (b.kind !== 'project' || b.drawn === false) return b;
+    if (!first) return { ...b, drawn: false, why: 'empty' } as B;
+    first = false;
+    const answer = typeof b.answer === 'object' && b.answer !== null ? { ...(b.answer as object), parts: [SHEET] } : b.answer;
+    return { ...b, parts: [SHEET], ...(answer === undefined ? {} : { answer }) } as B;
+  });
+}

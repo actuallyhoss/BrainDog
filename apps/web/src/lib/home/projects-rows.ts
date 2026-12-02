@@ -24,8 +24,21 @@ export type Health = { word: string; tone: RowTone };
 
 const QUESTION = /\b(question|decision)s?\b/iu;
 
+/**
+ * WHAT THE WORD IS WORKED OUT FROM, a row of the board or a project's own page (`project-sheet.ts`): its written health,
+ * the one thing that waits (late, its numbers stopped, a question, a day due), its key number and how it moved, whether
+ * anything happened this week, and whether it is new.
+ */
+export type HealthIn = {
+  health: string;
+  chip: { tone: 'late' | 'warn' | 'plain'; text: string } | null;
+  number: { kind: 'kpi'; stale: boolean; sub: string } | { kind: 'aim' | 'none' };
+  moving: boolean;
+  facts?: { fresh: boolean } | undefined;
+};
+
 /** The one word a project's row says of how it is going. */
-export function healthOf(r: Pick<BoardRow, 'health' | 'chip' | 'number' | 'moving' | 'needs'> & { facts?: Pick<BoardRow['facts'], 'fresh'> }): Health {
+export function healthOf(r: HealthIn): Health {
   if (r.health === 'off_track') return { word: 'Off track', tone: 'bad' };
   if (r.health === 'at_risk') return { word: 'At risk', tone: 'bad' };
   if (r.chip?.tone === 'late') return { word: 'Late', tone: 'bad' };
@@ -56,7 +69,7 @@ const sentence = (s: string): string => {
 /** A label said mid-sentence: "Servers" is "servers", and "MRR" stays "MRR". */
 const lower = (s: string): string => (/^[A-Z][a-z]/u.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 /** A record's id said in a written line ("tasks#586", "(things#3)") is taken out: a person reads names, never ids. */
-const idless = (s: string): string =>
+export const idless = (s: string): string =>
   s
     .replace(/\s*\((?:[a-z][a-z0-9_]*#\d+(?:,\s*)?)+\)/gu, '')
     .replace(/\b[a-z][a-z0-9_]*#\d+\b/gu, '')

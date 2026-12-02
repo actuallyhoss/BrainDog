@@ -33,6 +33,7 @@
   import Waiting from '$lib/ui/Waiting.svelte';
   import ProjectWaiting from './ProjectWaiting.svelte';
   import ProjectPages from './ProjectPages.svelte';
+  import ProjectSheet from './ProjectSheet.svelte';
   import { knownRow } from './known-project.ts';
   import ProjectWell from '$lib/ui/ProjectWell.svelte';
   import AgentFace from '$lib/ui/AgentFace.svelte';
@@ -169,7 +170,10 @@
 
 <!-- ONE PART. -->
 {#snippet one(part: string)}
-  {#if part === 'hero'}
+  {#if part === 'sheet'}
+    <!-- THE WHOLE PAGE AS ONE SHEET (the rewrite of 2 Dec): the hero over two columns, laid by the sheet itself. -->
+    <ProjectSheet {hold} />
+  {:else if part === 'hero'}
     {#if hold.drawsHero && read && hold.heroFacts}
       {@const facts = hold.heroFacts}
       {@const status = hold.status}
