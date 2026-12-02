@@ -32,9 +32,12 @@ type RunRow = { fields?: Readonly<Record<string, unknown>> | undefined; updated_
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+/** The field a run is last heard on: the runs list is found by it, and read newest first by it. */
+export const HEARD = 'last_seen';
+
 /** The list whose rows are runs, and the field on it that names a run's project, or `null` where the record keeps none. */
 export function runsListFor(projects: string): { list: string; field: string } | null {
-  const list = Object.keys(REGISTERS).find((id) => (REGISTERS[id] as { seq_prefix?: unknown }).seq_prefix !== undefined && REGISTERS[id]!.fields.some((x) => x.id === 'last_seen'));
+  const list = Object.keys(REGISTERS).find((id) => (REGISTERS[id] as { seq_prefix?: unknown }).seq_prefix !== undefined && REGISTERS[id]!.fields.some((x) => x.id === HEARD));
   if (!list) return null;
   const fields = REGISTERS[list]!.fields;
   const field = (fields.find((x) => x.type === 'ref' && (x as { to?: string }).to === projects) ?? fields.find((x) => x.id === 'project'))?.id;
@@ -114,7 +117,7 @@ export async function readLastRuns(base: string, projects: string, cards: readon
   const runs = runsListFor(projects);
   if (runs === null) return new Map();
   const where = { toJSON: () => `${runs.field} is set` };
-  const got = await client.list({ register: runs.list, where: where as never, order: [{ field: 'last_seen', dir: 'desc' }], limit: RUNS_READ }).catch(() => null);
+  const got = await client.list({ register: runs.list, where: where as never, order: [{ field: HEARD, dir: 'desc' }], limit: RUNS_READ }).catch(() => null);
   if (!got?.ok) return new Map();
   return lastRunsOf(got.value.rows as RunRow[], runs.field, projects, cards, recordNow());
 }

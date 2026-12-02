@@ -30,7 +30,7 @@ import { viaOf } from '../../routes/r/[register]/[seq]/figures.ts';
 import { localDay } from '../../routes/r/[register]/[seq]/said.ts';
 import { cardKpiOf, isForecast, type KpiAnswered } from './card-kpi.ts';
 import { readLeads } from './card-kpis.ts';
-import { runsListFor } from './card-life.ts';
+import { HEARD, runsListFor } from './card-life.ts';
 import { boardOf, type Board, type BoardInput, type BoardKpi, type BoardProject, type BoardReading } from './projects-board.ts';
 import { cadenceOf } from '../page/feed-age.ts';
 import { lanesOf, inPlayOf } from '../shell/side.ts';
@@ -46,6 +46,9 @@ const READ = 500;
 
 /** Where a row of a list opens: its page where its list made one, else its screen. */
 const opens = (register: string, seq: number): string => rowHref(`${register}#${seq}`) ?? `/r/${register}/${seq}`;
+
+/** What a list of money that repeats declares: how often, when next, and which way it goes. */
+const RECURRING = ['every', 'next_due', 'direction'] as const;
 
 /** The first list that points at `projects` and declares every field in `ids`, other than the ones in `not`. */
 function listWith(projects: string, ids: readonly string[], not: readonly string[] = []): { list: string; field: string } | null {
@@ -181,11 +184,11 @@ async function readBeside(base: string, list: string, client: Client): Promise<B
   const openWhere = via ? `${via.field} is set${via.done.length > 0 ? `, ${via.state.id} is not ${via.done.join(' or ')}` : ''}` : '';
   const runs = runsListFor(list);
   const services = listWith(list, ['renews', 'provider']);
-  const recurring = listWith(list, ['every', 'next_due', 'direction']);
+  const recurring = listWith(list, RECURRING);
   const [openRows, movedRows, runRows, leads, asksRaw, renewRows, recRows] = await Promise.all([
     work && via ? rows(work, openWhere) : Promise.resolve([]),
     work && via ? rows(work, `${via.field} is set, updated_at after -31d`) : Promise.resolve([]),
-    runs ? rows(runs.list, 'last_seen after -31d', { order: [{ field: 'last_seen', dir: 'desc' }] }) : Promise.resolve([]),
+    runs ? rows(runs.list, `${HEARD} after -31d`, { order: [{ field: HEARD, dir: 'desc' }] }) : Promise.resolve([]),
     readLeads(base).catch(() => [] as KpiAnswered[]),
     client
       .call<{ blocks?: { queue?: unknown }[] }>('previewPage', { body: { page: 'project-asks', title: 'Asks', blocks: [{ kind: 'queue', source: 'governance.open', where: `list is ${list}`, limit: 50 }] } })
@@ -227,7 +230,7 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
   /* ── its runs, its services and the money that repeats on it ── */
   const runs = runsListFor(list);
   const services = listWith(list, ['renews', 'provider']);
-  const recurring = listWith(list, ['every', 'next_due', 'direction']);
+  const recurring = listWith(list, RECURRING);
   /* ITS NUMBERS FEED, THE LIST ITS OWN PAGE READS (`project-shape.ts` `SHAPE_LINKED.readings`), by what it declares and
      never one that hands work out: each project in play's newest readings, so the board says how old its numbers are
      as its page does. A read a project, each small, since one read of every project's newest would leave out the quiet
