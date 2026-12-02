@@ -115,8 +115,12 @@ export const watchPath = (env: Env, id: string): string => join(sessionsDir(env)
  */
 export const turnPath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.turn`);
 
+/** The two turns, as the hook scripts write them: at work from his prompt, at rest from the turn's end. */
+const TURNS = ['work', 'rest'] as const;
+export type Turn = (typeof TURNS)[number];
+
 /** The session's turn, written. Never throws: a turn not kept leaves a closed window's run to the sweep, as before. */
-export function markTurn(env: Env, id: string, turn: 'work' | 'rest'): void {
+export function markTurn(env: Env, id: string, turn: Turn): void {
   try {
     writeWhole(turnPath(env, id), `${turn}\n`);
   } catch {
@@ -125,10 +129,10 @@ export function markTurn(env: Env, id: string, turn: 'work' | 'rest'): void {
 }
 
 /** The session's turn as last written, or `null` for none: a session started by a command from before the turn was kept. */
-export function turnOf(env: Env, id: string): 'work' | 'rest' | null {
+export function turnOf(env: Env, id: string): Turn | null {
   try {
     const said = readFileSync(turnPath(env, id), 'utf8').trim();
-    return said === 'work' || said === 'rest' ? said : null;
+    return (TURNS as readonly string[]).includes(said) ? (said as Turn) : null;
   } catch {
     return null;
   }
