@@ -281,18 +281,17 @@ export default function closedLists(
    */
   const ONES = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   const TEENS = ['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+  /* EACH WORD IS WORTH ITS PLACE, so no value is written as a number here: `twenty` is the first ten past the teens. */
+  const TENS = ['twenty', 'thirty', 'forty', 'fifty'];
+  const TEN = TEENS.length;
 
   const NUMBER_WORDS = new Map();
   ONES.forEach((w, i) => NUMBER_WORDS.set(w, i + 1));
-  TEENS.forEach((w, i) => NUMBER_WORDS.set(w, i + 10));
+  TEENS.forEach((w, i) => NUMBER_WORDS.set(w, TEN + i));
   /* Both the hyphenated form this corpus actually writes (`twenty-nine`) and the spaced one nobody has
      yet, because the day somebody does, this should already read it rather than go quietly blind. */
-  for (const [base, tens] of [
-    [20, 'twenty'],
-    [30, 'thirty'],
-    [40, 'forty'],
-    [50, 'fifty'],
-  ]) {
+  for (const [t, tens] of TENS.entries()) {
+    const base = TEN + TEN * (t + 1);
     NUMBER_WORDS.set(tens, base);
     ONES.forEach((w, i) => {
       NUMBER_WORDS.set(`${tens}-${w}`, base + i + 1);

@@ -355,7 +355,8 @@
       "owes": "proof",
       "file": "tools/gates/closed-lists.mjs",
       "lines": [
-        { "at": 6, "on": "2026-10-09", "why": "Numbers above 1 written in the gate before the ledger began. Each one moves to budgets.json, and this line falls with it." }
+        { "at": 6, "on": "2026-10-09", "why": "Numbers above 1 written in the gate before the ledger began. Each one moves to budgets.json, and this line falls with it." },
+        { "at": 2, "on": "2026-12-02", "why": "The number words are worth their place in the list, so the tens and the teens are no longer written as numbers." }
       ]
     },
     "tools/gates/css-rules.mjs": {
