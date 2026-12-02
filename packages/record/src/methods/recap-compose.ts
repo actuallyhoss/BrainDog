@@ -285,9 +285,10 @@ export function composeRecap(f: RecapFacts): ComposedRecap {
       kind: 'shipped',
       key: 'no-proof',
       heading: 'Not checked',
-      state: { word: 'Not checked', tone: 'warn' },
+      state: { word: 'No proof', tone: 'warn' },
       lines: unchecked.slice(0, UNCHECKED_LINES_MOST).map((s) => clip(nameOf(s), 200)),
-      proof: [{ ok: false, text: 'Not checked: nothing shows these work, no release, picture, number or link.' }],
+      /* THE PAGE SAYS "Not checked yet." BEFORE A CHECK THAT WAS NOT MADE, so this says only why. */
+      proof: [{ ok: false, text: `Nothing shows ${unchecked.length === 1 ? 'it works' : 'these work'}: no release, picture, number or link.` }],
     });
 
   /* WHAT IS NEXT: the live tasks, the ones a session is on first. */
