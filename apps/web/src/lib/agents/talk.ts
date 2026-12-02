@@ -43,41 +43,67 @@ export function workLine(t: Turn, live: boolean): { said: string; failed: string
 
 export const STRAIGHT = 'Answered straight away, with no steps.';
 
-type GroupWords = { icon: IconName; label: string; said: (n: number) => string; tail?: string };
+/** How one kind of step is said; `list` sets its names one a line (commands, messages), else they run on in a line. */
+type GroupWords = { icon: IconName; label: string; said: (n: number) => string; tail?: string; list?: true };
 
-/** The kinds of step the record groups a turn's work into, with how each is said. An unknown label is said as steps. */
+/**
+ * The kinds of step the record groups a turn's work into, by the record's key for each (`StepGroup` in the kernel), with
+ * how each is said. A group is found by its key, else by its label; an unknown one is said as steps.
+ */
 const GROUP_WORDS: Record<string, GroupWords> = {
   read: { icon: 'file', label: 'Read', said: (n) => pl(n, 'read') },
-  searched: { icon: 'search', label: 'Searched', said: (n) => pl(n, 'search', 'searches'), tail: 'of the code' },
-  'looked up': { icon: 'globe', label: 'Looked up', said: (n) => pl(n, 'look-up'), tail: 'on the web' },
-  edited: { icon: 'edit', label: 'Edited', said: (n) => pl(n, 'edit') },
-  ran: { icon: 'terminal', label: 'Ran', said: (n) => pl(n, 'command') },
+  search: { icon: 'search', label: 'Searched', said: (n) => pl(n, 'search', 'searches'), tail: 'of the code' },
+  web: { icon: 'globe', label: 'Looked up', said: (n) => pl(n, 'look-up'), tail: 'on the web' },
+  edit: { icon: 'edit', label: 'Edited', said: (n) => pl(n, 'edit') },
+  run: { icon: 'terminal', label: 'Ran', said: (n) => pl(n, 'command'), list: true },
   browser: { icon: 'layout-grid', label: 'Browser', said: (n) => pl(n, 'action'), tail: 'in a browser' },
   slack: { icon: 'message-square', label: 'Slack', said: (n) => pl(n, 'call'), tail: 'to Slack' },
   record: { icon: 'database', label: 'Record', said: (n) => pl(n, 'read or write', 'reads or writes'), tail: 'in your BrainDog record' },
-  pages: { icon: 'doc', label: 'Pages', said: (n) => pl(n, 'step'), tail: 'on a page' },
-  builders: { icon: 'split', label: 'Builders', said: (n) => pl(n, 'builder') },
-  messages: { icon: 'messages-square', label: 'Messages', said: (n) => pl(n, 'message'), tail: 'to its builders and other sessions' },
-  shipped: { icon: 'zap', label: 'Shipped', said: (n) => pl(n, 'step'), tail: 'that moved code' },
-  reports: { icon: 'inbox', label: 'Reports', said: (n) => pl(n, 'report'), tail: 'came in from builders while it worked' },
+  page: { icon: 'doc', label: 'Pages', said: (n) => pl(n, 'step'), tail: 'on a page' },
+  build: { icon: 'split', label: 'Builders', said: (n) => pl(n, 'builder') },
+  msg: { icon: 'messages-square', label: 'Messages', said: (n) => pl(n, 'message'), tail: 'to its builders and other sessions', list: true },
+  dep: { icon: 'zap', label: 'Shipped', said: (n) => pl(n, 'step'), tail: 'that moved code', list: true },
+  rep: { icon: 'inbox', label: 'Reports', said: (n) => pl(n, 'report'), tail: 'came in from builders while it worked' },
   other: { icon: 'more', label: 'Other', said: (n) => pl(n, 'other step') },
 };
 
-export type StepRow = { key: string; icon: IconName; label: string; count: string; tail: string | null; failed: string | null };
+/** The same, by the label the record says: "Looked up" is `web`. */
+const BY_LABEL: Record<string, string> = Object.fromEntries(Object.entries(GROUP_WORDS).map(([key, w]) => [w.label.toLowerCase(), key]));
+
+export type StepRow = {
+  key: string;
+  icon: IconName;
+  label: string;
+  count: string;
+  tail: string | null;
+  failed: string | null;
+  /** A few of its steps by name, and how many more there were. */
+  items: string[];
+  more: number;
+  /** Whether the names go one a line. */
+  list: boolean;
+  /** Whether this is the builders' row, under which each builder is drawn. */
+  builders: boolean;
+};
 
 /** The groups of one turn's steps, in the record's order, each with its icon and its count said. */
 export function stepRows(groups: readonly StepGroup[]): StepRow[] {
   return groups
     .filter((g) => g.count > 0)
     .map((g, i) => {
-      const w = GROUP_WORDS[g.label.trim().toLowerCase()];
+      const key = g.key !== null && g.key in GROUP_WORDS ? g.key : BY_LABEL[g.label.trim().toLowerCase()];
+      const w = key === undefined ? undefined : GROUP_WORDS[key];
       return {
-        key: `${g.label}-${String(i)}`,
+        key: `${g.key ?? g.label}-${String(i)}`,
         icon: w?.icon ?? 'more',
         label: w?.label ?? g.label,
         count: w ? w.said(g.count) : pl(g.count, 'step'),
         tail: w?.tail ?? null,
         failed: g.failed > 0 ? `${num(g.failed)} failed` : null,
+        items: g.items,
+        more: g.more,
+        list: w?.list === true,
+        builders: key === 'build',
       };
     });
 }
@@ -233,9 +259,11 @@ export function beforeOf(prev: Turn | null, t: Turn, zone?: string): { kind: 'da
 /** The line over the conversation: when it started and how many messages there are. */
 export function introOf(c: Conversation, at: (iso: string) => string): string {
   const first = c.turns[0];
-  const asks = c.turns.reduce((n, t) => n + 1 + t.more.length, 0);
-  const head = first ? `Started ${at(first.at)}. ` : '';
-  const body = `${pl(asks, 'message')} from you in ${pl(c.turns.length, 'turn')}.`;
+  const asks = c.turns.reduce((n, t) => n + (t.ask ? 1 : 0) + t.more.length, 0);
+  /* THE LATEST TURNS ONLY, when the record handed those: said as from when, and of how many. */
+  const part = first !== undefined && first.n > 1;
+  const head = first ? `${part ? 'From' : 'Started'} ${at(first.at)}. ` : '';
+  const body = `${pl(asks, 'message')} from you in ${pl(c.turns.length, 'turn')}${part ? ` of ${num(c.total)}` : ''}.`;
   return c.thin
     ? `${head}${body} Only what you sent from BrainDog is here: this BrainDog does not keep conversations yet.`
     : `${head}${body} Your words are shown as you typed them; answers show their first lines.`;

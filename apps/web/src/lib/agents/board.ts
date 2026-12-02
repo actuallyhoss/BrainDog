@@ -330,7 +330,8 @@ export function axisOf(from: number, to: number, zone?: string): { at: number; l
 
 /* ── the relay between sessions ─────────────────────────────────────────── */
 
-export type RelayLine = { key: string; from: string; to: string; read: boolean; when: string; text: string; status: string; run: string };
+/** One relay as the board says it; `run` is the session it opens, `null` for one with no session to open. */
+export type RelayLine = { key: string; from: string; to: string; read: boolean; when: string; text: string; status: string; run: string | null };
 
 /** One relay, worded: who to whom, when, its words, and how far it got. */
 export function relayLine(r: Relay, now: number, zone?: string): RelayLine {

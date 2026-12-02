@@ -22,7 +22,11 @@ export const SESSION_STATES: readonly SessionState[] = ['needs_you', 'working', 
 /** The project a session works on, by its handle (`things#1`), with its mark and hue for the well. */
 export type ProjectRef = { id: string; name: string; mark: string | null; hue: number | null };
 
-/** A question the session asked him that still waits, with what each answer does. */
+/**
+ * A question the session asked him that still waits, with what each answer does. `id` says where the answer goes: a
+ * thread's instruction (`IN4`), a question in Decide (`SG2`), or `''` for one the session asked in its own window, which
+ * is answered by telling the session.
+ */
 export type Asking = { id: string; q: string; effect: string; options: { label: string; value: string }[] };
 
 export type Session = {
@@ -50,10 +54,13 @@ export type Span = [from: string, to: string, kind: 'working' | 'idle'];
 export type Lane = { run: string; spans: Span[]; asks: string[]; compactions: string[]; handovers: string[] };
 
 export type RelayKind = 'handover' | 'message' | 'read';
-/** A message between sessions, or one session reading another. `delivered`, `read` and `answered` are times, else null. */
+/**
+ * A message between sessions, one session reading another, or what he told a session from BrainDog (`from.run` null,
+ * said "You"). `delivered`, `read` and `answered` are times, else null.
+ */
 export type Relay = {
   id: string;
-  from: { run: string; name: string };
+  from: { run: string | null; name: string };
   to: { run: string; name: string } | null;
   kind: RelayKind;
   at: string;
@@ -74,24 +81,31 @@ export type Board = {
   thin: boolean;
 };
 
+/** What a turn left. A screenshot the record kept no file for (`sha` null) is its caption alone; a page with no slug opens nowhere. */
 export type Card =
-  | { kind: 'shot'; sha: string; caption: string }
+  | { kind: 'shot'; sha: string | null; caption: string }
   | { kind: 'deploy'; what: string; at: string | null; ok: boolean }
-  | { kind: 'page'; slug: string; title: string; pageKind: string; version: number | null }
+  | { kind: 'page'; slug: string | null; title: string; pageKind: string; version: number | null }
   | { kind: 'draft'; where: string; to: string }
-  | { kind: 'question'; id: string }
+  | { kind: 'question'; id: string; q: string }
   | { kind: 'relay'; relay: Relay };
 
-export type MarkerKind = 'compact' | 'handover' | 'gap';
+export type MarkerKind = 'compact' | 'handover' | 'gap' | 'model' | 'error' | 'end';
 export type Marker = { kind: MarkerKind; at: string | null; text: string };
 
-export type Builder = { name: string; at: string | null; mins: number | null; steps: number | null; report: string | null };
-export type StepGroup = { label: string; count: number; failed: number };
+export type BuilderState = 'running' | 'done' | 'failed';
+export type Builder = { name: string; at: string | null; mins: number | null; steps: number | null; report: string | null; state: BuilderState | null };
+/** One kind of step in a turn's work: the record's key for it, its label, how many and how many failed, and a few by name. */
+export type StepGroup = { key: string | null; label: string; count: number; failed: number; items: string[]; more: number };
 
 export type Turn = {
   n: number;
   at: string;
-  ask: { text: string; at: string; images: { sha: string; mime: string }[] };
+  /**
+   * His ask, or `null` for a turn before his first one (a session that began at work, or a resumed one). `pictures` is
+   * how many he sent with it; `images` the ones the record kept a file for.
+   */
+  ask: { text: string; at: string; images: { sha: string; mime: string }[]; pictures: number } | null;
   more: { text: string; at: string }[];
   work: { mins: number | null; steps: number; files: number; failed: number; groups: StepGroup[]; builders: Builder[] } | null;
   answer: { at: string; text: string } | null;
@@ -103,17 +117,19 @@ export type Turn = {
 
 export type Sheet = {
   now: string;
+  /** How many things it waits on him for: the record says the question, or a count. */
   waits: number;
   plan: { text: string; done: boolean }[];
   changed: string[];
-  pages: { slug: string; title: string; kind: string; version: number | null }[];
+  pages: { slug: string | null; title: string; kind: string; version: number | null }[];
   tasks: { id: string; title: string; state: string }[];
   builders: { name: string; steps: number | null; mins: number | null; state: string }[];
   relay: Relay[];
   size: { tokens: number | null; compactions: number | null };
 };
 
-export type Conversation = { session: Session; turns: Turn[]; sheet: Sheet; thin: boolean };
+/** One session as a conversation. `total` is how many turns it has; `turns` may be the latest of them only. */
+export type Conversation = { session: Session; turns: Turn[]; total: number; sheet: Sheet; thin: boolean };
 
 /* ── reading an answer ──────────────────────────────────────────────────── */
 
@@ -126,6 +142,8 @@ const count = (v: unknown): number | null => (typeof v === 'number' && Number.is
 const whole = (v: unknown): number => count(v) ?? 0;
 /** A time, as the record wrote it, if it reads as one. */
 export const iso = (v: unknown): string | null => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null);
+/** "recap" as a heading says it: "Recap". */
+const upFirst = (s: string): string => (s === '' ? s : s[0]!.toUpperCase() + s.slice(1));
 /** A delivery mark: a time, or `true` where the record says it happened and not when. */
 const mark = (v: unknown): string | null => iso(v) ?? (v === true ? '' : null);
 
@@ -139,9 +157,9 @@ function projectOf(v: unknown): ProjectRef | null {
 
 function askingOf(v: unknown): Asking | null {
   const o = obj(v);
-  const id = text(o?.id);
+  const id = text(o?.id) ?? '';
   const q = text(o?.q);
-  if (o === null || id === null || q === null) return null;
+  if (o === null || q === null) return null;
   const options = arr(o.options)
     .map(obj)
     .filter((x): x is O => x !== null && text(x.label) !== null)
@@ -186,13 +204,22 @@ function endOf(v: unknown): { run: string; name: string } | null {
   return o && run ? { run, name: text(o.name) ?? 'a session' } : null;
 }
 
+/** Who sent it: a session by its run, or him ("You") or someone else on the record, with no run. */
+function senderOf(v: unknown): { run: string | null; name: string } | null {
+  const o = obj(v);
+  if (o === null) return null;
+  const run = text(o.run);
+  const name = text(o.name);
+  return run !== null ? { run, name: name ?? 'a session' } : name !== null ? { run: null, name } : null;
+}
+
 export function relayOf(v: unknown): Relay | null {
   const o = obj(v);
-  const from = endOf(o?.from);
+  const from = senderOf(o?.from);
   const at = iso(o?.at);
   if (o === null || from === null || at === null) return null;
   return {
-    id: text(o.id) ?? `${from.run}@${at}`,
+    id: text(o.id) ?? `${from.run ?? 'you'}@${at}`,
     from,
     to: endOf(o.to),
     kind: RELAY_KINDS.includes(o.kind as RelayKind) ? (o.kind as RelayKind) : 'message',
@@ -237,18 +264,20 @@ function cardOf(v: unknown): Card | null {
   if (o === null) return null;
   switch (o.kind) {
     case 'shot':
-      return text(o.sha) ? { kind: 'shot', sha: words(o.sha), caption: words(o.caption) } : null;
+      return text(o.sha) !== null || text(o.caption) !== null ? { kind: 'shot', sha: text(o.sha), caption: words(o.caption) } : null;
     case 'deploy':
       return text(o.what) ? { kind: 'deploy', what: words(o.what), at: iso(o.at), ok: o.ok !== false } : null;
     case 'page': {
       /* THE CONTRACT NAMES THE PAGE'S KIND `kind` TOO, beside the card's: read where it can be told apart. */
       const pageKind = text(o.pageKind) ?? text(o.page_kind) ?? text(o.type) ?? 'Page';
-      return text(o.slug) ? { kind: 'page', slug: words(o.slug), title: text(o.title) ?? words(o.slug), pageKind, version: count(o.version) } : null;
+      const slug = text(o.slug);
+      const title = text(o.title) ?? slug;
+      return title !== null ? { kind: 'page', slug, title, pageKind: upFirst(pageKind), version: count(o.version) } : null;
     }
     case 'draft':
       return { kind: 'draft', where: words(o.where), to: words(o.to) };
     case 'question':
-      return text(o.id) ? { kind: 'question', id: words(o.id) } : null;
+      return text(o.id) !== null || text(o.q) !== null ? { kind: 'question', id: text(o.id) ?? '', q: words(o.q) } : null;
     case 'relay': {
       const relay = relayOf(o.relay);
       return relay ? { kind: 'relay', relay } : null;
@@ -258,26 +287,32 @@ function cardOf(v: unknown): Card | null {
   }
 }
 
-const MARKERS: readonly MarkerKind[] = ['compact', 'handover', 'gap'];
+const MARKERS: readonly MarkerKind[] = ['compact', 'handover', 'gap', 'model', 'error', 'end'];
+const BUILDER_STATES: readonly BuilderState[] = ['running', 'done', 'failed'];
 
 function turnOf(v: unknown, i: number): Turn | null {
   const o = obj(v);
   const ask = obj(o?.ask);
   const at = iso(o?.at) ?? iso(ask?.at);
-  if (o === null || ask === null || at === null) return null;
+  if (o === null || at === null) return null;
   const work = obj(o.work);
   const answer = obj(o.answer);
+  const images = arr(ask?.images)
+    .map(obj)
+    .filter((x): x is O => x !== null && text(x.sha) !== null)
+    .map((x) => ({ sha: words(x.sha), mime: words(x.mime, 'image/png') }));
   return {
     n: count(o.n) ?? i + 1,
     at,
-    ask: {
-      text: words(ask.text),
-      at: iso(ask.at) ?? at,
-      images: arr(ask.images)
-        .map(obj)
-        .filter((x): x is O => x !== null && text(x.sha) !== null)
-        .map((x) => ({ sha: words(x.sha), mime: words(x.mime, 'image/png') })),
-    },
+    ask:
+      ask === null
+        ? null
+        : {
+            text: words(ask.text),
+            at: iso(ask.at) ?? at,
+            images,
+            pictures: Math.max(images.length, whole(ask.pictures)),
+          },
     more: arr(o.more)
       .map(obj)
       .filter((x): x is O => x !== null && text(x.text) !== null)
@@ -290,12 +325,26 @@ function turnOf(v: unknown, i: number): Turn | null {
           failed: whole(work.failed),
           groups: arr(work.groups)
             .map(obj)
-            .filter((x): x is O => x !== null && text(x.label) !== null)
-            .map((x) => ({ label: words(x.label), count: whole(x.count), failed: whole(x.failed) })),
+            .filter((x): x is O => x !== null && (text(x.label) !== null || text(x.key) !== null))
+            .map((x) => ({
+              key: text(x.key),
+              label: text(x.label) ?? words(x.key),
+              count: whole(x.count),
+              failed: whole(x.failed),
+              items: arr(x.items).filter((y): y is string => typeof y === 'string' && y.trim() !== ''),
+              more: whole(x.more),
+            })),
           builders: arr(work.builders)
             .map(obj)
             .filter((x): x is O => x !== null && text(x.name) !== null)
-            .map((x) => ({ name: words(x.name), at: iso(x.at), mins: count(x.mins), steps: count(x.steps), report: text(x.report) })),
+            .map((x) => ({
+              name: words(x.name),
+              at: iso(x.at),
+              mins: count(x.mins),
+              steps: count(x.steps),
+              report: text(x.report),
+              state: BUILDER_STATES.includes(x.state as BuilderState) ? (x.state as BuilderState) : null,
+            })),
         }
       : null,
     answer: answer && typeof answer.text === 'string' ? { at: iso(answer.at) ?? at, text: answer.text } : null,
@@ -316,7 +365,7 @@ function sheetOf(v: unknown): Sheet {
   const size = obj(o.size);
   return {
     now: words(o.now),
-    waits: whole(o.waits),
+    waits: text(o.waits) !== null ? 1 : whole(o.waits),
     plan: arr(o.plan)
       .map(obj)
       .filter((x): x is O => x !== null && text(x.text) !== null)
@@ -324,12 +373,12 @@ function sheetOf(v: unknown): Sheet {
     changed: arr(o.changed).filter((x): x is string => typeof x === 'string' && x.trim() !== ''),
     pages: arr(o.pages)
       .map(obj)
-      .filter((x): x is O => x !== null && text(x.slug) !== null)
-      .map((x) => ({ slug: words(x.slug), title: text(x.title) ?? words(x.slug), kind: words(x.kind, 'Page'), version: count(x.version) })),
+      .filter((x): x is O => x !== null && (text(x.slug) !== null || text(x.title) !== null))
+      .map((x) => ({ slug: text(x.slug), title: text(x.title) ?? words(x.slug), kind: upFirst(text(x.kind) ?? 'Page'), version: count(x.version) })),
     tasks: arr(o.tasks)
       .map(obj)
-      .filter((x): x is O => x !== null && text(x.id) !== null && text(x.title) !== null)
-      .map((x) => ({ id: words(x.id), title: words(x.title), state: words(x.state) })),
+      .filter((x): x is O => x !== null && text(x.id) !== null)
+      .map((x) => ({ id: words(x.id), title: text(x.title) ?? 'A task', state: words(x.state) })),
     builders: arr(o.builders)
       .map(obj)
       .filter((x): x is O => x !== null && text(x.name) !== null)
@@ -347,8 +396,23 @@ export function conversationOf(v: unknown): Conversation | null {
   const turns = arr(o.turns)
     .map((t, i) => turnOf(t, i))
     .filter((t): t is Turn => t !== null)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return { session, turns, sheet: sheetOf(o.sheet), thin: false };
+    .sort((a, b) => a.n - b.n || Date.parse(a.at) - Date.parse(b.at));
+  return { session, turns: settled(turns), total: Math.max(count(o.total) ?? 0, turns.at(-1)?.n ?? 0, turns.length), sheet: sheetOf(o.sheet), thin: false };
+}
+
+/**
+ * WHAT HE TOLD IT FROM BRAINDOG IS A CARD ONLY UNTIL IT IS ANSWERED: then it is an ask like any other, already on the
+ * spine. The record says `answered` when the session replied on the thread; a message it read and then answered in its
+ * own window is answered too, by the first answer after it was read.
+ */
+function settled(turns: Turn[]): Turn[] {
+  const answers = turns.flatMap((t) => (t.answer ? [Date.parse(t.answer.at)] : []));
+  const done = (r: Relay): boolean => {
+    if (r.answered !== null) return true;
+    const read = r.read || r.delivered;
+    return !!read && answers.some((a) => a >= Date.parse(read));
+  };
+  return turns.map((t) => ({ ...t, cards: t.cards.filter((c) => c.kind !== 'relay' || c.relay.from.run !== null || !done(c.relay)) }));
 }
 
 /* ── the same shapes from today's reads ─────────────────────────────────── */
@@ -466,11 +530,11 @@ export function conversationFromToday(run: string, row: LiveRun | null, threads:
     return {
       n: i + 1,
       at: t.at,
-      ask: { text: t.said, at: t.at, images: [] },
+      ask: { text: t.said, at: t.at, images: [], pictures: 0 },
       more: [],
       work: null,
       answer: last ? { at: last.at, text: last.said } : null,
-      cards: last?.state === 'needs_you' ? [{ kind: 'question', id: t.thread ?? t.id }] : [],
+      cards: last?.state === 'needs_you' ? [{ kind: 'question', id: t.thread ?? t.id, q: '' }] : [],
       markers: [],
       told: t.id,
     };
@@ -479,6 +543,7 @@ export function conversationFromToday(run: string, row: LiveRun | null, threads:
   return {
     session,
     turns,
+    total: turns.length,
     sheet: {
       ...EMPTY_SHEET,
       now: session.now,

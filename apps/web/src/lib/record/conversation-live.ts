@@ -2,9 +2,13 @@
  * THE AGENTS BOARD AND ONE CONVERSATION, READ (the rewrite of 2 Dec, BUILD.md "Contract: conversations"). The one file
  * the Agents screens read the record through, so what they assume about the record's two new methods is in one place:
  *
- *   `agentsBoard()`                  the sessions, today's lanes and the relay between sessions
- *   `conversation({ run, from, to })` one session's asks, the work under each, the answers, and its sheet
- *   `forgetConversation({ run })`    the owner forgetting what was kept of one session's conversation
+ *   `agentsBoard()`                   the sessions, today's lanes and the relay between sessions
+ *   `conversation({ run, from, to })` one session's turns, the latest unless `from` and `to` (turn numbers, from 1)
+ *                                     say which, the work under each, the answers, and its sheet
+ *   `conversationForget({ run })`     the owner forgetting every line kept of one session's conversation
+ *
+ * The names and shapes are Lane C's (`packages/record/src/methods/conversation.ts` on rw/convo, 2 Dec): all three
+ * are the owner's, in a browser, so an agent's token is refused them and this app is the only reader.
  *
  * A RECORD THAT DOES NOT ANSWER THEM YET (`ROUTE_UNKNOWN` from a client whose table lacks the name, `NOT_IN_THIS_BUILD`
  * from a host whose record lacks the method) is read the way the Agents page has always read it, `presence` and
@@ -82,7 +86,7 @@ export async function readConversation(
   now: number,
   io?: Fetch,
   ask: Ask = asker(base, io),
-  span: { from?: string; to?: string } = {},
+  span: { from?: number; to?: number } = {},
 ): Promise<Read<Conversation | null>> {
   const out = await ask('conversation', { run, ...span });
   if (out.ok) {
@@ -99,9 +103,9 @@ export async function readConversation(
 
 /** Forget what was kept of one session's conversation. `null` once done, else the record's sentence. */
 export async function forgetConversation(base: string, run: string, io?: Fetch, ask: Ask = asker(base, io)): Promise<string | null> {
-  const out = await ask('forgetConversation', { run });
+  const out = await ask('conversationForget', { run });
   if (out.ok) return null;
-  if (notYet(out, 'forgetConversation')) return 'This BrainDog keeps no conversations yet, so there is nothing to forget.';
+  if (notYet(out, 'conversationForget')) return 'This BrainDog keeps no conversations yet, so there is nothing to forget.';
   return out.refusal?.fix ?? 'That conversation could not be forgotten.';
 }
 

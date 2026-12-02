@@ -12,7 +12,7 @@ import { beforeOf, blocksOf, headOf, introOf, isLive, outcomeOf, positionSaid, s
 const turn = (over: Partial<Turn> = {}): Turn => ({
   n: 1,
   at: '2026-09-03T09:00:00Z',
-  ask: { text: 'Fire the test tiles', at: '2026-09-03T09:00:00Z', images: [] },
+  ask: { text: 'Fire the test tiles', at: '2026-09-03T09:00:00Z', images: [], pictures: 0 },
   more: [],
   work: { mins: 9, steps: 51, files: 1, failed: 2, groups: [], builders: [] },
   answer: { at: '2026-09-03T09:10:00Z', text: 'Done. All six came out even.' },
@@ -23,7 +23,7 @@ const turn = (over: Partial<Turn> = {}): Turn => ({
 
 test('the folded line says the minutes, steps, builders and files, with the failures apart', () => {
   assert.deepEqual(workLine(turn(), false), { said: 'Worked 9 min · 51 steps · 1 file', failed: '2 failed' });
-  const live = workLine(turn({ work: { mins: 3, steps: 4, files: 0, failed: 0, groups: [], builders: [{ name: 'b', at: null, mins: null, steps: null, report: null }] } }), true);
+  const live = workLine(turn({ work: { mins: 3, steps: 4, files: 0, failed: 0, groups: [], builders: [{ name: 'b', at: null, mins: null, steps: null, report: null, state: null }] } }), true);
   assert.deepEqual(live, { said: 'Working 3 min so far · 4 steps · 1 builder', failed: null });
   assert.equal(workLine(turn({ work: { mins: 0, steps: 0, files: 0, failed: 0, groups: [], builders: [] } }), false), null);
   assert.equal(workLine(turn({ work: null }), false), null);
@@ -39,19 +39,25 @@ test('only the last ask, unanswered, of a working session is live', () => {
 });
 
 test('steps are said by kind, an unknown kind as steps, an empty kind left out', () => {
+  const g = (key: string | null, label: string, count: number, failed = 0, items: string[] = [], more = 0) => ({ key, label, count, failed, items, more });
   const rows = stepRows([
-    { label: 'Read', count: 20, failed: 0 },
-    { label: 'Searched', count: 3, failed: 0 },
-    { label: 'Ran', count: 1, failed: 1 },
-    { label: 'Telepathy', count: 2, failed: 0 },
-    { label: 'Edited', count: 0, failed: 0 },
+    g('read', 'Read', 20, 0, ['tiles.ts', 'kiln.ts'], 4),
+    g(null, 'Searched', 3),
+    g('run', 'Ran', 1, 1, ['pnpm test']),
+    g('web', 'Looked up', 2),
+    g(null, 'Telepathy', 2),
+    g('edit', 'Edited', 0),
+    g('build', 'Builders', 1),
   ]);
-  assert.deepEqual(rows.map((r) => [r.label, r.count, r.tail, r.failed]), [
-    ['Read', '20 reads', null, null],
-    ['Searched', '3 searches', 'of the code', null],
-    ['Ran', '1 command', null, '1 failed'],
-    ['Telepathy', '2 steps', null, null],
+  assert.deepEqual(rows.map((r) => [r.label, r.count, r.tail, r.failed, r.list, r.builders]), [
+    ['Read', '20 reads', null, null, false, false],
+    ['Searched', '3 searches', 'of the code', null, false, false],
+    ['Ran', '1 command', null, '1 failed', true, false],
+    ['Looked up', '2 look-ups', 'on the web', null, false, false],
+    ['Telepathy', '2 steps', null, null, false, false],
+    ['Builders', '1 builder', null, null, false, true],
   ]);
+  assert.deepEqual([rows[0]!.items, rows[0]!.more], [['tiles.ts', 'kiln.ts'], 4]);
   assert.deepEqual(stepsFoot(turn(), 'Opus 4.5'), { said: '51 steps by the session · Opus 4.5', failed: '2 failed' });
 });
 
@@ -122,7 +128,7 @@ const session: Session = {
 };
 
 test('the intro counts his messages and says plainly when only BrainDog’s are here', () => {
-  const c: Conversation = { session, turns: [turn({ more: [{ text: 'and', at: '2026-09-03T09:01:00Z' }] }), turn()], sheet: { now: '', waits: 0, plan: [], changed: [], pages: [], tasks: [], builders: [], relay: [], size: { tokens: null, compactions: null } }, thin: false };
+  const c: Conversation = { session, turns: [turn({ more: [{ text: 'and', at: '2026-09-03T09:01:00Z' }] }), turn()], total: 2, sheet: { now: '', waits: 0, plan: [], changed: [], pages: [], tasks: [], builders: [], relay: [], size: { tokens: null, compactions: null } }, thin: false };
   assert.equal(introOf(c, () => '09:00'), 'Started 09:00. 3 messages from you in 2 turns. Your words are shown as you typed them; answers show their first lines.');
   assert.match(introOf({ ...c, thin: true }, () => '09:00'), /Only what you sent from BrainDog is here/);
 });

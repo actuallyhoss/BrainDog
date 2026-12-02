@@ -78,7 +78,7 @@ test('a missing method is ROUTE_UNKNOWN, or NOT_IN_THIS_BUILD at the method; at 
 test('a conversation stands in from what he told the run, and a run the record does not know is none', async () => {
   const out = await readConversation('http://x.test', 'S7', NOW, today, missing);
   assert.equal(out.ok && out.value?.thin, true);
-  assert.deepEqual(out.ok && out.value?.turns.map((t) => t.ask.text), ['Check the kiln log']);
+  assert.deepEqual(out.ok && out.value?.turns.map((t) => t.ask?.text), ['Check the kiln log']);
   const unknown: Ask = async () => ({ ok: false, refusal: { code: 'ROW_UNKNOWN', fix: 'There is no run called S99.' } });
   assert.deepEqual(await readConversation('http://x.test', 'S99', NOW, today, unknown), { ok: true, value: null });
 });
@@ -89,8 +89,8 @@ test('the conversation is asked for by run, with the span when one is given', as
     asked.push([name, args]);
     return { ok: false, refusal: { code: 'LEVEL_REQUIRED', fix: 'No.' } };
   };
-  await readConversation('http://x.test', 'S7', NOW, today, ask, { from: '2026-09-03T00:00:00Z' });
-  assert.deepEqual(asked, [['conversation', { run: 'S7', from: '2026-09-03T00:00:00Z' }]]);
+  await readConversation('http://x.test', 'S7', NOW, today, ask, { from: 3, to: 9 });
+  assert.deepEqual(asked, [['conversation', { run: 'S7', from: 3, to: 9 }]]);
 });
 
 test('forgetting a conversation says plainly when nothing is kept yet', async () => {
