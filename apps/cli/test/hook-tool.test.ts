@@ -18,6 +18,9 @@ import { join } from 'node:path';
 import { flagsPath, inboxPath, NO_STATE, ONLY_BRAINDOG, readState, runHook, stillAllowed, statePath, toolFor, toldOf, writeInbox, type HookEvent, type Inbox } from '../src/inbox-file.ts';
 import { readFileSync } from 'node:fs';
 
+/** The denial's or the held turn's reason, from a hook's answer that is one. */
+const why = (x: unknown): string => (x as { reason: string }).reason;
+
 const scratch = mkdtempSync(join(tmpdir(), 'braindog-hook-tool-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let n = 0;
@@ -46,7 +49,7 @@ test('A STOP DENIES EVERY TOOL BUT BRAINDOG\'S, with his line and what still wor
   for (const tool of ['Bash', 'Edit', 'Write', 'Agent', 'mcp__figma__use_figma', 'mcp__braindog_fake__x', 'WebFetch']) {
     const out = toolFor(fresh(), NO_STATE, call(tool));
     assert.ok(out !== null, `${tool} ran while stopped`);
-    assert.equal(out.reason, `${STOP_LINE} ${ONLY_BRAINDOG}`);
+    assert.equal(why(out), `${STOP_LINE} ${ONLY_BRAINDOG}`);
   }
   for (const tool of ['mcp__braindog__instructions', 'mcp__braindog__handoff', 'mcp__plugin_braindog_braindog__log', 'ToolSearch']) assert.equal(toolFor(fresh(), NO_STATE, call(tool)), null, tool);
   assert.ok(stillAllowed('mcp__x__y', 'braindog'), 'the event naming the server');
@@ -56,10 +59,10 @@ test('A STOP DENIES EVERY TOOL BUT BRAINDOG\'S, with his line and what still wor
 test('A PAUSE DENIES THE SAME, and its line says to wait; a subagent is held by both', () => {
   const paused = fresh({ stop: { kind: 'pause', id: 'IN8', said: 'Hold on' }, stop_line: null, pending: [toldOf({ id: 'IN8', kind: 'pause', said: 'Hold on', line: 'Mara paused this run in BrainDog (IN8): "Hold on". Wait; reply with instructions if you must.' })!] });
   const out = toolFor(paused, NO_STATE, call('Bash'))!;
-  assert.match(out.reason, /^Mara paused this run in BrainDog \(IN8\)/u, 'the record\'s own line, from the instruction');
+  assert.match(why(out), /^Mara paused this run in BrainDog \(IN8\)/u, 'the record\'s own line, from the instruction');
   assert.ok(toolFor(fresh(), NO_STATE, call('Bash', { agent: 'agent-1' })) !== null, 'a helper kept working through a stop');
   /* WITH NO LINE AT ALL, ONE IS MADE FROM THE STOP. */
-  assert.match(toolFor(fresh({ stop_line: null }), NO_STATE, call('Bash'))!.reason, /^The person stopped this run in BrainDog \(IN7\): "Wait for me"\./u);
+  assert.match(why(toolFor(fresh({ stop_line: null }), NO_STATE, call('Bash'))), /^The person stopped this run in BrainDog \(IN7\): "Wait for me"\./u);
 });
 
 test('A REDIRECT IS ONE DENIAL WITH THE NEW INSTRUCTION, to the lead only, and never again', () => {
@@ -67,7 +70,7 @@ test('A REDIRECT IS ONE DENIAL WITH THE NEW INSTRUCTION, to the lead only, and n
   const redirected = fresh({ stop: null, stop_line: null, pending: [toldOf({ id: 'IN9', kind: 'redirect', said: 'Do the docs first', line })!] });
   assert.equal(toolFor(redirected, NO_STATE, call('Bash', { agent: 'agent-1' })), null, 'a helper was told what to do instead');
   const first = toolFor(redirected, NO_STATE, call('Bash'))!;
-  assert.ok(first.reason.startsWith(line));
+  assert.ok(why(first).startsWith(line));
   assert.deepEqual([first.state.redirected, first.state.shown.IN9], [['IN9'], 'tool']);
   assert.equal(toolFor(redirected, first.state, call('Bash')), null, 'denied twice');
 });

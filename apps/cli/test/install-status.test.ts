@@ -148,7 +148,7 @@ test("Git's sh is found from Claude Code's Git Bash path, else under Program Fil
   assert.equal(gitShell({}, () => false), null);
 });
 
-test('the watcher that wakes an idle session is written only with --rewake, as an async Stop hook beside the stop hook', () => {
+test('the watcher that wakes an idle session is written when rewake asks (the command asks unless --no-rewake), as an async Stop hook beside the stop hook', () => {
   const plain = settingsIn({});
   installAt(plain, options(true));
   assert.deepEqual(read(plain).hooks.Stop, [{ hooks: [hook('stop')] }, sayGroup('Stop')], 'a plain install wrote the watcher');
@@ -158,6 +158,6 @@ test('the watcher that wakes an idle session is written only with --rewake, as a
   const stop = read(file).hooks.Stop!;
   assert.deepEqual(stop[0], { hooks: [hook('stop')] });
   assert.deepEqual(stop[1], sayGroup('Stop'));
-  assert.deepEqual(stop[2], { hooks: [{ type: 'command', command: hookCommand('watch', SCRIPTS, 'darwin'), timeout: 610, asyncRewake: true }] });
+  assert.deepEqual(stop[2], { hooks: [{ type: 'command', command: hookCommand('watch', SCRIPTS, 'darwin'), timeout: 3600, asyncRewake: true }] });
   assert.ok(installAt(file, { ...options(false), rewake: true })[0]!.includes(HOOKS_HELD));
 });

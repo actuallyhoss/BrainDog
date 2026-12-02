@@ -10,11 +10,36 @@
 
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { inboxPath, NO_STATE, PROMPT_MOST, promptFor, readState, runHook, statePath, stopFor, toldOf, watchHook, writeInbox, type HookEvent, type Inbox, type Told } from '../src/inbox-file.ts';
+
+import {
+  AT_TURN_END,
+  inboxPath,
+  markTurn,
+  NO_STATE,
+  PROMPT_MOST,
+  promptFor,
+  readState,
+  runHook,
+  statePath,
+  stopFor,
+  toldOf,
+  toolFor,
+  wakeFor,
+  watchHook,
+  watchPath,
+  WHILE_WORKING,
+  writeInbox,
+  type HookEvent,
+  type Inbox,
+  type Told,
+} from '../src/inbox-file.ts';
+
+/** The denial's or the held turn's reason, from a hook's answer that is one. */
+const why = (x: unknown): string => (x as { reason: string }).reason;
 
 const scratch = mkdtempSync(join(tmpdir(), 'braindog-hook-prompt-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -83,13 +108,14 @@ test('A TURN THAT OWES A REPLY IS HELD ONCE, per instruction, and let go when a 
   assert.equal(taken.taken, true);
   const inbox = fresh({ pending: [taken] });
   const held = stopFor(inbox, NO_STATE, turn())!;
-  assert.match(held.reason, /^Reply to IN4 with instructions before you stop: say what you did, or that it needs the person\. They said: "Merge"\.$/u);
+  assert.match(why(held), /^Reply to IN4 with instructions before you stop: say what you did, or that it needs the person\. They said: "Merge"\.$/u);
   assert.equal(stopFor(inbox, held.state, turn()), null, 'held twice for one instruction');
   assert.equal(stopFor(inbox, NO_STATE, turn({ continued: true })), null, 'stop_hook_active was not respected');
   assert.equal(stopFor(inbox, NO_STATE, turn({ agent: 'a1' })), null);
-  /* NOT TAKEN AND NOT SHOWN: nothing is owed yet. Shown to this run on a prompt: it is. */
-  assert.equal(stopFor(fresh({ pending: [tell('IN5')] }), NO_STATE, turn()), null);
-  assert.ok(stopFor(fresh({ pending: [tell('IN5')] }), { ...NO_STATE, shown: { IN5: 'prompt' } }, turn()) !== null);
+  /* NOT TAKEN AND NOT SHOWN: nothing is owed yet, and the turn's end hands it (`stopFor`'s first case). Shown to this run
+     on a prompt: it is owed. */
+  assert.ok('context' in stopFor(fresh({ pending: [tell('IN5')] }), NO_STATE, turn())!);
+  assert.ok('reason' in stopFor(fresh({ pending: [tell('IN5')] }), { ...NO_STATE, shown: { IN5: 'prompt' } }, turn())!);
   /* TO AN AGENT KIND, shown but not taken by this run: another run may have it. */
   assert.equal(stopFor(fresh({ pending: [tell('IN6', { to: 'agent' })] }), { ...NO_STATE, shown: { IN6: 'prompt' } }, turn()), null);
   /* STOPPED OR PAUSED, the run is to wait or end, so the turn is never held. */
@@ -100,7 +126,7 @@ test('A RUN THAT COMMITTED IS ASKED FOR ITS LEARNINGS ONCE BEFORE IT ENDS, and n
   assert.equal(stopFor(fresh(), NO_STATE, turn()), null, 'no commit, nothing asked');
   const committed = fresh({ committed: true });
   const asked = stopFor(committed, NO_STATE, turn())!;
-  assert.match(asked.reason, /^You committed in this run\. .*create learnings with topic set to the skill it bears on/u);
+  assert.match(why(asked), /^You committed in this run\. .*create learnings with topic set to the skill it bears on/u);
   assert.equal(stopFor(committed, asked.state, turn()), null, 'asked twice in one run');
   assert.equal(stopFor(committed, NO_STATE, turn({ continued: true })), null, 'stop_hook_active was not respected');
   assert.equal(stopFor(committed, NO_STATE, turn({ agent: 'a1' })), null, 'a subagent is not asked');
@@ -108,8 +134,8 @@ test('A RUN THAT COMMITTED IS ASKED FOR ITS LEARNINGS ONCE BEFORE IT ENDS, and n
   /* AN INSTRUCTION OWED IS ANSWERED FIRST, and the learning is asked at the next end. */
   const taken = toldOf({ ...tell('IN4'), taken_by: 'S883' })!;
   const first = stopFor(fresh({ committed: true, pending: [taken] }), NO_STATE, turn())!;
-  assert.match(first.reason, /^Reply to IN4/u);
-  assert.match(stopFor(fresh({ committed: true, pending: [taken] }), first.state, turn())!.reason, /^You committed in this run/u);
+  assert.match(why(first), /^Reply to IN4/u);
+  assert.match(why(stopFor(fresh({ committed: true, pending: [taken] }), first.state, turn())), /^You committed in this run/u);
 
   /* WHOLE: the Stop JSON once, then nothing, and the state keeps that it asked. */
   const env = envFor();
@@ -128,7 +154,7 @@ test('RUN WHOLE: the JSON for Stop, and stop_hook_active read from the event', (
   assert.equal(runHook('stop', active, env), '');
   const said = JSON.parse(runHook('stop', active.replace('true', 'false'), env)) as { decision: string; reason: string };
   assert.equal(said.decision, 'block');
-  assert.match(said.reason, /^Reply to IN4 with instructions before you stop/u);
+  assert.match(why(said), /^Reply to IN4 with instructions before you stop/u);
   assert.equal(runHook('stop', active.replace('true', 'false'), env), '', 'held twice');
 });
 
@@ -141,6 +167,74 @@ test('THE WATCHER ANSWERS WHAT A PROMPT WOULD as soon as it comes, and nothing w
   assert.equal(await watchHook(stdin, env, Date.now() + 2_000, 20), tell('IN4').line);
   assert.equal(readState(statePath(env, 's1')).shown.IN4, 'prompt');
   assert.equal(await watchHook(stdin, env, Date.now() + 80, 20), null, 'the same instruction woke the session twice');
+});
+
+test('SENT NOW REACHES A WORKING RUN AT ITS NEXT TOOL CALL, beside the call, once, to the lead, and never while it is held', () => {
+  const now = tell('IN4');
+  const queued = tell('IN5', { when: 'next' });
+  const inbox = fresh({ pending: [now, queued] });
+  const call = turn({ tool: 'Bash' });
+  const first = toolFor(inbox, NO_STATE, call)!;
+  assert.ok('context' in first, 'a word sent now was a denial');
+  assert.equal(first.context, `${now.line}\n${WHILE_WORKING}`, 'the queued one went with it');
+  assert.deepEqual(first.state.shown, { IN4: 'tool' });
+  assert.equal(toolFor(inbox, first.state, call), null, 'said twice');
+  assert.equal(toolFor(inbox, NO_STATE, turn({ tool: 'Bash', agent: 'a1' })), null, 'a helper was handed it');
+  assert.equal(toolFor(inbox, NO_STATE, turn({ tool: 'mcp__braindog__context' })), null, "BrainDog's own answer says it");
+  /* NOT FOR WHOEVER IS NEXT, and not one it took: those wait for a prompt, or are read. */
+  assert.equal(toolFor(fresh({ pending: [tell('IN6', { to: 'anyone' })] }), NO_STATE, call), null);
+  assert.equal(toolFor(fresh({ pending: [toldOf({ ...tell('IN7'), taken_by: 'S883' })!] }), NO_STATE, call), null);
+  /* HIS STOP SWITCH OFF STILL HANDS A WORD; A PAUSE HANDS NOTHING BUT ITSELF. */
+  assert.ok('context' in toolFor({ ...inbox, hooks: false }, NO_STATE, call)!);
+  const paused = toolFor(fresh({ pending: [now], stop: { kind: 'pause', id: 'IN8', said: '' } }), NO_STATE, call)!;
+  assert.ok('reason' in paused);
+});
+
+test('QUEUED WAITS FOR THE TURN TO END, then keeps it going with the word, once; whoever is next is never handed it there', () => {
+  const queued = tell('IN5', { when: 'next' });
+  const inbox = fresh({ pending: [queued] });
+  assert.equal(toolFor(inbox, NO_STATE, turn({ tool: 'Bash' })), null, 'a queued word went mid-turn');
+  const end = stopFor(inbox, NO_STATE, turn())!;
+  assert.ok('context' in end);
+  assert.equal(end.context, `${queued.line}\n${AT_TURN_END}`);
+  assert.deepEqual(end.state.shown, { IN5: 'prompt' });
+  /* A TURN A STOP HOOK CONTINUED IS STILL HANDED A NEW WORD; the reply it owes is asked only on a fresh end. */
+  assert.ok('context' in stopFor(inbox, NO_STATE, turn({ continued: true }))!);
+  assert.equal(stopFor(inbox, end.state, turn({ continued: true })), null);
+  assert.ok('reason' in stopFor(inbox, end.state, turn())!, 'the reply it owes was not asked');
+  assert.equal(stopFor(fresh({ pending: [tell('IN6', { to: 'anyone' })] }), NO_STATE, turn()), null);
+  /* WHOLE: the Stop JSON is feedback that continues, not a block. */
+  const env = envFor();
+  writeInbox(inboxPath(env, 's3'), inbox);
+  const said = JSON.parse(runHook('stop', JSON.stringify({ session_id: 's3', cwd: '/w', hook_event_name: 'Stop', stop_hook_active: false }), env)) as Record<string, unknown>;
+  assert.deepEqual(said, { hookSpecificOutput: { hookEventName: 'Stop', additionalContext: end.context } });
+  const env2 = envFor();
+  writeInbox(inboxPath(env2, 's4'), fresh({ pending: [tell('IN4')] }));
+  const tool = JSON.parse(runHook('tool', JSON.stringify({ session_id: 's4', cwd: '/w', hook_event_name: 'PreToolUse', tool_name: 'Bash' }), env2)) as Record<string, unknown>;
+  assert.deepEqual(tool, { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: `${tell('IN4').line}\n${WHILE_WORKING}` } });
+});
+
+test('THE WATCHER WAKES ONLY FOR WHAT WAS SENT THIS RUN, and gives way to a newer watcher or his next prompt', async () => {
+  const env = envFor();
+  const stdin = JSON.stringify({ session_id: 's5', cwd: '/w', hook_event_name: 'Stop', stop_hook_active: false });
+  writeInbox(inboxPath(env, 's5'), fresh({ pending: [tell('IN6', { to: 'anyone' })] }));
+  assert.equal(await watchHook(stdin, env, Date.now() + 120, 30), null, 'woken for whoever is next');
+  assert.equal(wakeFor(fresh({ pending: [tell('IN6', { to: 'anyone' })] }), NO_STATE), null);
+  /* A NEWER WATCHER HOLDS THE SESSION: this one ends. */
+  writeFileSync(watchPath(env, 's5'), 'other\n');
+  assert.equal(await watchHook(stdin, env, Date.now() + 2_000, 20, 'mine'), null);
+  /* HIS NEXT PROMPT REMOVES THE MARK (the hook script): this one ends. */
+  writeFileSync(watchPath(env, 's5'), 'mine\n');
+  setTimeout(() => rmSync(watchPath(env, 's5')), 40).unref();
+  const started = Date.now();
+  assert.equal(await watchHook(stdin, env, Date.now() + 2_000, 20, 'mine'), null);
+  assert.ok(Date.now() - started < 1_000, 'the watcher waited on after his prompt');
+  /* A TURN AT WORK IS NEVER WOKEN, a turn a Stop hook kept going too; once it rests, the word wakes it. */
+  writeInbox(inboxPath(env, 's5'), fresh({ pending: [tell('IN7')] }));
+  markTurn(env, 's5', 'work');
+  assert.equal(await watchHook(stdin, env, Date.now() + 120, 20), null, 'woken mid-turn');
+  setTimeout(() => markTurn(env, 's5', 'rest'), 40).unref();
+  assert.equal(await watchHook(stdin, env, Date.now() + 2_000, 20), tell('IN7').line);
 });
 
 test('THE 50 MS BUDGET for a prompt with one instruction, in process', () => {

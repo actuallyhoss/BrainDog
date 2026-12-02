@@ -67,7 +67,8 @@ case "$which" in
     # it open, so the next start here can tell a window closed at rest from one that died at work. The shell's own
     # printf into the file, so no program starts. A subagent's stop is not the session's.
     turn="$cfg/braindog/sessions/${id}.turn"
-    [ "$which" = prompt ] && { printf 'work\n' > "$turn"; } 2>/dev/null
+    # HIS PROMPT ALSO ENDS THE WATCHER the last turn's end started (watch below): the session is at work, not idle.
+    [ "$which" = prompt ] && { printf 'work\n' > "$turn"; rm -f "$cfg/braindog/sessions/${id}.watch"; } 2>/dev/null
     flags="$cfg/braindog/sessions/${id}.inbox.flags"
     words=''
     [ -f "$flags" ] && IFS= read -r words < "$flags"
@@ -85,7 +86,7 @@ case "$which" in
     ready="$cfg/braindog/sessions/${id}.inbox.${which}.ready"
     if [ -f "$ready" ] && [ -n "$(find "$ready" -mmin -2 2>/dev/null)" ]; then
       case "$which:$raw" in
-        stop:*'"agent_id"'* | stop:*'"stop_hook_active":true'* | stop:*'"stop_hook_active": true'* | tool:*'"mcp_server"'*) ready='' ;;
+        stop:*'"agent_id"'* | stop:*'"stop_hook_active":true'* | stop:*'"stop_hook_active": true'* | tool:*'"mcp_server"'* | tool:*'"agent_id"'*) ready='' ;;
       esac
       if [ "$which" = tool ] && [ -n "$ready" ]; then
         after=${raw#*\"tool_name\"}
@@ -94,12 +95,14 @@ case "$which" in
         [ "$after" = "$raw" ] && tool=''
         case "$tool" in mcp__braindog__* | mcp__plugin_*_braindog__* | ToolSearch) exit 0 ;; '') ready='' ;; esac
       fi
+      # WHAT IS SAID ONCE HAS ITS STATE BESIDE IT, put in place after; a stopped run's denial has none, and repeats.
+      # The other hooks' answers were made from the state before, so they go, and Node makes them again when asked.
       if [ -n "$ready" ]; then
         cat "$ready"
-        if [ "$which" != tool ]; then
+        if [ -f "$ready.state" ]; then
           mv -f "$ready.state" "${ready%.inbox.*}.hooks.json" 2>/dev/null
           mv -f "$ready.flags" "$flags" 2>/dev/null
-          rm -f "$ready"
+          rm -f "$ready" "${ready%.inbox.*}".inbox.*.ready "${ready%.inbox.*}".inbox.*.ready.state "${ready%.inbox.*}".inbox.*.ready.flags 2>/dev/null
         fi
         exit 0
       fi
@@ -115,11 +118,42 @@ case "$which" in
     node "$dir/../src/inbox-file.ts" say "$dir/../src/main.ts" 2>/dev/null
     exit 0
     ;;
-  # THE WATCHER, only installed with --rewake: Claude Code runs it in the background after a turn, and its exit 2,
-  # with what he said on stderr, is what wakes an idle session. Its code is passed on, never made 0.
+  # THE WATCHER: Claude Code runs it in the background after a turn (asyncRewake), and its exit 2, with what he said on
+  # stderr, is what wakes an idle session. The shell waits, a sleep at a time, for the word the bridge writes when
+  # there is something to wake it with (inbox-file.ts, wakeFor), and only then starts Node, which says it; never while
+  # the turn file says work, since a turn a Stop hook kept going is no idle session and its own hooks say it. It ends
+  # with nothing when its .watch file is gone or names a newer watcher (his prompt removes it), or after
+  # BRAINDOG_WATCH_S seconds (55 minutes; the hook entry gives it the hour). Its code is passed on.
   watch)
-    node "$dir/../src/inbox-file.ts" watch
-    exit $?
+    raw=$(cat)
+    id=''
+    session_id
+    [ -n "$id" ] || exit 0
+    case "$raw" in *'"agent_id"'*) exit 0 ;; esac
+    cfg="${XDG_CONFIG_HOME:-}"
+    [ -z "$cfg" ] && [ -n "${APPDATA:-}" ] && cfg=$(cygpath -u "$APPDATA" 2>/dev/null || printf %s "$APPDATA")
+    cfg="${cfg:-$HOME/.config}"
+    base="$cfg/braindog/sessions/${id}"
+    mkdir -p "$cfg/braindog/sessions" 2>/dev/null
+    me="$$"
+    { printf '%s\n' "$me" > "$base.watch"; } 2>/dev/null || exit 0
+    left="${BRAINDOG_WATCH_S:-3300}"
+    while [ "$left" -gt 0 ]; do
+      who=''
+      [ -f "$base.watch" ] && IFS= read -r who < "$base.watch"
+      [ "$who" = "$me" ] || exit 0
+      if [ -f "$base.inbox.wake.ready" ]; then
+        t=''
+        [ -f "$base.turn" ] && IFS= read -r t < "$base.turn"
+        if [ "$t" != work ]; then
+          printf '%s' "$raw" | node "$dir/../src/inbox-file.ts" watch 10
+          exit $?
+        fi
+      fi
+      sleep 1
+      left=$((left - 1))
+    done
+    exit 0
     ;;
 esac
 

@@ -150,7 +150,7 @@ function hookScripts(): string {
     "    $base = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } elseif ($env:APPDATA) { $env:APPDATA } else { Join-Path $env:USERPROFILE '.config' }",
     /* THE SESSION'S TURN, as the checkout's script keeps it (`turnPath` in `inbox-file.ts`). */
     '    $turn = Join-Path $base "braindog\\sessions\\$id.turn"',
-    "    if ($Which -eq 'prompt') { try { [System.IO.File]::WriteAllText($turn, 'work') } catch { } }",
+    "    if ($Which -eq 'prompt') { try { [System.IO.File]::WriteAllText($turn, 'work'); Remove-Item -LiteralPath (Join-Path $base \"braindog\\sessions\\$id.watch\") -ErrorAction SilentlyContinue } catch { } }",
     `    $rest = ($Which -eq 'stop') -and ($raw -notmatch '"agent_id"')`,
     '    $flags = Join-Path $base "braindog\\sessions\\$id.inbox.flags"',
     "    if (-not (Test-Path -LiteralPath $flags)) { if ($rest) { try { [System.IO.File]::WriteAllText($turn, 'rest') } catch { } }; exit 0 }",
@@ -212,7 +212,7 @@ function hookScripts(): string {
     '    [ -z "$cfg" ] && [ -n "${APPDATA:-}" ] && cfg=$(cygpath -u "$APPDATA" 2>/dev/null || printf %s "$APPDATA")',
     '    cfg="${cfg:-$HOME/.config}"',
     '    turn="$cfg/braindog/sessions/${id}.turn"',
-    `    [ "$which" = prompt ] && { printf 'work\\n' > "$turn"; } 2>/dev/null`,
+    `    [ "$which" = prompt ] && { printf 'work\\n' > "$turn"; rm -f "$cfg/braindog/sessions/\${id}.watch"; } 2>/dev/null`,
     '    flags="$cfg/braindog/sessions/${id}.inbox.flags"',
     "    words=''",
     '    [ -f "$flags" ] && IFS= read -r words < "$flags"',
@@ -226,7 +226,7 @@ function hookScripts(): string {
     '    ready="$cfg/braindog/sessions/${id}.inbox.${which}.ready"',
     '    if [ -f "$ready" ] && [ -n "$(find "$ready" -mmin -2 2>/dev/null)" ]; then',
     '      case "$which:$raw" in',
-    `        stop:*'"agent_id"'* | stop:*'"stop_hook_active":true'* | stop:*'"stop_hook_active": true'* | tool:*'"mcp_server"'*) ready='' ;;`,
+    `        stop:*'"agent_id"'* | stop:*'"stop_hook_active":true'* | stop:*'"stop_hook_active": true'* | tool:*'"mcp_server"'* | tool:*'"agent_id"'*) ready='' ;;`,
     '      esac',
     '      if [ "$which" = tool ] && [ -n "$ready" ]; then',
     '        after=${raw#*\\"tool_name\\"}',
@@ -237,10 +237,10 @@ function hookScripts(): string {
     '      fi',
     '      if [ -n "$ready" ]; then',
     '        cat "$ready"',
-    '        if [ "$which" != tool ]; then',
+    '        if [ -f "$ready.state" ]; then',
     '          mv -f "$ready.state" "${ready%.inbox.*}.hooks.json" 2>/dev/null',
     '          mv -f "$ready.flags" "$flags" 2>/dev/null',
-    '          rm -f "$ready"',
+    '          rm -f "$ready" "${ready%.inbox.*}".inbox.*.ready "${ready%.inbox.*}".inbox.*.ready.state "${ready%.inbox.*}".inbox.*.ready.flags 2>/dev/null',
     '        fi',
     '        exit 0',
     '      fi',
@@ -252,9 +252,37 @@ function hookScripts(): string {
     `    node ${reader} say "$dir/../braindog.mjs" 2>/dev/null`,
     '    exit 0',
     '    ;;',
+    /* THE WATCHER WAITS IN THE SHELL for the bridge's word, and only then starts Node (`watchHook`). */
     '  watch)',
-    `    node ${reader} watch`,
-    '    exit $?',
+    '    raw=$(cat)',
+    "    id=''",
+    '    session_id',
+    '    [ -n "$id" ] || exit 0',
+    `    case "$raw" in *'"agent_id"'*) exit 0 ;; esac`,
+    '    cfg="${XDG_CONFIG_HOME:-}"',
+    '    [ -z "$cfg" ] && [ -n "${APPDATA:-}" ] && cfg=$(cygpath -u "$APPDATA" 2>/dev/null || printf %s "$APPDATA")',
+    '    cfg="${cfg:-$HOME/.config}"',
+    '    base="$cfg/braindog/sessions/${id}"',
+    '    mkdir -p "$cfg/braindog/sessions" 2>/dev/null',
+    '    me="$$"',
+    `    { printf '%s\\n' "$me" > "$base.watch"; } 2>/dev/null || exit 0`,
+    '    left="${BRAINDOG_WATCH_S:-3300}"',
+    '    while [ "$left" -gt 0 ]; do',
+    "      who=''",
+    '      [ -f "$base.watch" ] && IFS= read -r who < "$base.watch"',
+    '      [ "$who" = "$me" ] || exit 0',
+    '      if [ -f "$base.inbox.wake.ready" ]; then',
+    "        t=''",
+    '        [ -f "$base.turn" ] && IFS= read -r t < "$base.turn"',
+    '        if [ "$t" != work ]; then',
+    `          printf '%s' "$raw" | node ${reader} watch 10`,
+    '          exit $?',
+    '        fi',
+    '      fi',
+    '      sleep 1',
+    '      left=$((left - 1))',
+    '    done',
+    '    exit 0',
     '    ;;',
     'esac',
     'if [ "$which" = beat ]; then',
@@ -462,8 +490,8 @@ const fullUsage = () =>
     '  What Claude Code runs when a session starts and ends, after each tool call, on each prompt, before each tool call and when a turn ends, with its event on standard input. Once a day the start hook also says when this command is older than the host needs; it never updates by itself. On a machine that has joined setup sync, end and the day\'s first start begin braindog sync push in the background and never wait for it. prompt adds what you told the run in BrainDog, tool denies every tool but BrainDog\'s while you have stopped or paused it, and stop holds a turn once while it owes you a reply; all three read only the file the MCP server keeps fresh. notify is what Codex runs when a turn ends: when the run has not taken something you told it, this machine shows one notice saying so.',
     'braindog statusline [--beat-only]',
     "  What Claude Code runs to draw its status line, with its status on standard input: one short line with the model, the folder's name, how much of the 5 hour and 7 day limits is used and when they reset. At most every five minutes it also sends those figures, by profile name and machine, to the Profiles plugin in the background; nothing waits on it, and nothing else leaves. --beat-only sends the same figures and prints nothing, for a status line of your own to pipe its status to.",
-    'braindog install [--apply] [--replace <replace.json>] [--config-dir <folder>] [--settings <file>] [--mcp-json <file>] [--rewake]',
-    "  Show the hooks it would add to Claude Code's settings (a profile folder, or one settings file such as a project's .claude/settings.local.json), and write them only with --apply. --rewake also adds the watcher that wakes an idle session when you tell it something, which is off unless typed. It also places BrainDog's Agent Skill in each profile's skills/braindog/. With --replace it also takes out the hooks, MCP servers and skills the replace file names as an old tool's, and says which, and from a .mcp.json only when it is named with --mcp-json and is outside any repository.",
+    'braindog install [--apply] [--replace <replace.json>] [--config-dir <folder>] [--settings <file>] [--mcp-json <file>] [--no-rewake]',
+    "  Show the hooks it would add to Claude Code's settings (a profile folder, or one settings file such as a project's .claude/settings.local.json), and write them only with --apply. It adds the watcher that wakes an idle session when you send it something, unless --no-rewake. It also places BrainDog's Agent Skill in each profile's skills/braindog/. With --replace it also takes out the hooks, MCP servers and skills the replace file names as an old tool's, and says which, and from a .mcp.json only when it is named with --mcp-json and is outside any repository.",
     'braindog doctor [--replaced <replace.json>] [--under <folder>] [--config-dir <folder>] [--json]',
     "  Read this machine and list, by file and entry, what still names a tool BrainDog replaced, what holds something shaped like a key, and each profile missing BrainDog's server or a hook. It changes nothing and shows no value, and exits 1 when anything is listed.",
     'braindog env diff [--config-dir <folder>] [--host <host>] [--json]',
@@ -1324,10 +1352,11 @@ function install(args: string[]): void {
         'mcp-json': { type: 'string', multiple: true },
         rewake: { type: 'boolean' },
       },
+      allowNegative: true,
       strict: true,
     }));
   } catch {
-    return stop('braindog install takes --apply, --replace <replace.json>, --config-dir <folder>, --settings <file>, --mcp-json <file> and --rewake, and nothing else.');
+    return stop('braindog install takes --apply, --replace <replace.json>, --config-dir <folder>, --settings <file>, --mcp-json <file> and --no-rewake, and nothing else.');
   }
   const scripts = hookScripts();
   /* THE FILE IS READ BEFORE ANYTHING ELSE IS, so a replace file that does not read changes nothing anywhere. */
@@ -1339,8 +1368,8 @@ function install(args: string[]): void {
       return stop(e instanceof Error ? e.message : String(e));
     }
   }
-  /* THE WATCHER ONLY WHEN TYPED (`--rewake`): it is off by default until it is tried on a signed-in session. */
-  const options = { apply: values.apply === true, replace, scripts, rewake: values.rewake === true };
+  /* THE WATCHER UNLESS TURNED OFF (`--no-rewake`): tried on a signed-in session on 2 Dec 2026. `--rewake` still reads. */
+  const options = { apply: values.apply === true, replace, scripts, rewake: values.rewake !== false };
   const dirs = values['config-dir'] ?? [];
   const files = values.settings ?? [];
   const mcpFiles = values['mcp-json'] ?? [];

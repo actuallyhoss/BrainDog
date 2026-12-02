@@ -671,7 +671,9 @@ export function instruct(d: InstructionDeps, actor: string, input: InstructInput
   let to: InstrTo = input.to ?? (input.to_run ? 'run' : input.task ? 'task' : input.to_agent ? 'agent' : 'anyone');
   if (!(INSTRUCTION_TO as readonly string[]).includes(to))
     return no('ENUM_VALUE_UNKNOWN', `to is one of ${INSTRUCTION_TO.join(', ')}.`, { at: 'to', allowed: INSTRUCTION_TO });
-  let when: InstrWhen = input.when ?? (KIND_TO_RUN.includes(kind) ? 'now' : 'next');
+  /* SENT NOW UNLESS HE QUEUED IT, to a run he named: it reaches that run at its next tool call (the tool hook), where a
+     queued one waits for the end of its turn. To whoever is next it is the next run, as before. */
+  let when: InstrWhen = input.when ?? (KIND_TO_RUN.includes(kind) || to === 'run' ? 'now' : 'next');
   if (!(INSTRUCTION_WHEN as readonly string[]).includes(when))
     return no('ENUM_VALUE_UNKNOWN', `when is one of ${INSTRUCTION_WHEN.join(', ')}.`, { at: 'when', allowed: INSTRUCTION_WHEN });
   const waits = input.waits_ms ?? WAIT_MS;

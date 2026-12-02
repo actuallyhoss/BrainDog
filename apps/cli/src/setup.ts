@@ -497,7 +497,7 @@ export async function setup(args: string[], given: SetupIo): Promise<number> {
      * already there. On a terminal the step asks; `--yes` is the answer given ahead; off a terminal with no `--yes` it
      * stops after the plan and says how to go on, because a yes nobody typed is not one.
      */
-    const planned = installProfiles(profiles, [], { apply: false, scripts: io.scripts, home: io.home }).lines;
+    const planned = installProfiles(profiles, [], { apply: false, scripts: io.scripts, home: io.home, rewake: true }).lines;
     const pending = planned.some((line) => line.startsWith('  + hooks.') || line.startsWith('  ~ hooks.') || line.startsWith(PLACES_SKILL));
     /* SETUP'S OWN WORDS FOR WHAT IT DOES (audit 31 Oct k, AK26): `install`'s plan says "braindog install would change", which
        read wrong under setup, and wrong again once written; and "There was no file before, so there is nothing to keep
@@ -526,7 +526,7 @@ export async function setup(args: string[], given: SetupIo): Promise<number> {
         io.out(`   Nothing was written to Claude Code's settings, so setup stopped there. Run braindog setup ${key} again to be asked again.`);
         return 1;
       }
-      const applied = installProfiles(profiles, [], { apply: true, scripts: io.scripts, home: io.home }).lines;
+      const applied = installProfiles(profiles, [], { apply: true, scripts: io.scripts, home: io.home, rewake: true }).lines;
       changed = true;
       io.out("   Written: the BrainDog hooks and Agent Skill are in Claude Code's settings.");
       detail(rest(applied).filter((line) => !line.startsWith('  ') && !line.endsWith(':')));

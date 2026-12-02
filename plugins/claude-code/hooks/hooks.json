@@ -1,5 +1,5 @@
 {
-  "description": "The hooks braindog install registers, told to BrainDog by its command line: the session's start and end, the beat after a tool call, what the person told the run on the next prompt, tool call and turn end, and, in the background, one small line for each moment the session is kept from as a conversation, read from what the hook is handed and never from the transcript. Each does nothing where the command line is not installed, or where the profile's own settings already run them.",
+  "description": "The hooks braindog install registers, told to BrainDog by its command line: the session's start and end, the beat after a tool call, what the person told the run on the next prompt, tool call and turn end, the watcher that wakes an idle session with it, and, in the background, one small line for each moment the session is kept from as a conversation, read from what the hook is handed and never from the transcript. Each does nothing where the command line is not installed, or where the profile's own settings already run them.",
   "hooks": {
     "SessionStart": [
       {
@@ -51,6 +51,9 @@
       },
       {
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      },
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" watch", "timeout": 3600, "asyncRewake": true }]
       }
     ],
     "PostToolUseFailure": [

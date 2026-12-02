@@ -104,7 +104,8 @@ export type Pulse = {
   run: string | null;
   stamp: string | null;
   changed: boolean;
-  pending: { id: string; kind: string; said: string; at: string; to: string; line: string }[];
+  /** `when` is how he sent it: `now` reaches a working run at its next tool call, `next` waits for its turn's end. */
+  pending: { id: string; kind: string; said: string; at: string; to: string; line: string; when: 'now' | 'next' }[];
   stop: Stop | null;
   lines: string[];
 };
@@ -417,7 +418,7 @@ export function methods(deps: RecordDeps) {
       const lines = delta.changed
         ? [...(held === null ? [] : [held]), ...pending.filter((i: Told) => fresh.has(i.id) && i.kind !== 'stop' && i.kind !== 'pause').map((i) => i.line)]
         : [];
-      const said = pending.map((i) => ({ id: i.id, kind: i.kind, said: i.said, at: i.at, to: i.to, line: i.line }));
+      const said = pending.map((i) => ({ id: i.id, kind: i.kind, said: i.said, at: i.at, to: i.to, line: i.line, when: i.when }));
       /* KEPT ONLY WHEN THIS PULSE WROTE NOTHING THAT LEAVES A LINE: one that showed an instruction marked it seen. Until the
          first open instruction for the run ends, at most `PULSE_KEPT_MS`. */
       if (shown.length === 0) {

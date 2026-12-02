@@ -174,6 +174,13 @@ export function withLine(reply: Reply, line: string): Reply {
 /** The longest a tool call waits for the pulse that tells the record what the hooks showed first (`seenFirst`). */
 export const SEEN_FIRST_MS = 2_000;
 
+/**
+ * How often the bridge looks whether a hook showed the run something the record has not heard (`seenSoon`): two small
+ * files, and a pulse only when one did, so his screen says Read within seconds of the run reading it and not at the
+ * next pulse, up to fifteen seconds on.
+ */
+export const SEEN_EVERY_MS = 2_000;
+
 /** Whether the environment turns the channel on: `BRAINDOG_CHANNEL` set to 1, on, yes or true. Anything else is off. */
 export const channelOn = (env: Record<string, string | undefined>): boolean => /^(?:1|on|yes|true)$/iu.test(env.BRAINDOG_CHANNEL ?? '');
 
@@ -598,6 +605,9 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
   const every = io.pulseMs ?? PULSE_MS;
   const heldEvery = io.heldMs ?? PULSE_HELD_MS;
   let pulseTimer: ReturnType<typeof setTimeout> | null = null;
+  let seenTimer: ReturnType<typeof setInterval> | null = null;
+  /* THE SESSION THE LAST PULSE WAS FOR, which `seenSoon` looks at without asking the app again. */
+  let pulsedFor: string | null = null;
   let pulsing: Promise<void> | null = null;
   let pulseOff = false;
   let closing = false;
@@ -634,6 +644,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     const session = await hinted(client).catch(() => ({}) as Record<string, string>);
     const id = session['x-braindog-client'] ?? io.session;
     if (typeof id !== 'string' || id === '') return every;
+    pulsedFor = id;
     const file = inboxPath(env, id);
     const before = readInbox(file);
     const mine = before !== null && before.host === target.key ? before : null;
@@ -913,12 +924,19 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
         greeted = true;
         pruneInboxes(env);
         schedule(every);
+        /* SEEN SOON: a hook that showed the run something is told to the record within `SEEN_EVERY_MS`, in the lane. */
+        seenTimer = setInterval(() => {
+          if (closing || pulseOff || pulsedFor === null || !unreported(pulsedFor)) return;
+          void inLane();
+        }, SEEN_EVERY_MS);
+        seenTimer.unref?.();
       }
     } else track(job);
   }
 
   closing = true;
   if (pulseTimer !== null) clearTimeout(pulseTimer);
+  if (seenTimer !== null) clearInterval(seenTimer);
   if (pulsing !== null) await pulsing;
   while (inFlight.size > 0) await Promise.all(inFlight);
   if (ran !== null && refusing === null) await endOnClose(io, target, ran, () => hinted(client), go);

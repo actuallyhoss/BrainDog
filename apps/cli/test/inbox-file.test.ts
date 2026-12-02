@@ -102,7 +102,10 @@ test('FLAGS NAME THE HOOKS WITH WORK, and none for a file two minutes old or fro
   assert.deepEqual(flagsOf(null, NO_STATE, NOW), []);
   assert.deepEqual(flagsOf(inbox(), NO_STATE, NOW), []);
   const tell = inbox({ pending: [toldOf(told('IN4'))!] });
-  assert.deepEqual(flagsOf(tell, NO_STATE, NOW), ['prompt']);
+  /* SENT THIS RUN NOW: the next prompt, tool call or turn end says it, whichever comes first. */
+  assert.deepEqual(flagsOf(tell, NO_STATE, NOW), ['prompt', 'tool', 'stop']);
+  assert.deepEqual(flagsOf(inbox({ pending: [toldOf({ ...told('IN4'), when: 'next' })!] }), NO_STATE, NOW), ['prompt', 'stop'], 'a queued one went mid-turn');
+  assert.deepEqual(flagsOf(inbox({ pending: [toldOf({ ...told('IN4'), to: 'anyone' })!] }), NO_STATE, NOW), ['prompt'], 'whoever is next held a turn');
   assert.deepEqual(flagsOf(tell, { ...NO_STATE, shown: { IN4: 'prompt' } }, NOW), ['stop'], 'shown to this run, so owed a reply');
   assert.deepEqual(flagsOf(tell, { ...NO_STATE, shown: { IN4: 'prompt' }, blocked: ['IN4'] }, NOW), []);
   const stopped = inbox({ stop: { kind: 'stop', id: 'IN7', said: 'wait' } });
@@ -271,4 +274,41 @@ test('NOTHING IS MADE READY THAT AN EVENT WOULD CHANGE, and a stale inbox leaves
   writeFlags(env, 'ready-4', Date.now() - STALE_MS, inbox({ ...busy, at: new Date(Date.now() - STALE_MS).toISOString() }), NO_STATE);
   writeFlags(env, 'ready-4', Date.now(), busy, NO_STATE);
   assert.equal(existsSync(readyPath(env, 'ready-4', 'prompt')), false);
+});
+
+test('A WORD SENT NOW IS HANDED BY THE SHELL AT THE NEXT TOOL CALL, once, with no Node; a helper is left to Node', { skip: process.platform === 'win32' }, () => {
+  const env = envFor();
+  const bare = { ...env, PATH: '/usr/bin:/bin' };
+  const busy = inbox({ at: new Date().toISOString(), pending: [toldOf(told('IN5'))!] });
+  writeInbox(inboxPath(env, 'now-1'), busy);
+  writeFlags(env, 'now-1', Date.now(), busy, NO_STATE);
+  assert.ok(existsSync(readyPath(env, 'now-1', 'tool')), 'no answer was made ready');
+  const call = JSON.stringify({ session_id: 'now-1', cwd: scratch, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } });
+  /* A HELPER'S CALL IS NODE'S TO JUDGE, and Node is not on this path, so nothing is said to it. */
+  assert.equal(runScript('tool', bare, call.replace('"cwd"', '"agent_id":"a1","cwd"')).stdout, '');
+  const got = runScript('tool', bare, call);
+  const said = JSON.parse(got.stdout) as { hookSpecificOutput: Record<string, unknown> };
+  assert.equal(said.hookSpecificOutput.permissionDecision, undefined, 'the call was denied');
+  assert.match(String(said.hookSpecificOutput.additionalContext), /^Mara said in BrainDog \(IN5\)/u);
+  assert.equal(readState(statePath(env, 'now-1')).shown.IN5, 'tool');
+  assert.equal(runScript('tool', bare, call).stdout, '', 'said twice');
+});
+
+test('THE WATCHER WAITS IN THE SHELL AND WAKES THE SESSION WITH EXIT 2 once the word is there', { skip: process.platform === 'win32' }, () => {
+  const env = envFor();
+  const id = 'wake-1';
+  const stdin = JSON.stringify({ session_id: id, cwd: scratch, hook_event_name: 'Stop', stop_hook_active: false });
+  /* NOTHING SENT: it waits its span (two seconds here) and ends with nothing. */
+  const quiet = spawnSync('sh', [SCRIPT, 'watch'], { input: stdin, env: { ...process.env, ...env, BRAINDOG_WATCH_S: '2' }, encoding: 'utf8' });
+  assert.deepEqual([quiet.status, quiet.stderr], [0, '']);
+  /* SENT THIS RUN: exit 2 with the line on stderr, which is how Claude Code wakes an idle session. */
+  const busy = inbox({ at: new Date().toISOString(), pending: [toldOf(told('IN6'))!] });
+  writeInbox(inboxPath(env, id), busy);
+  writeFlags(env, id, Date.now(), busy, NO_STATE);
+  assert.ok(existsSync(readyPath(env, id, 'wake')));
+  const woke = spawnSync('sh', [SCRIPT, 'watch'], { input: stdin, env: { ...process.env, ...env, BRAINDOG_WATCH_S: '5' }, encoding: 'utf8' });
+  assert.equal(woke.status, 2, woke.stderr);
+  assert.match(woke.stderr, /^Mara said in BrainDog \(IN6\)/u);
+  assert.equal(readState(statePath(env, id)).shown.IN6, 'prompt');
+  assert.equal(existsSync(readyPath(env, id, 'wake')), false, 'the word stayed after it woke the session');
 });

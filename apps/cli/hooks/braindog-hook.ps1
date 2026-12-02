@@ -48,7 +48,7 @@ try {
     # open, so the next start here can tell a window closed at rest from one that died at work. A subagent's stop is
     # not the session's.
     $turn = Join-Path $base "braindog\sessions\$id.turn"
-    if ($Which -eq 'prompt') { try { [System.IO.File]::WriteAllText($turn, 'work') } catch { } }
+    if ($Which -eq 'prompt') { try { [System.IO.File]::WriteAllText($turn, 'work'); Remove-Item -LiteralPath (Join-Path $base "braindog\sessions\$id.watch") -ErrorAction SilentlyContinue } catch { } }
     $rest = ($Which -eq 'stop') -and ($raw -notmatch '"agent_id"')
     $flags = Join-Path $base "braindog\sessions\$id.inbox.flags"
     if (-not (Test-Path -LiteralPath $flags)) { if ($rest) { try { [System.IO.File]::WriteAllText($turn, 'rest') } catch { } }; exit 0 }
@@ -57,7 +57,7 @@ try {
     try { $raw | & node (Join-Path $PSScriptRoot '..\src\inbox-file.ts') $Which } catch { }
     exit 0
   }
-  # THE WATCHER, only installed with --rewake: its exit 2, with what he said on stderr, wakes an idle session.
+  # THE WATCHER (asyncRewake): its exit 2, with what he said on stderr, wakes an idle session.
   # THE CONVERSATION'S LINE (convo.ts), which Claude Code runs in the background: one small line, cut, to the spool.
   if ($Which -eq 'say') {
     try { $raw | & node (Join-Path $PSScriptRoot '..\src\inbox-file.ts') say $main } catch { }

@@ -100,10 +100,11 @@ export const HOOK_END_STATUS = 'Saving this session to BrainDog...';
  * SECONDS EACH, and no status line: their script reads one flags file and stops there unless the hook has work, and
  * then Node reads one more file, so a status line would only flash.
  *
- * AND THE WATCHER, ONLY WHEN ASKED (`rewake`, off by default): a Stop hook Claude Code runs in the background
- * (`asyncRewake`, read from Claude Code 2.1.304's own hook settings schema: "runs in background and wakes the model on
- * exit code 2"), which waits up to ten minutes for something he tells the run and wakes an idle session with it. Not
- * yet tried on a signed-in session, which is why nothing turns it on but `braindog install --rewake`.
+ * AND THE WATCHER (`rewake`, on unless `--no-rewake`): a Stop hook Claude Code runs in the background (`asyncRewake`,
+ * "runs in the background and wakes Claude on exit code 2", Claude Code 2.1.334's hooks reference), which waits up to
+ * fifty-five minutes in the shell for something he sends the run by name and wakes the idle session with it at once.
+ * Tried on a signed-in `claude -p` session on 2 Dec 2026: the idle session woke and answered inside twenty seconds of
+ * the word. An hour's `timeout`, since Claude Code enforces it on this kind of hook.
  */
 const EVENTS = [
   { event: 'SessionStart', which: 'start', timeout: 10, status: HOOK_STATUS },
@@ -113,7 +114,7 @@ const EVENTS = [
   { event: 'PreToolUse', which: 'tool', timeout: 5, status: null },
   { event: 'Stop', which: 'stop', timeout: 5, status: null },
 ] as const;
-const WATCH = { event: 'Stop', which: 'watch', timeout: 610, status: null } as const;
+const WATCH = { event: 'Stop', which: 'watch', timeout: 3600, status: null } as const;
 /*
  * AND THE CONVERSATION (`convo.ts`, 2 Dec 2026): one `say` hook on each event a session is kept from, which Claude Code
  * runs in the background (`async`, "If true, hook runs in background without blocking" in Claude Code 2.1.334's own hook
@@ -150,7 +151,7 @@ const SAYS = SAY_EVENTS.map((event) => ({ event, which: 'say' as const, timeout:
 type Which = (typeof EVENTS)[number]['which'] | typeof WATCH.which | 'say';
 type Event = { event: string; which: Which; timeout: number; status: string | null; async?: boolean; matcher?: string };
 
-/** The hook entries a run writes: the six, the conversation's, and the watcher when `rewake` asks for it. */
+/** The hook entries a run writes: the six, the conversation's, and the watcher when `rewake` asks for it (the command does unless `--no-rewake`). */
 const eventsOf = (options: Options): Event[] => [...EVENTS, ...SAYS, ...(options.rewake === true ? [WATCH] : [])];
 
 /** The words a settings file says when it already runs every hook below as written. */

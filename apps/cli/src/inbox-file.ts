@@ -99,7 +99,10 @@ export const inboxPath = (env: Env, id: string): string => join(sessionsDir(env)
 export const flagsPath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.inbox.flags`);
 export const statePath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.hooks.json`);
 /** What a hook with work prints, made ready before it runs: `.ready`, and beside it `.ready.state` and `.ready.flags`. */
-export const readyPath = (env: Env, id: string, which: 'prompt' | 'tool' | 'stop'): string => join(sessionsDir(env), `${fileId(id)}.inbox.${which}.ready`);
+export const readyPath = (env: Env, id: string, which: 'prompt' | 'tool' | 'stop' | 'wake'): string => join(sessionsDir(env), `${fileId(id)}.inbox.${which}.ready`);
+
+/** Which watcher holds the session (`watch` in the hook script): the newest one's, so an older one ends. */
+export const watchPath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.watch`);
 
 /* ── the session's turn ────────────────────────────────────────────────── */
 
@@ -143,8 +146,12 @@ export const STALE_MS = 120_000;
 /** Files of sessions not written in twelve hours are removed, the span a session file is remembered (`REMEMBER_MS`). */
 export const KEEP_MS = 12 * 3_600_000;
 
-/** One instruction as the file holds it: the pulse's own fields, and whether the run has taken it. */
-export type Told = { id: string; kind: string; said: string; at: string; to: string; line: string; taken: boolean };
+/**
+ * One instruction as the file holds it: the pulse's own fields, and whether the run has taken it. `when` is how he sent
+ * it: `now`, to reach the run mid-turn at its next tool call, or `next`, held for the end of the turn it is in (his
+ * queue). A file from an older bridge says neither, which reads as `now`, what every instruction was before.
+ */
+export type Told = { id: string; kind: string; said: string; at: string; to: string; line: string; taken: boolean; when: 'now' | 'next' };
 
 /** What stops the run: a stop or a pause he sent it, by instruction. */
 export type Held = { kind: 'stop' | 'pause'; id: string; said: string };
@@ -198,7 +205,7 @@ export function toldOf(x: unknown): Told | null {
   const id = text(x.id, 64);
   const line = text(x.line);
   if (id === null || line === null || line.trim() === '') return null;
-  return { id, kind: text(x.kind, 32) ?? 'tell', said: text(x.said) ?? '', at: text(x.at, 64) ?? '', to: text(x.to, 32) ?? 'run', line, taken: takenBy(x, id, line) };
+  return { id, kind: text(x.kind, 32) ?? 'tell', said: text(x.said) ?? '', at: text(x.at, 64) ?? '', to: text(x.to, 32) ?? 'run', line, taken: takenBy(x, id, line), when: x.when === 'next' ? 'next' : 'now' };
 }
 
 /** What stops the run, or `null`. */
@@ -291,10 +298,11 @@ function unshown(inbox: Inbox, state: HookState): { stop: string | null; told: T
 /** The most a prompt's added context says, in characters, so a long instruction list never floods the turn. */
 export const PROMPT_MOST = 4_000;
 
-/** UserPromptSubmit: the lines to add, and the state after, or `null` when there is nothing to add. */
-export function promptFor(inbox: Inbox, state: HookState): { context: string; state: HookState } | null {
-  const { stop, told } = unshown(inbox, state);
-  if (stop === null && told.length === 0) return null;
+/**
+ * The lines one hook says, the stop's first, inside `PROMPT_MOST`, with what it left out said as a count; and each
+ * instruction said marked shown, the way it was.
+ */
+function linesFor(stop: string | null, told: readonly Told[], state: HookState, how: SeenHow): { lines: string[]; shown: Record<string, SeenHow> } {
   const lines: string[] = [];
   let used = 0;
   const shown = { ...state.shown };
@@ -303,11 +311,51 @@ export function promptFor(inbox: Inbox, state: HookState): { context: string; st
     lines.push(line);
     used += line.length + 1;
   }
-  for (const t of told) if (lines.includes(t.line)) shown[t.id] = 'prompt';
-  if (stop !== null && inbox.stop!.id !== '' && shown[inbox.stop!.id] === undefined) shown[inbox.stop!.id] = 'prompt';
+  for (const t of told) if (lines.includes(t.line)) shown[t.id] = how;
   const left = told.length - told.filter((t) => lines.includes(t.line)).length;
   if (left > 0) lines.push(`And ${String(left)} more from the person: call instructions to read them.`);
+  return { lines, shown };
+}
+
+/** UserPromptSubmit: the lines to add, and the state after, or `null` when there is nothing to add. */
+export function promptFor(inbox: Inbox, state: HookState): { context: string; state: HookState } | null {
+  const { stop, told } = unshown(inbox, state);
+  if (stop === null && told.length === 0) return null;
+  const { lines, shown } = linesFor(stop, told, state, 'prompt');
+  if (stop !== null && inbox.stop!.id !== '' && shown[inbox.stop!.id] === undefined) shown[inbox.stop!.id] = 'prompt';
   return { context: lines.join('\n'), state: { ...state, shown, said_stop: stop === null ? state.said_stop : inbox.stop!.id || inbox.stop!.kind } };
+}
+
+/**
+ * WHAT A RUN AT WORK IS HANDED WITHOUT A PROMPT: what he sent this run by name that no hook or start has shown it and it
+ * has not taken (one it took, it has read), as long as he has not stopped or paused it. A tool call hands the ones sent
+ * `now`; the turn's end and the watcher hand every one, a queued one too, since the turn it waited for is over. One to
+ * whoever is next or to an agent kind is not here: it waits for a session's next prompt or start, and never holds a
+ * turn open or wakes one.
+ */
+function unshownToRun(inbox: Inbox, state: HookState): Told[] {
+  if (inbox.stop !== null) return [];
+  return inbox.pending.filter((t) => ANSWERED.has(t.kind) && t.to === 'run' && !t.taken && state.shown[t.id] === undefined);
+}
+
+/** The ones a tool call hands: sent `now`, and not a redirect, which a tool call says by denying the call. */
+const nowToRun = (inbox: Inbox, state: HookState): Told[] => unshownToRun(inbox, state).filter((t) => t.when === 'now' && t.kind !== 'redirect');
+
+/** The sentence after what a tool call hands, so the run knows it came while it worked and not with a prompt. */
+export const WHILE_WORKING = 'The person sent this while you were working: weigh it before your next step.';
+
+/** The sentence after what the turn's end hands: it reached the run as it was about to stop. */
+export const AT_TURN_END = 'The person sent this while you were working, to be read when you finished: do it now.';
+
+/**
+ * THE WATCHER'S ANSWER: what an idle session is woken with, said as a prompt would say it and marked shown the same
+ * way. Only what was sent to this run by name, or that it took: an idle session is never woken for whoever is next.
+ */
+export function wakeFor(inbox: Inbox, state: HookState): { context: string; state: HookState } | null {
+  const told = unshownToRun(inbox, state);
+  if (told.length === 0) return null;
+  const { lines, shown } = linesFor(null, told, state, 'prompt');
+  return { context: lines.join('\n'), state: { ...state, shown } };
 }
 
 /** The tools a stopped run still has: BrainDog's own, to reply and end, and the search that loads them when deferred. */
@@ -320,17 +368,30 @@ export function stillAllowed(tool: string, server: unknown): boolean {
 /** The sentence a denied call ends with, saying what still works. */
 export const ONLY_BRAINDOG = "This call was not run. Only BrainDog's own tools work until the person resumes the run.";
 
-/** PreToolUse: the reason to deny with and the state after, or `null` to let the call go on. */
-export function toolFor(inbox: Inbox, state: HookState, event: HookEvent): { reason: string; state: HookState } | null {
-  if (!inbox.hooks || stillAllowed(event.tool, event.server)) return null;
-  const held = stopSaid(inbox);
+/**
+ * PreToolUse: the reason to deny with, or the lines to hand the run beside the call's answer, and the state after; or
+ * `null` to let the call go on with nothing said.
+ *
+ * SENT NOW, READ AT THE NEXT STEP. What he sent this run `now` goes in front of the model as the call's
+ * `additionalContext` ("added to Claude's context alongside the tool result", Claude Code's hooks reference), once
+ * each, to the lead alone: the call runs as it would have. BrainDog's own calls are left to the bridge, whose answer
+ * already carries what changed. Said whatever his stop switch says, since a word is not a stop.
+ */
+export function toolFor(inbox: Inbox, state: HookState, event: HookEvent): { reason: string; state: HookState } | { context: string; state: HookState } | null {
+  if (stillAllowed(event.tool, event.server)) return null;
+  const held = inbox.hooks ? stopSaid(inbox) : null;
   if (held !== null) return { reason: `${held} ${ONLY_BRAINDOG}`, state };
   /* A REDIRECT TO THE LEAD ONLY: a helper obeys a stop, and is not told what to do instead. */
   if (event.agent !== null) return null;
-  const next = inbox.pending.find((t) => t.kind === 'redirect' && !state.redirected.includes(t.id));
-  if (next === undefined) return null;
-  const shown = { ...state.shown, ...(state.shown[next.id] === undefined ? { [next.id]: 'tool' as SeenHow } : {}) };
-  return { reason: `${next.line} The person redirected this run, so this call was not run. Do that instead.`, state: { ...state, shown, redirected: [...state.redirected, next.id] } };
+  const next = inbox.hooks ? inbox.pending.find((t) => t.kind === 'redirect' && !state.redirected.includes(t.id)) : undefined;
+  if (next !== undefined) {
+    const shown = { ...state.shown, ...(state.shown[next.id] === undefined ? { [next.id]: 'tool' as SeenHow } : {}) };
+    return { reason: `${next.line} The person redirected this run, so this call was not run. Do that instead.`, state: { ...state, shown, redirected: [...state.redirected, next.id] } };
+  }
+  const now = nowToRun(inbox, state);
+  if (now.length === 0) return null;
+  const { lines, shown } = linesFor(null, now, state, 'tool');
+  return { context: [...lines, WHILE_WORKING].join('\n'), state: { ...state, shown } };
 }
 
 /**
@@ -351,8 +412,18 @@ const learningOwed = (inbox: Inbox, state: HookState): boolean => inbox.committe
  * Stop: the reason to keep the turn going and the state after, or `null` to let it end. At most once per instruction,
  * then once a run for its learnings after it committed.
  */
-export function stopFor(inbox: Inbox, state: HookState, event: HookEvent): { reason: string; state: HookState } | null {
-  if (event.continued || event.agent !== null) return null;
+export function stopFor(inbox: Inbox, state: HookState, event: HookEvent): { reason: string; state: HookState } | { context: string; state: HookState } | null {
+  if (event.agent !== null) return null;
+  /* WHAT CAME WHILE IT WORKED AND WAS NOT YET SHOWN, sent now or queued for this end: handed as the Stop hook's
+     `additionalContext`, which keeps the conversation going as feedback and not as an error (Claude Code's hooks
+     reference, "Stop decision control"). Once each, so even a turn a Stop hook already continued is handed a new one:
+     Claude Code's own cap of eight continuations still holds. Marked shown as a prompt would, the way it reads to it. */
+  const fresh = unshownToRun(inbox, state);
+  if (fresh.length > 0) {
+    const { lines, shown } = linesFor(null, fresh, state, 'prompt');
+    return { context: [...lines, AT_TURN_END].join('\n'), state: { ...state, shown } };
+  }
+  if (event.continued) return null;
   const due = owed(inbox, state);
   if (due.length === 0) return learningOwed(inbox, state) ? { reason: LEARNING_ASK, state: { ...state, learned: true } } : null;
   const names = due.map((t) => t.id);
@@ -371,8 +442,8 @@ export function flagsOf(inbox: Inbox | null, state: HookState, now: number): str
   const out: string[] = [];
   const { stop, told } = unshown(inbox, state);
   if (stop !== null || told.length > 0) out.push('prompt');
-  if (inbox.hooks && (inbox.stop !== null || inbox.pending.some((t) => t.kind === 'redirect' && !state.redirected.includes(t.id)))) out.push('tool');
-  if (owed(inbox, state).length > 0 || learningOwed(inbox, state)) out.push('stop');
+  if ((inbox.hooks && (inbox.stop !== null || inbox.pending.some((t) => t.kind === 'redirect' && !state.redirected.includes(t.id)))) || nowToRun(inbox, state).length > 0) out.push('tool');
+  if (owed(inbox, state).length > 0 || learningOwed(inbox, state) || unshownToRun(inbox, state).length > 0) out.push('stop');
   return out;
 }
 
@@ -397,6 +468,9 @@ export function writeFlags(env: Env, id: string, now: number = Date.now(), inbox
  */
 export function writeReady(env: Env, id: string, now: number, inbox: Inbox | null, state: HookState): void {
   const lead: HookEvent = { session: id, tool: '', server: undefined, agent: null, continued: false };
+  /* A TOOL CALL'S ANSWER IS READY FOR A STOP'S DENIAL AND FOR WHAT IS SENT NOW, never while a redirect waits: that one
+     is the lead's alone, and only the event says whose call it is. */
+  const redirecting = inbox !== null && inbox.hooks && inbox.pending.some((t) => t.kind === 'redirect' && !state.redirected.includes(t.id));
   for (const which of HOOKS) {
     const file = readyPath(env, id, which);
     try {
@@ -407,29 +481,43 @@ export function writeReady(env: Env, id: string, now: number, inbox: Inbox | nul
             ? promptFor(inbox, state)
             : which === 'stop'
               ? stopFor(inbox, state, lead)
-              : inbox.hooks && stopSaid(inbox) !== null
+              : (inbox.hooks && stopSaid(inbox) !== null) || (!redirecting && nowToRun(inbox, state).length > 0)
                 ? toolFor(inbox, state, lead)
                 : null;
       if (out === null) {
         for (const f of [file, `${file}.state`, `${file}.flags`]) if (existsSync(f)) unlinkSync(f);
         continue;
       }
-      if (which !== 'tool') {
+      /* WHAT IS SAID ONCE CARRIES THE STATE AFTER IT, which the script puts in place; a stop's denial repeats, and has none. */
+      if ('context' in out || which !== 'tool') {
         writeWhole(`${file}.state`, `${JSON.stringify(out.state)}\n`);
         writeWhole(`${file}.flags`, `${flagsOf(inbox, out.state, now).join(' ')}\n`);
-      }
+      } else for (const f of [`${file}.state`, `${file}.flags`]) if (existsSync(f)) unlinkSync(f);
       writeWhole(file, `${printed(which, out)}\n`);
     } catch {
       /* No file is Node deciding, as before. */
     }
+  }
+  /* THE WATCHER'S WORD (`watch` in the hook script, which waits in the shell): there is something to wake the session
+     with. Only a mark: Node works out the words when it is there. */
+  try {
+    const wake = readyPath(env, id, 'wake');
+    if (inbox !== null && !stale(inbox, now) && wakeFor(inbox, state) !== null) writeWhole(wake, '1\n');
+    else if (existsSync(wake)) unlinkSync(wake);
+  } catch {
+    /* The watcher then waits for the next pulse's file. */
   }
 }
 
 /** The JSON Claude Code reads for one hook's answer, as `runHook` prints it. */
 function printed(which: Which, out: { context: string } | { reason: string }): string {
   if (which === 'prompt') return JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: (out as { context: string }).context } });
-  if (which === 'tool') return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: (out as { reason: string }).reason } });
-  return JSON.stringify({ decision: 'block', reason: (out as { reason: string }).reason });
+  if (which === 'tool')
+    return 'context' in out
+      ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: out.context } })
+      : JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: out.reason } });
+  if ('context' in out) return JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: out.context } });
+  return JSON.stringify({ decision: 'block', reason: out.reason });
 }
 
 /**
@@ -445,7 +533,7 @@ export function pruneInboxes(env: Env, now: number = Date.now()): void {
     const dir = sessionsDir(env);
     for (const name of readdirSync(dir)) {
       const turn = name.endsWith('.turn');
-      if (!turn && !/\.(?:inbox\.json|inbox\.flags|hooks\.json|inbox\.(?:prompt|tool|stop)\.ready(?:\.state|\.flags)?)$/u.test(name)) continue;
+      if (!turn && !/\.(?:inbox\.json|inbox\.flags|hooks\.json|watch|inbox\.(?:prompt|tool|stop|wake)\.ready(?:\.state|\.flags)?)$/u.test(name)) continue;
       const file = join(dir, name);
       if (now - statSync(file).mtimeMs > (turn ? TURN_KEEP_MS : KEEP_MS)) unlinkSync(file);
     }
@@ -579,26 +667,44 @@ function answer(which: Which, stdin: string, env: Env, now: number): string {
   }
 }
 
-/* ── the watcher, off unless installed with --rewake ───────────────────── */
-
-/** How long one watcher waits for something new, inside the ten minutes and ten seconds its entry gives it. */
-export const WATCH_MS = 600_000;
+/* ── the watcher, which wakes an idle session ──────────────────────────── */
 
 /**
- * The async Stop watcher ("optional"): after a turn ends it waits up to ten minutes for something he tells
- * the run that no prompt has shown, and answers it, as a prompt's hook would, so the hook can exit 2 and Claude Code
- * wakes the idle session with it (`asyncRewake`). `null` when nothing came, or the event names no session. It reads the
- * two files once a second and nothing else.
+ * How long one watcher waits for something new: fifty-five minutes, inside the hour its hook entry gives it (`timeout`
+ * is enforced on an `asyncRewake` hook, Claude Code's hooks reference). The shell waits (`watch` in the hook script,
+ * a `sleep` a second or two at a time, no Node), so an idle session costs a shell and not a Node process for the hour.
  */
-export async function watchHook(stdin: string, env: Env, until: number = Date.now() + WATCH_MS, every = 1_000): Promise<string | null> {
+export const WATCH_MS = 3_300_000;
+
+/**
+ * The async Stop watcher: after a turn ends it waits for something he sends this run that no hook has shown, and
+ * answers it as a prompt would, so the hook can exit 2 and Claude Code wakes the idle session with it at once
+ * (`asyncRewake`: "an asyncRewake hook that exits with code 2 wakes Claude immediately even when the session is idle",
+ * Claude Code's hooks reference). `null` when nothing came, the event names no session or is a subagent's, a newer
+ * watcher took the session over (`watchPath`), or his next prompt began a turn, which says it all itself. It reads the
+ * files once a second and nothing else.
+ */
+export async function watchHook(stdin: string, env: Env, until: number = Date.now() + WATCH_MS, every = 1_000, mine: string | null = null): Promise<string | null> {
+  /* `mine` IS THIS WATCHER'S MARK in `watchPath`, written by whoever started it (the shell, or the entry below). */
   const event = eventOf(stdin);
   if (event.session === null || event.agent !== null) return null;
   const id = event.session;
   for (;;) {
+    /* ITS MARK GONE OR ANOTHER'S: his prompt removed it, or a newer turn's watcher took the session. */
+    if (mine !== null) {
+      let held = '';
+      try {
+        held = readFileSync(watchPath(env, id), 'utf8').trim();
+      } catch {
+        /* No mark is a mark that is not this one. */
+      }
+      if (held !== mine) return null;
+    }
     try {
       const inbox = readInbox(inboxPath(env, id));
-      if (inbox !== null && !stale(inbox, Date.now())) {
-        const out = promptFor(inbox, readState(statePath(env, id)));
+      /* NEVER WHILE THE TURN FILE SAYS WORK: a turn a Stop hook kept going is not idle, and its hooks say it there. */
+      if (inbox !== null && !stale(inbox, Date.now()) && (turnOf(env, id) ?? 'rest') === 'rest') {
+        const out = wakeFor(inbox, readState(statePath(env, id)));
         if (out !== null) {
           writeState(statePath(env, id), out.state);
           writeFlags(env, id, Date.now(), inbox, out.state);
@@ -713,7 +819,19 @@ if (own && process.argv[1] !== undefined && resolve(process.argv[1]) === self) {
        session never waits on it. The command's own entry comes after the word, for a send when no bridge is sending. */
     say(stdin, process.env, sessionsDir(process.env), fileId, process.argv[3]);
   } else if (which === 'watch') {
-    void watchHook(stdin, process.env)
+    /* `watch [seconds]`: the shell calls it with a few seconds once its word is there, holding the mark itself; alone
+       (PowerShell) it holds its own mark and waits the whole span. */
+    const seconds = Number(process.argv[3]);
+    const alone = !(Number.isFinite(seconds) && seconds > 0);
+    const event = eventOf(stdin);
+    const mine = alone && event.session !== null ? `n${String(process.pid)}` : null;
+    if (mine !== null)
+      try {
+        writeWhole(watchPath(process.env, event.session!), `${mine}\n`);
+      } catch {
+        /* No mark: it waits without one. */
+      }
+    void watchHook(stdin, process.env, Date.now() + (alone ? WATCH_MS : Math.min(seconds * 1_000, WATCH_MS)), 1_000, mine)
       .catch(() => null)
       .then((said) => {
         if (said === null) return;
