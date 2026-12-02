@@ -365,7 +365,7 @@
           <div class="askh"><span>{words.you}</span><span class="no">{m.queued ? words.queued : words.sentHere}</span></div>
           <p class="q" dir="auto">{m.text}</p>
         </div>
-        <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, hm) : t.note} held={t.held || m.restart?.state === 'held'} onnow={() => void nowInstead(m)} />
+        <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, hm) : t.note} held={t.held} onnow={() => void nowInstead(m)} />
       </section>
     {/each}
     <div class="end"></div>

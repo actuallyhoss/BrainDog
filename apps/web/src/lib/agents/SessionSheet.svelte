@@ -15,7 +15,7 @@
   import AgentMark from '../ui/AgentMark.svelte';
   import AskCard from './AskCard.svelte';
   import StateWord from './StateWord.svelte';
-  import { clock, dur, minsBetween, num, pl, toneOf, wordOf } from './board.ts';
+  import { clock, dur, minsBetween, num, pl, relayLine, toneOf, wordOf } from './board.ts';
   import type { Conversation } from './convo-shape.ts';
   import { sizeRows } from './talk.ts';
 
@@ -215,7 +215,7 @@
       {@const other = r.from.run === s.run ? r.to : r.from}
       {@const label = r.from.run === s.run ? words.to(r.to?.name ?? '') : words.from(r.from.name)}
       {#if other?.run}
-        <a class="lrow" href={at(`/agents/${other.run}`)}><span><b>{label}</b><span class="quiet">{at_(r.at)}{r.text ? ` · ${r.text}` : ''}</span></span><Icon name="chevron" /></a>
+        <a class="lrow" href={at(`/agents/${other.run}`)}><span><b>{label}</b><span class="quiet">{at_(r.at)}{r.text ? ` · ${r.text}` : ''}</span><span class="quiet">{relayLine(r, now).status}</span></span><Icon name="chevron" /></a>
       {/if}
     {/each}
   </section>
