@@ -42,7 +42,7 @@ import { daySaid } from '@braindog/where';
 import { day as longDay, money, parse, shortDay, since, sinceWords, workingCell, WORKING_MARK, type Block } from 'braindog-render';
 import { KINDS, KPIS_KIND, SECTION_TONES, kindSpec, showsOf, type CardRole, type KindSpec, type SectionTone } from 'braindog-render';
 /* WHICH FILES A CARD LEADS WITH, the renderer's list, read by `pictureCell`. */
-import { exponentOf, isPictureMime, timelineTitle } from 'braindog-render';
+import { exponentOf, isPictureMime, isRecapKind, timelineTitle } from 'braindog-render';
 import type { Column } from 'braindog-render/svelte';
 import { decl as fieldDecl, display, fieldWords, homeCurrency, labelOf, ROW_ID, unnamed, walkTable, type BlockResult } from './api.ts';
 /* WHO ASKED A QUEUE'S QUESTION, in the words the card that answers it uses. */
@@ -1997,6 +1997,9 @@ export function draw(
   /* A `drawn` block is a frame and not rows, so one the record has not answered (no answer kept on it) says its nothing;
      with an answer it is the registered kind's above, and `BlockSlot.svelte` draws the frame from its plan. */
   if (block.kind === 'drawn') return { segments: [], refusal: nothing() };
+  /* NOR IS A RECAP'S KIND EVER TYPED: it is sent as data through the page write and drawn from the record's answer, so
+     one with no answer has nothing a fence could hold, and says its nothing too. */
+  if (isRecapKind(block.kind)) return { segments: [], refusal: nothing() };
 
   /* A `table` is drawn by the grid rather than through the dialect, so its rows are the check. */
   if (block.kind === 'table')

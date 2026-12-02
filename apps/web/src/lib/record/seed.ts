@@ -19,7 +19,7 @@
  * earlier: the seed is right for the same reason a wrong choice is unavailable.
  */
 
-import { KINDS, isKind } from 'braindog-render';
+import { KINDS, RECAP_DRAWN, isKind } from 'braindog-render';
 
 import { REGISTERS, ROWS } from './held.ts';
 import { amountOf } from './money.ts';
@@ -482,6 +482,8 @@ export const NOT_OFFERED: Readonly<Record<string, string>> = {
   kpis: 'Key numbers are each project’s own, drawn on its page and on Today, not fields of one list.',
   drawn: 'A drawn component is written, not picked: Make a component draws one, from code or from a line you say.',
   project: 'A project’s overview and its work are its own page’s, drawn from the project and not from the fields of one list.',
+  /* THE KINDS A RECAP IS WRITTEN IN are an agent's, sent through the page write with what each one read. */
+  ...Object.fromEntries(RECAP_DRAWN.map((kind) => [kind, 'An agent writes this part of a recap, a plan or a report, with where it read it, so it is not picked over a list.'])),
 };
 
 /** What a hard slot wants, said as the thing a list lacks. */
