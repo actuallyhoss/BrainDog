@@ -37,7 +37,7 @@ test('THE WEEKLY RECAP IS DUE FROM MONDAY 08:00 IN THE RECORD’S ZONE, for the 
   assert.equal(nextWeekly(at('2026-09-03T12:00:00Z'), LONDON), '2026-09-07');
   assert.equal(nextWeekly(at('2026-09-07T06:00:00Z'), LONDON), '2026-09-07', 'on Monday before eight, today');
   assert.equal(weekTitle('2026-08-31'), 'Week of 31 Aug');
-  assert.equal(recapSlug('Marlow & Co', '2026-08-31'), 'recap-marlow-co-2026-08-31');
+  assert.equal(recapSlug('Marlow & Co', '2026-08-31'), 'recap-marlow-co-week-2026-08-31');
 });
 
 test('TWO WEEKLY RECAPS UNREAD, BY THE DAYS HE OPENED THEM, and one read is enough to go on', () => {
@@ -172,7 +172,7 @@ async function record() {
     await api.slashTick();
   };
   const pages = (): Map<string, number> =>
-    new Map(sql.all<{ id: string; version: number }>("SELECT id, version FROM declaration WHERE kind = 'page' AND id LIKE 'page.recap-portage-%' AND superseded_at IS NULL").map((r) => [r.id.slice(5), r.version]));
+    new Map(sql.all<{ id: string; version: number }>("SELECT id, version FROM declaration WHERE kind = 'page' AND id LIKE 'page.recap-portage-week-%' AND superseded_at IS NULL").map((r) => [r.id.slice(5), r.version]));
   return { api, sql, clock, session, tick, pages };
 }
 
@@ -187,28 +187,35 @@ test('A SESSION THAT ENDS HAVING SHIPPED WRITES ITS WEEK ONCE; one that shipped 
   assert.equal(r.pages().size, 0, 'nothing shipped and nothing asked: no recap');
 
   const busy = await r.session('c-busy', 'Fixing the footer', 'Put the new footer live');
+  /* ITS OWN RECAP, TOO, which the record's stands beside and links. */
+  const own = value<{ page: string }>(
+    await r.api.writePage({ title: 'The footer', doc: { kind: 'recap' }, blocks: [{ kind: 'lede', body: 'The footer is live.' }, { kind: 'provenance', read: ['The deploy log'], read_at: '2026-09-03T12:00:00Z' }] } as never, busy),
+  );
+  assert.equal(own.page, 'recap-portage-2026-09-03');
   value(await r.api.end({}, busy));
   await r.tick();
-  assert.deepEqual([...r.pages()], [['recap-portage-2026-08-31', 1]]);
+  assert.deepEqual([...r.pages()], [['recap-portage-week-2026-08-31', 1]]);
   await r.tick();
   await r.tick();
-  assert.deepEqual([...r.pages()], [['recap-portage-2026-08-31', 1]], 'a retry writes nothing twice');
+  assert.deepEqual([...r.pages()], [['recap-portage-week-2026-08-31', 1]], 'a retry writes nothing twice');
 
-  const body = JSON.parse(r.sql.one<{ body: string }>("SELECT body FROM declaration WHERE id = 'page.recap-portage-2026-08-31' AND superseded_at IS NULL")!.body);
+  const body = JSON.parse(r.sql.one<{ body: string }>("SELECT body FROM declaration WHERE id = 'page.recap-portage-week-2026-08-31' AND superseded_at IS NULL")!.body);
   assert.deepEqual(body.doc.made, { name: 'BrainDog', record: true }, 'signed by the record');
   assert.equal(body.doc.by, undefined, 'and by no run, so no session writes over it');
   assert.equal(body.doc.period.to, '2026-09-03', 'up to the day the session ended');
+  const sources = body.blocks.at(-1) as { read: ({ text: string; href?: string } | string)[] };
+  assert.ok(sources.read.some((x) => typeof x === 'object' && x.href === '/p/recap-portage-2026-09-03'), 'the session’s own recap, linked and not restated');
 
   await r.tick('2026-09-07T06:59:00Z');
-  assert.equal(r.pages().get('recap-portage-2026-08-31'), 1, 'not before eight on Monday');
+  assert.equal(r.pages().get('recap-portage-week-2026-08-31'), 1, 'not before eight on Monday');
   await r.tick('2026-09-07T07:00:00Z');
   await r.tick('2026-09-07T07:30:00Z');
-  assert.equal(r.pages().get('recap-portage-2026-08-31'), 2, 'the week whole, once');
-  const week = JSON.parse(r.sql.one<{ body: string }>("SELECT body FROM declaration WHERE id = 'page.recap-portage-2026-08-31' AND superseded_at IS NULL")!.body);
+  assert.equal(r.pages().get('recap-portage-week-2026-08-31'), 2, 'the week whole, once');
+  const week = JSON.parse(r.sql.one<{ body: string }>("SELECT body FROM declaration WHERE id = 'page.recap-portage-week-2026-08-31' AND superseded_at IS NULL")!.body);
   assert.equal(week.doc.period.to, '2026-09-06');
 
   /* NO SESSION MAY WRITE OVER IT. */
-  const refused = (await r.api.writePage({ page: 'recap-portage-2026-08-31', title: 'Mine', doc: { kind: 'recap' }, blocks: week.blocks } as never, busy)) as Out;
+  const refused = (await r.api.writePage({ page: 'recap-portage-week-2026-08-31', title: 'Mine', doc: { kind: 'recap' }, blocks: week.blocks } as never, busy)) as Out;
   assert.equal(refused.ok, false);
   assert.match(refused.refusal!.fix, /does not write over it/u);
 });
@@ -220,11 +227,11 @@ test('TWO WEEKS UNREAD AND THE THIRD IS NOT WRITTEN; his press turns it back on,
   await r.tick('2026-09-08T10:00:00Z');
   await r.session('c-w1', 'Moving the made-up schema', 'Release the schema');
   await r.tick('2026-09-14T07:30:00Z');
-  assert.deepEqual([...r.pages().keys()].sort(), ['recap-portage-2026-08-31', 'recap-portage-2026-09-07']);
+  assert.deepEqual([...r.pages().keys()].sort(), ['recap-portage-week-2026-08-31', 'recap-portage-week-2026-09-07']);
   await r.tick('2026-09-15T10:00:00Z');
   await r.session('c-w2', 'Tidying the made-up docs', 'Release the docs');
   await r.tick('2026-09-21T07:30:00Z');
-  assert.equal(r.pages().has('recap-portage-2026-09-14'), false, 'two unread: the next is not written');
+  assert.equal(r.pages().has('recap-portage-week-2026-09-14'), false, 'two unread: the next is not written');
   const off = r.api.kernel.prefsOf('p_seed')[RECAPS_OFF_PREF] as Record<string, { at: string; name: string }>;
   assert.deepEqual(Object.values(off).map((o) => o.name), ['Portage'], 'and the project says so');
 
@@ -236,10 +243,10 @@ test('TWO WEEKS UNREAD AND THE THIRD IS NOT WRITTEN; his press turns it back on,
   await r.tick('2026-09-22T10:00:00Z');
   await r.session('c-w4', 'Fixing the made-up form', 'Release the form');
   await r.tick('2026-09-28T07:30:00Z');
-  assert.equal(r.pages().get('recap-portage-2026-09-21'), 1, 'back on, counting from nothing');
+  assert.equal(r.pages().get('recap-portage-week-2026-09-21'), 1, 'back on, counting from nothing');
 
   /* HE OPENS IT, SO THE NEXT TWO DO NOT TURN IT OFF. */
-  value(await r.api.page({ slug: 'recap-portage-2026-09-21' }, OWNER));
+  value(await r.api.page({ slug: 'recap-portage-week-2026-09-21' }, OWNER));
   for (const [day, monday] of [
     ['2026-09-29T10:00:00Z', '2026-10-05T07:30:00Z'],
     ['2026-10-06T10:00:00Z', '2026-10-12T07:30:00Z'],
@@ -248,8 +255,8 @@ test('TWO WEEKS UNREAD AND THE THIRD IS NOT WRITTEN; his press turns it back on,
     await r.session(`c-${day.slice(0, 10)}`, 'Polishing the made-up page', `Release ${day.slice(0, 10)}`);
     await r.tick(monday);
   }
-  assert.equal(r.pages().get('recap-portage-2026-09-28'), 1);
-  assert.equal(r.pages().get('recap-portage-2026-10-05'), 1, 'the one after a read is written');
+  assert.equal(r.pages().get('recap-portage-week-2026-09-28'), 1);
+  assert.equal(r.pages().get('recap-portage-week-2026-10-05'), 1, 'the one after a read is written');
 });
 
 test('HIS SWITCH: off writes nothing, and only he turns it back on', async () => {
@@ -268,5 +275,5 @@ test('HIS SWITCH: off writes nothing, and only he turns it back on', async () =>
   assert.equal(r.pages().size, 0, 'on again, nothing it missed is written late');
   await r.session('c-on', 'Fixing the made-up header', 'Put the new header live');
   await r.tick('2026-09-14T07:30:00Z');
-  assert.equal(r.pages().get('recap-portage-2026-09-07'), 1, 'and the next Monday writes');
+  assert.equal(r.pages().get('recap-portage-week-2026-09-07'), 1, 'and the next Monday writes');
 });

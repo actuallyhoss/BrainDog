@@ -96,7 +96,11 @@ export function weekTitle(monday: string): string {
   return `Week of ${d} ${month}`;
 }
 
-/** The address of a project's page for one week: `recap-<project>-<monday>`, at most 63 characters. */
+/**
+ * The address of a project's page for one week: `recap-<project>-week-<monday>`, at most 63 characters. THE WORD `week` IS
+ * WHAT KEEPS IT APART FROM A SESSION'S OWN: the page tool names an agent's recap `recap-<project>-<day>`, so an agent
+ * writing on a Monday would otherwise take the record's address for that week, and neither writes over the other.
+ */
 export function recapSlug(project: string, monday: string): string {
   const stem =
     project
@@ -106,7 +110,7 @@ export function recapSlug(project: string, monday: string): string {
       .replace(/^-+|-+$/gu, '')
       .slice(0, 40)
       .replace(/-+$/u, '') || 'project';
-  return `recap-${stem}-${monday}`;
+  return `recap-${stem}-week-${monday}`;
 }
 
 /* ── unread ────────────────────────────────────────────────────────────── */

@@ -484,7 +484,8 @@ The record writes each project's recap itself, from what it holds and with no mo
 the pure half in `recap-compose.ts`). It runs on the record's own tick, the alarm every other look rides; no new schedule.
 
 - **Weekly.** From Monday 08:00 in the record's time zone, one recap of the week before for every project a session
-  worked on, at `recap-<project>-<monday>`, titled "Week of 31 Aug". Written once: the pass keeps the week it wrote.
+  worked on, at `recap-<project>-week-<monday>` (the word `week` keeps it apart from a session's own
+  `recap-<project>-<day>`), titled "Week of 31 Aug". Written once: the pass keeps the week it wrote.
 - **When a session ends** (its end marker, or stopped or ended), the same week's page gets a new version, but only if the
   session shipped something or left a question for him.
 - **The same shape every week**: the lede, the week in numbers, Yours first, What shipped, Not checked, What's next,
