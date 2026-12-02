@@ -171,6 +171,8 @@ export const ANSWER_KEYS: readonly string[] = [
   'quiet', 'presence', 'facts', 'lateness', 'late_name', 'sells', 'fx',
   'fills', 'rings', 'queue', 'nexts', 'trends', 'done_now', 'next', 'open', 'types', 'home',
   'short_now', 'window', 'files', 'lanes', 'wholeRead', 'read_as', 'says_at', 'kpis', 'kpi_list', 'figures', 'ref_names',
+  /* WHAT EACH TASK AND QUESTION A RECAP'S BLOCK NAMES IS NOW, as this reader may see it (`kinds/recap.ts` `resolveRefs`). */
+  'resolved',
 ];
 
 /**
@@ -539,6 +541,8 @@ export const PAGE_KEYS: ReadonlySet<string> = new Set([
   'filters', 'header', 'list',
   /* A BOARD OF WIDGETS (Today first): `board: true`, and the phone's own arrangement once one is made (`board.ts`). */
   'board', 'phone',
+  /* A PAGE WRITTEN AS A DOCUMENT, a recap, a plan or a report: its kind, project, period and who wrote it (`kinds/recap.ts` `docFault`). */
+  'doc',
 ]);
 
 /** Published in `06 §1.1` and read by nothing in this build, so the repair is a deploy rather than an edit. None now. */

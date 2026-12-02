@@ -45,6 +45,7 @@ import { RUNS_ON_LISTS } from './sources/runs-on.ts';
 import { DEADLINES_GROUP } from './sources/deadlines.ts';
 import { DOING_SAID, withSaid } from './sources/sessions-working.ts';
 import { fileLists } from './kinds/gallery.ts';
+import { recapTexts } from './kinds/recap.ts';
 import { panelFault, roadmapFault, shortFault } from './kinds/words.ts';
 import { BODY_KINDS, type Shows } from './govern.ts';
 import { CARD_FOLD, CARD_FOLD_MOST } from './declare.ts';
@@ -1111,6 +1112,12 @@ export type PageDeps = {
   ) => { questions: QueueQuestion[]; open: number; matched?: number; stale?: number; hardToUndo?: number };
   /** The questions put off whose day has not come, soonest back first, and how many there are. */
   laterQuestions?: (limit: number) => { questions: QueueQuestion[]; later: number };
+  /**
+   * THE QUESTIONS A PAGE NAMES BY ID (`SG12`), open or answered, as this reader may see them: what a recap's `asks` and
+   * `next` blocks draw (`kinds/recap.ts`), so the page shows the same question Work does and an answer in either place
+   * is the one answer. A question kept from her is left out, and the page says it is not hers to see.
+   */
+  questionsNamed?: (ids: readonly string[]) => (QueueQuestion & { status: string })[];
   /** Agents' suggestions waiting on their shelf beside Needs you, oldest first, and how many there are. */
   apartQuestions?: (limit: number) => { questions: QueueQuestion[]; apart: number };
   /** The answered questions, latest first, and how many there are. */
@@ -1817,7 +1824,8 @@ export function readPage(host: PageDeps, slug: string, filter?: Readonly<Record<
   const shown = deps.reader ? heldFor(blocks, deps.reader.hold) : null;
   /* A BOARD IS LAID OUT BY ITS OWN ORDER AND SIZES (`board.ts`), never reordered by a look: what he arranged on Today is
      where it stays, and nothing moves under him (Call 19). */
-  const looked = (found.decl as { board?: unknown }).board === true ? null : lookedAt(deps, found.decl.page, shown?.blocks ?? blocks, shown, found.decl.layout !== undefined);
+  /* NOR IS A DOCUMENT (`doc:`): a recap is read in the order its author wrote it, top to bottom, never rearranged. */
+  const looked = (found.decl as { board?: unknown }).board === true || (found.decl as { doc?: unknown }).doc !== undefined ? null : lookedAt(deps, found.decl.page, shown?.blocks ?? blocks, shown, found.decl.layout !== undefined);
   /* AND THE COUNT BESIDE THE NAME: "Work 15" stood over the seven tasks of the one project picked. */
   const head = pageHead(figuresNarrowed(deps, clauses), found.decl, every, read_at, zone);
   /* AND THE HEAD SAYS HOW MANY THE WORD FOUND, across the page's lists, as this reader is shown them: "3 found". */
@@ -5611,7 +5619,8 @@ export function pathsOf(block: PageBlock, figure?: (id: string) => boolean, unfi
   const labels = Array.isArray(block.columns) ? block.columns.map((c) => (c !== null && typeof c === 'object' ? (c as { label?: unknown }).label : undefined)) : [];
   /* AND EVERY SENTENCE A NOTE'S `says:` MAY SAY, since any of them may be the body a reader sees. */
   const sentences = Array.isArray(block.says) ? block.says.map((line) => (line !== null && typeof line === 'object' ? (line as { body?: unknown }).body : undefined)) : [];
-  for (const text of [block.heading, (block as { body?: unknown }).body, block.empty, ...cells, ...notes, ...labels, ...sentences]) {
+  /* AND A RECAP'S NUMBERS, each a value, a before and a whole that may be a figure in braces (`kinds/recap.ts`). */
+  for (const text of [block.heading, (block as { body?: unknown }).body, block.empty, ...cells, ...notes, ...labels, ...sentences, ...recapTexts(block)]) {
     if (typeof text !== 'string') continue;
     /* CODE SPANS FIRST, as the renderer lifts them: a `{{…}}` in backticks is text, not a question. */
     const spanless = text.replace(/`[^`]*`/g, ' ');

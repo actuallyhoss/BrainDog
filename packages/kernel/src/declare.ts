@@ -70,6 +70,7 @@ import { headerFault } from './page-head.ts';
 import { BLOCK_KIND_MODULES, kindModule } from './kinds/index.ts';
 /* THE PAGE WORDS THE INSTALL AND THE READ REFUSE IN ONE SENTENCE: a section's host panel, a path's short view and a roadmap's columns. */
 import { panelFault, roadmapFault, shortFault } from './kinds/words.ts';
+import { docFault } from './kinds/recap.ts';
 import type { FlowDecl } from './rules.ts';
 import { alsoFault, linkFault } from './rule-link.ts';
 /* THE FORMAT, THE WINDOW AND THE TWO FIGURES THAT ARE NOT A SUM, checked here by the same functions that read them. */
@@ -1670,6 +1671,12 @@ function pageBody(decl: Declaration, installed?: Known): Refusal | null {
 
   if (typeof body.title !== 'string' || body.title.trim() === '')
     return bad('DECLARATION_INVALID', `${id} has no title, and a page is named on the screen before it is drawn.`, 'title');
+
+  /* A PAGE WRITTEN AS A DOCUMENT (`doc:`), a recap, a plan or a report, says its kind, project and period in one shape. */
+  if ((body as { doc?: unknown }).doc !== undefined) {
+    const fault = docFault((body as { doc?: unknown }).doc);
+    if (fault) return { ...fault, fix: `${id}: ${fault.fix}` };
+  }
 
   /* `for:` MAKES THE PAGE ONE PER ROW of the list it names (`pages.ts`'s `PageDecl.for`). It installed whatever it said,
      so `for: tasks` or `for: { list: tasks }` was a page with no row behind it, and the reader met a blank where the row

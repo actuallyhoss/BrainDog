@@ -17,6 +17,16 @@ export const KIND_KEYS = {
   form: ['verb', 'register', 'fields', 'submit', 'after'],
   drawn: ['code', 'height', 'acts'],
   project: ['parts'],
+  lede: [],
+  numbers: ['items'],
+  prose: ['items'],
+  asks: ['items'],
+  shipped: ['status', 'since', 'at', 'refs', 'lines', 'shots', 'shots_note', 'compare', 'chart', 'checks', 'asks', 'side'],
+  compare: ['items', 'shape', 'like'],
+  shots: ['items', 'shape', 'show'],
+  next: ['items'],
+  dates: ['items'],
+  provenance: ['read', 'unchecked', 'read_at', 'read_from', 'next_at'],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 /** Whether `kind` is one a module of its own reads (`index.ts`), never a name `Object.prototype` lends the table. */

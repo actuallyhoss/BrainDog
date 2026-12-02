@@ -38,6 +38,7 @@ import { gallery } from './gallery.ts';
 import { lanes } from './lanes.ts';
 import { link } from './link.ts';
 import { project } from './project.ts';
+import { asks, compare, dates, lede, next, numbers, provenance, prose, shipped, shots } from './recap.ts';
 
 /**
  * When a module's `validate` is asked: at install, before the page is written, or at read, for a page written under
@@ -95,6 +96,17 @@ export const BLOCK_KIND_MODULES: Record<string, KindModule> = {
   form,
   drawn,
   project,
+  /* THE KINDS A RECAP, A PLAN OR A REPORT IS WRITTEN IN (`recap.ts`). */
+  lede,
+  numbers,
+  prose,
+  asks,
+  shipped,
+  compare,
+  shots,
+  next,
+  dates,
+  provenance,
 };
 
 /** The module that reads `kind`, or `undefined` for a kind `pages.ts` reads itself. */

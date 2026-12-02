@@ -8998,6 +8998,23 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       return { questions, open: sees ? hers.length : open, matched: kept.length, stale, hardToUndo };
     },
     /*
+     * THE QUESTIONS A PAGE NAMES BY ID, open or answered, for a recap's asks (`kinds/recap.ts`): each read whole, as
+     * the open queue reads the ones it draws, and only the ones this reader is shown (`PageSees`).
+     */
+    questionsNamed: (ids) => {
+      const named = [...new Set(ids)].slice(0, 100);
+      if (named.length === 0) return [];
+      const nowMs = clock.now();
+      return sql
+        .all<Record<string, unknown>>(
+          `SELECT id, body_kind, body, status, opened_by, opened_at, drafted_by, kind, cause, ${ALIKE_SQL} AS alike, ${WAIT_SQL} AS wait FROM suggestion s WHERE id IN (SELECT value FROM json_each(?))`,
+          ...waitParams(nowMs),
+          JSON.stringify(named),
+        )
+        .filter((r) => !sees || sees.question('suggestion', String(r.id)))
+        .map((r) => ({ ...questionFrom(r), status: String(r.status ?? 'open') }));
+    },
+    /*
      * THE QUESTIONS PUT OFF, for a page's Later: still open, with a day to come back that has not come, soonest back
      * first. They leave this read on that day and join the open ones, which is the one place they are counted twice
      * nowhere: `countOpenQuestions` reads the same day the other way.

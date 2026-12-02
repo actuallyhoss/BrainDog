@@ -898,7 +898,7 @@ test('A BLOCK KIND IS ONE OF THE TWENTY, and the closure is what the security ar
    * arm and comes back as `base` — no rows, no refusal, no mark on the page. A block that draws
    * nothing and says nothing is indistinguishable from a block whose register is empty.
    */
-  const said = validateDeclaration(block({ kind: 'prose' }));
+  const said = validateDeclaration(block({ kind: 'paragraph' }));
   assert.equal(said?.code, 'KIND_UNKNOWN');
   assert.equal(said?.at, 'blocks[0]', 'a refusal names the block that was wrong (04 §5)');
   assert.ok(said?.allowed?.includes('note'), 'the refusal offers no alternative');
@@ -908,7 +908,7 @@ test('A BLOCK KIND IS ONE OF THE TWENTY, and the closure is what the security ar
      beside the copy in `declare.ts` is the drift this list has already had twice. */
   for (const kind of said?.allowed ?? []) assert.equal(refusedWith(block({ kind })), null, `${kind} is a kind this build draws and was refused`);
   assert.ok((said?.allowed?.length ?? 0) > 20, 'the refusal offers every kind, not a handful');
-  assert.match(validateDeclaration(block({ kind: 'prose' }))?.fix ?? '', /not a kind this build draws/);
+  assert.match(validateDeclaration(block({ kind: 'paragraph' }))?.fix ?? '', /not a kind this build draws/);
 
   /* A PACK'S OWN KIND IS ADMITTED WHEN ITS DECLARATION IS INSTALLED and refused KIND_UNKNOWN when it is not, rather
      than installed to draw a hole. The prefix is still what tells it from a misspelt kind. */
