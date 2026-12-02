@@ -28,7 +28,6 @@
   import { tick, untrack } from 'svelte';
   import { replaceState } from '$app/navigation';
   import { page as route } from '$app/state';
-  import type { QueueQuestion } from '@braindog/kernel';
   import { apiBase, at as inApp } from '$lib/at.ts';
   import { keep, keptAnswer } from '$lib/data/kept.ts';
   import { live } from '$lib/data/live.svelte.ts';
@@ -38,7 +37,6 @@
   import type { Shell } from '$lib/record/boot-live.ts';
   import { rowWriter } from '$lib/record/rows-write.ts';
   import type { Entry, Fields } from '$lib/record/schema.ts';
-  import { toldNeedOf } from '$lib/record/told-live.ts';
   import { rowsAsCards } from '$lib/ui/body.svelte.ts';
   import Button from '$lib/ui/Button.svelte';
   import AgentMark from '$lib/ui/AgentMark.svelte';
@@ -50,8 +48,6 @@
   import { frame } from '$lib/shell/frame.svelte.ts';
   import { closed, drew, opened } from '$lib/ui/screen.svelte.ts';
   import Segmented from '$lib/ui/Segmented.svelte';
-  import { askerOf } from '$lib/decide/card.ts';
-  import { askOfMessage, askOfQuestion, askOfTask, type AskItem } from './ask.ts';
   import AskRow from './AskRow.svelte';
   import { addDays, dayOf, daySaid, nextMonday } from './board.ts';
   import { captureOf, contextOf, freshFields, projectSaid } from './capture.ts';
@@ -59,14 +55,15 @@
   import Proj from './Proj.svelte';
   import SortSheet from './SortSheet.svelte';
   import TaskPanel from './TaskPanel.svelte';
-  import { movesOf, pastDue, rankAsks, sectionOf, sessionOf, sortWork, waitingOnOf, ownerOf, type Ask, type Fate, type Section, type WhoseContext } from './whose.ts';
-  import { projectOfHandle, readWork, taskOfQuestion, type WorkRead } from './read.ts';
+  import { movesOf, pastDue, sectionOf, sessionOf, sortWork, waitingOnOf, ownerOf, type Fate, type Section, type WhoseContext } from './whose.ts';
+  import { readWork, type WorkRead } from './read.ts';
+  import { WORK_KEPT, needsOf, type Need } from './needs.ts';
   import { chipsOf, countsOf, datesOf, laterOf, projectOfTask, shortOf, sinceSaid, sweepSaid, waitSaid, whenSaid, type Whose } from './view.ts';
   import Row, { type Later } from './Row.svelte';
 
   let { data }: { data: Shell } = $props();
 
-  const KEPT = 'whose-move';
+  const KEPT = WORK_KEPT;
   const today = dayOf(Date.now());
   const writer = rowWriter(apiBase());
   const phone = $derived(rowsAsCards());
@@ -180,54 +177,8 @@
 
   /* ── Needs you ────────────────────────────────────────────────────────── */
 
-  type Need = { key: string; id: string; item: AskItem; project: number | null };
-
-  const needs = $derived.by<Need[]>(() => {
-    if (!read || !shape || !sorted) return [];
-    const s = shape;
-    const tasks = new Map(rows.map((r) => [r.seq, r]));
-    const to = s.project?.to ?? null;
-    const asks: (Ask & { make: (held: string | null) => Need | null })[] = [];
-    for (const q of read.questions) {
-      const key = `q:${q.id}`;
-      if (answered[key]) continue;
-      const task = taskOfQuestion(q);
-      const on = task === null ? null : (tasks.get(task) ?? null);
-      const session = q.run?.id ? (ctx.sessions.find((x) => x.run === q.run?.id) ?? null) : null;
-      const project = on ? projectOfTask(on, s) : (session?.project ?? null);
-      asks.push({ key, kind: 'asked', at: q.at, run: q.run?.id ?? null, task, project, make: (held) => ({ key, id: q.id, item: askOfQuestion(q as QueueQuestion, ctx.sessions, project, held, askerOf(q).name), project }) });
-    }
-    for (const t of read.told?.needs ?? []) {
-      const key = `m:${t.id}`;
-      if (answered[key]) continue;
-      const need = toldNeedOf(t, read.told?.agents ?? {});
-      const task = t.task ? taskNoOf(t.task) : null;
-      const project = projectOfHandle(t.project, names, to);
-      asks.push({ key, kind: 'told', at: t.updated_at || t.at, run: t.taken_by, task, project, make: (held) => ({ key, id: t.id, item: askOfMessage(need, t.updated_at || t.at, project, held), project }) });
-    }
-    for (const t of sorted.needs) {
-      const key = `t:${t.seq}`;
-      if (answered[key] || ticked[t.seq] !== undefined) continue;
-      const project = projectOfTask(t, s);
-      const session = sessionOf(t, ctx.sessions);
-      asks.push({
-        key,
-        kind: 'task',
-        at: t.created,
-        run: session?.run ?? null,
-        task: t.seq,
-        project,
-        make: (held) => {
-          const item = askOfTask(t, s, held, project);
-          return item ? { key, id: `${TASKS}#${t.seq}`, item: { ...item, q: item.q.replace(/: (.*)$/u, (_, x: string) => `: ${shortOf(x, 70).short}`) }, project } : null;
-        },
-      });
-    }
-    const made = new Map(asks.map((a) => [a.key, a.make]));
-    return rankAsks(asks, tasks, s, ctx)
-      .map((a) => made.get(a.key)!(a.held.said))
-      .filter((n): n is Need => n !== null);
-  });
+  /* WORKED OUT IN ONE PLACE (`needs.ts`), so Today's first three are Work's first three. */
+  const needs = $derived.by<Need[]>(() => (read && shape && sorted ? needsOf(read, rows, sorted, ctx, (key, t) => answered[key] === true || (t !== undefined && ticked[t.seq] !== undefined)) : []));
   const needsShown = $derived(needs.filter((n) => inPick(n.project)));
   /** Questions the queue holds past the ones it sent. */
   const needsUnread = $derived(read ? Math.max(0, read.asked - read.questions.length) : 0);
@@ -235,11 +186,6 @@
   const NEEDS = 3;
   const needsDrawn = $derived(moreNeeds ? needsShown : needsShown.slice(0, NEEDS));
   const needsRest = $derived(needsShown.slice(needsDrawn.length));
-
-  const taskNoOf = (said: string): number | null => {
-    const m = /#(\d+)$/u.exec(said);
-    return m ? Number(m[1]) : null;
-  };
 
   /* ── the morning sort ─────────────────────────────────────────────────── */
 
