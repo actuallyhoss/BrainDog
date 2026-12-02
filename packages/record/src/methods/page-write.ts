@@ -27,6 +27,8 @@
 import type { Refusal, Result } from '@braindog/ports';
 import { ok } from '@braindog/ports';
 import { CUSTOM_MOST, DOC_KINDS, KIND_KEYS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, slugify, type Declaration, type RecapResolved } from '@braindog/kernel';
+/* A PLAN'S OWN KINDS (`kernel/src/kinds/plan.ts`): checked as a recap's are, and its decisions held to the live version. */
+import { PLAN_KINDS, planAgainst, planFaults } from '@braindog/kernel';
 
 import type { CallContext, PrefKey } from '../index.ts';
 import type { RecordDeps } from './index.ts';
@@ -93,7 +95,7 @@ const DOC_TAKES = ['kind', 'project', 'period'] as const;
 const STAMPED = ['by', 'written', 'made'] as const;
 
 /** The kinds a page written with this tool holds: a recap's ten, a section between parts, and the escape. */
-const PAGE_KINDS: readonly string[] = [...RECAP_KINDS, 'section', 'drawn'];
+const PAGE_KINDS: readonly string[] = [...RECAP_KINDS, ...PLAN_KINDS, 'section', 'drawn'];
 
 /** The keys every block may carry beside its kind's own. */
 const COMMON = ['kind', 'key', 'heading', 'body', 'icon'] as const;
@@ -174,6 +176,8 @@ function picturePlaces(block: Raw): { holder: Raw; at: string }[] {
     shots(block.shots, 'shots');
     pairs(block.compare, 'compare');
   }
+  /* A STAGE OF A PLAN'S ROADMAP MAY SHOW WHAT IT MAKES. */
+  if (block.kind === 'stages' && Array.isArray(block.parts)) block.parts.forEach((s, i) => isObject(s) && 'picture' in s && out.push({ holder: s, at: `parts[${i}].picture` }));
   return out;
 }
 
@@ -245,6 +249,12 @@ export function methods(deps: RecordDeps) {
   const liveAt = (slug: string): { version: number; body: Raw } | null => {
     const row = sql.one<{ version: number; body: string }>("SELECT version, body FROM declaration WHERE id = ? AND kind = 'page' AND superseded_at IS NULL AND retired = 0", `page.${slug}`);
     return row === undefined || row === null ? null : { version: row.version, body: JSON.parse(row.body) as Raw };
+  };
+
+  /** What the next version may not do to the live one's decisions (`planAgainst`), each said with its way out. */
+  const against = (slug: string, blocks: readonly Raw[]): string[] => {
+    const live = liveAt(slug);
+    return live === null || !Array.isArray(live.body.blocks) ? [] : planAgainst(live.body.blocks, blocks).map((f) => `blocks: ${f.fix}`);
   };
 
   /** Why this caller may not write over the page at an address, or `null` when it is new or theirs. */
@@ -351,6 +361,11 @@ export function methods(deps: RecordDeps) {
             if (f.at !== undefined && named.has(f.at)) continue;
             fault(`${where}.${f.at ?? ''}`.replace(/\.$/u, ''), `${where} ${k}: ${f.fix}`);
           }
+        if ((PLAN_KINDS as readonly string[]).includes(k))
+          for (const f of planFaults(block)) {
+            if (f.at !== undefined && named.has(f.at)) continue;
+            fault(`${where}.${f.at ?? ''}`.replace(/\.$/u, ''), `${where} ${k}: ${f.fix}`);
+          }
       }
 
       /* ── the page's own rules ── */
@@ -371,6 +386,7 @@ export function methods(deps: RecordDeps) {
       if (slug !== null) {
         const theirs = notTheirs(ctx, slug, run?.spoken ?? null);
         if (theirs) fault('page', theirs);
+        else for (const f of against(slug, blocks)) fault('blocks', f);
       }
 
       if (faults.length > 0) {
@@ -393,6 +409,9 @@ export function methods(deps: RecordDeps) {
           if (notTheirs(ctx, tried, run?.spoken ?? null) === null) slug = tried;
         }
         if (slug === null) return no('OUT_OF_BOUNDS', 'Fifty pages of this kind were written for this project today. Name the page with page:.', { at: 'page' });
+        /* A PAGE MADE FOR THE DAY MAY BE THIS RUN'S OWN OF THE MORNING, so its decisions are held to it too. */
+        const kept = against(slug, blocks);
+        if (kept.length > 0) return no('DECLARATION_INVALID', `${kept.length === 1 ? 'One thing is wrong' : `${kept.length} things are wrong`}, so nothing was written: ${kept.map((f, i) => `${i + 1}. ${f}`).join(' ')}`, { at: 'blocks' });
       }
       const made: Raw = {};
       if (run !== null) for (const key of ['agent', 'client', 'model'] as const) if (isText(run.fields[key], 60)) made[key] = run.fields[key];

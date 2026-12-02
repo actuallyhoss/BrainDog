@@ -81,6 +81,7 @@ import { ROUTES as ATTACHMENTS } from './attachments.ts';
 import { ROUTES as CONVERSATION } from './conversation.ts';
 import { ROUTES as PERMITS } from './permits.ts';
 import { ROUTES as PAGE_WRITE } from './page-write.ts';
+import { ROUTES as PAGE_READ } from './page-read.ts';
 /* END ROUTES */
 
 export const EXTRA_ROUTES: readonly Route[] = [
@@ -153,5 +154,6 @@ export const EXTRA_ROUTES: readonly Route[] = [
   ...CONVERSATION,
   ...PERMITS,
   ...PAGE_WRITE,
+  ...PAGE_READ,
   /* END ROUTES */
 ];

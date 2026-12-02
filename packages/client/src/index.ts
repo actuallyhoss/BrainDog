@@ -3340,6 +3340,31 @@ export function createClient(options: ClientOptions) {
     /** Write a recap, a plan or a report as typed blocks: the next version of your own page, or asked of the owner. DATA. */
     writePage: (args: { page?: string; title: string; doc: { kind: 'recap' | 'plan' | 'report'; project?: string; period?: { from: string; to: string } }; blocks: Record<string, unknown>[] }) =>
       call<AnswerOr<'writePage', { page: string; version: number; url: string; blocks: number; waits: number; proposed?: string }>>('writePage', args as unknown as Record<string, unknown>),
+    /** A plan as you stand with it: the version you last read, what changed since, your answers and every version. READ+. */
+    pagePlan: (args: { page: string }) =>
+      call<
+        AnswerOr<
+          'pagePlan',
+          {
+            page: string;
+            version: number;
+            read: number | null;
+            read_at: string | null;
+            changes: Record<string, unknown>[];
+            done: number[];
+            answers: Record<string, { word: 'agree' | 'change'; said?: string; at: string; v: number; sent?: { id: string; run: string } }>;
+            versions: { version: number; at: string; by: string | null; live: boolean; blocks: Record<string, unknown>[] }[];
+          }
+        >
+      >('pagePlan', args as Record<string, unknown>),
+    /** You read this version of a page, with the decisions answered as you read it. DATA, a person only. */
+    pageRead: (args: { page: string; version: number; done?: number[] }) => call<AnswerOr<'pageRead', { page: string; read: number }>>('pageRead', args as Record<string, unknown>),
+    /** Your answer to one decision on a plan: agree, change with your words, or undo. DATA, the owner's. */
+    planAnswer: (args: { page: string; n: number; word?: 'agree' | 'change'; said?: string; undo?: boolean }) =>
+      call<AnswerOr<'planAnswer', { page: string; n: number; answer: { word: 'agree' | 'change'; said?: string; at: string; v: number; sent?: { id: string; run: string } } | null; to: string | null }>>(
+        'planAnswer',
+        args as Record<string, unknown>,
+      ),
     /** Every recap, plan and report you can open, newest first. READ+. */
     docPages: () => call<AnswerOr<'docPages', { pages: { slug: string; title: string; kind: string; project: string | null; project_ref: string | null; by: string | null; who: string | null; version: number; written: string | null; period: { from: string; to: string } | null; lede: string | null; next_at: string | null; waits: number }[] }>>('docPages'),
     /** One automation's versions, newest first, each with its body, when and by whom it was installed. READ+. */
