@@ -61,6 +61,7 @@
   import { knownProject, projectsList, projectsPlace } from '$lib/page/known-project.ts';
   import { MORE, MORE_TITLE, consoleOf, isConsole } from '$lib/agents/console.ts';
   import { peopleHomeOf } from '$lib/folk/home.ts';
+  import { projectsHomeOf } from '$lib/home/projects-home.ts';
   import { leadsWithCash } from '$lib/money/home.ts';
 
   const slug = $derived(route.params.slug ?? '');
@@ -465,11 +466,19 @@
   $effect(() => {
     if (boardPart && AgentsBoard === null) void import('$lib/agents/Board.svelte').then((m) => (AgentsBoard = m.default));
   });
+  /* THE PROJECTS BOARD IS THE PROJECTS PAGE (the rewrite of 2 Dec, `lib/home/ProjectsBoard.svelte`): its head, its switch
+     and its rows, known by its board (`projects-home.ts`) and drawn before People is asked, whose own test would take the
+     projects list for a list of people for a beat. A page with no project in play keeps its own blocks. */
+  const projectsHome = $derived(!showSource && view.got?.from === 'live' ? projectsHomeOf(view.got.page) : null);
+  let ProjectsBoard = $state.raw<typeof import('$lib/home/ProjectsBoard.svelte').default | null>(null);
+  $effect(() => {
+    if (projectsHome && ProjectsBoard === null) void import('$lib/home/ProjectsBoard.svelte').then((m) => (ProjectsBoard = m.default));
+  });
   /* THE PEOPLE BOARD LEADS THE PEOPLE PAGE (the rewrite of 2 Dec, `lib/folk/Board.svelte`): the page known by what it
      draws (`home.ts`), given back to its own blocks when the list turns out not to say who people are. */
   const peopleHome = $derived(!showSource && view.got?.from === 'live' ? peopleHomeOf(view.got.page) : null);
   let peopleNot = $state<string | null>(null);
-  const peoplePart = $derived(peopleHome !== null && peopleNot !== `${apiBase()} ${view.slug}`);
+  const peoplePart = $derived(peopleHome !== null && projectsHome === null && peopleNot !== `${apiBase()} ${view.slug}`);
   let PeopleBoard = $state.raw<typeof import('$lib/folk/Board.svelte').default | null>(null);
   $effect(() => {
     if (peoplePart && PeopleBoard === null) void import('$lib/folk/Board.svelte').then((m) => (PeopleBoard = m.default));
@@ -520,6 +529,8 @@
   </div>
 {:else if boardPart}
   {#if AgentsBoard}<AgentsBoard home="/p/{view.slug}" title={boardTitle} />{:else}<PageHead title={boardTitle} icon="session" sentence="" />{/if}
+{:else if projectsHome}
+  {#if ProjectsBoard}<ProjectsBoard list={projectsHome.list} entries={projectsHome.entries} title={boardTitle} />{:else}<PageHead title={boardTitle} sentence="" />{/if}
 {:else if moneyPart && view.got?.from === 'live'}
   {#if MoneyBoard}<MoneyBoard home="/p/{view.slug}" title={boardTitle} got={view.got.page} onnot={() => (moneyNot = apiBase())} />{:else}<PageHead title={boardTitle} sentence="" />{/if}
 {:else if peoplePart && peopleHome}

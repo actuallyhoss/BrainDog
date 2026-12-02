@@ -1,23 +1,27 @@
 <!--
-  THE PROJECTS PAGE (`projects-board.ts` works it out, `projects-board-read.ts` reads it): drawn in the slot of the page's
-  block over every project (`key: board`, the Projects template).
+  THE PROJECTS PAGE (`projects-board.ts` works it out, `projects-board-read.ts` reads it): drawn over the page as its own
+  screen where the page is the Projects page (`projects-home.ts`), its head and all, and in the slot of the page's block
+  over every project (`key: board`) where it is not.
 
-  ONE TILE OF ROWS, BY LANE (the rewrite of 2 Dec): Earning, then Building, and the ones nothing happened to this week
-  folded under them. Each row its mark, its name over its lane, how it is doing in one word with the status that ages
-  under it ("numbers 65 days old"), what it needs (its number and how it moved, then its next step) over the last work
-  on it, its small chart, the pin and the way in (`projects-rows.ts`). In play, Parked and Finished as one switch over it.
+  ITS HEAD (the rewrite of 2 Dec): the name, how many are live, Live or All as one switch, and the red + that adds one.
+  Nothing else: Share and the page's "⋯" stay on the pages that are documents, and pinning a project is in its own menu.
+
+  ONE TILE OF ROWS, BY LANE: Earning, then Building, and the ones nothing happened to this week folded under them. Each
+  row its mark, its name over its lane, how it is doing in one word with how old its numbers are under it where they
+  stopped, ONE short line of where it is (`projects-rows.ts` `lineOf`), its small chart or one short figure, and the way
+  in. All adds the parked and the finished under them, each by its lane.
 
   NO HEADLINE ON THE PAGE: a screen reader still has it as its first line.
 
-  PIN TO SIDEBAR IS ON EVERY PROJECT, never a hover: this page is the way into the sidebar (3 Nov), and pinned reads
-  filled. EACH PROJECT WEARS ITS MARK, and for a reader who may change the projects the mark is the picture changer's
-  button (4 Nov).
+  EACH PROJECT WEARS ITS MARK, and for a reader who may change the projects the mark is the picture changer's button
+  (4 Nov). Its verbs, pinning among them, are at the pointer: a right-click or a held thumb on the row.
 
   While the reads are out the page holds its place, so what stands under it does not jump (`BlockSlot.svelte`).
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
   import { flip } from 'svelte/animate';
+  import { MediaQuery } from 'svelte/reactivity';
   import { page } from '$app/state';
   import type { PictureTarget } from '$lib/picture/picture.ts';
   import { may } from '$lib/record/may.ts';
@@ -25,30 +29,36 @@
   import { arrive, depart, springy } from '$lib/motion/index.ts';
   import { apiBase, at } from '$lib/at.ts';
   import { live } from '$lib/data/live.svelte.ts';
-  import { workingNow } from './waits.svelte.ts';
-  import AgentFace from '$lib/ui/AgentFace.svelte';
   import ItemMenu from '$lib/ui/ItemMenu.svelte';
   import { ownMenu } from '$lib/ui/context-menu.ts';
   import Icon from '$lib/ui/Icon.svelte';
-  import { navPrefs } from '$lib/nav-prefs.svelte.ts';
-  import { isPinnedAt, pinWords, togglePin } from '$lib/shell/pin-project.ts';
+  import PageHead from '$lib/ui/PageHead.svelte';
   import ProjectWell from '$lib/ui/ProjectWell.svelte';
-  import Segmented from '$lib/ui/Segmented.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
-  import { inIosApp } from '$lib/shell.ts';
   import { slotStyle } from './project-cards.ts';
   import { trailOf, type Board, type BoardRow, type Parked } from './projects-board.ts';
-  import { ageOf, healthOf, whyOf, workLine } from './projects-rows.ts';
+  import { ageOf, healthOf, lineOf, rightOf } from './projects-rows.ts';
   import { readBoard } from './projects-board-read.ts';
   import { renames } from '$lib/things/rename.ts';
 
-  let { list, entries }: { list: string; entries: readonly { seq?: unknown; id?: unknown; fields?: Record<string, unknown> }[] } = $props();
+  let {
+    list,
+    entries,
+    title,
+  }: {
+    list: string;
+    entries: readonly { seq?: unknown; id?: unknown; fields?: Record<string, unknown> }[];
+    /** The page's name, where the board is the page and draws its own head. */
+    title?: string | undefined;
+  } = $props();
 
   const words = {
-    inPlay: 'In play',
     views: 'Which projects',
-    noNext: 'No next step',
-    foot: 'Health is worked out from each project’s numbers, tasks and sessions, then checked against its written status.',
+    live: 'Live',
+    all: (n: number) => `All ${n.toLocaleString('en-GB')}`,
+    liveWord: 'live',
+    add: 'New project',
+    foot: 'Health is worked out from each project’s numbers, tasks and runs, then checked against its written status.',
   } as const;
 
   let board = $state.raw<Board | null>(null);
@@ -68,61 +78,59 @@
     });
   });
 
-  const W = 88;
-  const H = 28;
+  /* THE SMALL CHART: 120 by 24, as the mockup's row draws it. */
+  const W = 120;
+  const H = 24;
   const trail = (r: BoardRow) => (r.number.kind === 'kpi' ? trailOf(r.number.points, W, H) : null);
   const inPlay = $derived(board ? board.groups.reduce((n, g) => n + g.rows.length, 0) : 0);
+  /* LIVE IS WHAT THE PAGE OPENS ON: in play, less the quiet ones folded under them. */
+  const liveCount = $derived(board ? board.groups.reduce((n, g) => n + (g.id === 'quiet' ? 0 : g.rows.length), 0) : 0);
+  const shelved = $derived(board ? board.parked.length + board.closed.length : 0);
 
-  /* WHICH PROJECTS: in play, and the parked and finished a press away. A record with none in play opens on what it has. */
-  type View = 'play' | 'parked' | 'finished';
-  let picked = $state<View | null>(null);
-  const views = $derived.by((): { id: View; label: string; n: number }[] => {
-    const b = board;
-    if (!b) return [];
-    return [
-      { id: 'play' as const, label: words.inPlay, n: inPlay },
-      { id: 'parked' as const, label: b.said.parked, n: b.parked.length },
-      { id: 'finished' as const, label: b.said.finished, n: b.closed.length },
-    ].filter((v) => v.n > 0);
-  });
-  const view = $derived(picked !== null && views.some((v) => v.id === picked) ? picked : (views[0]?.id ?? 'play'));
+  /* LIVE, OR ALL OF THEM: the parked and the finished under the ones in play. A record with none in play opens on all. */
+  let picked = $state<'live' | 'all' | null>(null);
+  const view = $derived(picked ?? (inPlay === 0 ? 'all' : 'live'));
 
-  /* THE WAY INTO THE SIDEBAR, SAID WHILE NOTHING IS PINNED, beside the switch. */
-  /* NOT IN THE APP: it has no sidebar to pin to. */
-  const showHint = $derived(!inIosApp && navPrefs.pins.length === 0 && views.length > 0);
+  /* ON A PHONE THE HEAD IS THE NAME AND HOW MANY ARE LIVE, as the mockup draws it: the switch and the + stand under the list. */
+  const phone = new MediaQuery('(width < 640px)', false);
+  /* A POINTER THAT HOVERS: under a thumb every mark would wear the changer's badge, so the rows leave it to the project's own page. */
+  const fine = new MediaQuery('(hover: hover) and (pointer: fine)', true);
 
   /* THE MARK CHANGES THE PICTURE WHERE THE READER MAY WRITE THE PROJECTS (`PictureChange`): each card's own row, by its key. */
   const writes = $derived(may(page.data as unknown as Shell, 'write', list));
+  const adds = $derived(may(page.data as unknown as Shell, 'append', list));
   const changeOf = (key: string, name: string, mark: string, hue: number | null, picture: string | null): PictureTarget | null => {
     const m = /^(.+)#(\d+)$/u.exec(key);
-    return writes && m ? { register: m[1]!, seq: Number(m[2]), name, round: false, picture, mark, hue } : null;
+    return writes && fine.current && m ? { register: m[1]!, seq: Number(m[2]), name, round: false, picture, mark, hue } : null;
   };
-
-  /* WHO IS AT WORK ON IT NOW, by the project's name, as the sidebar's dot says it. */
-  const busy = $derived(new Set(workingNow().map((w) => w.project).filter((p): p is string => typeof p === 'string')));
+  const switched = $derived(board !== null && shelved > 0 && inPlay > 0);
 
   /* A PROJECT'S VERBS AT THE POINTER: a right-click or a held thumb on it, or `⇧F10` (`ownMenu`). */
-  let menuRow = $state<BoardRow | null>(null);
+  let menuRow = $state<{ name: string; href: string } | null>(null);
   let point = $state<{ x: number; y: number; height: number } | null>(null);
 </script>
 
-{#snippet pinButton(href: string, name: string, key?: string)}
-  {@const on = isPinnedAt(href, key)}
-  <button type="button" class="pin tap" aria-pressed={on} aria-label={on ? pinWords.unpinName(name) : pinWords.pinName(name)} title={on ? pinWords.unpin : pinWords.pin} onclick={() => void togglePin(href, name, key)}>
-    <Icon name="pin" size="s" />
-  </button>
+<!-- THE HEAD'S OWN CONTROLS: Live or All, then the red + where the reader may add a project. -->
+{#snippet controls()}
+  {#if switched}
+    <div class="mseg" role="group" aria-label={words.views}>
+      <button type="button" class="tap" aria-pressed={view === 'live'} onclick={() => (picked = 'live')}>{words.live}</button>
+      <button type="button" class="tap" aria-pressed={view === 'all'} onclick={() => (picked = 'all')}>{words.all(inPlay + shelved)}</button>
+    </div>
+  {/if}
+  {#if adds}<a class="gcirc tap" href={at(`/r/${list}?new=1`)} aria-label={words.add} title={words.add}><Icon name="plus" /></a>{/if}
 {/snippet}
 
 <!--
-  ONE PROJECT, ONE ROW (the rewrite of 2 Dec): its mark, its name over its lane, how it is doing in a word with the status
-  that ages under it, what it needs (its number and how it moved, then its next step) over the last work on it, its small
-  chart, the pin and the way in. The name is the link and its press covers the row; the mark and the pin stand over it.
+  ONE PROJECT, ONE ROW: its mark, its name over its lane, how it is doing in a word with how old its numbers are under it,
+  its one line, its chart or its figure, and the way in. The name is the link and its press covers the row; the mark
+  stands over it.
 -->
 {#snippet prow(r: BoardRow)}
   {@const h = healthOf(r)}
   {@const age = ageOf(r)}
   {@const s = trail(r)}
-  {@const work = workLine(r)}
+  {@const right = s ? null : rightOf(r)}
   <ProjectWell mark={r.mark} name={r.name} hue={r.hue} picture={r.picture} row={r.key} change={changeOf(r.key, r.name, r.mark, r.hue, r.picture)} />
   <span class="p-id">
     <a class="p-name own-dir" href={at(r.href)} {@attach renames(r.href)}>{r.name}</a>
@@ -130,82 +138,80 @@
   </span>
   <span class="p-health">
     <span class="hw" data-tone={h.tone}><i aria-hidden="true"></i>{h.word}</span>
-    {#if age}<span class="age" data-tone={age.tone}>{age.said}</span>{/if}
+    {#if age}<span class="age">{age.said}</span>{/if}
   </span>
-  <span class="p-why">
-    <span class="why own-dir">{whyOf(r) || words.noNext}</span>
-    {#if work}<span class="rs p-work">{#if r.work.agent}<AgentFace agent={r.work.agent} run="" live={busy.has(r.name) ? 'working' : 'stopped'} size="xs" />{/if}{work}</span>{/if}
-  </span>
+  <span class="why own-dir">{lineOf(r)}</span>
   <span class="p-mini">
-    {#if s}<svg class="trail" data-stale={r.number.kind === 'kpi' && r.number.stale ? '' : undefined} viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true"><path d={s.area} class="sp-area" /><path d={s.line} class="sp-line" /></svg>{:else if r.number.kind === 'kpi'}<span class="rs num">{r.number.figure}</span>{/if}
+    {#if s}<svg class="trail" data-stale={r.number.kind === 'kpi' && r.number.stale ? '' : undefined} viewBox="0 0 {W} {H}" preserveAspectRatio="none" aria-hidden="true"
+        ><path d={s.area} class="sp-area" /><path d={s.line} class="sp-line" /><circle cx={s.end[0]} cy={s.end[1]} r="3" class="sp-end" /></svg
+      >{:else if right}<span class="rs num">{right}</span>{/if}
   </span>
-  <span class="p-end">{@render pinButton(r.href, r.name, r.key)}<span class="chev" aria-hidden="true"><Icon name="chevron" size="s" /></span></span>
+  <span class="chev" aria-hidden="true"><Icon name="chevron" size="s" /></span>
 {/snippet}
 
+<!-- A PARKED OR FINISHED PROJECT UNDER ALL: its mark, its name over its lane, and what of it still falls due. -->
 {#snippet shelfRow(p: Parked)}
   <ProjectWell mark={p.mark} name={p.name} hue={p.hue} picture={p.picture} row={p.key} change={changeOf(p.key, p.name, p.mark, p.hue, p.picture)} />
   <span class="p-id">
     <a class="p-name own-dir" href={at(p.href)} {@attach renames(p.href)}>{p.name}</a>
-    {#if p.due}<span class="rs" data-warn="">{p.due}</span>{/if}
+    {#if p.laneWord}<span class="rs">{p.laneWord}</span>{/if}
   </span>
-  <span class="p-end">{@render pinButton(p.href, p.name)}<span class="chev" aria-hidden="true"><Icon name="chevron" size="s" /></span></span>
+  <span class="p-health"></span>
+  <span class="why own-dir" data-warn={p.due ? '' : undefined}>{p.due ?? ''}</span>
+  <span class="p-mini"></span>
+  <span class="chev" aria-hidden="true"><Icon name="chevron" size="s" /></span>
 {/snippet}
+
+{#if title !== undefined}
+  <PageHead {title} sentence="" count={board && liveCount > 0 ? liveCount : undefined} countOf={() => words.liveWord} actions={board && !phone.current ? controls : undefined} />
+{/if}
 
 {#if board}
   {@const b = board}
-  <div class="projects-board">
+  <div class="projects-board" data-page={title !== undefined ? '' : undefined}>
     <h2 class="sr-only own-dir">{b.headline}</h2>
-
-    {#if views.length > 1 || showHint}
-      <div class="b-bar">
-        {#if views.length > 1}
-          <Segmented role="group" aria-label={words.views}>
-            {#each views as v (v.id)}
-              <button type="button" class="segment" data-on={view === v.id ? '' : undefined} aria-pressed={view === v.id} onclick={() => (picked = v.id)}>{v.label} <span class="num seg-n">{v.n}</span></button>
-            {/each}
-          </Segmented>
-        {/if}
-        {#if showHint}<p class="b-pinhint rs"><Icon name="pin" size="s" />{pinWords.hint}</p>{/if}
-      </div>
-    {/if}
+    {#if title === undefined && switched}<div class="b-bar">{@render controls()}</div>{/if}
 
     <section class="tile b-main" aria-label={words.views}>
-      {#if view === 'play'}
-        {#each b.groups as g (g.id)}
-          {#if g.id === 'quiet'}
-            <!-- THE QUIET ONES FOLDED, a press away: nothing happened to them this week, so they say least. -->
-            <details class="b-quiet">
-              <summary class="b-sec-head grp"><Icon name="chevron" size="s" />Others still marked {g.name.replace(/, quiet$/u, '')}, {g.rows.length}</summary>
-              <ul class="prows">
-                {#each g.rows as r (r.key)}
-                  <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)}>{@render prow(r)}</li>
-                {/each}
-              </ul>
-            </details>
-          {:else}
-            <h3 class="b-sec-head grp"><Icon name={g.id === 'earning' ? 'money' : 'activity'} size="s" />{g.name}</h3>
+      {#each b.groups as g (g.id)}
+        {#if g.id === 'quiet'}
+          <!-- THE QUIET ONES FOLDED, a press away: nothing happened to them this week, so they say least. -->
+          <details class="b-quiet" open={view === 'all' ? true : undefined}>
+            <summary class="b-sec-head grp tap"><Icon name="chevron" size="s" />Others still marked {g.name.replace(/, quiet$/u, '')}, {g.rows.length}</summary>
             <ul class="prows">
               {#each g.rows as r (r.key)}
-                <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)} in:arrive out:depart animate:flip={springy()}>{@render prow(r)}</li>
+                <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)}>{@render prow(r)}</li>
+              {/each}
+            </ul>
+          </details>
+        {:else}
+          <h3 class="b-sec-head grp"><Icon name={g.id === 'earning' ? 'badge-dollar-sign' : 'activity'} size="s" />{g.name}</h3>
+          <ul class="prows">
+            {#each g.rows as r (r.key)}
+              <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)} in:arrive out:depart animate:flip={springy()}>{@render prow(r)}</li>
+            {/each}
+          </ul>
+        {/if}
+      {/each}
+      {#if view === 'all'}
+        {#each [{ id: 'parked', name: b.said.parked, rows: b.parked, icon: 'archive' as const }, { id: 'closed', name: b.said.finished, rows: b.closed, icon: 'check' as const }] as shelf (shelf.id)}
+          {#if shelf.rows.length > 0}
+            <h3 class="b-sec-head grp"><Icon name={shelf.icon} size="s" />{shelf.name}</h3>
+            <ul class="prows">
+              {#each shelf.rows as p (p.href)}
+                <li class="prow shelf" style={slotStyle(p.hue)} {@attach ownMenu((pt) => ((menuRow = p), (point = pt)), p.href)} in:arrive>{@render shelfRow(p)}</li>
               {/each}
             </ul>
           {/if}
         {/each}
-      {:else}
-        <!-- WITH NOTHING ELSE TO SWITCH TO THE SWITCH IS NOT DRAWN, so the list says what it is itself. -->
-        {#if views.length === 1}<h3 class="b-sec-head grp">{views[0]!.label}</h3>{/if}
-        <ul class="prows">
-          {#each view === 'parked' ? b.parked : b.closed as p (p.href)}
-            <li class="prow shelf" style={slotStyle(p.hue)} in:arrive out:depart animate:flip={springy()}>{@render shelfRow(p)}</li>
-          {/each}
-        </ul>
       {/if}
     </section>
-    {#if view === 'play'}<p class="b-foot rs"><Icon name="activity" size="s" />{words.foot}</p>{/if}
+    {#if title !== undefined && phone.current && (switched || adds)}<div class="b-bar" data-under>{@render controls()}</div>{/if}
+    {#if inPlay > 0}<p class="b-foot rs"><Icon name="activity" size="s" />{words.foot}</p>{/if}
   </div>
 {:else if !failed}
   <!-- `data-board-reading`: what stands under the board on the page waits unseen until it lands (`BlockSlot.svelte`). -->
-  <div class="b-reading" data-board-reading><Waiting rows={4} /></div>
+  <div class="b-reading" data-board-reading data-page={title !== undefined ? '' : undefined}><Waiting rows={6} /></div>
 {/if}
 
 <ItemMenu label={menuRow?.name ?? ''} bind:at={point} href={menuRow?.href} />
@@ -222,6 +228,15 @@
     min-inline-size: 0;
   }
 
+  /* DRAWN AS THE PAGE, IT KEEPS THE PAGE'S GUTTER AND FOOT, as a page's blocks do (`PageBody`). */
+  [data-page] {
+    padding: var(--page-head-gap) var(--gutter) var(--page-bottom);
+  }
+
+  .b-reading[data-page] {
+    display: block;
+  }
+
   .sr-only {
     position: absolute;
     inline-size: 1px;
@@ -231,26 +246,57 @@
     white-space: nowrap;
   }
 
-  /* ── the line of controls ── */
+  /* ── the head's controls ── */
   .b-bar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-2) var(--sp-3);
-    min-inline-size: 0;
+    justify-content: flex-end;
+    gap: 6px;
   }
 
-  .seg-n {
-    margin-inline-start: 2px;
-    color: var(--ink-3);
-    font-weight: var(--fw-regular);
+  .b-bar[data-under] {
+    justify-content: space-between;
   }
 
-  .b-pinhint {
+  .mseg {
     display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    margin: 0;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--r-pill);
+    background: var(--soft-fill);
+  }
+
+  .mseg button {
+    flex: none;
+    block-size: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--ink-2);
+    font: var(--fw-medium) var(--fs-meta) / 1 var(--font-ui);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .mseg button[aria-pressed='true'] {
+    background: var(--tile);
+    color: var(--ink);
+    font-weight: var(--fw-semi);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .gcirc {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: 50%;
+    background: var(--red-fill);
+    color: var(--on-red);
+    box-shadow: var(--shadow-raised);
+    text-decoration: none;
   }
 
   /* ── the one tile ── */
@@ -308,13 +354,13 @@
     list-style: none;
   }
 
-  /* A ROW: 28 for the mark, the name over its lane, the word, what it needs, its chart, and the way in. On a phone the
-     chart and the way in go, and what it needs takes the row's width under the name. */
+  /* A ROW: 28 for the mark, the name over its lane, the word and its one line under them. From 640px the line stands
+     beside the word, then the chart and the way in, as one row. */
   .prow {
     position: relative;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 4px 12px;
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    gap: 12px;
     align-items: center;
     padding: 10px;
     border-radius: 12px;
@@ -323,6 +369,19 @@
   .prow > :global(:first-child) {
     position: relative;
     z-index: var(--z-raise);
+  }
+
+  /* THE MARK AT 28, the row's own size (the mockup's), where the well is a card's 40. */
+  .prow :global(.well[data-size='card']) {
+    inline-size: 28px;
+    block-size: 28px;
+    border-radius: 8px;
+    font-size: var(--fs-meta);
+  }
+
+  .prow :global(.well[data-size='card'] .icon[data-size]) {
+    inline-size: 16px;
+    block-size: 16px;
   }
 
   .p-id {
@@ -341,8 +400,8 @@
     white-space: nowrap;
   }
 
-  /* THE NAME'S PRESS COVERS THE ROW. */
-  .p-name::after {
+  /* THE NAME'S PRESS COVERS THE ROW, which is its target under a thumb too (`.tap`'s box is a `::before` as well). */
+  .p-name::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -355,14 +414,10 @@
     line-height: 1.4;
   }
 
-  .rs[data-warn] {
-    color: var(--warn);
-  }
-
   .p-health {
     display: grid;
     justify-items: end;
-    gap: 2px;
+    gap: 1px;
     min-inline-size: 0;
   }
 
@@ -401,31 +456,20 @@
     color: var(--info);
   }
 
+  /* HOW OLD ITS NUMBERS ARE, under the word, in the word's own tone. */
   .age {
-    color: var(--ink-3);
+    color: var(--warn);
     font-size: var(--fs-cap);
     line-height: 1.35;
     white-space: nowrap;
   }
 
-  .age[data-tone='late'] {
-    color: var(--red);
-  }
-
-  .age[data-tone='warn'] {
-    color: var(--warn);
-  }
-
-  .p-why {
-    display: grid;
-    grid-column: 2 / -1;
-    gap: 2px;
-    min-inline-size: 0;
-  }
-
-  /* TWO LINES AT MOST: the row says what it needs, the page says the rest. */
+  /* THE ONE LINE: under the name on a phone, the row's width; beside the word from 640px. Two lines at most where the
+     column is narrow, as the mockup's first row wraps. */
   .why {
     display: -webkit-box;
+    grid-column: 2 / -1;
+    margin-block-start: -6px;
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -435,14 +479,16 @@
     line-height: 1.45;
   }
 
-  .p-work {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  .why:empty {
+    display: none;
+  }
+
+  .why[data-warn] {
+    color: var(--warn);
   }
 
   .p-mini,
-  .p-end {
+  .chev {
     display: none;
   }
 
@@ -466,6 +512,10 @@
     fill: color-mix(in srgb, var(--info) 12%, transparent);
   }
 
+  .sp-end {
+    fill: var(--info);
+  }
+
   .trail[data-stale] .sp-line {
     stroke: var(--ink-3);
   }
@@ -474,8 +524,11 @@
     fill: color-mix(in srgb, var(--ink-3) 12%, transparent);
   }
 
+  .trail[data-stale] .sp-end {
+    fill: var(--ink-3);
+  }
+
   .chev {
-    display: inline-flex;
     color: var(--ink-3);
   }
 
@@ -486,71 +539,43 @@
     margin: 0;
   }
 
-  /* ── the pin ── */
-  .pin {
-    position: relative;
-    z-index: var(--z-raise);
-    display: inline-grid;
-    flex: none;
-    place-items: center;
-    inline-size: 28px;
-    block-size: 28px;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    color: var(--ink-3);
-    cursor: pointer;
-  }
-
-  .pin[aria-pressed='true'] {
-    color: var(--ink);
-  }
-
-  .pin[aria-pressed='true'] :global(svg) {
-    fill: currentColor;
-  }
-
   @media (hover: hover) and (pointer: fine) {
     .prow:hover {
       background: var(--row-wash);
     }
 
-    .pin:hover {
-      background: var(--soft-fill);
-      color: var(--ink);
+    .gcirc:hover {
+      background: var(--red-fill-hover);
     }
   }
 
   @container projects (min-width: 640px) {
     .prow {
-      grid-template-columns: 36px minmax(0, 190px) 120px minmax(0, 1fr) 120px auto;
-      gap: 12px;
-    }
-
-    .prow.shelf {
-      grid-template-columns: 36px minmax(0, 1fr) auto;
+      grid-template-columns: 28px minmax(0, 190px) 110px minmax(0, 1fr) 120px 16px;
     }
 
     .p-health {
       justify-items: start;
     }
 
-    .p-why {
+    .why {
       grid-column: auto;
+      margin-block-start: 0;
+    }
+
+    /* AN EMPTY LINE STILL HOLDS ITS COLUMN, so the way in stays at the row's end. */
+    .why:empty {
+      display: block;
     }
 
     .p-mini,
-    .p-end {
+    .chev {
       display: flex;
       align-items: center;
     }
 
     .p-mini {
       justify-content: flex-end;
-    }
-
-    .p-end {
-      gap: 2px;
     }
   }
 </style>

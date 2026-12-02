@@ -25,6 +25,9 @@
  * "Others still marked Building", with how each is doing in a word on its row (`projects-rows.ts`). The month's earning
  * tile went with the side column, so what earns is held as the Earning group naming both earning projects.
  *
+ * AND ON 3 DEC: the switch is Live or All, as the head of the rewrite has it, and the parked are a group of their own under
+ * All. So the walk presses All, and the parked project must come into sight under a "Parked" heading, not merely somewhere.
+ *
  * TWO HALVES, as `row-drawer.walk.mjs` has. `judge` is a pure function of what was read, so each promise taken away is
  * red in the words of what was missing; the drive below it only presses and reads.
  *
@@ -52,8 +55,9 @@ export const WIDTHS = budget('a11y').widths;
 export const EARNING = 'Earning';
 /** The groups a project in play can stand in (`boardOf`'s lanes); the name opens the heading's words. */
 export const SECTIONS = ['Earning', 'Building', 'Others still marked'];
-/** The switch's name and its second word. */
+/** The switch's name, its second word ("All 7"), and the heading the parked stand under once it is pressed. */
 export const VIEWS = 'Which projects';
+export const ALL = 'All';
 export const PARKED = 'Parked';
 export const TOOLS = 'Tools and servers';
 
@@ -95,7 +99,7 @@ export function judge(seen) {
     for (const h of seen.groups) if (!SECTIONS.some((g) => h.startsWith(g))) say(`Projects draws a section it has no name for: "${h}".`);
     for (const p of PROJECTS.filter((x) => x.lane !== 'parked')) if (seen.listed?.[p.name] !== true) say(`no section of the projects in play names ${p.name}.`);
   }
-  if (seen.parked !== true) say(`Projects does not keep ${PROJECTS.find((x) => x.lane === 'parked').name} out of play and a press away under ${PARKED}.`);
+  if (seen.parked !== true) say(`Projects does not keep ${PROJECTS.find((x) => x.lane === 'parked').name} out of play and a press on ${ALL} away, under ${PARKED}.`);
   if (seen.first?.tools !== true) say(`${FIRST}'s page draws no "${TOOLS}" though ${OWN_TOOL} is its own.`);
   else if (seen.first?.own !== true) say(`${FIRST}'s "${TOOLS}" does not name ${OWN_TOOL} (drawn "${OWN_TOOL_SAID}"), its own tool.`);
   if (seen.second?.tools !== false) say(`${SECOND}'s page draws "${TOOLS}" though no tool is its own: it lists what applies everywhere as its own.`);
@@ -167,9 +171,11 @@ async function readProjects(page, seen, timeout) {
   /* PARKED IS NOT IN PLAY, so it is read only after the press: in sight before it is a project in the wrong place. */
   seen.parked = false;
   if (seen.listed[parked] === true) return;
-  const press = page.getByRole('group', { name: VIEWS }).getByRole('button', { name: new RegExp(`^${PARKED}`, 'u') });
+  const press = page.getByRole('group', { name: VIEWS }).getByRole('button', { name: new RegExp(`^${ALL}\\b`, 'u') });
   await press.click({ timeout }).catch(() => {});
-  seen.parked = await main.getByText(parked, { exact: true }).first().waitFor({ state: 'visible', timeout }).then(() => true, () => false);
+  const shown = await main.getByText(parked, { exact: true }).first().waitFor({ state: 'visible', timeout }).then(() => true, () => false);
+  /* AND UNDER ITS OWN HEADING: the parked project in sight among the ones in play would pass the look above. */
+  seen.parked = shown && (await heads.allTextContents()).some((t) => t.trim() === PARKED);
 }
 
 /** A project's page at one width: whether Tools and servers is drawn, and whether it names the project's own tool. */
