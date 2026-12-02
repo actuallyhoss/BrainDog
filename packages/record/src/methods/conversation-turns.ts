@@ -25,7 +25,7 @@ export type Relay = {
   id: string;
   from: Who;
   to: Who | null;
-  kind: 'handover' | 'message' | 'read';
+  kind: 'handover' | 'told' | 'read';
   at: string;
   text: string;
   delivered: string | null;
@@ -57,7 +57,7 @@ export type Card =
   | { kind: 'deploy'; what: string; at: string; ok: boolean }
   | { kind: 'page'; slug: string | null; title: string; type: string | null; version: number | null; at: string }
   | { kind: 'draft'; where: string; to: string | null; at: string }
-  | { kind: 'question'; id: string | null; q: string; at: string }
+  | { kind: 'asks'; id: string | null; q: string; at: string }
   | { kind: 'relay'; relay: Relay; at: string };
 export type Marker = { kind: 'compact' | 'handover' | 'gap' | 'model' | 'error' | 'end'; at: string; text: string };
 export type Group = { key: StepGroup; label: string; count: number; failed: number; items: string[]; more: number };
@@ -72,13 +72,16 @@ export type Turn = {
   cards: Card[];
   markers: Marker[];
 };
+/** A task the session is on, as its sheet names it. */
+export type SheetTask = { id: string; title: string | null; state: string | null };
+
 export type Sheet = {
   now: string;
   waits: string | null;
   plan: { text: string; done: boolean }[];
   changed: string[];
   pages: { slug: string | null; title: string; kind: string | null; version: number | null }[];
-  tasks: { id: string; title: string | null; state: string | null }[];
+  tasks: SheetTask[];
   builders: { name: string; steps: number; mins: number; state: Builder['state'] }[];
   relay: Relay[];
   size: { tokens: number | null; compactions: number };
@@ -133,8 +136,8 @@ function cardOf(body: Record<string, Json>, at: string, ok: boolean): Card | nul
       return { kind: 'page', slug: str(card, 'slug'), title: str(card, 'title') ?? 'A page', type: str(card, 'type'), version: num(card, 'version'), at };
     case 'draft':
       return { kind: 'draft', where: str(card, 'where') ?? 'A draft', to: str(card, 'to'), at };
-    case 'question':
-      return { kind: 'question', id: str(card, 'id'), q: str(card, 'q') ?? 'A question', at };
+    case 'asks':
+      return { kind: 'asks', id: str(card, 'id'), q: str(card, 'q') ?? 'A question', at };
     default:
       return null;
   }
@@ -260,7 +263,7 @@ export function turnsOf(lines: readonly KeptLine[], relays: readonly Relay[] = [
       }
       case 'doing': {
         const q = str(b, 'q');
-        if (q !== null) here(l.at).cards.push({ kind: 'question', id: null, q, at: l.at });
+        if (q !== null) here(l.at).cards.push({ kind: 'asks', id: null, q, at: l.at });
         break;
       }
       case 'answer': {
@@ -483,7 +486,7 @@ export function sessionOf(facts: RunFacts, lines: readonly KeptLine[], turns: re
             : 'Left something to check.';
   } else {
     state = 'ready';
-    word = page ? `${page.type ? page.type[0]!.toUpperCase() + page.type.slice(1) : 'Page'} ready` : 'Answered';
+    word = page ? `${page.type ? page.type[0]!.toUpperCase() + page.type.slice(1) : 'Page'} ready` : 'Ready';
     now = last?.answer ? firstLine(last.answer.text) : 'Waiting for you.';
   }
   return {
@@ -512,7 +515,7 @@ export const STATE_ORDER: Readonly<Record<SessionState, number>> = { needs_you: 
 /* ── the sheet and the lane ──────────────────────────────────────────────── */
 
 /** The sheet beside a conversation: what it is doing, waits on, plans, changed, made and holds, and its size. */
-export function sheetOf(session: Session, lines: readonly KeptLine[], turns: readonly Turn[], relays: readonly Relay[], tasks: Sheet['tasks']): Sheet {
+export function sheetOf(session: Session, lines: readonly KeptLine[], turns: readonly Turn[], relays: readonly Relay[], tasks: SheetTask[]): Sheet {
   let plan: { id: string | null; text: string; done: boolean }[] = [];
   const changed: string[] = [];
   for (const l of lines) {

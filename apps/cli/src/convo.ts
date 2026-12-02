@@ -125,6 +125,9 @@ export function commandWords(command: string): string {
 }
 
 /** A deploy, said as one: a command that ships somewhere rather than one that builds or tests. */
+/** Claude Code's tool that asks him a question and waits, by its name's start (`SAY_BEFORE` in install.ts matches it so). */
+const ASKS_YOU = /^AskUser/u;
+
 const DEPLOY =
   /\b(?:wrangler\s+(?:pages\s+)?deploy|vercel(?:\s+deploy|\s+--prod)|netlify\s+deploy|fly(?:ctl)?\s+deploy|firebase\s+deploy|gcloud\s+(?:app|run)\s+deploy|eas\s+(?:update|submit)|(?:npm|pnpm|yarn|bun)\s+publish|cdk\s+deploy|(?:serverless|sls)\s+deploy|kubectl\s+apply|helm\s+(?:upgrade|install)|docker\s+push|terraform\s+apply|pulumi\s+up|railway\s+up|(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+deploy\S*|gh\s+workflow\s+run\s+\S*deploy)/iu;
 
@@ -154,6 +157,7 @@ function versionIn(response: unknown): number | undefined {
 export function stepOf(tool: string, input: Obj, response: unknown, cwd: string): Step {
   const file = text(input.file_path) ?? text(input.notebook_path) ?? text(input.path);
   const where = file === null ? undefined : pathSaid(file, cwd);
+  if (ASKS_YOU.test(tool)) return { g: 'msg', label: 'Asked you' };
   switch (tool) {
     case 'Read':
       return { g: 'read', label: `Read ${file === null ? 'a file' : baseOf(file)}`, ...(where ? { file: where } : {}), ...(file && PICTURE.test(file) ? { card: { kind: 'shot', caption: baseOf(file) } } : {}) };
@@ -207,8 +211,6 @@ export function stepOf(tool: string, input: Obj, response: unknown, cwd: string)
     }
     case 'TodoWrite':
       return { g: 'other', label: 'Updated the plan' };
-    case 'AskUserQuestion':
-      return { g: 'msg', label: 'Asked you' };
     case 'ExitPlanMode':
       return { g: 'msg', label: 'Showed you the plan' };
     case 'Skill':
@@ -233,7 +235,7 @@ export function stepOf(tool: string, input: Obj, response: unknown, cwd: string)
       };
     }
     if (lname === 'handoff' || lname === 'log') return { g: 'rep', label: lname === 'handoff' ? 'Left a handoff' : 'Logged progress' };
-    if (lname === 'propose' && text(input.question) !== null) return { g: 'record', label: 'Asked a question', card: { kind: 'question', q: said(input.question, 300) } };
+    if (lname === 'propose' && text(input.question) !== null) return { g: 'record', label: 'Asked a question', card: { kind: 'asks', q: said(input.question, 300) } };
     return { g: 'record', label: `Record: ${lname}` };
   }
   if (server.includes('slack')) {
@@ -285,7 +287,7 @@ export function linesOf(event: Obj): Obj[] {
       return [{ k: 'ask', text: t, ...(pics > 0 ? { pics } : {}), ...(cut ? { cut } : {}), ...(prompt.trimStart().startsWith('/') ? { cmd: true } : {}) }];
     }
     case 'PreToolUse': {
-      if (tool === 'AskUserQuestion') {
+      if (ASKS_YOU.test(tool)) {
         const first = Array.isArray(input.questions) && isObject(input.questions[0]) ? input.questions[0] : {};
         const opts = Array.isArray(first.options) ? first.options.flatMap((o) => (isObject(o) && text(o.label) ? [said(o.label, 60)!] : [])).slice(0, 6) : [];
         return [{ k: 'doing', tool, label: 'Asking you', q: said(first.question, 300) ?? 'A question for you', ...(opts.length > 0 ? { opts } : {}), ...a }];

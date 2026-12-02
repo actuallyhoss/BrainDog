@@ -30,7 +30,7 @@ export const STEP_GROUPS = ['read', 'search', 'web', 'edit', 'run', 'browser', '
 export type StepGroup = (typeof STEP_GROUPS)[number];
 
 /** The kinds of card a step can leave in a turn: a picture, a deploy, a page, a draft, a question. */
-export const CARD_KINDS = ['shot', 'deploy', 'page', 'draft', 'question'] as const;
+export const CARD_KINDS = ['shot', 'deploy', 'page', 'draft', 'asks'] as const;
 
 /** One line as it is kept: the hook's own id for it, when, what kind, and its fields, already cut. */
 export type ConvoLine = { id: string; at: string; kind: ConvoKind; body: Record<string, Json> };

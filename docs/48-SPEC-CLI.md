@@ -255,8 +255,8 @@ What follows from it, and what the hooks do about it:
 
 His agents' sessions are kept as conversations, his only (23 §3, 12 "On the machine"). `install` adds one `say` entry
 on each event below, each `"async": true` ("If true, hook runs in background without blocking", Claude Code 2.1.334's
-own hook schema), so a session never waits on it; before a tool, only `AskUserQuestion`, `ExitPlanMode`, `Bash` and
-`PowerShell` (a matcher). Every event named is in the hook event list of Claude Code 2.1.331 to 2.1.334, read from
+own hook schema), so a session never waits on it; before a tool, only the tool that asks him a question
+(`AskUserQuestion`, matched by its start, `AskUser.*`), `ExitPlanMode`, `Bash` and `PowerShell` (a matcher). Every event named is in the hook event list of Claude Code 2.1.331 to 2.1.334, read from
 each build: a settings file naming an event its Claude Code does not know is skipped whole. The plugin's
 `hooks/hooks.json` carries the same entries.
 

@@ -116,7 +116,7 @@ export function methods(deps: RecordDeps) {
           id: i.id,
           from: i.by !== null && /^S[1-9][0-9]*$/u.test(i.by) ? { run: i.by, name: runName(ctx, i.by) } : { run: null, name: i.by === null || i.by === ctx.principal.id ? 'You' : 'Someone on the record' },
           to: to === null ? null : { run: to, name: runName(ctx, to) },
-          kind: 'message' as const,
+          kind: 'told' as const,
           at: i.at,
           text: i.said,
           delivered: i.delivered_at,
@@ -178,7 +178,8 @@ export function methods(deps: RecordDeps) {
       live,
       closed: live === 'ended',
       stopped: f.stopped === 'stop' || f.stopped === 'pause' ? f.stopped : null,
-      heard: [text(f, 'last_seen'), text(f, 'pulse_at')].filter((v): v is string => v !== null).sort().at(-1) ?? null,
+      /* WHEN IT WAS LAST HEARD: its own call (`last_seen`, the kernel's) or its bridge's pulse, the later. */
+      heard: [e.fields.last_seen, e.fields.pulse_at].filter((v): v is string => typeof v === 'string' && v.trim() !== '').sort().at(-1) ?? null,
       asked: asked.get(run) ?? null,
     };
   };

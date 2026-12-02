@@ -85,7 +85,7 @@ test('a step says what it was, and the card it left', () => {
   });
   assert.equal(stepOf('Read', { file_path: '/tmp/shot.png' }, undefined, CWD).card?.kind, 'shot');
   assert.deepEqual(stepOf('mcp__plugin_slack_slack__slack_send_message_draft', { channel: 'general' }, undefined, CWD).card, { kind: 'draft', where: 'Slack', to: 'general' });
-  assert.deepEqual(stepOf('mcp__braindog__propose', { question: 'Ship on Friday?' }, undefined, CWD).card, { kind: 'question', q: 'Ship on Friday?' });
+  assert.deepEqual(stepOf('mcp__braindog__propose', { question: 'Ship on Friday?' }, undefined, CWD).card, { kind: 'asks', q: 'Ship on Friday?' });
   const builder = stepOf('Agent', { description: 'Find the slow call', subagent_type: 'Explore', prompt: 'never kept' }, { agentId: 'a9', totalToolUseCount: 7, totalTokens: 1234, totalDurationMs: 61000, content: [{ type: 'text', text: 'never kept' }] }, CWD);
   assert.deepEqual(builder, { g: 'build', label: 'Builder: Find the slow call', bname: 'Find the slow call', ba: 'a9', bsteps: 7, btok: 1234, bms: 61000 });
   assert.equal(commandWords('FOO=bar pnpm --filter web test'), 'pnpm');

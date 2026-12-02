@@ -145,7 +145,7 @@ export const SAY_EVENTS = [
   'PostModelSwitch',
 ] as const;
 /** The tools whose start is said: a question for him, a plan to approve, a command running. */
-export const SAY_BEFORE = 'AskUserQuestion|ExitPlanMode|Bash|PowerShell';
+export const SAY_BEFORE = 'AskUser.*|ExitPlanMode|Bash|PowerShell';
 const SAYS = SAY_EVENTS.map((event) => ({ event, which: 'say' as const, timeout: 10, status: null, async: true, ...(event === 'PreToolUse' ? { matcher: SAY_BEFORE } : {}) }));
 type Which = (typeof EVENTS)[number]['which'] | typeof WATCH.which | 'say';
 type Event = { event: string; which: Which; timeout: number; status: string | null; async?: boolean; matcher?: string };

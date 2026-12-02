@@ -178,7 +178,7 @@ test('THE BOARD: a session that asks him first, one at work, one answered, with 
   const byRun = new Map(board.sessions.map((s) => [s.run, s]));
   assert.deepEqual([byRun.get(a)!.state, byRun.get(a)!.now, byRun.get(a)!.asking?.options.map((o) => o.label)], ['needs_you', 'Blue or green?', ['Blue', 'Green']]);
   assert.deepEqual([byRun.get(w)!.state, byRun.get(w)!.now], ['working', 'Running pnpm test']);
-  assert.deepEqual([byRun.get(d)!.state, byRun.get(d)!.word, byRun.get(d)!.now], ['ready', 'Answered', 'Two tasks are left.']);
+  assert.deepEqual([byRun.get(d)!.state, byRun.get(d)!.word, byRun.get(d)!.now], ['ready', 'Ready', 'Two tasks are left.']);
   assert.equal(board.sessions[0]!.run, a, 'what needs him comes first');
   assert.deepEqual([board.today.asks, board.today.sessions], [3, 3]);
   assert.equal(board.lanes.length, board.sessions.length);

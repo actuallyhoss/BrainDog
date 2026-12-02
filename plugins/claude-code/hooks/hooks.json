@@ -42,7 +42,7 @@
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" tool", "timeout": 5 }]
       },
       {
-        "matcher": "AskUserQuestion|ExitPlanMode|Bash|PowerShell", "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+        "matcher": "AskUser.*|ExitPlanMode|Bash|PowerShell", "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
       }
     ],
     "Stop": [
