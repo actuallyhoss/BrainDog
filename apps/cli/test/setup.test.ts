@@ -82,7 +82,27 @@ test('the plan is printed, then asked about, before the settings file exists; a 
   assert.ok(asked.lines.slice(plan).some((l) => l.includes('+ hooks.PostToolUse:')), asked.lines.join('\n'));
 
   const hooks = (JSON.parse(readFileSync(m.settings, 'utf8')) as { hooks: Record<string, unknown> }).hooks;
-  assert.deepEqual(Object.keys(hooks), ['SessionStart', 'SessionEnd', 'PostToolUse', 'UserPromptSubmit', 'PreToolUse', 'Stop']);
+  /* THE SIX, THEN THE CONVERSATION'S EVENTS THE SIX DO NOT HAVE (`SAY_EVENTS` in install.ts). */
+  assert.deepEqual(Object.keys(hooks), [
+    'SessionStart',
+    'SessionEnd',
+    'PostToolUse',
+    'UserPromptSubmit',
+    'PreToolUse',
+    'Stop',
+    'PostToolUseFailure',
+    'SubagentStart',
+    'SubagentStop',
+    'StopFailure',
+    'PreCompact',
+    'PostCompact',
+    'Notification',
+    'PermissionRequest',
+    'PermissionDenied',
+    'TaskCreated',
+    'TaskCompleted',
+    'PostModelSwitch',
+  ]);
   assert.ok(m.out.includes("   Written: the BrainDog hooks and Agent Skill are in Claude Code's settings."), m.out.join('\n'));
   assert.ok(m.out.some((l) => /^(?:3\.| {2}) MCP server, Claude Code in ~\/\.claude: braindog is registered/u.test(l)), m.out.join('\n'));
 });

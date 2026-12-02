@@ -726,7 +726,7 @@ test('the MCP server sends the run and client from the session file, and a hook 
 
   const stray = await run(['hook', 'begin'], envFor(folder('config'), {}), '');
   assert.equal(stray.code, 0);
-  assert.match(stray.stderr, /^braindog hook takes start, end, beat, prompt, tool, stop, watch or notify/);
+  assert.match(stray.stderr, /^braindog hook takes start, end, beat, prompt, tool, stop, watch, say, flush or notify/);
 });
 
 /* ── which run a command is ────────────────────────────────────────────── */
@@ -1124,7 +1124,8 @@ test('INSTALL IS A DRY RUN BY DEFAULT, and with --apply keeps a copy, keeps othe
   assert.equal(readFileSync(`${file}.pre-braindog`, 'utf8'), before);
   const now = JSON.parse(readFileSync(file, 'utf8')) as { model: string; hooks: Record<string, { hooks: { command: string }[] }[]> };
   assert.equal(now.model, 'opus');
-  assert.deepEqual(now.hooks.SessionStart!.map((g) => g.hooks[0]!.command), ['echo other', start]);
+  /* AND THE CONVERSATION'S OWN ENTRY AFTER BRAINDOG'S START (`convo.ts`). */
+  assert.deepEqual(now.hooks.SessionStart!.map((g) => g.hooks[0]!.command), ['echo other', start, start.replace(/ start$/u, ' say')]);
   assert.deepEqual(now.hooks.SessionEnd!.map((g) => g.hooks[0]!.command), [end]);
 
   const again = await run(['install', '--apply', '--config-dir', profile], env, '');
@@ -1158,7 +1159,7 @@ test('INSTALL INTO A SETTINGS FILE THE PERSON NAMES: a project settings.local.js
   assert.equal(applied.code, 0, applied.stderr);
   assert.ok(applied.stdout.includes('There was no file before, so there is nothing to keep a copy of.'), applied.stdout);
   const now = JSON.parse(readFileSync(file, 'utf8')) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
-  assert.deepEqual(now.hooks.SessionStart!.map((g) => g.hooks[0]!.command), [start]);
+  assert.deepEqual(now.hooks.SessionStart!.map((g) => g.hooks[0]!.command), [start, start.replace(/ start$/u, ' say')]);
   assert.deepEqual(readdirSync(profile), [], 'naming a file changed the user profile too');
 
   /* Both named: the profile folder and the file, each once. */
@@ -1289,11 +1290,11 @@ test('INSTALL --REPLACE --APPLY copies each file beside itself, removes only Tal
   const now = JSON.parse(readFileSync(settings, 'utf8')) as { model: string; hooks: Record<string, Group[]> };
   assert.equal(now.model, 'opus');
   /* The group Tallybook's hook sat alone in is gone; a group it shared keeps the other hook. */
-  assert.deepEqual(now.hooks.SessionStart!.map((g) => g.hooks.map((h) => h.command)), [[OLD_SHIM], [start]]);
+  assert.deepEqual(now.hooks.SessionStart!.map((g) => g.hooks.map((h) => h.command)), [[OLD_SHIM], [start], [start.replace(/ start$/u, ' say')]]);
   assert.equal(now.hooks.SessionStart![0]!.matcher, 'startup');
   assert.deepEqual(now.hooks.SessionEnd!.map((g) => g.hooks.map((h) => h.command)), [[LOOKALIKE], [end]]);
   /* Somebody else's Stop hook is kept, and BrainDog's own (inbox-file.ts) goes in beside it. */
-  assert.deepEqual(now.hooks.Stop!.map((g) => g.hooks.map((h) => h.command)), [['echo stop'], [stop]]);
+  assert.deepEqual(now.hooks.Stop!.map((g) => g.hooks.map((h) => h.command)), [['echo stop'], [stop], [stop.replace(/ stop$/u, ' say')]]);
 
   const mcp = JSON.parse(readFileSync(claudeJson, 'utf8')) as { numStartups: number; mcpServers: Record<string, unknown>; projects: Record<string, { allowedTools: unknown[]; mcpServers: Record<string, unknown> }> };
   assert.equal(mcp.numStartups, 41);

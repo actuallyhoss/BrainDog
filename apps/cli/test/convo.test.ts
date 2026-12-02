@@ -1,0 +1,192 @@
+/**
+ * A session kept as a conversation (`convo.ts`, `convo-send.ts`): each hook event made into one small line from what
+ * the event hands the hook, cut of keys, addresses and phone numbers before it is written, a tool's answer kept as its
+ * size, and sent from the spool with every line once. The transcript is never read: here its path names a folder, which
+ * any read would throw on, and a file of words the lines must never hold.
+ *
+ * Every event here is made up in the shape Claude Code 2.1.334 sends (measured 2 Dec 2026, `docs/48-SPEC-CLI.md`).
+ */
+
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// @ts-expect-error The gate is plain JavaScript with no declarations.
+import { transcriptReads } from '../../../tools/gates/no-transcript.mjs';
+import { commandWords, linesOf, offPath, say, sentPath, spool, spoolPath, stepOf, SPOOL_MOST } from '../src/convo.ts';
+import { batchesOf, flushConvo, SEND_BYTES, SEND_MOST, sendBy, type Sent } from '../src/convo-send.ts';
+import { fileId, sessionsDir } from '../src/inbox-file.ts';
+
+const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = join(APP, '..', '..');
+const scratch = mkdtempSync(join(tmpdir(), 'braindog-convo-'));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+let n = 0;
+const folder = (name: string) => {
+  const dir = join(scratch, `${name}${String(n++)}`);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+const ID = '6f1c2d3e-0000-4000-8000-00000000abcd';
+const CWD = '/work/portage';
+/* THE TRANSCRIPT: a folder, so a read throws, holding a file of words no line may carry. */
+const TRANSCRIPT = folder('transcript');
+writeFileSync(join(TRANSCRIPT, 'words.txt'), 'never-in-a-line');
+const base = (name: string, more: Record<string, unknown> = {}) => ({ session_id: ID, transcript_path: TRANSCRIPT, cwd: CWD, permission_mode: 'default', hook_event_name: name, ...more });
+
+test('each event is one small line, from its own fields alone', () => {
+  assert.deepEqual(linesOf(base('SessionStart', { source: 'startup', model: 'claude-test-1' })), [{ k: 'start', src: 'startup', model: 'claude-test-1' }]);
+  assert.deepEqual(linesOf(base('UserPromptSubmit', { prompt: 'Look at [Image #1] and fix the header' })), [{ k: 'ask', text: 'Look at [Image #1] and fix the header', pics: 1 }]);
+  assert.deepEqual(linesOf(base('UserPromptSubmit', { prompt: '/review the branch' }))[0]!.cmd, true);
+  const read = linesOf(base('PostToolUse', { tool_name: 'Read', tool_input: { file_path: `${CWD}/src/app.ts` }, tool_response: { type: 'text', file: { content: 'x'.repeat(500) } }, duration_ms: 12 }));
+  assert.deepEqual(read, [{ k: 'step', tool: 'Read', g: 'read', label: 'Read app.ts', file: 'src/app.ts', ok: true, ms: 12, size: JSON.stringify({ type: 'text', file: { content: 'x'.repeat(500) } }).length }]);
+  assert.deepEqual(linesOf(base('PostToolUseFailure', { tool_name: 'Bash', tool_input: { command: 'pnpm test' }, error: 'Exit code 1\nmore', is_interrupt: false, duration_ms: 900 }))[0], {
+    k: 'step',
+    tool: 'Bash',
+    g: 'run',
+    label: 'pnpm test',
+    ok: false,
+    ms: 900,
+    size: 'Exit code 1\nmore'.length,
+    err: 'Exit code 1',
+  });
+  assert.deepEqual(linesOf(base('SubagentStart', { agent_id: 'a1', agent_type: 'Explore' })), [{ k: 'bstart', a: 'a1', name: 'Explore' }]);
+  assert.deepEqual(linesOf(base('SubagentStop', { agent_id: 'a1', agent_type: 'Explore', last_assistant_message: 'Found two callers.', stop_hook_active: false })), [
+    { k: 'bend', a: 'a1', name: 'Explore', report: 'Found two callers.' },
+  ]);
+  assert.deepEqual(linesOf(base('SubagentStop', { agent_id: 'a2', agent_type: '', last_assistant_message: 'summary' })), [], "a compaction's summariser is no builder");
+  assert.deepEqual(linesOf(base('Stop', { last_assistant_message: 'Done: the header is fixed.', stop_hook_active: false })), [{ k: 'answer', text: 'Done: the header is fixed.' }]);
+  assert.deepEqual(linesOf(base('Stop', { agent_id: 'a1', last_assistant_message: 'x' })), [], "a builder's stop is not the session's answer");
+  assert.deepEqual(linesOf(base('PreCompact', { trigger: 'auto', custom_instructions: '' })), [{ k: 'compact', phase: 'pre', trigger: 'auto' }]);
+  assert.deepEqual(linesOf(base('PostCompact', { trigger: 'manual', compact_summary: 'abcd' })), [{ k: 'compact', phase: 'post', trigger: 'manual', size: 4 }]);
+  assert.deepEqual(linesOf(base('Notification', { notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' })), [
+    { k: 'notice', type: 'permission_prompt', text: 'Claude needs your permission to use Bash' },
+  ]);
+  assert.deepEqual(linesOf(base('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Blue or green?', options: [{ label: 'Blue' }, { label: 'Green' }] }] } })), [
+    { k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Blue or green?', opts: ['Blue', 'Green'] },
+  ]);
+  assert.deepEqual(linesOf(base('PreToolUse', { tool_name: 'Read', tool_input: {} })), [], 'before a tool, only what says what it is doing');
+  assert.deepEqual(linesOf(base('StopFailure', { error: 'rate_limit', error_details: 'Too many requests.' })), [{ k: 'fail', text: 'Too many requests.', why: 'rate_limit' }]);
+  assert.deepEqual(linesOf(base('PostModelSwitch', { from_model: 'model-a', to_model: 'model-b' })), [{ k: 'model', from: 'model-a', to: 'model-b' }]);
+  assert.deepEqual(linesOf(base('SessionEnd', { reason: 'other' })), [], 'the end hook says the end itself');
+});
+
+test('a step says what it was, and the card it left', () => {
+  assert.deepEqual(stepOf('Bash', { command: 'cd site && npx wrangler deploy --env prod', description: 'Deploy the site' }, undefined, CWD), {
+    g: 'dep',
+    label: 'npx wrangler deploy',
+    d: 'Deploy the site',
+    card: { kind: 'deploy', what: 'Deploy the site' },
+  });
+  assert.equal(stepOf('Read', { file_path: '/tmp/shot.png' }, undefined, CWD).card?.kind, 'shot');
+  assert.deepEqual(stepOf('mcp__plugin_slack_slack__slack_send_message_draft', { channel: 'general' }, undefined, CWD).card, { kind: 'draft', where: 'Slack', to: 'general' });
+  assert.deepEqual(stepOf('mcp__braindog__propose', { question: 'Ship on Friday?' }, undefined, CWD).card, { kind: 'question', q: 'Ship on Friday?' });
+  const builder = stepOf('Agent', { description: 'Find the slow call', subagent_type: 'Explore', prompt: 'never kept' }, { agentId: 'a9', totalToolUseCount: 7, totalTokens: 1234, totalDurationMs: 61000, content: [{ type: 'text', text: 'never kept' }] }, CWD);
+  assert.deepEqual(builder, { g: 'build', label: 'Builder: Find the slow call', bname: 'Find the slow call', ba: 'a9', bsteps: 7, btok: 1234, bms: 61000 });
+  assert.equal(commandWords('FOO=bar pnpm --filter web test'), 'pnpm');
+  assert.equal(commandWords('git commit -m "Fix it"'), 'git commit');
+  assert.equal(commandWords('export TOKEN=abc && node scripts/run.mjs --fast'), 'node run.mjs');
+});
+
+test('a hook writes its line cut, never the answer, never the transcript', () => {
+  const dir = folder('sessions');
+  const env = { XDG_CONFIG_HOME: dir };
+  const where = sessionsDir(env);
+  const said = (event: Record<string, unknown>) => say(JSON.stringify(event), env, where, fileId, undefined);
+  assert.equal(said(base('UserPromptSubmit', { prompt: 'Deploy with STRIPE=sk_live_abcdefghijklmnop1234 and mail ana@example.org or ring +1 415 555 0134' })), 1);
+  assert.equal(said(base('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'cat .env' }, tool_response: { stdout: 'API_KEY=zx9fK2mQ8wLp4Rt7Yb', stderr: '' } })), 1);
+  const text = readFileSync(spoolPath(where, fileId(ID)), 'utf8');
+  const lines = text.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+  assert.equal(lines[0]!.text, 'Deploy with STRIPE=[hidden] and mail [email] or ring [phone]');
+  for (const word of ['sk_live', 'ana@example.org', '555 0134', 'zx9fK2mQ8wLp4Rt7Yb', 'never-in-a-line', TRANSCRIPT]) assert.equal(text.includes(word), false, `the spool holds ${word}`);
+  assert.ok(lines.every((l) => typeof l.id === 'string' && typeof l.t === 'string'));
+
+  /* HIS SWITCH OFF HERE, or the environment's: nothing is written. */
+  writeFileSync(offPath(where), new Date().toISOString());
+  assert.equal(said(base('UserPromptSubmit', { prompt: 'One more' })), 0);
+  rmSync(offPath(where));
+  assert.equal(say(JSON.stringify(base('UserPromptSubmit', { prompt: 'One more' })), { ...env, BRAINDOG_CONVERSATIONS: 'off' }, where, fileId, undefined), 0);
+  assert.equal(said({ hook_event_name: 'Stop' }), 0, 'an event naming no session writes nothing');
+  assert.equal(say('not json', env, where, fileId, undefined), 0);
+});
+
+test('a send takes every line once; a host away keeps them; his switch off empties the spool and stops the hooks', async () => {
+  const dir = folder('send');
+  const fid = fileId(ID);
+  const now = Date.now();
+  spool(dir, fid, [{ k: 'ask', text: 'One' }, { k: 'answer', text: 'Two' }], now);
+  const got: Record<string, unknown>[][] = [];
+  let answer: Sent = { ok: false, retry: true };
+  const send = async (lines: Record<string, unknown>[]): Promise<Sent> => {
+    got.push(lines);
+    return answer;
+  };
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 0, left: 2, off: false });
+  spool(dir, fid, [{ k: 'ask', text: 'Three' }], now);
+  answer = { ok: true, off: false };
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 2, left: 0, off: false }, 'the claimed lines go first');
+  assert.deepEqual(got[1]!.map((l) => l.text), ['One', 'Two']);
+  assert.equal(got[0]![0]!.id, got[1]![0]!.id, 'a line sent again keeps its id');
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 1, left: 0, off: false });
+  assert.ok(existsSync(sentPath(dir, fid)));
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 0, left: 0, off: false }, 'nothing waiting sends nothing');
+  assert.equal(got.length, 3);
+
+  spool(dir, fid, [{ k: 'ask', text: 'Four' }], now);
+  answer = { ok: true, off: true };
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 0, left: 0, off: true });
+  assert.equal(existsSync(spoolPath(dir, fid)), false);
+  assert.ok(existsSync(offPath(dir)));
+});
+
+test('lines a full spool could not take are said as a gap, never fetched', async () => {
+  const dir = folder('gap');
+  const fid = fileId(ID);
+  const now = Date.now();
+  writeFileSync(spoolPath(dir, fid), `${'x'.repeat(SPOOL_MOST)}\n`);
+  assert.equal(spool(dir, fid, [{ k: 'ask', text: 'Lost' }, { k: 'answer', text: 'Lost too' }], now), 0);
+  writeFileSync(spoolPath(dir, fid), '');
+  spool(dir, fid, [{ k: 'ask', text: 'Kept' }], now);
+  const got: Record<string, unknown>[][] = [];
+  await flushConvo(dir, fid, async (lines) => (got.push(lines), { ok: true, off: false }), now);
+  assert.deepEqual(got[0]!.map((l) => [l.k, l.n ?? l.text]), [['gap', 2], ['ask', 'Kept']]);
+});
+
+test('a call carries at most 500 lines and half the host\'s body ceiling', () => {
+  const small = Array.from({ length: 1200 }, (_, i) => ({ id: `l${String(i)}`, k: 'step' }));
+  assert.deepEqual(batchesOf(small).map((b) => b.length), [SEND_MOST, SEND_MOST, 200]);
+  const big = Array.from({ length: 40 }, (_, i) => ({ id: `a${String(i)}`, k: 'answer', text: 'y'.repeat(32_000) }));
+  const calls = batchesOf(big);
+  assert.ok(calls.length > 1 && calls.every((b) => Buffer.byteLength(JSON.stringify(b)) <= SEND_BYTES + b.length), calls.map((b) => b.length).join(','));
+  assert.equal(calls.flat().length, 40);
+});
+
+test('a refusal for good stops the sending, and one that passes keeps the lines', async () => {
+  const gone = sendBy(async () => ({ ok: false, refusal: { code: 'ROUTE_UNKNOWN' } }));
+  assert.deepEqual(await gone([]), { ok: false, retry: false });
+  const away = sendBy(async () => ({ ok: false, refusal: { code: 'UNREACHABLE' } }));
+  assert.deepEqual(await away([]), { ok: false, retry: true });
+  const off = sendBy(async () => ({ ok: true, value: { run: 'S1', kept: 0, dropped: 1, off: true } }));
+  assert.deepEqual(await off([]), { ok: true, off: true });
+});
+
+test('the hook script writes the line through the hook entry alone, and no file of the conversation names the transcript', () => {
+  const dir = folder('script');
+  const env = { ...process.env, XDG_CONFIG_HOME: dir, APPDATA: '' };
+  const where = sessionsDir({ XDG_CONFIG_HOME: dir });
+  mkdirSync(where, { recursive: true });
+  /* SENT JUST NOW, so the hook starts no send of its own. */
+  writeFileSync(sentPath(where, fileId(ID)), new Date().toISOString());
+  const ran = spawnSync('sh', [join(APP, 'hooks', 'braindog-hook.sh'), 'say'], { input: JSON.stringify(base('UserPromptSubmit', { prompt: 'Rename the button' })), env, encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.equal(ran.stdout, '', 'the hook said nothing to the session');
+  const kept = readFileSync(spoolPath(where, fileId(ID)), 'utf8');
+  assert.equal((JSON.parse(kept.trim()) as { text: string }).text, 'Rename the button');
+  for (const rel of ['apps/cli/src/convo.ts', 'apps/cli/src/convo-send.ts', 'apps/cli/src/inbox-file.ts', 'packages/kernel/src/conversation-clean.ts'])
+    assert.deepEqual((transcriptReads as (t: string, r: string) => unknown[])(readFileSync(join(ROOT, rel), 'utf8'), rel), [], rel);
+});

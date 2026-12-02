@@ -29,7 +29,9 @@
  * (`hooks/braindog-hook.sh`, `.ps1`): a prompt or a tool call with nothing for it costs a shell and one file, as the
  * beat's stamp does. Node runs only for a hook with work, and then reads only this module.
  *
- * THIS FILE IMPORTS NOTHING BUT NODE'S OWN MODULES, so a checkout's hook script can run it as its own entry
+ * THIS FILE IMPORTS NOTHING BUT NODE'S OWN MODULES AND `convo.ts` (which holds to the same rule but for the cut it
+ * shares with the record, `@braindog/kernel/conversation-clean`, itself importing nothing), so a checkout's hook script
+ * can run it as its own entry
  * (`node src/inbox-file.ts tool`) without loading the command, and so its hosts path is written here again rather than
  * imported from `http.ts` (a test holds the two equal).
  *
@@ -61,6 +63,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { say } from './convo.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -681,7 +685,7 @@ export function notifyHook(payload: string, env: Env, session: string, now: numb
 /* ── run as its own entry, from a hook script ──────────────────────────── */
 
 /*
- * `node src/inbox-file.ts prompt|tool|stop|watch`, the event on standard input, or `notify <json>`, the event as
+ * `node src/inbox-file.ts prompt|tool|stop|watch|say`, the event on standard input, or `notify <json>`, the event as
  * Codex's last argument. Only when this file is the program itself, a checkout's source or the bundle's own entry
  * (`INBOX_ENTRY`), never inside the bundle, where every module is one file and `import.meta.url` is the bundle's. The
  * watcher exits 2 with what he said, which is how an async hook wakes Claude Code; everything else exits 0.
@@ -704,6 +708,10 @@ if (own && process.argv[1] !== undefined && resolve(process.argv[1]) === self) {
   if ((HOOKS as readonly string[]).includes(which ?? '')) {
     const said = runHook(which as Which, stdin, process.env);
     if (said !== '') writeFileSync(1, `${said}\n`);
+  } else if (which === 'say') {
+    /* THE CONVERSATION'S LINE FOR THIS EVENT (`convo.ts`), in the background: Claude Code runs this hook `async`, so the
+       session never waits on it. The command's own entry comes after the word, for a send when no bridge is sending. */
+    say(stdin, process.env, sessionsDir(process.env), fileId, process.argv[3]);
   } else if (which === 'watch') {
     void watchHook(stdin, process.env)
       .catch(() => null)

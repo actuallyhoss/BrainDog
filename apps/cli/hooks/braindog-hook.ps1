@@ -58,6 +58,11 @@ try {
     exit 0
   }
   # THE WATCHER, only installed with --rewake: its exit 2, with what he said on stderr, wakes an idle session.
+  # THE CONVERSATION'S LINE (convo.ts), which Claude Code runs in the background: one small line, cut, to the spool.
+  if ($Which -eq 'say') {
+    try { $raw | & node (Join-Path $PSScriptRoot '..\src\inbox-file.ts') say $main } catch { }
+    exit 0
+  }
   if ($Which -eq 'watch') {
     $raw | & node (Join-Path $PSScriptRoot '..\src\inbox-file.ts') watch
     exit $LASTEXITCODE

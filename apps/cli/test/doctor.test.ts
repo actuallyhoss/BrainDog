@@ -75,7 +75,11 @@ const ours = {
     SessionStart: [{ hooks: [{ type: 'command', command: hookCommand('start', scripts), timeout: 10 }] }],
     SessionEnd: [{ hooks: [{ type: 'command', command: hookCommand('end', scripts), timeout: 10 }] }],
     PostToolUse: [{ hooks: [{ type: 'command', command: hookCommand('beat', scripts), timeout: 10 }] }],
-    UserPromptSubmit: [{ hooks: [{ type: 'command', command: hookCommand('prompt', scripts), timeout: 5 }] }],
+    UserPromptSubmit: [
+      { hooks: [{ type: 'command', command: hookCommand('prompt', scripts), timeout: 5 }] },
+      /* AND THE CONVERSATION'S, which install puts on every event a session is kept from (`convo.ts`). */
+      { hooks: [{ type: 'command', command: hookCommand('say', scripts), timeout: 10, async: true }] },
+    ],
     PreToolUse: [{ hooks: [{ type: 'command', command: hookCommand('tool', scripts), timeout: 5 }] }],
     Stop: [{ hooks: [{ type: 'command', command: hookCommand('stop', scripts), timeout: 5 }] }],
   },
@@ -194,7 +198,7 @@ test('A PROFILE WITH THE START AND END HOOKS ONLY IS LISTED: what he tells a run
   const out = doctor([], { ...quiet, home, env: {}, crontab: () => null });
   assert.equal(out.code, 1);
   const named = out.report.places.filter((x) => x.kind === 'profile' && x.entry.startsWith('hooks.')).map((x) => x.entry);
-  assert.deepEqual(named, ['hooks.UserPromptSubmit', 'hooks.PreToolUse', 'hooks.Stop', 'hooks.PostToolUse']);
+  assert.deepEqual(named, ['hooks.UserPromptSubmit', 'hooks.PreToolUse', 'hooks.Stop', 'hooks.PostToolUse', 'hooks.UserPromptSubmit']);
 });
 
 test('EVERY PROFILE IN THE HOME IS FOUND: .claude and each .claude-<name> that holds settings', () => {

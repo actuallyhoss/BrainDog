@@ -1,6 +1,7 @@
 #!/bin/sh
 # Claude Code runs this for SessionStart, SessionEnd, PostToolUse, UserPromptSubmit, PreToolUse and Stop:
-# braindog-hook.sh start, end, beat, prompt, tool or stop.
+# braindog-hook.sh start, end, beat, prompt, tool or stop; and, in the background, for every event a conversation is
+# kept from: braindog-hook.sh say.
 # It hands the event on standard input to `braindog hook`, which holds all the logic and its tests.
 # A hook must never stop a session, so every path ends in exit 0.
 
@@ -104,6 +105,14 @@ case "$which" in
       fi
     fi
     printf '%s' "$raw" | node "$dir/../src/inbox-file.ts" "$which" 2>/dev/null
+    exit 0
+    ;;
+  # THE CONVERSATION'S LINE (convo.ts): Claude Code runs this hook in the background (`async`), so it costs the session
+  # nothing. Node reads the event from standard input and writes one small line, cut of keys, addresses and phone
+  # numbers, to the session's spool; the bridge sends it, or the command named after the word when no bridge is.
+  # Everything comes from the event: the session's transcript file is never opened.
+  say)
+    node "$dir/../src/inbox-file.ts" say "$dir/../src/main.ts" 2>/dev/null
     exit 0
     ;;
   # THE WATCHER, only installed with --rewake: Claude Code runs it in the background after a turn, and its exit 2,

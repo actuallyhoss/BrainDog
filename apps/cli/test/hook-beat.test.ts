@@ -77,7 +77,9 @@ test('one beat for the run, then nothing for five minutes, then one more', async
   assert.equal(host.seen[0]!.headers['x-braindog-session'], 'S7');
   assert.equal(host.seen[0]!.headers['x-braindog-client'], ID);
   assert.ok(existsSync(beatStamp(m.home, ID)));
-  /* THE RUN AND NOTHING ELSE: no tool, no file the tool touched, no word of the edit, no transcript. */
+  /* THE BEAT CARRIES THE RUN AND NOTHING ELSE: no tool, no file the tool touched, no word of the edit. What the session
+     did is kept as his conversation by its own hook (`say`, `convo.ts`), cut on the machine and sent with
+     `conversationAdd`, his alone to read; and no hook ever reads the transcript, whose path is never sent either. */
   const sent = `${host.seen[0]!.body}\n${JSON.stringify(host.seen[0]!.headers)}`;
   for (const word of ['Edit', 'secret-plan', 'the words of the edit', 'x.jsonl', 'transcript', 'tool_'])
     assert.equal(sent.includes(word), false, `the beat sent ${word}: ${sent}`);

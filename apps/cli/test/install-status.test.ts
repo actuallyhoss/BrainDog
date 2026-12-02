@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { gitShell, HOOK_END_STATUS, HOOK_STATUS, HOOKS_HELD, hookCommand, installAt } from '../src/install.ts';
+import { gitShell, HOOK_END_STATUS, HOOK_STATUS, HOOKS_HELD, hookCommand, installAt, SAY_BEFORE, SAY_EVENTS } from '../src/install.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'braindog-install-status-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -37,23 +37,41 @@ const hook = (which: 'start' | 'end' | 'beat' | 'prompt' | 'tool' | 'stop') => (
 
 /** The three that read the inbox file (inbox-file.ts), each its own event, added by every fresh install. */
 const INBOX = [['UserPromptSubmit', 'prompt'], ['PreToolUse', 'tool'], ['Stop', 'stop']] as const;
+/** The six, by event. */
+const SIX = ['SessionStart', 'SessionEnd', 'PostToolUse', 'UserPromptSubmit', 'PreToolUse', 'Stop'];
+
+/**
+ * THE CONVERSATION'S OWN ENTRY ON AN EVENT (`convo.ts`): `say`, run in the background (`async`), in a group of its own,
+ * and before a tool only for the tools that say what the session is doing.
+ */
+const sayGroup = (event: string) => ({
+  ...(event === 'PreToolUse' ? { matcher: SAY_BEFORE } : {}),
+  hooks: [{ type: 'command', command: hookCommand('say', SCRIPTS, 'darwin'), timeout: 10, async: true }],
+});
+const isSay = (group: { hooks: Record<string, unknown>[] }): boolean => group.hooks.some((h) => typeof h.command === 'string' && h.command.endsWith(' say'));
+const SAYS = (SAY_EVENTS as readonly string[]).map((event) => `  + hooks.${event}: ${JSON.stringify(sayGroup(event))}`);
 
 type Settings = { hooks: Record<string, { matcher?: string; hooks: Record<string, unknown>[] }[]> };
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Settings;
 
-test('a fresh install adds six hooks ending inside ten seconds, the start and end saying "Connecting to BrainDog..."', () => {
+test('a fresh install adds six hooks ending inside ten seconds, the start and end saying "Connecting to BrainDog...", and the conversation\'s', () => {
   const file = settingsIn({ model: 'opus' });
   const dry = installAt(file, options(false));
   for (const [event, which] of [['SessionStart', 'start'], ['SessionEnd', 'end'], ['PostToolUse', 'beat'], ...INBOX] as const)
     assert.ok(dry.includes(`  + hooks.${event}: ${JSON.stringify({ hooks: [hook(which)] })}`), `${event}:\n${dry.join('\n')}`);
+  for (const line of SAYS) assert.ok(dry.includes(line), `${line}\n${dry.join('\n')}`);
   assert.equal(HOOK_STATUS, 'Connecting to BrainDog...');
   assert.deepEqual(read(file), { model: 'opus' }, 'the dry run wrote');
 
   installAt(file, options(true));
   const now = read(file);
-  assert.deepEqual(Object.keys(now.hooks), ['SessionStart', 'SessionEnd', 'PostToolUse', 'UserPromptSubmit', 'PreToolUse', 'Stop']);
-  for (const [event, groups] of Object.entries(now.hooks)) {
-    assert.equal(groups.length, 1);
+  assert.deepEqual(Object.keys(now.hooks), [...SIX, ...(SAY_EVENTS as readonly string[]).filter((e) => !SIX.includes(e))]);
+  for (const [event, all] of Object.entries(now.hooks)) {
+    /* THE CONVERSATION'S ENTRY, in a group of its own on every event it is kept from, and nowhere else. */
+    assert.deepEqual(all.filter(isSay), (SAY_EVENTS as readonly string[]).includes(event) ? [sayGroup(event)] : [], event);
+    const groups = all.filter((g) => !isSay(g));
+    assert.equal(groups.length, SIX.includes(event) ? 1 : 0, event);
+    if (groups.length === 0) continue;
     assert.ok(groups[0]!.hooks[0]!.timeout! as number <= 10, event);
     /* NO MATCHER: a PreToolUse group without one is every tool, which a stop has to reach. */
     assert.equal(groups[0]!.matcher, undefined, event);
@@ -84,6 +102,7 @@ test('an older BrainDog entry is rewritten where it stands, as one ~ line, with 
       `  ~ hooks.SessionEnd: ${JSON.stringify(hook('end'))}`,
       `  + hooks.PostToolUse: ${JSON.stringify({ hooks: [hook('beat')] })}`,
       ...INBOX.map(([event, which]) => `  + hooks.${event}: ${JSON.stringify({ hooks: [hook(which)] })}`),
+      ...SAYS,
     ],
     dry.join('\n'),
   );
@@ -91,7 +110,7 @@ test('an older BrainDog entry is rewritten where it stands, as one ~ line, with 
   installAt(file, options(true));
   assert.deepEqual(JSON.parse(readFileSync(`${file}.pre-braindog`, 'utf8')), before, 'no copy of the file as it was');
   const now = read(file);
-  assert.deepEqual(now.hooks.SessionStart, [{ matcher: 'startup', hooks: [other, hook('start')] }], 'not in place, or another hook lost');
+  assert.deepEqual(now.hooks.SessionStart, [{ matcher: 'startup', hooks: [other, hook('start')] }, sayGroup('SessionStart')], 'not in place, or another hook lost');
   assert.deepEqual(now.hooks.SessionEnd, [{ hooks: [hook('end')] }]);
   assert.ok(installAt(file, options(false))[0]!.includes(HOOKS_HELD));
 });
@@ -100,14 +119,14 @@ test('a hook entry of somebody else that only mentions the word is not taken for
   const theirs = { type: 'command', command: 'sh my-hook.sh start', timeout: 30 };
   const file = settingsIn({ hooks: { SessionStart: [{ hooks: [theirs] }] } });
   installAt(file, options(true));
-  assert.deepEqual(read(file).hooks.SessionStart, [{ hooks: [theirs] }, { hooks: [hook('start')] }]);
+  assert.deepEqual(read(file).hooks.SessionStart, [{ hooks: [theirs] }, { hooks: [hook('start')] }, sayGroup('SessionStart')]);
 });
 
 test('a beat entry from an earlier install that showed a status line is rewritten without it', () => {
   const file = settingsIn({ hooks: { PostToolUse: [{ hooks: [{ ...hook('beat'), statusMessage: HOOK_STATUS }] }] } });
   assert.ok(installAt(file, options(false)).includes(`  ~ hooks.PostToolUse: ${JSON.stringify(hook('beat'))}`));
   installAt(file, options(true));
-  assert.deepEqual(read(file).hooks.PostToolUse, [{ hooks: [hook('beat')] }]);
+  assert.deepEqual(read(file).hooks.PostToolUse, [{ hooks: [hook('beat')] }, sayGroup('PostToolUse')]);
 });
 
 test('on Windows without Git the beat runs the PowerShell script with the word beat', () => {
@@ -132,12 +151,13 @@ test("Git's sh is found from Claude Code's Git Bash path, else under Program Fil
 test('the watcher that wakes an idle session is written only with --rewake, as an async Stop hook beside the stop hook', () => {
   const plain = settingsIn({});
   installAt(plain, options(true));
-  assert.deepEqual(read(plain).hooks.Stop, [{ hooks: [hook('stop')] }], 'a plain install wrote the watcher');
+  assert.deepEqual(read(plain).hooks.Stop, [{ hooks: [hook('stop')] }, sayGroup('Stop')], 'a plain install wrote the watcher');
 
   const file = settingsIn({});
   installAt(file, { ...options(true), rewake: true });
   const stop = read(file).hooks.Stop!;
   assert.deepEqual(stop[0], { hooks: [hook('stop')] });
-  assert.deepEqual(stop[1], { hooks: [{ type: 'command', command: hookCommand('watch', SCRIPTS, 'darwin'), timeout: 610, asyncRewake: true }] });
+  assert.deepEqual(stop[1], sayGroup('Stop'));
+  assert.deepEqual(stop[2], { hooks: [{ type: 'command', command: hookCommand('watch', SCRIPTS, 'darwin'), timeout: 610, asyncRewake: true }] });
   assert.ok(installAt(file, { ...options(false), rewake: true })[0]!.includes(HOOKS_HELD));
 });

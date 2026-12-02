@@ -82,7 +82,9 @@ import { readDoorCache, writeDoorCache, type DoorCache } from './bridge-cache.ts
 import { hooksThere } from './doctor.ts';
 import { BUDGET_MS, type Target } from './http.ts';
 import { readSession, sessionPath } from './hooks.ts';
+import { flushConvo, sendBy } from './convo-send.ts';
 import {
+  fileId,
   heldOf,
   inboxPath,
   pruneInboxes,
@@ -90,6 +92,7 @@ import {
   PULSE_MS,
   readInbox,
   readState,
+  sessionsDir,
   statePath,
   toldOf,
   writeFlags,
@@ -717,6 +720,16 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
         track(send({ jsonrpc: '2.0', method: CHANNEL_METHOD, params: { content: t.line, meta: { instruction: t.id, kind: t.kind } } }));
       }
     }
+    /* THE LINES THIS SESSION'S HOOKS SPOOLED SINCE (`convo.ts`), sent for the run this pulse found, on its headers. A host
+       away keeps them for the next pulse; his switch off, or a host with no such call, stops the hooks writing them. */
+    await flushConvo(
+      sessionsDir(env),
+      fileId(id),
+      sendBy(async (method, body) => {
+        const got = await apiCall(target, method, body, session, go, ms);
+        return got.kind === 'ok' ? { ok: true, value: got.value } : { ok: false, refusal: { code: got.kind === 'refused' ? got.code : 'UNREACHABLE' } };
+      }),
+    ).catch(() => undefined);
     return stop !== null ? heldEvery : every;
   };
 

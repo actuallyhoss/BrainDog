@@ -1,5 +1,5 @@
 {
-  "description": "The six hooks braindog install registers, told to BrainDog by its command line: the session's start and end, the beat after a tool call, and what the person told the run on the next prompt, tool call and turn end. Each does nothing where the command line is not installed, or where the profile's own settings already run them.",
+  "description": "The hooks braindog install registers, told to BrainDog by its command line: the session's start and end, the beat after a tool call, what the person told the run on the next prompt, tool call and turn end, and, in the background, one small line for each moment the session is kept from as a conversation, read from what the hook is handed and never from the transcript. Each does nothing where the command line is not installed, or where the profile's own settings already run them.",
   "hooks": {
     "SessionStart": [
       {
@@ -11,6 +11,9 @@
             "statusMessage": "Connecting to BrainDog..."
           }
         ]
+      },
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
       }
     ],
     "SessionEnd": [
@@ -21,21 +24,93 @@
     "PostToolUse": [
       {
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" beat", "timeout": 10 }]
+      },
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
       }
     ],
     "UserPromptSubmit": [
       {
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" prompt", "timeout": 5 }]
+      },
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
       }
     ],
     "PreToolUse": [
       {
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" tool", "timeout": 5 }]
+      },
+      {
+        "matcher": "AskUserQuestion|ExitPlanMode|Bash|PowerShell", "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
       }
     ],
     "Stop": [
       {
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" stop", "timeout": 5 }]
+      },
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "TaskCreated": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
+      }
+    ],
+    "PostModelSwitch": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\" say", "timeout": 10, "async": true }]
       }
     ]
   }

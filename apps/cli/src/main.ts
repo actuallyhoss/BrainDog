@@ -36,9 +36,10 @@ import { behindLine, doctorLine, installedBuild } from './behind.ts';
 import { serveBridge, SIGNAL_EXIT_MS } from './bridge.ts';
 import { exportFile, importFile } from './brainfile.ts';
 import { mark } from './hook-trace.ts';
-import { HOOK_MS, heldHere, hookBudget, hookEnd, hookStart, hookWork, parentOf, unreachable, type Upkeep } from './hooks.ts';
+import { HOOK_MS, heldHere, hookBudget, hookEnd, hookFlush, hookStart, hookWork, parentOf, unreachable, type Upkeep } from './hooks.ts';
 import { hookBeat } from './beat.ts';
-import { codexSession, INBOX_ENTRY, notifyHook, runHook, watchHook } from './inbox-file.ts';
+import { codexSession, fileId, INBOX_ENTRY, notifyHook, runHook, sessionsDir, watchHook } from './inbox-file.ts';
+import { say as sayConvo } from './convo.ts';
 import { statusline, statusOut } from './statusline.ts';
 import { readBeat, sendBeat } from './statusline-beat.ts';
 import { STATUSLINE_FILE } from './statusline-place.ts';
@@ -157,6 +158,10 @@ function hookScripts(): string {
     `    try { $raw | & node ${readerPs} $Which } catch { }`,
     '    exit 0',
     '  }',
+    "  if ($Which -eq 'say') {",
+    `    try { $raw | & node ${readerPs} say $cli } catch { }`,
+    '    exit 0',
+    '  }',
     "  if ($Which -eq 'watch') {",
     `    $raw | & node ${readerPs} watch`,
     '    exit $LASTEXITCODE',
@@ -241,6 +246,10 @@ function hookScripts(): string {
     '      fi',
     '    fi',
     `    printf '%s' "$raw" | node ${reader} "$which" 2>/dev/null`,
+    '    exit 0',
+    '    ;;',
+    '  say)',
+    `    node ${reader} say "$dir/../braindog.mjs" 2>/dev/null`,
     '    exit 0',
     '    ;;',
     '  watch)',
@@ -1092,6 +1101,27 @@ async function hook(args: string[]): Promise<void> {
     if (said !== '') writeFileSync(1, `${said}\n`);
     return;
   }
+  /* THE CONVERSATION'S LINE FOR ONE EVENT (`convo.ts`), for a hook script that hands the word to the command rather than
+     to the hook entry: the same line, and the same send started when no bridge is sending. Says nothing. */
+  if (which === 'say' && more.length <= 1) {
+    let stdin = '';
+    try {
+      if (!process.stdin.isTTY) stdin = readFileSync(0, 'utf8');
+    } catch {
+      /* No stdin is an event naming no session. */
+    }
+    process.exitCode = 0;
+    sayConvo(stdin, process.env, sessionsDir(process.env), fileId, fileURLToPath(import.meta.url));
+    return;
+  }
+  /* EVERY SESSION'S CONVERSATION LINES STILL WAITING ON THIS MACHINE, sent (`hookFlush`), in a process a hook started in
+     the background: nothing said on any stream, and twenty seconds at most. */
+  if (which === 'flush' && more.length === 0) {
+    process.exitCode = 0;
+    setTimeout(() => process.exit(0), 25_000).unref();
+    await hookFlush(process.env).catch(() => 0);
+    return;
+  }
   /* CODEX'S TURN END, its event as the last argument (`notifyHook`). Codex started this process, so its parent is the
      Codex process the bridge names the session's files by. Says nothing on any stream. */
   if (which === 'notify' && more.length <= 1) {
@@ -1123,7 +1153,7 @@ async function hook(args: string[]): Promise<void> {
     process.exit(0);
   }, Math.max(0, HOOK_MS - performance.now())).unref();
   if ((which !== 'start' && which !== 'end' && which !== 'beat') || more.length > 0) {
-    say('braindog hook takes start, end, beat, prompt, tool, stop, watch or notify, and nothing else. Claude Code runs it with the event on standard input, and Codex runs notify with the event as its last argument.');
+    say('braindog hook takes start, end, beat, prompt, tool, stop, watch, say, flush or notify, and nothing else. Claude Code runs it with the event on standard input, and Codex runs notify with the event as its last argument.');
     return process.exit(0);
   }
   /*

@@ -71,8 +71,8 @@ import { unbom } from './unbom.ts';
 import { refuse, type Saying } from './json.ts';
 
 type Env = Record<string, string | undefined>;
-type Hook = { type: 'command'; command: string; timeout: number; statusMessage?: string; asyncRewake?: boolean };
-type Entry = { hooks: Hook[] };
+type Hook = { type: 'command'; command: string; timeout: number; statusMessage?: string; async?: boolean; asyncRewake?: boolean };
+type Entry = { matcher?: string; hooks: Hook[] };
 
 /**
  * WHAT CLAUDE CODE SHOWS WHILE A BRAINDOG HOOK RUNS. Before it, a session start sat silent for as long as the
@@ -114,10 +114,44 @@ const EVENTS = [
   { event: 'Stop', which: 'stop', timeout: 5, status: null },
 ] as const;
 const WATCH = { event: 'Stop', which: 'watch', timeout: 610, status: null } as const;
-type Which = (typeof EVENTS)[number]['which'] | typeof WATCH.which;
+/*
+ * AND THE CONVERSATION (`convo.ts`, 2 Dec 2026): one `say` hook on each event a session is kept from, which Claude Code
+ * runs in the background (`async`, "If true, hook runs in background without blocking" in Claude Code 2.1.334's own hook
+ * schema), so a session never waits on it. Each writes one small line from what the event hands it, cut of keys,
+ * addresses and phone numbers; the transcript file is never read. Before a tool, only the calls that say what the
+ * session is doing while it waits: a question for him, a plan to approve, a command running.
+ *
+ * EVERY EVENT HERE IS IN THE LIST OF CLAUDE CODE 2.1.331 TO 2.1.334, read from each build: a settings file naming an
+ * event its Claude Code does not know is skipped whole ("Files with errors are skipped entirely"), so an event is
+ * added here only once the builds in use know it.
+ */
+export const SAY_EVENTS = [
+  'SessionStart',
+  'UserPromptSubmit',
+  'PreToolUse',
+  'PostToolUse',
+  'PostToolUseFailure',
+  'SubagentStart',
+  'SubagentStop',
+  'Stop',
+  'StopFailure',
+  'PreCompact',
+  'PostCompact',
+  'Notification',
+  'PermissionRequest',
+  'PermissionDenied',
+  'TaskCreated',
+  'TaskCompleted',
+  'PostModelSwitch',
+] as const;
+/** The tools whose start is said: a question for him, a plan to approve, a command running. */
+export const SAY_BEFORE = 'AskUserQuestion|ExitPlanMode|Bash|PowerShell';
+const SAYS = SAY_EVENTS.map((event) => ({ event, which: 'say' as const, timeout: 10, status: null, async: true, ...(event === 'PreToolUse' ? { matcher: SAY_BEFORE } : {}) }));
+type Which = (typeof EVENTS)[number]['which'] | typeof WATCH.which | 'say';
+type Event = { event: string; which: Which; timeout: number; status: string | null; async?: boolean; matcher?: string };
 
-/** The hook entries a run writes: the six, and the watcher when `rewake` asks for it. */
-const eventsOf = (options: Options) => [...EVENTS, ...(options.rewake === true ? [WATCH] : [])];
+/** The hook entries a run writes: the six, the conversation's, and the watcher when `rewake` asks for it. */
+const eventsOf = (options: Options): Event[] => [...EVENTS, ...SAYS, ...(options.rewake === true ? [WATCH] : [])];
 
 /** The words a settings file says when it already runs every hook below as written. */
 export const HOOKS_HELD = 'already runs every BrainDog hook';
@@ -709,7 +743,7 @@ function planSettings(named: string, options: Options): Plan {
 
   const added: { event: string; entry: Entry }[] = [];
   const changed: { event: string; hook: Hook }[] = [];
-  for (const { event, which, timeout, status } of eventsOf(options)) {
+  for (const { event, which, timeout, status, async, matcher } of eventsOf(options)) {
     const list = next[event] ?? [];
     if (!Array.isArray(list)) throw new Error(`hooks.${event} in ${file} is not a list, so braindog install leaves the file alone.`);
     const hook: Hook = {
@@ -717,10 +751,17 @@ function planSettings(named: string, options: Options): Plan {
       command: hookCommand(which, options.scripts, options.platform),
       timeout,
       ...(status !== null ? { statusMessage: status } : {}),
+      ...(async === true ? { async: true } : {}),
       ...(which === 'watch' ? { asyncRewake: true } : {}),
     };
     const same = (h: unknown) =>
-      isObject(h) && h.type === hook.type && h.command === hook.command && h.timeout === hook.timeout && h.statusMessage === hook.statusMessage && h.asyncRewake === hook.asyncRewake;
+      isObject(h) &&
+      h.type === hook.type &&
+      h.command === hook.command &&
+      h.timeout === hook.timeout &&
+      h.statusMessage === hook.statusMessage &&
+      h.async === hook.async &&
+      h.asyncRewake === hook.asyncRewake;
     const ours = (h: unknown) => isObject(h) && typeof h.command === 'string' && (h.command === hook.command || isOurs(h.command, which));
     const hooksOf = (group: unknown): unknown[] => (isObject(group) && Array.isArray(group.hooks) ? group.hooks : []);
     if (list.some((group) => hooksOf(group).some(same))) continue;
@@ -737,7 +778,7 @@ function planSettings(named: string, options: Options): Plan {
       return { ...(group as Record<string, unknown>), hooks };
     });
     if (swapped) changed.push({ event, hook });
-    else added.push({ event, entry: { hooks: [hook] } });
+    else added.push({ event, entry: { ...(matcher === undefined ? {} : { matcher }), hooks: [hook] } });
   }
   if (added.length === 0 && changed.length === 0 && removed.length === 0)
     return { lines: [`${file} ${HOOKS_HELD}${old ? ` and no ${old.name} hook` : ''}. Nothing to change.`], write: null };

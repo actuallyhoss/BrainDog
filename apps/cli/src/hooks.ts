@@ -28,7 +28,9 @@ import { briefing, cardOf, nextLine, words, type Moved, type Where } from './bri
 import { budgetOf, clientFor, hostsPath, readHosts, sameHost, target, type Target } from './http.ts';
 import { authoredIn, childHeads, commitsBy, joinedAt, listedBy, localRepo, LOG_FORMAT, meeter, meetingOf, MIN_COMMITS, ownerOf, readLayout, type Layout, type MeetCall, type Meeting, type Owner, type Reader } from './people.ts';
 import { mark } from './hook-trace.ts';
-import { markTurn, seedInbox, toldAtStart, TURN_KEEP_MS, turnOf } from './inbox-file.ts';
+import { fileId, markTurn, seedInbox, sessionsDir, toldAtStart, TURN_KEEP_MS, turnOf } from './inbox-file.ts';
+import { keptNone, spool, wherePath } from './convo.ts';
+import { flushConvo, sendBy, waiting } from './convo-send.ts';
 import { cliBuild, git, hostSessionOf, positionOf, sessionHeaders, type Parent, type Position } from './position.ts';
 import type { AgentIo } from './skills.ts';
 import { startOffer, startOwed, startWork, topOf, WORK_MS, WORK_STEP_MS } from './session-start.ts';
@@ -1020,6 +1022,48 @@ export async function workedIn(here: Position, moved: readonly MovedRepo[]): Pro
  * host whose record is older than its routes). Only then does the hook write `idle` as it always did, so a self-host
  * not yet updated keeps the run it had. A host that did not answer is not asked twice: the budget is spent.
  */
+/** A promise, or `null` once `ms` passed first; never a rejection. */
+const within = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
+  new Promise((done) => {
+    const timer = setTimeout(() => done(null), ms);
+    timer.unref?.();
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        done(v);
+      },
+      () => {
+        clearTimeout(timer);
+        done(null);
+      },
+    );
+  });
+
+/**
+ * `braindog hook flush`: every session on this machine with conversation lines waiting (`convo.ts`), sent to its own
+ * run, each as the run its session file names on this host, inside `budgetMs`. A hook starts it in the background when
+ * no bridge has sent the session's lines for a while. Says nothing; answers how many lines went.
+ */
+export async function hookFlush(env: Env, budgetMs: number = 20_000): Promise<number> {
+  const to = reach(env);
+  if (typeof to === 'string') return 0;
+  const dir = sessionsDir(env);
+  const until = Date.now() + budgetMs;
+  let sent = 0;
+  for (const w of waiting(dir)) {
+    if (Date.now() >= until) break;
+    const held = readSession(sessionPath(env, w.cwd, w.id)) ?? readSession(sessionPath(env, w.cwd));
+    if (!held || held.host !== to.key || (held.client_id !== undefined && held.client_id !== w.id)) continue;
+    const at = await positionOf(w.cwd);
+    const run = { spoken: held.spoken, client_id: w.id };
+    const client = clientFor(to, async () => sessionHeaders(at, 'claude', run, { env }), AbortSignal.timeout(Math.max(1, until - Date.now())));
+    const out = await within(flushConvo(dir, w.fid, sendBy((m, args) => client.call(m, args))), Math.max(1, until - Date.now()));
+    sent += out?.sent ?? 0;
+    if (out?.off) break;
+  }
+  return sent;
+}
+
 export async function hookEnd(io: Io): Promise<void> {
   const event = eventOf(io.stdin, io.cwd);
   const to = reach(io.env);
@@ -1049,6 +1093,20 @@ export async function hookEnd(io: Io): Promise<void> {
     /* A folder that cannot be written costs the next resume its quiet, and nothing else. */
   }
 
+  /* THE CONVERSATION'S LAST LINE (`convo.ts`): the session ended, and why, from the event alone; only for a session
+     whose hooks kept a line, since one with no conversation has none to end. */
+  const convoDir = sessionsDir(io.env);
+  const fid = id === null ? null : fileId(id);
+  if (fid !== null && existsSync(wherePath(convoDir, fid)) && io.env.BRAINDOG_CONVERSATIONS !== 'off' && !keptNone(convoDir, Date.now())) {
+    try {
+      const said = JSON.parse(io.stdin) as { reason?: unknown };
+      const reason = typeof said.reason === 'string' && /^[a-z_]{1,40}$/u.test(said.reason) ? said.reason : null;
+      spool(convoDir, fid, [{ k: 'end', ...(reason === null ? {} : { reason }) }], Date.now());
+    } catch {
+      /* An event that does not read ends the run all the same. */
+    }
+  }
+
   const here = await positionOf(event.cwd);
   const budget = hookBudget(io.env);
   const moved = await movedRepos(event.cwd, held, here.repo);
@@ -1066,8 +1124,11 @@ export async function hookEnd(io: Io): Promise<void> {
      write, and one landing after the end would bring a run that waits as a handoff back to active. Only for a session
      that stands in a repository, whose own settings they are. */
   const listed = here.repo === null ? null : sendCommands(io, to, at, run, [file, sessionPath(io.env, event.cwd)], Math.max(1, until - Date.now()));
+  /* AND WHAT THE SESSION'S CONVERSATION STILL HOLDS, sent beside the harvest on its deadline and before the end. */
+  const convo = fid === null ? null : within(flushConvo(convoDir, fid, sendBy((m, args) => client.call(m, args))), Math.max(1, until - Date.now()));
   if (moved.length > 0) await harvest(wholeToday(io.env, moved), client, (args) => client.call('meet', args), until);
   await listed;
+  await convo;
   const where = { ...(at.branch === null ? {} : { branch: at.branch }), ...(at.head === null ? {} : { head: at.head }) };
   const ended = await client.call('end', where);
   if (refused(ended) && OLDER_HOST.has(ended.refusal.code)) await client.handoff({ state: 'idle', ...where });

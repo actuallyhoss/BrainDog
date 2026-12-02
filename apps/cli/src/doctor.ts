@@ -207,7 +207,7 @@ function hooksOf(file: string): { event: string; command: string }[] {
 const isOurHook = (command: string, which: string): boolean => new RegExp(`braindog-hook\\.(?:sh|ps1)["']?\\s+${which}\\s*$`, 'u').test(command);
 
 /**
- * THE FOUR HOOKS BESIDE THE START AND THE END, by their event and word as `install` writes them. Without the prompt and
+ * THE HOOKS BESIDE THE START AND THE END, by their event and word as `install` writes them, the conversation's among them. Without the prompt and
  * tool hooks what he tells a run from the app waits for the run's next BrainDog call, and two of his three profiles had
  * the start and end hooks only. Named only where the start hook is there, so a profile BrainDog
  * was never installed in says so once.
@@ -217,6 +217,7 @@ const OTHER_HOOKS = [
   { event: 'PreToolUse', which: 'tool', says: "BrainDog's tool hook is missing, so a stop you send waits for the run's next BrainDog call" },
   { event: 'Stop', which: 'stop', says: "BrainDog's stop hook is missing, so a run may end its turn while it owes you a reply" },
   { event: 'PostToolUse', which: 'beat', says: "BrainDog's beat hook is missing, so a run that only edits files reads as quiet" },
+  { event: 'UserPromptSubmit', which: 'say', says: "BrainDog's conversation hooks are missing, so this profile's sessions are not kept as conversations" },
 ] as const;
 
 /** Whether a profile's settings hold both of BrainDog's hooks, read as `profileOf` reads them. */
