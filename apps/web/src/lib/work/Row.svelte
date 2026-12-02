@@ -108,6 +108,7 @@
         {#if project}{#if who}<span class="sep" aria-hidden="true">{' · '}</span>{/if}<Proj name={project.name} identity={project.identity} />{/if}
         {#if since}<span class="sep" aria-hidden="true">{' · '}</span><span>{since}</span>{/if}
       </span>
+      {#if wait}<span class="rs wait-under">{wait}</span>{/if}
     {:else if project || quiet}
       <span class="rs">
         {#if project}<Proj name={project.name} identity={project.identity} />{/if}
@@ -347,6 +348,21 @@
     max-inline-size: 40%;
     white-space: normal;
     text-align: end;
+  }
+
+  /* ON A PHONE THE TITLE KEEPS THE ROW'S WIDTH: when it comes back goes under it, and the end keeps only Nudge. */
+  .wait-under {
+    display: none;
+  }
+
+  @container work (max-width: 639px) {
+    .wait {
+      display: none;
+    }
+
+    .wait-under {
+      display: block;
+    }
   }
 
   .acts {

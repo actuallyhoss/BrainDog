@@ -53,13 +53,9 @@
   }
 </script>
 
-{#snippet verbs()}
-  <Button weight="primary" size="sm" onclick={accept}>Accept all {proposals.length}</Button>
-{/snippet}
-
-<Panel open={open && proposals.length > 0} title={`Past their date, ${proposals.length}`} {onclose} {verbs}>
+<Panel open={open && proposals.length > 0} title={`Past their date, ${proposals.length}`} {onclose}>
   <div class="sheet">
-    <p class="quiet">Each one has a new day offered for it. Change any, then accept. Nothing changes until you do, and one Undo puts them all back.</p>
+    <p class="quiet">Each one has a new day offered for it. Change any, then accept. Nothing changes until you do.</p>
     <ul class="rows">
       {#each proposals as p (p.task.seq)}
         {@const project = projectOf(p)}
@@ -77,6 +73,10 @@
         </li>
       {/each}
     </ul>
+    <div class="foot">
+      <Button weight="primary" onclick={accept}>Accept all {proposals.length}</Button>
+      <span class="quiet">Undo stays available.</span>
+    </div>
   </div>
 </Panel>
 
@@ -169,5 +169,24 @@
 
   .sep {
     color: var(--ink-3);
+  }
+
+  /* ACCEPT STAYS AT THE SHEET'S FOOT while the rows scroll under it. It sticks to the scrolling box's edge and not
+     inside its padding (`inset-block-end` the padding's negative), so no row shows below it. */
+  .foot {
+    position: sticky;
+    inset-block-end: calc(-1 * var(--tile-pad));
+    z-index: var(--z-raise);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-block-start: auto;
+    padding-block: 14px var(--tile-pad);
+    border-block-start: 1px solid var(--sep);
+    background: var(--tile);
+  }
+
+  .foot .quiet {
+    margin: 0;
   }
 </style>
