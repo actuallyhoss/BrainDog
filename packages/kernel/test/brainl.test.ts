@@ -213,6 +213,8 @@ function everythingElse(sql: NodeSql): void {
   sql.exec(
     "INSERT INTO sealed_file (key, parts, size, sha256, complete, made_at, updated_at, made_by) VALUES ('sf_1', 1, 12, 'cafe', 0, '2026-09-07T00:00:00.000Z', '2026-09-07T00:00:00.000Z', 'p_1')",
   );
+  /* A SESSION'S CONVERSATION (migration 49) travels in his export. */
+  sql.exec(`INSERT INTO convo_line (run, lid, at, kind, body) VALUES ('run_1', 'ln_000001', '2026-09-08T00:00:00.000Z', 'ask', '{"text":"Tidy the readme"}')`);
 }
 
 /* ── the file is stable ──────────────────────────────────────────────────── */
