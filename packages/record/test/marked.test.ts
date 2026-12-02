@@ -38,13 +38,13 @@ test('THE ICON FITS THE WORDS, and the same words give the same one', () => {
 });
 
 test('ONLY A SILENT PROJECT IS GIVEN ONE: a mark sent stands, null stands, other lists keep what they are sent', () => {
-  assert.equal(markedOf(THINGS, { name: 'Dog walking' }).mark, 'dog');
+  assert.equal(markedOf<Record<string, unknown>>(THINGS, { name: 'Dog walking' }).mark, 'dog');
   assert.equal(markedOf(THINGS, { name: 'Dog walking', mark: '' }).mark, 'dog', 'an empty mark is silence');
   assert.equal(markedOf(THINGS, { name: 'Dog walking', mark: 'rocket' }).mark, 'rocket');
   assert.equal(markedOf(THINGS, { name: 'Dog walking', mark: null }).mark, null);
   assert.deepEqual(markedOf(THINGS, { name: 'Zzzqqq' }), { name: 'Zzzqqq' });
   assert.deepEqual(markedOf({ ...THINGS, id: 'clubs' }, { name: 'Dog walking' }), { name: 'Dog walking' }, 'not the projects');
-  assert.equal(markedOf({ ...THINGS, id: 'clubs', scopes: { repos: 'repos' } }, { name: 'Dog walking' }).mark, 'dog', 'the list runs are placed in');
+  assert.equal(markedOf<Record<string, unknown>>({ ...THINGS, id: 'clubs', scopes: { repos: 'repos' } }, { name: 'Dog walking' }).mark, 'dog', 'the list runs are placed in');
   assert.deepEqual(markedOf({ ...THINGS, identity: {} }, { name: 'Dog walking' }), { name: 'Dog walking' }, 'no mark declared');
   assert.equal(markedOf(undefined, { name: 'Dog walking' }).name, 'Dog walking');
 });
