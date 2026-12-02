@@ -20,10 +20,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /**
  * What every one of these kinds may carry, besides its own keys: its handle, heading, line under it and icon, what the
- * record read of its refs, and what the page frame gives it (`doc.ts` `laidOut`): its place to jump to and, on a shipped
- * area, its number.
+ * record read of its refs, and what the page frame gives it (`doc.ts` `laidOut`): its place to jump to, on a shipped
+ * area its number, and on a plan's decisions the reader's answers (`plan.ts` `withAnswers`).
  */
-const SHARED = ['kind', 'key', 'heading', 'body', 'icon', 'resolved', 'anchor', 'n'] as const;
+const SHARED = ['kind', 'key', 'heading', 'body', 'icon', 'resolved', 'anchor', 'n', 'replies'] as const;
 
 /** Each kind's own keys, as the kernel takes them (`KIND_KEYS` in `kinds/keys.ts`; `recap.test.ts` holds the two equal). */
 export const OWN_KEYS: Readonly<Record<(typeof RECAP_DRAWN)[number], readonly string[]>> = {
@@ -37,6 +37,13 @@ export const OWN_KEYS: Readonly<Record<(typeof RECAP_DRAWN)[number], readonly st
   next: ['parts'],
   dates: ['parts'],
   provenance: ['read', 'unchecked', 'read_at', 'read_from', 'next_at'],
+  decisions: ['parts', 'show'],
+  stages: ['parts'],
+  costs: ['parts', 'whole', 'basis', 'currency'],
+  risks: ['parts', 'show'],
+  leftout: ['parts'],
+  unknowns: ['parts'],
+  carried: ['parts', 'also'],
 };
 
 /** The block as the answer carried it, cut to what its kind draws, or null where it carries nothing to draw. */

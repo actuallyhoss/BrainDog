@@ -11,6 +11,10 @@
 
   WHAT THE READER DOES HERE LANDS IN THE RECORD: an ask answered on the page is answered in Work, a step ticked is ticked
   there (`host` below). Nothing is kept on the page itself.
+
+  A PLAN SAYS WHAT CHANGED SINCE HE LAST READ, right under its opening lines, then the one thing it needs from him, then
+  the rest (`doc.ts` `readingOrder`). He answers its decisions in place, and the record keeps the answers and the version
+  he read (`plan.ts`). The rail counts the decisions answered, and its version line opens any two versions side by side.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -23,6 +27,7 @@
   import { answerQuestion } from '$lib/record/decide-write.ts';
   import { tickPatch } from '$lib/record/page-write.ts';
   import { rowHref } from '$lib/record/row-href.ts';
+  import { namedResolverOf } from '$lib/record/page-live.ts';
   import { recordZone } from '$lib/record/zone.ts';
   import { pictureSrc } from '$lib/picture/picture.ts';
   import { knownRow } from './known-project.ts';
@@ -35,6 +40,9 @@
   import { agentKindOf } from '$lib/ui/face.ts';
   import { toasts } from '$lib/ui/toast.svelte.ts';
   import BlockSlot from './BlockSlot.svelte';
+  import PlanSince from './PlanSince.svelte';
+  import VersionCompare from './VersionCompare.svelte';
+  import { answerDecision, answeredNow, decisionsTally, markRead, planState, sinceOf, withAnswers, type PlanState, type Since } from './plan.ts';
   import {
     DOC_WORDS as W,
     docOf,
@@ -45,8 +53,8 @@
     outlineOf,
     periodWords,
     placeOf,
-    byRecord,
     provenanceOf,
+    readingOrder,
     saidOf,
     sentOf,
     waitsOf,
@@ -56,7 +64,9 @@
   let { page, now, slug, reread }: { page: LivePage; now: number; slug: string; reread?: (() => void) | undefined } = $props();
 
   const head = $derived(docOf(page.page));
-  const blocks = $derived(laidOut(page.blocks));
+  /* A PLAN AS THIS READER STANDS WITH IT (`plan.ts`): his answers, the version he read, every version kept. */
+  let plan = $state<PlanState | null>(null);
+  const blocks = $derived(withAnswers(laidOut(page.blocks), plan?.answers ?? {}));
   const raw = $derived(saidOf(blocks));
   const version = $derived(typeof page.page.declared_version === 'number' ? page.page.declared_version : null);
   const outline = $derived(outlineOf(raw));
@@ -65,8 +75,7 @@
   const sent = $derived(kindsSent(raw));
   const zone = recordZone();
   const project = $derived(head?.project ? (head.project.ref ? knownRow(apiBase(), head.project.ref) : null) : null);
-  /* THE RECORD'S OWN RECAP IS SENT BY THE RECORD, never by a session of that name. */
-  const who = $derived(byRecord(head) ? 'record' : W.session(head?.made.name ?? null));
+  const who = $derived(W.session(head?.made.name ?? null));
   const agent = $derived(agentKindOf(head?.made.agent ?? head?.made.client ?? null));
   const madeLine = $derived([head?.made.model, head?.made.client ?? head?.made.agent].filter((x): x is string => typeof x === 'string' && x !== '').join(' · '));
 
@@ -105,6 +114,61 @@
     },
   };
   const opts = $derived({ now, zone, href: inApp, link: rowHref, icon, iconSet: glyphSet, recap: host });
+  /* EACH BLOCK READS ITS OWN FIGURES: a `{{path}}` it names is answered from what the record read for it. */
+  const optsOf = (b: { values?: Record<string, unknown>; unnamed?: string[] | undefined }) => ({ ...opts, resolve: namedResolverOf(b.values, b.unnamed) });
+
+  /* ── a plan ── */
+  const isPlan = $derived(head?.kind === 'plan');
+  const order = $derived(head ? readingOrder(head.kind, raw) : raw.map((_, i) => i));
+  /* WHAT CHANGED SINCE HE LAST READ is worked out once, as the page opens: reading it is what marks it read. */
+  let since = $state<Since | null>(null);
+  let sinceFor = $state<string | null>(null);
+  const tally = $derived(isPlan ? decisionsTally(raw, opts) : { answered: 0, of: 0 });
+  let comparing = $state(false);
+  const when = (iso: string): string => writtenWords(iso, opts);
+
+  async function loadPlan(): Promise<PlanState | null> {
+    const got = await planState(apiBase(), slug);
+    if (got) plan = got;
+    return got;
+  }
+
+  $effect(() => {
+    if (!isPlan) return;
+    const key = `${slug}@${version ?? 0}`;
+    untrack(() => {
+      if (sinceFor === key) return;
+      sinceFor = key;
+      void loadPlan().then((got) => {
+        if (!got) return;
+        const laid = saidOf(withAnswers(laidOut(page.blocks), got.answers));
+        since = sinceOf(got, laid, opts, when);
+        void markRead(apiBase(), slug, got.version, answeredNow(laid, opts));
+      });
+    });
+  });
+
+  /* HIS ANSWER TO A DECISION: the question it is answered in Work where it is one, then kept on the page; a change
+     goes to the session that wrote the plan. The page is read again with it, and marked read with it answered. */
+  host.decide = async (n, word, said, ask) => {
+    if (ask && word !== null) {
+      const out = await answerQuestion(apiBase(), ask.ref, ask.key).catch(() => null);
+      if (out?.from !== 'written') {
+        toasts.push(out ? out.fix : 'BrainDog could not be reached, so the answer was not kept.', { intent: 'warn' });
+        return false;
+      }
+    }
+    const kept = await answerDecision(apiBase(), slug, n, word, said);
+    if (!kept.ok) {
+      toasts.push(kept.fix, { intent: 'warn' });
+      return false;
+    }
+    const got = await loadPlan();
+    if (got) void markRead(apiBase(), slug, got.version, answeredNow(saidOf(withAnswers(laidOut(page.blocks), got.answers)), opts));
+    if (word === 'change') toasts.push(W.changeSent);
+    reread?.();
+    return true;
+  };
 
   /* ── reading it ── */
   let showing = $state(false);
@@ -196,15 +260,10 @@
   {:else}
     <div class="pg-ry none"><Icon name="check" size="s" /><span>{W.nothingWaits}</span></div>
   {/if}
-  {#if byRecord(head)}
-    <div class="pg-rmade">
-      <div class="pg-rh">{W.madeBy}</div>
-      <div class="pg-rmw">
-        <span class="pg-rmk"><Icon name="history" size="s" /></span>
-        <span><b>BrainDog</b><i>{W.recordMade}</i></span>
-      </div>
-    </div>
-  {:else if head?.by || head?.made.name}
+  {#if isPlan && tally.of > 0}
+    <div class="pg-rd"><Icon name="check" size="s" /><span><b>{tally.answered} of {tally.of}</b> {W.decisionsOf(tally.of)}</span></div>
+  {/if}
+  {#if head?.by || head?.made.name}
     <div class="pg-rmade">
       <div class="pg-rh">{W.madeBy}</div>
       <div class="pg-rmw">
@@ -215,7 +274,14 @@
     </div>
   {/if}
   {#if head?.kind === 'recap' && read.next_at}
-    <div class="pg-rl"><Icon name="repeat" size="s" /><span>{W.nextRecap} <b>{periodWords({ from: read.next_at, to: read.next_at }, zone)}</b>{byRecord(head) ? W.orWhenOneEnds : W.orWhenItEnds}</span></div>
+    <div class="pg-rl"><Icon name="repeat" size="s" /><span>{W.nextRecap} <b>{periodWords({ from: read.next_at, to: read.next_at }, zone)}</b>{W.orWhenItEnds}</span></div>
+  {:else if isPlan && version !== null && (plan?.versions.length ?? 0) > 1}
+    <div class="pg-rl">
+      <Icon name="history" size="s" /><span
+        >{W.versionOfAll(version, plan?.versions.length ?? version)}
+        <button type="button" class="lnk pg-rlb" onclick={() => ((comparing = true), (sheet = false), window.scrollTo({ top: 0 }))}>{W.whatChanged}</button></span
+      >
+    </div>
   {:else if version !== null && head?.kind !== 'recap'}
     <div class="pg-rl"><Icon name="history" size="s" /><span>{W.versionOf(version)}</span></div>
   {/if}
@@ -224,7 +290,7 @@
     <button type="button" class="pg-q" onclick={exportPage}><Icon name="printer" size="s" />{W.exportPage}</button>
   </div>
   <button type="button" class="pg-sw" role="switch" aria-checked={showing} onclick={() => ((showing = !showing), (sheet = false))}
-    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{byRecord(head) ? W.showRecordWrote : W.showWritten}</span></button
+    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{W.showWritten}</span></button
   >
 {/snippet}
 
@@ -249,9 +315,7 @@
           <h1>{page.page.title}</h1>
           <div class="pg-by">
             {#if head.period}<span>{periodWords(head.period, zone)}</span><span class="pg-sep" aria-hidden="true">{'·'}</span>{/if}
-            {#if byRecord(head)}
-              <span>{W.writtenByRecord}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
-            {:else if head.by || head.made.name}
+            {#if head.by || head.made.name}
               <span>{W.writtenBy} <a class="lnk" href={inApp('/p/agents')}>{who}</a>{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {:else}
               <span>{W.writtenByYou}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
@@ -273,7 +337,12 @@
           </div>
         {/if}
 
-        {#each blocks as b, i (b.anchor)}
+        {#if comparing && plan}
+          <VersionCompare versions={plan.versions} live={raw} {opts} {when} from={plan.read !== null && plan.read < plan.version ? plan.read : null} onclose={() => (comparing = false)} />
+        {:else}
+        {#if since && blocks[order[0] ?? 0]?.kind !== 'lede'}<PlanSince {since} {jump} compare={() => ((comparing = true), window.scrollTo({ top: 0 }))} />{/if}
+        {#each order as i (blocks[i]?.anchor ?? i)}
+          {@const b = blocks[i]!}
           <div class="pg-slot" class:pg-bx={showing}>
             {#if showing}<button type="button" class="pg-bt" onclick={() => (looking = i)}>{b.kind}</button>{/if}
             {#if b.kind === 'section'}
@@ -284,12 +353,15 @@
               </div>
             {:else if isRecapBlock(b.kind)}
               {@const d = draw(b)}
-              {#each d.segments as s, j (j)}{#if s.type === 'block'}<Block block={s} {opts} />{/if}{/each}
+              {@const own = optsOf(b)}
+              {#each d.segments as s, j (j)}{#if s.type === 'block'}<Block block={s} opts={own} />{/if}{/each}
             {:else}
               <BlockSlot block={b} {i} writes={null} param={undefined} {now} long />
             {/if}
           </div>
+          {#if since && i === order[0] && b.kind === 'lede'}<PlanSince {since} {jump} compare={() => ((comparing = true), window.scrollTo({ top: 0 }))} />{/if}
         {/each}
+        {/if}
 
         <div class="pg-end">
           <Icon name="check" size="s" />
@@ -630,6 +702,29 @@
     color: var(--ink-3);
     margin-block-start: 1px;
     flex: none;
+  }
+  .pg-rlb {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+  .pg-rd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 2px;
+    font-size: calc(var(--fs-meta) - 0.5px);
+    color: var(--ink-2);
+  }
+  .pg-rd > :global(svg) {
+    flex: none;
+    color: var(--good);
+  }
+  .pg-rd b {
+    font-weight: var(--fw-semi);
+    color: var(--ink);
   }
   .pg-rl b {
     font-weight: 600;

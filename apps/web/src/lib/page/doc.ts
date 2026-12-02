@@ -8,7 +8,7 @@
  * draw, what waits on the reader, and what the agent sent, block by block, for "Show what the agent wrote".
  */
 
-import { RECAP_DRAWN, dayWords, jumpTo, openAsks, readWords, type RecapOptions } from 'braindog-render';
+import { RECAP_DRAWN, dayWords, isPlanKind, jumpTo, openAsks, planOpenAsks, readWords, type RecapOptions } from 'braindog-render';
 
 type Raw = Readonly<Record<string, unknown>>;
 
@@ -30,12 +30,6 @@ export type DocHead = {
 };
 
 const KINDS: readonly DocKind[] = ['recap', 'plan', 'report'];
-
-/**
- * WHETHER THE RECORD WROTE THE PAGE ITSELF (the recaps that write themselves): a name on it and no session behind it. The
- * page tool names a page only from the run that sends it, so a name with no run is BrainDog's own.
- */
-export const byRecord = (head: Pick<DocHead, 'by' | 'made'> | null): boolean => head !== null && head.by === null && head.made.name !== null;
 
 /** The page's `doc:`, or null when the page is not a document. */
 export function docOf(page: unknown): DocHead | null {
@@ -65,9 +59,6 @@ export const DOC_WORDS = {
   session: (name: string | null): string => (name ? `${name} session` : 'session'),
   writtenBy: 'Written by the',
   writtenByYou: 'Written by you',
-  /** A recap the record wrote itself, from what it holds and no model. */
-  writtenByRecord: 'Written by BrainDog',
-  recordMade: 'From the record, with no model',
   version: (n: number): string => `Version ${n}`,
   readFrom: (where: string | null, at: string): string => `Read from ${where ?? 'the record'} at ${at}`,
   onThisPage: 'On this page',
@@ -77,13 +68,11 @@ export const DOC_WORDS = {
   openTurn: 'Open the turn that wrote it',
   nextRecap: 'Next recap',
   orWhenItEnds: ', or when the session ends',
-  orWhenOneEnds: ', or when a session ends',
   versionOf: (n: number): string => `Version ${n}. Each one is kept.`,
   share: 'Share',
   exportPage: 'Export',
   linkCopied: 'Link copied.',
   showWritten: 'Show what the agent wrote',
-  showRecordWrote: 'Show what BrainDog wrote',
   hide: 'Hide',
   contents: 'Outline and more',
   back: 'Pages',
@@ -110,9 +99,38 @@ export const DOC_WORDS = {
     shots: 'Stored shots of one thing. Similar ones fold behind a count.',
     numbers: 'A figure, its source and a small chart. The tool refuses a figure with nothing behind it.',
     drawn: 'The escape: one sealed frame with a caption. Two a page at most.',
+    decisions: 'Numbered calls, each with why and what would change it. A decision is never edited: a new one replaces it, and the old stays.',
+    stages: 'Stages with a go-or-stop day and what each passes on. BrainDog draws the road to scale and marks today.',
+    costs: 'Each cost a range, low to high, with where it was read. The tool refuses a typed number with nothing behind it.',
+    risks: 'How it could fail, the first sign of it, and what happens then.',
+    leftout: 'What the plan leaves out, and why.',
+    unknowns: 'What is not settled yet, by when, or the question in Work it waits on.',
+    carried: 'What carried over from the plan before: changed, moved, dropped, new or kept.',
   } as Record<string, string>,
   /** A part's name in the outline when its author gave it no heading. */
-  outlineOf: { numbers: 'Numbers', asks: 'Waiting on you', shipped: 'What shipped', compare: 'Before and after', shots: 'Pictures', next: 'What’s next', dates: 'Key dates', provenance: 'Sources' } as Record<string, string>,
+  outlineOf: {
+    numbers: 'Numbers',
+    asks: 'Waiting on you',
+    shipped: 'What shipped',
+    compare: 'Before and after',
+    shots: 'Pictures',
+    next: 'What’s next',
+    dates: 'Key dates',
+    provenance: 'Sources',
+    decisions: 'Decisions',
+    stages: 'The road',
+    costs: 'What it costs',
+    risks: 'How it could fail',
+    leftout: 'Left out',
+    unknowns: 'Still open',
+    carried: 'Carried over',
+  } as Record<string, string>,
+  /** The rail's line for a plan's decisions: "3 of 12" in bold, then the words. */
+  decisionsOf: (of: number): string => (of === 1 ? 'decision answered' : 'decisions answered'),
+  /** The rail's line for a plan's versions, and the way to two of them side by side. */
+  versionOfAll: (n: number, of: number): string => `Version ${n} of ${of}.`,
+  whatChanged: 'What changed',
+  changeSent: 'Your change went to the session that wrote the plan.',
 };
 
 /** `Mon 30 Nov`: a day said plainly, never "today", for the dates a page covers. */
@@ -221,11 +239,25 @@ export function waitsOf(blocks: readonly Raw[]): { refs: string[]; place: string
   const refs = new Set<string>();
   let place: string | null = null;
   for (const b of blocks) {
-    const open = openAsks(b);
+    const open = isPlanKind(String(b.kind)) ? planOpenAsks(b) : openAsks(b);
     if (open.length > 0 && place === null) place = placeOf(b);
     for (const r of open) refs.add(r);
   }
   return { refs: [...refs], place };
+}
+
+/**
+ * A PLAN READS IN ITS OWN ORDER: its opening lines, then what changed since he last read (the frame's, drawn after the
+ * lede), then the one thing it needs from him, the first part that asks him something still open, then the rest as
+ * written. Any other page is drawn in the order it was written. Answered as the order of the blocks, by index.
+ */
+export function readingOrder(kind: DocKind, blocks: readonly Raw[]): number[] {
+  const all = blocks.map((_, i) => i);
+  if (kind !== 'plan') return all;
+  const lede = blocks[0]?.kind === 'lede' ? 0 : -1;
+  const ask = blocks.findIndex((b) => b.kind === 'asks' && openAsks(b).length > 0);
+  if (ask < 0 || ask === lede + 1) return all;
+  return [...(lede >= 0 ? [lede] : []), ask, ...all.filter((i) => i !== lede && i !== ask)];
 }
 
 /** The provenance block's read time, where from, and when the next recap is due. */
@@ -235,7 +267,7 @@ export function provenanceOf(blocks: readonly Raw[]): { read_at: string | null; 
 }
 
 /** What the read adds beside a block, which the agent never sent. */
-const ADDED = new Set(['resolved', 'anchor', 'n', 'drawn', 'answer', 'shell', 'register', 'source', 'why', 'refusals', 'rows', 'shown', 'total', 'values', 'unnamed', 'valuesAsOf', 'names', 'answer', 'entries', 'empty']);
+const ADDED = new Set(['replies', 'resolved', 'anchor', 'n', 'drawn', 'answer', 'shell', 'register', 'source', 'why', 'refusals', 'rows', 'shown', 'total', 'values', 'unnamed', 'valuesAsOf', 'names', 'answer', 'entries', 'empty']);
 
 /** A block as the agent sent it, for the data panel: its own keys, in the order it wrote them. */
 export const sentOf = (b: Raw): Record<string, unknown> => Object.fromEntries(Object.entries(b).filter(([k, v]) => !ADDED.has(k) && v !== undefined));
