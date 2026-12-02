@@ -1,0 +1,251 @@
+/**
+ * THE TOP OF TODAY (the rewrite of 2 Dec): his numbers as tiles, each with where it came from and how old it is, the
+ * sessions open now with their state word, and the pages new to read. What each says is worked out here.
+ *
+ * A NUMBER NEVER STANDS ALONE: its tile says the figure, how it moved over the stretch its chart draws, where it came
+ * from and when, and a number whose feed has gone quiet says "No reading since 11 Nov" with its chart dimmed and a
+ * dashed line to today, and offers the fix.
+ *
+ * WHERE A NUMBER CAME FROM is read off what the record says of it, never named here: the site its readings are fed from
+ * where its measure says one ("from api.example.com"), else the script that feeds it, else how its values arrive.
+ *
+ * PURE, AND NO SVELTE, so `node --test` reads it (`today-top.test.ts`).
+ */
+
+import { exponentOf, kpiView, readAmount } from 'braindog-render';
+
+import { kpiInputOf, type KpiAnswered } from '../page/kpis-in.ts';
+import { isGlyph } from '../ui/icons.ts';
+import { whereFrom } from '../kpis/where-from.ts';
+import { groupOf, toneOf, wordOf, type Tone } from '../agents/board.ts';
+import type { Board, Session } from '../agents/convo-shape.ts';
+
+const DAY = 86_400_000;
+const MINUS = '−';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/* ── the numbers ───────────────────────────────────────────────────────────────────────────────────────────── */
+
+/** A key number as Today reads it: the record's answer, with its project's mark and colour and how its feed is doing. */
+export type TodayKpi = KpiAnswered & {
+  mark?: string | null;
+  hue?: number | null;
+  stale?: { stale?: boolean; days?: number } | null;
+};
+
+/** One answer as Today takes it, or `null` for one it cannot draw: `kpiInputOf`, and what the row says of its feed. */
+export function todayKpiOf(v: unknown): TodayKpi | null {
+  const k = kpiInputOf(v);
+  if (k === null) return null;
+  const a = v as Record<string, unknown>;
+  const st = a.stale !== null && typeof a.stale === 'object' ? (a.stale as Record<string, unknown>) : null;
+  return {
+    ...k,
+    mark: typeof a.mark === 'string' && a.mark.trim() !== '' ? a.mark.trim() : null,
+    hue: typeof a.hue === 'number' && Number.isFinite(a.hue) ? a.hue : null,
+    stale: st ? { stale: st.stale === true, ...(typeof st.days === 'number' ? { days: st.days } : {}) } : null,
+  };
+}
+
+/** One number's tile. */
+export type NumberTile = {
+  key: string;
+  /** "Shop revenue": the project, then the number's own name, without the stretch it is counted over. */
+  label: string;
+  /** The glyph beside it, for what it counts: money, servers, plays, people; else its own mark where it is a glyph. */
+  icon: string;
+  /** The figure as every screen writes it ("$3,138", "2,501"). */
+  figure: string;
+  /** How it moved over the chart's stretch ("+1.4% since 2 Nov"), or how long it has been quiet. */
+  moved: { said: string; tone: 'good' | 'bad' | 'warn' | null } | null;
+  /** Where it came from and how old it is ("Last 30 days · api.example.com · 1 Dec", "shop-numbers · silent 21 days"). */
+  from: string;
+  stale: boolean;
+  spark: Spark | null;
+  kpi: TodayKpi;
+};
+
+/** The small chart in a `0 0 200 44` box: the line, the area under it, the last point (as shares of the box), and a quiet feed's stretch to today. */
+export type Spark = { line: string; area: string; end: { x: number; y: number }; gap: string | null };
+
+const W = 200;
+const H = 44;
+const PAD = 4;
+
+/** A day as a person says it, "2 Nov", with the year when it is not this one. */
+export function daySaid(t: number, now: number): string {
+  const d = new Date(t);
+  const y = d.getUTCFullYear();
+  return `${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]!}${y === new Date(now).getUTCFullYear() ? '' : ` ${String(y)}`}`;
+}
+
+const startOfDay = (t: number): number => {
+  const d = new Date(t);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+};
+
+const instant = (at: string): number => Date.parse(/^\d{4}-\d{2}-\d{2}$/u.test(at) ? `${at}T00:00:00Z` : at);
+
+/** A reading's number, in whole units for money. */
+export function pointValue(p: { value?: number | null | undefined; amount?: string | null | undefined }, unit: string | undefined): number | null {
+  if (typeof p.value === 'number' && Number.isFinite(p.value)) return p.value;
+  if (typeof p.amount !== 'string') return null;
+  const a = readAmount(p.amount);
+  if (a === null || (unit !== undefined && /^[A-Z]{3}$/u.test(unit) && a.currency !== unit)) return null;
+  return Number(a.minor) / 10 ** exponentOf(a.currency);
+}
+
+/** How far back a tile's chart looks, by how often the number is read: a month of days, a quarter of weeks, a year of months. */
+export const windowDays = (every: string | undefined): number => (every === '1m' ? 365 : every === '1w' ? 91 : 30);
+
+/** Where a number came from (`where-from.ts`), said the same on a project's Numbers. */
+export { whereFrom };
+
+/** The stretch a number is counted over, when its name ends with one: "Revenue, last 30 days". */
+const WINDOW = /, ((?:last|past|this) [a-z0-9 ]+)$/iu;
+
+/** The project's name, then the number's own without its stretch: "Shop revenue", lowering only a plain first word. */
+export function labelOf(k: Pick<TodayKpi, 'name' | 'project'>): string {
+  const name = k.name.trim().replace(WINDOW, '');
+  if (!k.project) return name;
+  const plainFirst = /^[A-Z][a-z]/u.test(name) && !/^[A-Z][a-z]+[A-Z]/u.test(name);
+  return `${k.project} ${plainFirst ? name.charAt(0).toLowerCase() + name.slice(1) : name}`;
+}
+
+/** "Last 30 days", from a name that ends with its stretch; else nothing. */
+export const windowOf = (name: string): string | null => {
+  const m = WINDOW.exec(name.trim());
+  return m ? m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1) : null;
+};
+
+const isMoney = (unit: string | undefined): boolean => typeof unit === 'string' && /^[A-Z]{3}$/u.test(unit);
+
+const count = (n: number): string => new Intl.NumberFormat('en-GB', { maximumFractionDigits: Math.abs(n) >= 100 ? 0 : 1 }).format(Math.abs(n));
+
+/** What a number counts, as a glyph: money by its unit, the rest by the words of its name. */
+export function iconOf(k: Pick<TodayKpi, 'name' | 'unit' | 'mark'>): string {
+  const said = `${k.name} ${k.unit ?? ''}`.toLowerCase();
+  if (isMoney(k.unit)) return 'money';
+  if (/\bservers?\b/u.test(said)) return 'server';
+  if (/\bplays?\b|\bgames?\b/u.test(said)) return 'play';
+  if (/\b(players?|users?|members?|sign-?ups?|people|fans?|accounts?)\b/u.test(said)) return 'user';
+  return k.mark && isGlyph(k.mark) ? k.mark : 'gauge';
+}
+
+/** The small chart over the window, the quiet stretch to today dashed. `null` under three readings. */
+export function sparkOf(points: readonly { t: number; n: number }[], from: number, now: number, quiet = false): Spark | null {
+  if (points.length < 3) return null;
+  const ns = points.map((p) => p.n);
+  const min = Math.min(...ns);
+  const max = Math.max(...ns);
+  const span = max - min || 1;
+  const x = (t: number): number => ((t - from) / Math.max(1, now - from)) * W;
+  const y = (n: number): number => PAD + (H - 2 * PAD) * (1 - (n - min) / span);
+  const xy = points.map((p) => [Math.max(0, Math.min(W, x(p.t))), y(p.n)] as const);
+  const line = xy.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join('');
+  const [lx, ly] = xy[xy.length - 1]!;
+  const area = `${line}L${lx.toFixed(1)} ${String(H)}L${xy[0]![0].toFixed(1)} ${String(H)}Z`;
+  /* ONLY A FEED GONE QUIET DRAWS ITS SILENCE, dashed to today: a reading a day old is not news. */
+  const gap = quiet && lx < W - 1 ? `M${lx.toFixed(1)} ${ly.toFixed(1)}H${String(W)}` : null;
+  return { line, area, end: { x: (lx / W) * 100, y: (ly / H) * 100 }, gap };
+}
+
+/** One number's tile, from the record's answer. */
+export function tileOf(k: TodayKpi, now: number, home: string | null): NumberTile {
+  const v = kpiView(k, { now, home });
+  const unit = k.unit;
+  const read = k.points
+    .map((p) => ({ t: instant(p.at), n: pointValue(p, unit) }))
+    .filter((p): p is { t: number; n: number } => Number.isFinite(p.t) && p.n !== null)
+    .sort((a, b) => a.t - b.t);
+  const last = read[read.length - 1] ?? null;
+  const from = now - windowDays(k.every ?? undefined) * DAY;
+  const shown = read.filter((p) => p.t >= from);
+  const series = shown.length >= 3 ? shown : read.slice(-Math.max(3, shown.length));
+  const start = series.length > 0 ? Math.min(series[0]!.t, from) : from;
+  const quiet = k.stale?.stale === true;
+  const where = whereFrom(k);
+  const days = k.stale?.days ?? (last ? Math.floor((startOfDay(now) - startOfDay(last.t)) / DAY) : null);
+  const from$ = quiet
+    ? `${where.feed ?? where.said} · ${days === null ? 'no reading yet' : `silent ${String(days)} ${days === 1 ? 'day' : 'days'}`}`
+    : [windowOf(k.name), where.said, last ? daySaid(last.t, now) : null].filter(Boolean).join(' \u00b7 ');
+  let moved: NumberTile['moved'] = null;
+  if (quiet && last) moved = { said: `No reading since ${daySaid(last.t, now)}`, tone: 'warn' };
+  else if (series.length >= 2 && last) {
+    const first = series[0]!;
+    const diff = last.n - first.n;
+    const up = diff > 0;
+    const good = (k.good ?? 'up') === 'up' ? up : !up;
+    const since = `since ${daySaid(first.t, now)}`;
+    if (diff === 0) moved = { said: `No change ${since}`, tone: null };
+    else if (isMoney(unit) || first.n === 0) {
+      const pct = first.n === 0 ? null : Math.abs(diff / first.n) * 100;
+      moved = { said: `${up ? '+' : MINUS}${pct === null ? count(diff) : `${pct >= 10 ? Math.round(pct) : Math.round(pct * 10) / 10}%`} ${since}`, tone: good ? 'good' : 'bad' };
+    } else moved = { said: `${up ? '+' : MINUS}${count(diff)} ${since}`, tone: good ? 'good' : 'bad' };
+  }
+  return {
+    key: k.kpi ?? `${k.project ?? ''}:${k.name}`,
+    label: labelOf(k),
+    icon: iconOf(k),
+    figure: v.figure ? `${v.figure.before ? `${v.figure.before} ` : ''}${v.figure.main}` : 'No reading yet',
+    moved,
+    from: from$,
+    stale: quiet,
+    spark: sparkOf(series, start, now, quiet),
+    kpi: k,
+  };
+}
+
+/** How many tiles the row holds: past it the rest are a press away on Projects. */
+export const TILES_MOST = 6;
+
+/** Every number's tile, in the record's order, the ones it says are quiet kept where they stand. */
+export const tilesOf = (kpis: readonly TodayKpi[], now: number, home: string | null): NumberTile[] => kpis.slice(0, TILES_MOST).map((k) => tileOf(k, now, home));
+
+/* ── agents now ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/** One open session as Today lists it. */
+export type AgentRow = { run: string; name: string; now: string; word: string; tone: Tone; href: string; project: Session['project'] };
+
+/** What counts as open: everything but a session that ended or was stopped. */
+export const isOpen = (s: Pick<Session, 'state'>): boolean => s.state !== 'ended' && s.state !== 'stopped';
+
+const GROUP_RANK: Readonly<Record<string, number>> = { asks: 0, working: 1, ready: 2, earlier: 3 };
+
+/** The open sessions, the one that needs him first, then working, then ready, the newest first in each. */
+export function agentRows(board: Pick<Board, 'sessions'>, href: (run: string) => string): AgentRow[] {
+  return board.sessions
+    .filter(isOpen)
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => (GROUP_RANK[groupOf(a.s)] ?? 9) - (GROUP_RANK[groupOf(b.s)] ?? 9) || (b.s.lastAt ?? '').localeCompare(a.s.lastAt ?? '') || a.i - b.i)
+    .map(({ s }) => ({ run: s.run, name: s.name, now: s.now.trim() || s.lastAsk?.text?.trim() || '', word: wordOf(s), tone: toneOf(s), href: href(s.run), project: s.project }));
+}
+
+/** "Today you sent 77 messages. They took 12,075 steps." Only what the record counted; `null` before the first message. */
+export function dayLine(today: Pick<Board['today'], 'asks' | 'steps'>): string | null {
+  const n = (x: number): string => x.toLocaleString('en-GB');
+  const sent = today.asks === null || today.asks === 0 ? null : `Today you sent ${today.asks === 1 ? '1 message' : `${n(today.asks)} messages`}.`;
+  const took = today.steps === null || today.asks === null || today.asks === 0 ? null : ` ${today.asks === 1 ? 'It' : 'They'} took ${today.steps === 1 ? '1 step' : `${n(today.steps)} steps`}.`;
+  return sent === null ? null : `${sent}${took ?? ''}`;
+}
+
+/* ── new to read ────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/** A page as Today lists it. */
+export type ReadRow = { slug: string; title: string; kind: string; sub: string; fresh: boolean };
+
+/** The pages to list: the new ones first, newest first, then the latest read ones, `most` in all. */
+export function readRows<P extends { slug: string; title: string; kind: string; project: string | null; written: string | null; waits: number }>(
+  pages: readonly P[],
+  fresh: (p: P) => boolean,
+  when: (p: P) => string,
+  most = 3,
+): ReadRow[] {
+  const kind = (k: string): string => (k === 'recap' ? 'Recap' : k === 'plan' ? 'Plan' : 'Report');
+  const sorted = [...pages].map((p) => ({ p, f: fresh(p) })).sort((a, b) => Number(b.f) - Number(a.f) || (b.p.written ?? '').localeCompare(a.p.written ?? ''));
+  return sorted.slice(0, most).map(({ p, f }) => {
+    const titled = p.project && !p.title.toLowerCase().includes(p.project.toLowerCase()) ? `${p.project}: ${p.title}` : p.title;
+    const waits = p.waits > 0 ? `${String(p.waits)} ${p.waits === 1 ? 'waits' : 'wait'} on you` : '';
+    return { slug: p.slug, title: titled, kind: p.kind, sub: [kind(p.kind), when(p), waits].filter(Boolean).join(' · '), fresh: f };
+  });
+}

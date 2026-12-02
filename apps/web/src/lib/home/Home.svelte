@@ -48,6 +48,10 @@
   /** The reader once landed, so a later Today draws it at once and not a turn after. */
   let pageViewHad: (typeof import('$lib/page/PageView.svelte'))['default'] | null = null;
   const pageViewOf = () => (pageViewIs ??= import('$lib/page/PageView.svelte').then((m) => ((pageViewHad = m.default), m)));
+  /* TODAY'S TOP (the rewrite of 2 Dec) and Needs you's foot, loaded the same way: asked with the reader, held once landed. */
+  let todayTopIs: Promise<typeof import('./TodayTop.svelte')> | null = null;
+  let todayTopHad: typeof import('./TodayTop.svelte') | null = null;
+  const todayTopOf = () => (todayTopIs ??= import('./TodayTop.svelte').then((m) => (todayTopHad = m)));
 </script>
 
 <script lang="ts">
@@ -57,7 +61,7 @@
   import { pageWithout } from '$lib/record/answers-out.ts';
   import { movedSinceToday, noteToday } from '$lib/record/wrote-mark.ts';
   import { madeOf } from '$lib/home/made-counts.ts';
-  import { stillShown, type WidgetSize } from 'braindog-render';
+  import { KPIS_KIND, stillShown, type WidgetSize } from 'braindog-render';
   import { recordToday, recordZone } from '$lib/record/zone.ts';
   import { partsOf } from '$lib/shell/headline.ts';
   import { everyAsked, onAppendOnly, recordNow, type Shell } from '$lib/record/boot-live.ts';
@@ -72,6 +76,8 @@
   import { live as moving } from '$lib/data/live.svelte.ts';
   import PageHead from '$lib/ui/PageHead.svelte';
   import Button from '$lib/ui/Button.svelte';
+  import { WORK } from '$lib/nav.ts';
+  import { homeCurrency } from '$lib/record/api.ts';
   import Empty from '$lib/ui/Empty.svelte';
   import type ClearExamplesOf from '$lib/ui/ClearExamples.svelte';
   import type FirstDraftsOf from '$lib/start/FirstDrafts.svelte';
@@ -103,7 +109,6 @@
   import { addedByHand, showTell, tellLists } from '$lib/home/first-today.ts';
   import { SLIM_MOST, keepTell, lastLines, readTell, slimShown, type TellKept, type ToldLine } from '$lib/home/tell-line.ts';
   import TellOne from '$lib/home/TellOne.svelte';
-  import NeedsFoot from '$lib/home/NeedsFoot.svelte';
   /* LATE'S ROOM, in hand before any slot draws (`LateHold.svelte`, nojump 2 Nov): a slot whose Late code has not landed
      draws it in its place, so the tiles under it never move when that code comes. */
   import LateHold from '$lib/home/LateHold.svelte';
@@ -130,7 +135,7 @@
   import { quietLine } from '$lib/ui/engine-line.ts';
   import { page } from '$app/state';
   import { sentenceOf } from '$lib/home/today-tiles.ts';
-  import { bandHeading, bandOf, greetingOf, inBriefOrder, lateOf, onceEach, unasked } from '$lib/home/today-brief.ts';
+  import { bandHeading, bandOf, inBriefOrder, lateOf, onceEach, unasked } from '$lib/home/today-brief.ts';
   import { verbOf } from '$lib/home/late-verb.ts';
   import { waitsNow, workingNow } from '$lib/home/waits.svelte.ts';
   import { toldNow } from '$lib/home/told-now.svelte.ts';
@@ -183,6 +188,12 @@
       () => closed(false, held),
     );
   }
+
+  /* TODAY'S TOP ONCE ITS CODE HAS LANDED (`todayTopOf`): a small part, asked with the module, in long before the read. */
+  let topKit = $state.raw<typeof import('./TodayTop.svelte') | null>(todayTopHad);
+  if (todayTopHad === null) void todayTopOf().then((m) => (topKit = m));
+  const TodayTop = $derived(topKit?.default ?? null);
+  const NeedsFoot = $derived(topKit?.NeedsFoot ?? null);
 
   /* WHAT HE HAS SHARED OUT, for the one line in Needs you's foot (`shared-line.ts`): asked once the screen is idle, an
      owner's alone, and never a part of `boot`, which an owner is answered as before sharing. */
@@ -1169,6 +1180,8 @@
         if (lateAt.includes(n) || (bandAt.includes(n) && lateTile !== undefined)) return { ...b, drawn: false };
         /* WHAT ARRIVED IS HOME'S OWN READING (`Landed.svelte`), drawn in the place of the feed it stands for. */
         if (board && b.key === 'arrivals') return { ...b, drawn: false };
+        /* WHAT TODAY'S TOP DRAWS (`topped`) IS NOT DRAWN AGAIN UNDER IT: still in his board, where Edit Today finds it. */
+        if (b.key !== undefined && topped.has(b.key)) return { ...b, drawn: false };
         /* A VITAL SIGN READING RED IS SAID UNDER WHAT NEEDS YOU, in its tile (`signsSaid`), not as a tile of its own. */
         if (board && (b.key === 'signs' || b.key === 'signs-many')) return { ...b, drawn: false };
         /* A WIDGET FROM THE SHEET WITH NOTHING TO SHOW SAYS ITS OWN EMPTY LINE in its frame (`widget-empty.ts`). */
@@ -1239,7 +1252,7 @@
     for (const b of deskedRaw ?? []) if (b.drawn) keys.add(boardKeyOf(b) ?? '');
     /* NOT FOR A COLLEAGUE THE QUESTIONS ARE HELD FROM: her Needs you is the record's to answer, and its cell was a hole. */
     const heldAsked = ((deskedRaw ?? []).find((b) => b.key === 'needs-you') as { held?: true } | undefined)?.held === true;
-    if (!heldAsked && boardWidgets.some((w) => w.key === 'needs-you')) keys.add('needs-you');
+    if (!heldAsked && !topped.has('needs-you') && boardWidgets.some((w) => w.key === 'needs-you')) keys.add('needs-you');
     if (landed.length > 0) keys.add('arrivals');
     return keys;
   });
@@ -1791,8 +1804,10 @@
    */
   const headed = $derived(board && !tell && !data.refused && !empty);
 
-  /** The greeting, by the reader's name as the bar's face takes it: the record's name for them, else `boot`'s `me.name`. */
-  const greeting = $derived(greetingOf(data.now, readerName));
+  /* THE TOP OF TODAY (`TodayTop.svelte`, the rewrite of 2 Dec): his Today numbers as tiles and what needs him, over
+     the board. Their widgets stay in his board as he set them (`topped`), drawn once, up here. */
+  const topNumbers = $derived(headed && live ? live.page.blocks.find((b) => b.kind === KPIS_KIND && (b as { for?: unknown }).for === 'today') : undefined);
+  const topped = $derived.by((): ReadonlySet<string> => (headed ? new Set(['needs-you', ...(topNumbers?.key ? [topNumbers.key] : [])]) : new Set()));
 
   /* THE BAR SAYS "TODAY", AS EVERY PAGE'S BAR SAYS ITS PLACE (plan F5, 1 Nov): it said "Good afternoon", the one page
      whose name was not where it is. The greeting is the page's own first line, its sentence row, said once there. */
@@ -1864,12 +1879,11 @@
 <PageHead
   {title}
   icon="today"
-  tiled={headed}
-  kicker={today}
-  sentence={tell ? undefined : slashed ? slashSaid : lead ? leadSaid : undefined}
+  kicker={headed ? undefined : today}
+  sentence={headed ? dateSaid : tell ? undefined : slashed ? slashSaid : lead ? leadSaid : undefined}
   heldLines={board ? 3 : 1}
   heldText={waitsLine?.text ?? nothing}
-  actions={capture && wide.current && !board ? headCapture : undefined}
+  actions={headed ? topActions : capture && wide.current && !board ? headCapture : undefined}
   below={capture && !wide.current && !board ? headCapture : undefined}
 />
 
@@ -1878,6 +1892,13 @@
 {#if quiet && !headed}
   <p class="home-engine" role="status">{quiet}</p>
 {/if}
+
+<!-- ON THE BOARD, RESHAPE IT AND ADD A TASK (the rewrite of 2 Dec): on a phone Reshape is its glyph alone. -->
+{#snippet dateSaid()}{today}{/snippet}
+{#snippet topActions()}
+  {#if mayArrange && !boardModel.editing}<Button aria-label={phone.current ? 'Reshape' : undefined} onclick={() => boardModel.enter()}><Icon name="board" size="s" />{phone.current ? '' : 'Reshape'}</Button>{/if}
+  {#if !phone.current}<Button weight="add" href={WORK} aria-label="Add a task"><Icon name="plus" /></Button>{/if}
+{/snippet}
 
 <!-- THE LINE A TASK IS TYPED INTO, at the right of the name (one line of its own under the sentence on a phone). -->
 {#snippet headCapture()}
@@ -1917,9 +1938,9 @@
 {/snippet}
 
 <!-- THE FOOT OF NEEDS YOU: the late bills and what BrainDog did itself, or the whole tile with nothing to ask. -->
-{#snippet needsFoot()}
-  {#if shaped}
-    <NeedsFoot alone={!needsDrawn} heading={voice.needsYou} late={late ? null : shaped.lateBills} handled={handledCount} told={toldNeeds} finished={finishedBy} shared={sharedNow} calm={words.nothingNeedsYou} calmWhy={words.nothingNeedsYouWhy} line={tell || slim} />
+{#snippet needsFoot(alone = !needsDrawn)}
+  {#if shaped && NeedsFoot}
+    <NeedsFoot {alone} heading={voice.needsYou} late={late ? null : shaped.lateBills} handled={handledCount} told={toldNeeds} finished={finishedBy} shared={sharedNow} calm={words.nothingNeedsYou} calmWhy={words.nothingNeedsYouWhy} line={tell || slim} />
   {/if}
 {/snippet}
 
@@ -2053,15 +2074,10 @@
     <!-- A PAGE THE PERSON KEPT: Arrivals over it, as before, and their page under it as they laid it out. -->
     {#if !board}{@render landedPart()}{/if}
 
-    <!--
-      TODAY SPEAKS FIRST, AND ONLY TO GREET (23 October, his word: the sentence under it "summarizes everything that's
-      already shown in the late"): the greeting is the screen's `h1`, and what is late, what needs him and who is working
-      are the tiles under it, said once there and not twice.
-    -->
-    {#if headed}
-      <header class="today-head">
-        <h1 class="today-hi" tabindex="-1">{greeting}</h1>
-      </header>
+    <!-- TODAY OPENS ON HIS NUMBERS, WHAT NEEDS HIM, WHO IS WORKING AND WHAT IS NEW TO READ (the rewrite of 2 Dec), and
+         his board under them as he laid it out. -->
+    {#if headed && TodayTop && got?.from === 'live'}
+      <TodayTop kpis={(topNumbers as { kpis?: unknown[] } | undefined)?.kpis ?? []} owner={data.me?.owner === true} now={recordNow()} home={homeCurrency()} signs={signsSaid} foot={needsFoot} />
     {/if}
 
     <!--
@@ -2182,24 +2198,6 @@
     overflow: clip;
   }
 
-  .today-head {
-    display: grid;
-    gap: var(--sp-2);
-    min-inline-size: 0;
-  }
-
-  .today-hi {
-    margin: 0;
-    color: var(--ink);
-    font-size: var(--fs-head);
-    font-weight: var(--fw-regular);
-    line-height: calc(24 / 17);
-  }
-
-  .today-hi:focus:not(:focus-visible) {
-    /* focus-ok: the heading takes focus by script after a page change; the ring stays for a keyboard. */
-    outline: none;
-  }
 
 
 
@@ -3077,14 +3075,6 @@
      never rounded squares), a figure at the stat numeral's 28/30 and no bigger, and answers drawn as capsules the size
      of their words. On a phone the same, a step smaller, so a card is as tall as what it says. */
 
-  /* THE GREETING IS A SECTION HEADING (17/600) UNDER THE PAGE'S OWN TITLE, which the bar already says at 28. */
-  .today-hi {
-    font-size: var(--fs-head);
-    font-weight: var(--fw-semi);
-    line-height: calc(22px * var(--type, 1));
-    letter-spacing: -0.01em;
-  }
-
   .body[data-board] :global(:is(.block-bar, .tile-head)) {
     gap: var(--sp-2);
     min-block-size: 20px;
@@ -3279,18 +3269,6 @@
     .page {
       padding-block-end: var(--sp-5);
     }
-  }
-
-  /* THE GREETING HEADS THE BOARD, SO IT SITS NEARER IT THAN WHAT IS ABOVE IT: 24 over it and `--section-head-gap` under
-     (12 on a phone, 16 wider). It stood 8 under the name card and 24 over the board, which read as the card's caption. */
-  .today-head {
-    margin-block-end: calc(var(--section-head-gap) - var(--sp-5));
-  }
-
-  /* AND 24 OVER IT ON A PHONE TOO, when it is the page's first line (cleanup, 3 Nov): the page's top step there is 12,
-     the same as the 12 under it, so the heading floated halfway between the bar and the cards it names. */
-  .page > .today-head:first-child {
-    margin-block-start: calc(var(--sp-5) - var(--page-top));
   }
 
   /* A TILE DRAWS ITS 1PX EDGE INSIDE ITS BOX (`.tile`, style.css), so Late's and Arrivals' words stood 1 further in and 1
