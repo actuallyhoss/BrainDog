@@ -495,8 +495,8 @@ the pure half in `recap-compose.ts`). It runs on the record's own tick, the alar
 - **Never pushed.** No mail, bell or notice; the page waits under New on the project and in Pages. A project's weekly
   recap stops after two in a row go unread (opened by him on or after the day each was written), the stop is kept as
   `agents.recaps_off`, and the project's Pages tile and Settings > Agents each say so in one line with Turn back on.
-- **His switch** is `agents.write_recaps` (absent is on), in Settings > Agents beside Keep conversations. An agent may
-  turn either off, never back on.
+- **His switch** is `agents.write_recaps` (absent is on), in Settings > Agents beside Keep conversations. Only he turns
+  either back on.
 
 THE RECORD WRITES AS ITSELF, never as him: the write's caller is the system principal `braindog:recaps`, the page has no
 `by`, and it shows Written by BrainDog. AN AGENT'S OWN RECAP STANDS BESIDE IT. A session may still write its recap with
