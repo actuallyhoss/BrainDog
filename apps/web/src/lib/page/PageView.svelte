@@ -63,6 +63,8 @@
   import { askWalk, blockOf, forgetWalks, walkAsked, type LiveBlock, type Opened, type Walked } from '$lib/record/page-live.ts';
   import type { PageBlock } from '$lib/record/schema.ts';
   import PageHead from '$lib/ui/PageHead.svelte';
+  import DocView from './DocView.svelte';
+  import { docOf } from './doc.ts';
   import Button from '$lib/ui/Button.svelte';
   import Empty from '$lib/ui/Empty.svelte';
   import Segmented from '$lib/ui/Segmented.svelte';
@@ -1210,6 +1212,10 @@
       {:else}<NotFound title={copy.noPageCalled(slug)} body={pages.length === 0 ? copy.theseExist('Pages', []) : undefined} near={nearest(slug, pages)} />{/if}
     {/await}
   </div>
+{:else if mode === 'page' && docOf(live.page.page)}
+  <!-- A PAGE WRITTEN AS A DOCUMENT (a recap, a plan, a report) IS DRAWN IN ITS OWN FRAME, its head, blocks and rail as the
+       agent sent them (`DocView.svelte`); it is read top to bottom, never arranged. -->
+  <div class="hosted" data-arrive><DocView page={live.page} now={live.now} {slug} reread={() => void reread()} /></div>
 {:else if mode === 'page'}
   <!-- THE PAGE GIVES UP WHAT THE DOCKED PANEL TAKES, past the gutter it already pads by (`ui/Panel.svelte`'s `--dock-w`,
        0px while no panel is docked), so a row open beside the page never sits over its head or its tiles. -->
