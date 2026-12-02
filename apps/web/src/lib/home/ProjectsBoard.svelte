@@ -322,7 +322,7 @@
 
   .prow > :global(:first-child) {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raise);
   }
 
   .p-id {
@@ -489,7 +489,7 @@
   /* ── the pin ── */
   .pin {
     position: relative;
-    z-index: 1;
+    z-index: var(--z-raise);
     display: inline-grid;
     flex: none;
     place-items: center;
