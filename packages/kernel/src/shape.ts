@@ -527,6 +527,8 @@ const KEPT: Readonly<Record<string, readonly string[]>> = {
   suggestion: ['body_kind', 'status', 'kind'],
   /* A SEALED FILE'S COUNTS AND WHETHER IT IS WHOLE, which its CHECK holds to one or nothing; its name and hash are his. */
   sealed_file: ['parts', 'size', 'complete'],
+  /* A CONVERSATION'S LINE KINDS, which its CHECK holds to the kernel's list; its words, times and session are his. */
+  convo_line: ['kind'],
 };
 
 /** The header rows that are facts about the format and the machine, not about him. */

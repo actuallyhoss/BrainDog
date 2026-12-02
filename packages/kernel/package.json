@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./constants": "./src/constants.ts",
+    "./conversation-clean": "./src/conversation-clean.ts",
     "./flow-grammar": "./src/flow-grammar.ts",
     "./spoken-names": "./src/spoken-names.ts"
   },

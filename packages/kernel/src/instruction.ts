@@ -131,6 +131,11 @@ export type Instr = {
   seen_by: string | null;
   seen_how: SeenHow | null;
   seen_at: string | null;
+  /**
+   * When a run's bridge first took it on a pulse (`deliveredInstructions`, migration 49), or when it was first seen, for
+   * one seen before any bridge took it: a message reads Sent, Delivered, Read, Answered. `null` while nothing has.
+   */
+  delivered_at: string | null;
   taken_by: string | null;
   taken_at: string | null;
   reply: string | null;
@@ -304,6 +309,7 @@ type Row = {
   attach?: string | null;
   may_change?: string | null;
   thread?: string | null;
+  delivered?: string | null;
 };
 
 /** A line's JSON, or `null` when it is not what it should be. */
@@ -336,7 +342,8 @@ const COLUMNS = `e.id, e.seq, e.state, e.fields, e.created_at, e.updated_at,
   (SELECT json_group_array(to_v) FROM event WHERE target = 'entry:' || e.id AND kind = 'note' AND field = '${ANSWERED_FIELD}') AS answered,
   (SELECT to_v FROM event WHERE target = 'entry:' || e.id AND kind = 'note' AND field = '${ATTACH_FIELD}' ORDER BY rowid DESC LIMIT 1) AS attach,
   (SELECT to_v FROM event WHERE target = 'entry:' || e.id AND kind = 'note' AND field = '${MAY_CHANGE_FIELD}' ORDER BY rowid DESC LIMIT 1) AS may_change,
-  (SELECT to_v FROM event WHERE target = 'entry:' || e.id AND kind = 'note' AND field = '${THREAD_FIELD}' ORDER BY rowid DESC LIMIT 1) AS thread`;
+  (SELECT to_v FROM event WHERE target = 'entry:' || e.id AND kind = 'note' AND field = '${THREAD_FIELD}' ORDER BY rowid DESC LIMIT 1) AS thread,
+  (SELECT min(at) FROM instruction_delivered WHERE instruction = e.id) AS delivered`;
 
 function instrOf(row: Row): Instr {
   const f = JSON.parse(row.fields) as Record<string, Json>;
@@ -360,6 +367,7 @@ function instrOf(row: Row): Instr {
     seen_by: text(f.seen_by),
     seen_how: typeof f.seen_how === 'string' && (SEEN_HOW as readonly string[]).includes(f.seen_how) ? (f.seen_how as SeenHow) : null,
     seen_at: text(f.seen_at),
+    delivered_at: typeof row.delivered === 'string' ? row.delivered : text(f.seen_at),
     taken_by: text(f.taken_by),
     taken_at: text(f.taken_at),
     reply: text(f.reply),
@@ -1060,6 +1068,23 @@ export function keepWordAnswer(
     `Answered by ${k.run} on ${k.byName === 'The owner' ? 'the owner' : k.byName}'s word: "${k.said}"`,
     k.batch ?? null,
   );
+}
+
+/**
+ * A run's bridge took these instructions on a pulse (`pulse` in the record): one line in `instruction_delivered` per run
+ * and instruction, the first time, so the app can say Delivered before the run has read it. By row id; a row that is not
+ * an instruction is passed over. Answers how many were new.
+ */
+export function deliveredInstructions(sql: Sql, rows: readonly string[], run: string, nowMs: number): number {
+  const at = new Date(nowMs).toISOString();
+  let added = 0;
+  for (const row of rows) {
+    const had = sql.one<{ n: number }>('SELECT count(*) AS n FROM instruction_delivered WHERE instruction = ? AND run = ?', row, run)?.n ?? 0;
+    if (had > 0) continue;
+    sql.exec('INSERT OR IGNORE INTO instruction_delivered (instruction, run, at) VALUES (?, ?, ?)', row, run, at);
+    added++;
+  }
+  return added;
 }
 
 /** The runs shown an instruction, and how: "Seen by S883 and S884" (`instruction_seen`). */
