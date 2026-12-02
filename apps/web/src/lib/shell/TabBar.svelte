@@ -217,7 +217,7 @@
     }
 
     :global(html[data-text='md']) .tab {
-      font-size: 9.5px;
+      font-size: calc(9.5px * var(--type, 1));
     }
   }
 

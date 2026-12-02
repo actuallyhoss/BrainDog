@@ -763,7 +763,7 @@
     inline-size: 18px;
     block-size: 18px;
     border-radius: 5px;
-    font-size: 10px;
+    font-size: calc(10px * var(--type, 1));
   }
 
   .s-pm :global(.well .icon[data-size]) {

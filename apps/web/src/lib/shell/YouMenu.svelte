@@ -110,7 +110,7 @@
     background: var(--soft-fill);
     box-shadow: none;
     color: var(--ink-2);
-    font-size: 13px;
+    font-size: calc(13px * var(--type, 1));
   }
 
   /* AT THE SIDEBAR'S FOOT, A ROW: the face at 26 and the name, as the place rows above it are drawn. */
