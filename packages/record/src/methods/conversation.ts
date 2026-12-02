@@ -46,6 +46,8 @@ const RUN = sessionDeclaration().body as unknown as { id: string; seq_prefix: st
 export const TURNS_MOST = 40;
 /** The most sessions the board names. */
 export const BOARD_MOST = 40;
+/** The most lines of one session the board reads to say its state. */
+export const BOARD_LINES = 2_000;
 
 const ADD_TAKES = ['lines'] as const;
 const READ_TAKES = ['run', 'from', 'to'] as const;
@@ -236,7 +238,8 @@ export function methods(deps: RecordDeps) {
         const e = kernel.get(id);
         if (!e || e.register !== RUN.id) continue;
         const lines = convoOf(sql, e.id, { from: since });
-        const all = lines.length > 0 ? convoOf(sql, e.id) : lines;
+        /* ITS STATE FROM ITS LATEST LINES, a long session's first ones left to its own page. */
+        const all = lines.length > 0 ? convoOf(sql, e.id, { most: BOARD_LINES }) : lines;
         const facts = factsOf(e, asked, now);
         const mine = relays.filter((r) => r.from.run === facts.run || r.to?.run === facts.run);
         const turns = turnsOf(all, mine);
