@@ -19,7 +19,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { apiBase } from '$lib/at.ts';
+  import { apiBase, at } from '$lib/at.ts';
   import { agentsPlace } from '$lib/nav/rail.ts';
   import type { Shell } from '$lib/record/boot-live.ts';
   import type { LiveRun, Project, Thread } from '$lib/record/instruct.ts';
@@ -144,7 +144,12 @@
         <li class="run" data-held={r.held ?? undefined}>
           <span class="r-face"><AgentFace agent={r.agent} run={r.run} live={r.live} size="s" /></span>
           <span class="r-who">
-            <b class="r-name">{r.agent}</b>
+            {#if /^S[1-9][0-9]*$/u.test(r.run)}
+              <!-- THE ROW OPENS THE SESSION'S CONVERSATION (the rewrite of 2 Dec), the name's press reaching the whole row. -->
+              <a class="r-name r-open" href={at(`/agents/${r.run}`)}>{r.agent}</a>
+            {:else}
+              <b class="r-name">{r.agent}</b>
+            {/if}
             {#if r.project}
               <span class="r-project"><span class="r-dot" style={dotOf(r)} aria-hidden="true"></span>{r.project}</span>
             {/if}
@@ -220,6 +225,33 @@
     flex-wrap: wrap;
     gap: 0 var(--sp-2);
     min-inline-size: 0;
+  }
+
+  /* THE NAME OPENS THE CONVERSATION, its press the whole row's; the owner's ⋯ sits above it. */
+  .run {
+    position: relative;
+  }
+
+  .r-open {
+    text-decoration: none;
+  }
+
+  .r-open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--r-ctl);
+  }
+
+  .r-open:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--rule-strong);
+    text-underline-offset: 3px;
+  }
+
+  .r-do {
+    position: relative;
+    z-index: 1;
   }
 
   .r-name {

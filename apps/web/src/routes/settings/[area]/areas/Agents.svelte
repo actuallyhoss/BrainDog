@@ -49,6 +49,7 @@
   import OnWord from '$lib/agents/OnWord.svelte';
   import Bypass from '$lib/agents/Bypass.svelte';
   import Apart from '$lib/agents/Apart.svelte';
+  import KeepConversations from '$lib/agents/KeepConversations.svelte';
   import SelfUpdate from '$lib/agents/SelfUpdate.svelte';
   import { selfUpdateWords } from '$lib/agents/self-update.ts';
   import { page } from '$app/state';
@@ -399,6 +400,7 @@
     on: ', on ',
     slash: 'Slash',
     answering: 'Answering',
+    conversations: 'Conversations',
     scope: { read: 'can read', propose: 'can propose', write: 'can write' } as Record<string, string>,
     /* A GRANT THAT IS NOT A KEY'S SCOPE says what it may do in its own two words, and the sentence under its name says
        for how long; a one-time grant is "once", which is the whole of what makes it one. */
@@ -797,6 +799,14 @@
       <ChatAnswer prefs={(shell.me as { prefs?: Record<string, unknown> }).prefs} />
       <OnWord prefs={(shell.me as { prefs?: Record<string, unknown> }).prefs} />
       <Apart prefs={(shell.me as { prefs?: Record<string, unknown> }).prefs} />
+    </div>
+  </Tile>
+
+  <!-- WHAT BRAINDOG KEEPS OF EACH CLAUDE SESSION (the rewrite of 2 Dec, `KeepConversations.svelte`): one switch and the
+       line that says what is kept and what never is. A conversation is forgotten on its own from its sheet. -->
+  <Tile icon="session" title={words.conversations} data-wide data-part="conversations">
+    <div class="answering">
+      <KeepConversations prefs={(shell.me as { prefs?: Record<string, unknown> }).prefs} />
     </div>
   </Tile>
 
