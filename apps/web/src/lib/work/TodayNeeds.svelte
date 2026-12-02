@@ -1,0 +1,131 @@
+<!--
+  WHAT NEEDS YOU, AS WORK READS IT, FOR TODAY'S TOP (the rewrite of 2 Dec): the same items in the same order as Work
+  (`needs.ts`), read once and kept for the tab under Work's own name, so opening Work after Today reads nothing again.
+
+  IT DRAWS ONLY THE ROWS (`AskRow`), the first `most` answered where they stand; the tile round them, its heading and
+  its foot are Today's, handed the view through `children`. What an agent asked back is left to the foot Today hands
+  in, so nothing is said twice.
+-->
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { untrack } from 'svelte';
+  import { apiBase } from '$lib/at.ts';
+  import { keep, keptAnswer } from '$lib/data/kept.ts';
+  import { live } from '$lib/data/live.svelte.ts';
+  import { listen } from '$lib/page/listen.svelte.ts';
+  import type { Identity } from '$lib/record/api.ts';
+  import type { Entry } from '$lib/record/schema.ts';
+  import AskRow from './AskRow.svelte';
+  import { dayOf } from './board.ts';
+  import { WORK_KEPT, needsOf, type NeedsView } from './needs.ts';
+  import { readWork, type WorkRead } from './read.ts';
+  import { sortWork, type WhoseContext } from './whose.ts';
+
+  let { now, most = 3, children }: { now: number; most?: number; children: Snippet<[NeedsView]> } = $props();
+
+  const today = $derived(dayOf(now));
+  let read = $state.raw<WorkRead | null>(null);
+  /* ASKED AND ANSWERED OR NOT: a read that failed draws no skeleton for ever, only what the foot knows. */
+  let asked = $state(false);
+  let answered = $state<Record<string, true>>({});
+
+  async function load(): Promise<void> {
+    const version = live.version;
+    const got = await readWork(today).catch(() => null);
+    asked = true;
+    if (got === null) return;
+    read = got;
+    keep(WORK_KEPT, apiBase(), version, { ok: true, value: got });
+  }
+
+  const ctx = $derived<WhoseContext>({ today, me: read?.me ?? new Set(), sessions: read?.sessions ?? [] });
+  const needs = $derived.by(() => {
+    if (!read) return [];
+    const sorted = sortWork(read.open, read.shape, ctx);
+    return needsOf(read, read.open, sorted, ctx, (key) => answered[key] === true);
+  });
+  /* WHAT AN AGENT ASKED BACK IS THE FOOT'S, answered there; the rest are drawn here. */
+  const mine = $derived(needs.filter((n) => !n.key.startsWith('m:')));
+  const drawn = $derived(mine.slice(0, most));
+
+  const proj = (seq: number | null): { name: string; identity: Identity | null } | null => {
+    if (seq === null || !read?.shape.project) return null;
+    const key = `${read.shape.project.to}#${seq}`;
+    const name = read.names.get(key);
+    return name ? { name, identity: (read.names as { marks?: ReadonlyMap<string, Identity> }).marks?.get(key) ?? null } : null;
+  };
+
+  function land(e: Entry): void {
+    if (!read) return;
+    const at = read.open.findIndex((r) => r.seq === e.seq);
+    read = { ...read, open: at < 0 ? [e, ...read.open] : read.open.map((r) => (r.seq === e.seq ? e : r)) };
+  }
+
+  $effect(() => {
+    untrack(() => {
+      const was = keptAnswer<WorkRead>(WORK_KEPT, apiBase(), live.version);
+      if (was !== null && was.got.ok) read = was.got.value;
+      if (was === null || !was.fresh) void load();
+    });
+  });
+
+  /* THE RECORD MOVED: what waits is read again. */
+  let busy = 0;
+  listen(
+    async () => {
+      busy += 1;
+      try {
+        await load();
+      } finally {
+        busy -= 1;
+      }
+    },
+    () => busy > 0,
+  );
+
+  const view = $derived<NeedsView>({ reading: read === null && !asked, total: needs.length, drawn: drawn.length, more: mine.length - drawn.length, rows });
+</script>
+
+{#snippet rows()}
+  <div class="needs-list">
+    {#each drawn as n (n.key)}
+      <div class="need">
+        <AskRow
+          id={n.id}
+          item={n.item}
+          project={proj(n.project)}
+          onanswered={(key, entry) => {
+            if (entry) land(entry);
+            if (key !== null) answered[n.key] = true;
+            else delete answered[n.key];
+          }}
+        />
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
+{@render children(view)}
+
+<style>
+  .needs-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .need {
+    display: flex;
+    flex-direction: column;
+    padding-block: 12px;
+    border-block-start: 1px solid var(--sep);
+  }
+
+  .need:first-child {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+
+  .need > :global(.ask) {
+    flex: 1;
+  }
+</style>

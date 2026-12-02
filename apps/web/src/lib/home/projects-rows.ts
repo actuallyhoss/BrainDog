@@ -9,7 +9,7 @@
  * PURE, AND NO SVELTE, so `node --test` reads it (`projects-rows.test.ts`).
  */
 
-import type { BoardRow } from './projects-board.ts';
+import type { BoardRow, WorkCell } from './projects-board.ts';
 
 export type RowTone = 'good' | 'bad' | 'warn' | 'info' | 'mute';
 
@@ -56,4 +56,4 @@ export function whyOf(r: Pick<BoardRow, 'number' | 'next'>): string {
 }
 
 /** The last work on it, one quiet line: "1h ago · 3 sessions this week", "Tasks changed 2d ago"; nothing when there is none. */
-export const workLine = (r: Pick<BoardRow, 'work'>): string | null => (r.work.none ? null : [r.work.said, r.work.sub].filter(Boolean).join(' · '));
+export const workLine = (r: { work: WorkCell }): string | null => (r.work.none ? null : [r.work.said, r.work.sub].filter(Boolean).join(' · '));

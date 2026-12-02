@@ -27,15 +27,11 @@
   import { createClient } from '@braindog/client';
   import { apiBase, at as inApp } from '$lib/at.ts';
   import { copy } from '$lib/copy.ts';
-  import { keep, keptAnswer } from '$lib/data/kept.ts';
-  import { live } from '$lib/data/live.svelte.ts';
   import { listen } from '$lib/page/listen.svelte.ts';
   import { isNew } from '$lib/page/doc-seen.ts';
   import { storeOf } from '$lib/page/byline.ts';
   import { kpiHref } from '$lib/page/kpis-in.ts';
-  import type { Identity } from '$lib/record/api.ts';
   import { readBoard } from '$lib/record/conversation-live.ts';
-  import type { Entry } from '$lib/record/schema.ts';
   import { recordZone } from '$lib/record/zone.ts';
   import { writtenWords } from '$lib/page/doc.ts';
   import Button from '$lib/ui/Button.svelte';
@@ -47,11 +43,7 @@
   import SessionMark from '$lib/agents/SessionMark.svelte';
   import StateWord from '$lib/agents/StateWord.svelte';
   import type { Board } from '$lib/agents/convo-shape.ts';
-  import AskRow from '$lib/work/AskRow.svelte';
-  import { dayOf } from '$lib/work/board.ts';
-  import { WORK_KEPT, needsOf } from '$lib/work/needs.ts';
-  import { readWork, type WorkRead } from '$lib/work/read.ts';
-  import { sortWork, type WhoseContext } from '$lib/work/whose.ts';
+  import { todayNeeds, type NeedsView } from './today-tiles.ts';
   import { agentRows, dayLine, readRows, tilesOf, todayKpiOf, type NumberTile, type TodayKpi } from './today-top.ts';
 
   let {
@@ -78,7 +70,6 @@
   const NEEDS = 3;
   const AGENTS = 4;
   const PAGES = 3;
-  const today = $derived(dayOf(now));
 
   /* ── the numbers ── */
 
@@ -104,45 +95,11 @@
     }
   }
 
-  /* ── needs you: Work's own read, kept for the tab under Work's name ── */
+  /* ── needs you: Work's own read (`TodayNeeds`), loaded with the top ── */
 
-  let read = $state.raw<WorkRead | null>(null);
-  /* ASKED AND ANSWERED OR NOT: a read that failed draws no skeleton for ever, only what the foot knows. */
-  let workAsked = $state(false);
-  let answered = $state<Record<string, true>>({});
-
-  async function loadWork(): Promise<void> {
-    const version = live.version;
-    const got = await readWork(today).catch(() => null);
-    workAsked = true;
-    if (got === null) return;
-    read = got;
-    keep(WORK_KEPT, apiBase(), version, { ok: true, value: got });
-  }
-
-  const ctx = $derived<WhoseContext>({ today, me: read?.me ?? new Set(), sessions: read?.sessions ?? [] });
-  const needs = $derived.by(() => {
-    if (!read) return [];
-    const sorted = sortWork(read.open, read.shape, ctx);
-    return needsOf(read, read.open, sorted, ctx, (key) => answered[key] === true);
-  });
-  /* WHAT AN AGENT ASKED BACK IS THE FOOT'S, answered there; the rest are drawn here. */
-  const asked = $derived(needs.filter((n) => !n.key.startsWith('m:')));
-  const drawn = $derived(asked.slice(0, NEEDS));
-  const more = $derived(asked.length - drawn.length);
-
-  const proj = (seq: number | null): { name: string; identity: Identity | null } | null => {
-    if (seq === null || !read?.shape.project) return null;
-    const key = `${read.shape.project.to}#${seq}`;
-    const name = read.names.get(key);
-    return name ? { name, identity: (read.names as { marks?: ReadonlyMap<string, Identity> }).marks?.get(key) ?? null } : null;
-  };
-
-  function land(e: Entry): void {
-    if (!read) return;
-    const at = read.open.findIndex((r) => r.seq === e.seq);
-    read = { ...read, open: at < 0 ? [e, ...read.open] : read.open.map((r) => (r.seq === e.seq ? e : r)) };
-  }
+  let needsKit = $state.raw<Awaited<ReturnType<typeof todayNeeds>> | null>(null);
+  void todayNeeds().then((m) => (needsKit = m));
+  const TodayNeeds = $derived(needsKit?.default ?? null);
 
   /* ── agents now: the owner's alone ── */
 
@@ -175,21 +132,18 @@
 
   $effect(() => {
     untrack(() => {
-      const was = keptAnswer<WorkRead>(WORK_KEPT, apiBase(), live.version);
-      if (was !== null && was.got.ok) read = was.got.value;
-      if (was === null || !was.fresh) void loadWork();
       void loadBoard();
       void loadPages();
     });
   });
 
-  /* THE RECORD MOVED: what waits and who is working are read again; a page written lands at the next open. */
+  /* THE RECORD MOVED: who is working is read again (what waits, by `TodayNeeds`); a page written lands at the next open. */
   let busy = 0;
   listen(
     async () => {
       busy += 1;
       try {
-        await Promise.all([loadWork(), loadBoard()]);
+        await loadBoard();
       } finally {
         busy -= 1;
       }
@@ -200,13 +154,34 @@
   const pageIcon = (kind: string): 'history' | 'flag' | 'doc' => (kind === 'recap' ? 'history' : kind === 'plan' ? 'flag' : 'doc');
 </script>
 
-{#snippet head(icon: string, title: string, n: number | null, link: { said: string; href: string } | null)}
+{#snippet head(icon: string, title: string, n: number | null, link: { said: string | Snippet; href: string } | null)}
   <header class="hd">
     <Icon name={icon as never} />
     <h2>{title}</h2>
     {#if n !== null}<span class="n">{n}</span>{/if}
-    {#if link}<a class="lk" href={inApp(link.href)}>{link.said}<Icon name="chevron" size="s" /></a>{/if}
+    {#if link}<a class="lk" href={inApp(link.href)}>{#if typeof link.said === 'string'}{link.said}{:else}{@render link.said()}{/if}<Icon name="chevron" size="s" /></a>{/if}
   </header>
+{/snippet}
+
+<!-- THE SCREEN'S NAME AS WORDS ON THE PAGE, as the sidebar says it. -->
+{#snippet workSaid()}Work{/snippet}
+
+{#snippet needsTile(v: NeedsView)}
+  {#if v.reading}
+    <!-- HELD WHILE WORK IS READ, at about the height it lands at, so the board under it does not jump. -->
+    <section class="tile" aria-busy="true" aria-label="Needs you">{@render head('inbox', 'Needs you', null, null)}<SkeletonCard fill kind="lines" rows={3} /></section>
+  {:else if v.drawn > 0}
+    <section class="tile needs" aria-label="Needs you">
+      {@render head('inbox', 'Needs you', v.total, { said: workSaid, href: WORK })}
+      {@render v.rows()}
+      {#if v.more > 0}<a class="morel" href={inApp(WORK)}>{v.more} more in Work<Icon name="chevron" size="s" /></a>{/if}
+      {#if signs}<a class="signs" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
+      {#if foot}<div class="needs-foot-in">{@render foot(false)}</div>{/if}
+    </section>
+  {:else}
+    {#if signs}<a class="signs alone" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
+    {#if foot}{@render foot(true)}{/if}
+  {/if}
 {/snippet}
 
 {#snippet spark(t: NumberTile)}
@@ -250,35 +225,10 @@
 
   <div class="cols">
     <div class="stack">
-      {#if read === null && !workAsked}
-        <!-- HELD WHILE WORK IS READ, at about the height it lands at, so the board under it does not jump. -->
-        <section class="tile" aria-busy="true" aria-label="Needs you">{@render head('inbox', 'Needs you', null, null)}<SkeletonCard fill kind="lines" rows={3} /></section>
-      {:else if drawn.length > 0}
-        <section class="tile needs" aria-label="Needs you">
-          {@render head('inbox', 'Needs you', needs.length, { said: 'Work', href: WORK })}
-          <div class="needs-list">
-            {#each drawn as n (n.key)}
-              <div class="need">
-                <AskRow
-                  id={n.id}
-                  item={n.item}
-                  project={proj(n.project)}
-                  onanswered={(key, entry) => {
-                    if (entry) land(entry);
-                    if (key !== null) answered[n.key] = true;
-                    else delete answered[n.key];
-                  }}
-                />
-              </div>
-            {/each}
-          </div>
-          {#if more > 0}<a class="morel" href={inApp(WORK)}>{more} more in Work<Icon name="chevron" size="s" /></a>{/if}
-          {#if signs}<a class="signs" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
-          {#if foot}<div class="needs-foot-in">{@render foot(false)}</div>{/if}
-        </section>
+      {#if TodayNeeds}
+        <TodayNeeds {now} most={NEEDS}>{#snippet children(v: NeedsView)}{@render needsTile(v)}{/snippet}</TodayNeeds>
       {:else}
-        {#if signs}<a class="signs alone" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
-        {#if foot}{@render foot(true)}{/if}
+        {@render needsTile({ reading: true, total: 0, drawn: 0, more: 0, rows: workSaid })}
       {/if}
     </div>
 
@@ -573,27 +523,6 @@
   }
 
   /* ── needs you ── */
-
-  .needs-list {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .need {
-    display: flex;
-    flex-direction: column;
-    padding-block: 12px;
-    border-block-start: 1px solid var(--sep);
-  }
-
-  .need:first-child {
-    padding-block-start: 0;
-    border-block-start: 0;
-  }
-
-  .need > :global(.ask) {
-    flex: 1;
-  }
 
   /* A VITAL SIGN READING RED, one line in the warning ink, opening Health. */
   .signs {
