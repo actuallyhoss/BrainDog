@@ -7,14 +7,14 @@
  */
 
 import type { IconName } from '../ui/icons.ts';
-import { dur, pl, num, sameDay } from './board.ts';
+import { dur, messagesSaid, pl, num, sameDay } from './board.ts';
 import type { Conversation, Session, StepGroup, Turn } from './convo-shape.ts';
 
-export type Level = 'asks' | 'work' | 'all';
+export type Level = 'asks' | 'worked' | 'all';
 
 export const LEVELS: readonly { key: Level; label: string }[] = [
   { key: 'asks', label: 'Asks only' },
-  { key: 'work', label: 'With work' },
+  { key: 'worked', label: 'With work' },
   { key: 'all', label: 'Everything' },
 ];
 
@@ -43,25 +43,28 @@ export function workLine(t: Turn, live: boolean): { said: string; failed: string
 
 export const STRAIGHT = 'Answered straight away, with no steps.';
 
-/** How one kind of step is said; `list` sets its names one a line (commands, messages), else they run on in a line. */
-type GroupWords = { icon: IconName; label: string; said: (n: number) => string; tail?: string; list?: true };
+/**
+ * How one kind of step is said; `list` sets its names one a line (commands, messages), else they run on in a line, and
+ * `named` says its steps come named with their own verb ("Read signup.ts"), which the row's label already says.
+ */
+type GroupWords = { icon: IconName; label: string; said: (n: number) => string; tail?: string; list?: true; named?: true };
 
 /**
  * The kinds of step the record groups a turn's work into, by the record's key for each (`StepGroup` in the kernel), with
  * how each is said. A group is found by its key, else by its label; an unknown one is said as steps.
  */
 const GROUP_WORDS: Record<string, GroupWords> = {
-  read: { icon: 'file', label: 'Read', said: (n) => pl(n, 'read') },
-  search: { icon: 'search', label: 'Searched', said: (n) => pl(n, 'search', 'searches'), tail: 'of the code' },
-  web: { icon: 'globe', label: 'Looked up', said: (n) => pl(n, 'look-up'), tail: 'on the web' },
-  edit: { icon: 'edit', label: 'Edited', said: (n) => pl(n, 'edit') },
+  read: { icon: 'file', label: 'Read', said: (n) => pl(n, 'read'), named: true },
+  search: { icon: 'search', label: 'Searched', said: (n) => pl(n, 'search', 'searches'), tail: 'of the code', named: true },
+  web: { icon: 'globe', label: 'Looked up', said: (n) => pl(n, 'look-up'), tail: 'on the web', named: true },
+  edit: { icon: 'edit', label: 'Edited', said: (n) => pl(n, 'edit'), named: true },
   run: { icon: 'terminal', label: 'Ran', said: (n) => pl(n, 'command'), list: true },
   browser: { icon: 'layout-grid', label: 'Browser', said: (n) => pl(n, 'action'), tail: 'in a browser' },
-  slack: { icon: 'message-square', label: 'Slack', said: (n) => pl(n, 'call'), tail: 'to Slack' },
+  slack: { icon: 'messages-square', label: 'Slack', said: (n) => pl(n, 'call'), tail: 'to Slack' },
   record: { icon: 'database', label: 'Record', said: (n) => pl(n, 'read or write', 'reads or writes'), tail: 'in your BrainDog record' },
   page: { icon: 'doc', label: 'Pages', said: (n) => pl(n, 'step'), tail: 'on a page' },
-  build: { icon: 'split', label: 'Builders', said: (n) => pl(n, 'builder') },
-  msg: { icon: 'messages-square', label: 'Messages', said: (n) => pl(n, 'message'), tail: 'to its builders and other sessions', list: true },
+  build: { icon: 'split', label: 'Builders', said: (n) => pl(n, 'builder'), named: true },
+  msg: { icon: 'send', label: 'Messages', said: messagesSaid, tail: 'to its builders and other sessions', list: true },
   dep: { icon: 'zap', label: 'Shipped', said: (n) => pl(n, 'step'), tail: 'that moved code', list: true },
   rep: { icon: 'inbox', label: 'Reports', said: (n) => pl(n, 'report'), tail: 'came in from builders while it worked' },
   other: { icon: 'more', label: 'Other', said: (n) => pl(n, 'other step') },
@@ -87,6 +90,28 @@ export type StepRow = {
 };
 
 /** The groups of one turn's steps, in the record's order, each with its icon and its count said. */
+/** The small words that go with a step's verb ("Searched the web for"), taken with it. */
+const WITH_VERB = new Set(['for', 'the', 'web']);
+
+/**
+ * THE VERB THE ROW ALREADY SAYS, TAKEN OFF ITS STEPS: the record names each step whole ("Read signup.ts", "Searched for
+ * loadPlans", "Builder: Find the slow query"), and under the row "Read" that is "signup.ts". What is taken is the first
+ * word where every step starts with it, with the small words after it they all share, and never a step's last word;
+ * steps that start differently ("Edited a.ts", "Wrote b.ts") are kept whole.
+ */
+export function namesOf(items: readonly string[]): string[] {
+  const split = items.map((x) => x.trim().split(/\s+/u));
+  if (split.length === 0) return [];
+  const most = Math.min(...split.map((w) => w.length - 1));
+  const same = (i: number) => split.every((w) => w[i] === split[0]![i]);
+  let n = 0;
+  if (most > 0 && same(0)) {
+    n = 1;
+    while (n < most && WITH_VERB.has(split[0]![n]!.toLowerCase()) && same(n)) n++;
+  }
+  return split.map((w) => w.slice(n).join(' '));
+}
+
 export function stepRows(groups: readonly StepGroup[]): StepRow[] {
   return groups
     .filter((g) => g.count > 0)
@@ -100,7 +125,7 @@ export function stepRows(groups: readonly StepGroup[]): StepRow[] {
         count: w ? w.said(g.count) : pl(g.count, 'step'),
         tail: w?.tail ?? null,
         failed: g.failed > 0 ? `${num(g.failed)} failed` : null,
-        items: g.items,
+        items: w?.named ? namesOf(g.items) : g.items,
         more: g.more,
         list: w?.list === true,
         builders: key === 'build',
@@ -195,7 +220,7 @@ export function headOf(blocks: readonly Block[], most = ANSWER_HEAD): { head: Bl
   const head: Block[] = [];
   let used = 0;
   for (const b of blocks) {
-    const size = 'items' in b ? b.items.join(' ').length : b.text.length;
+    const size = 'text' in b ? b.text.length : b.items.join(' ').length;
     if (head.length > 0 && used + size > most) break;
     head.push(b);
     used += size;
@@ -263,7 +288,7 @@ export function introOf(c: Conversation, at: (iso: string) => string): string {
   /* THE LATEST TURNS ONLY, when the record handed those: said as from when, and of how many. */
   const part = first !== undefined && first.n > 1;
   const head = first ? `${part ? 'From' : 'Started'} ${at(first.at)}. ` : '';
-  const body = `${pl(asks, 'message')} from you in ${pl(c.turns.length, 'turn')}${part ? ` of ${num(c.total)}` : ''}.`;
+  const body = `${messagesSaid(asks)} from you in ${pl(c.turns.length, 'turn')}${part ? ` of ${num(c.total)}` : ''}.`;
   return c.thin
     ? `${head}${body} Only what you sent from BrainDog is here: this BrainDog does not keep conversations yet.`
     : `${head}${body} Your words are shown as you typed them; answers show their first lines.`;

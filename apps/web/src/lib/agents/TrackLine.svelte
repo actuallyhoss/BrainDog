@@ -1,5 +1,5 @@
 <!--
-  WHERE A MESSAGE HE SENT IS (the Agents board of 2 Dec): Sent, Delivered, Read, Answered, each with its time once it
+  WHERE A MESSAGE HE SENT IS (the Agents board of 2 Dec): Sent, Delivered, Read where it was, Replied, each with its time once it
   happened, the next one ringed while it is on its way, and one plain line under them. A message held for the
   session's next stop offers to send it now instead.
 -->

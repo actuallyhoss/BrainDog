@@ -93,19 +93,24 @@ test('the route says which machine and when it is read, honestly for each state'
   assert.match(newRouteLine('Kiln', 'next', null), /next one that opens on Kiln reads this first/);
 });
 
-test('a sent message passes Sent, Delivered, Read, Answered, and one held for the next stop says so', () => {
+test('a sent message passes Sent, Delivered, Replied, with Read only where the record says so, and one held says so', () => {
   const o = { now: NOW, zone: Z, fresh: false, busy: true, queued: false, host: 'Studio Mac' };
   const sent = trackOf({ sent: '2026-09-03T11:00:00Z', delivered: null, read: null, answered: null }, o);
-  assert.deepEqual(sent.steps.map((x) => x.state), ['on', 'next', 'off', 'off']);
+  assert.deepEqual(sent.steps.map((x) => x.label), ['Sent', 'Delivered', 'Replied']);
+  assert.deepEqual(sent.steps.map((x) => x.state), ['on', 'next', 'off']);
   assert.equal(sent.note, 'On its way to Studio Mac.');
   const held = trackOf({ sent: '2026-09-03T11:00:00Z', delivered: '2026-09-03T11:00:02Z', read: null, answered: null }, { ...o, queued: true });
   assert.equal(held.held, true);
-  assert.deepEqual(held.steps.map((x) => x.state), ['on', 'on', 'off', 'off']);
+  assert.deepEqual(held.steps.map((x) => x.state), ['on', 'on', 'off']);
   assert.match(held.note, /^Held for its next stop/);
   const read = trackOf({ sent: '2026-09-03T11:00:00Z', delivered: '', read: '2026-09-03T11:01:00Z', answered: null }, o);
+  assert.deepEqual(read.steps.map((x) => x.label), ['Sent', 'Delivered', 'Read', 'Replied']);
   assert.equal(read.steps[1]?.at, '');
   assert.equal(read.steps[2]?.at, '11:01');
-  assert.equal(read.note, 'Read. Its answer lands here and on Today.');
+  assert.equal(read.note, 'Read. Its reply lands here and on Today.');
+  const replied = trackOf({ sent: '2026-09-03T11:00:00Z', delivered: '2026-09-03T11:00:02Z', read: null, answered: '2026-09-03T11:04:00Z' }, o);
+  assert.deepEqual(replied.steps.map((x) => [x.state, x.at]), [['on', '11:00'], ['on', '11:00'], ['on', '11:04']]);
+  assert.equal(replied.note, 'It replied.');
   assert.equal(trackOf({ sent: '2026-09-03T11:00:00Z', delivered: null, read: null, answered: null }, { ...o, fresh: true }).steps[1]?.label, 'Session started');
 });
 
@@ -148,7 +153,7 @@ test('a relay says who to whom, when, and how far it got; a read says no deliver
   assert.equal(r.status, 'Delivered 10:00 · read 10:02');
   assert.equal(r.to, 'Portage');
   assert.equal(r.run, 'S2');
-  const n = relayLine({ id: 'R2', from: { run: 'S1', name: 'Kiln' }, to: null, kind: 'message', at: '2026-09-03T10:00:00Z', text: '', delivered: null, read: null, answered: null }, NOW, Z);
+  const n = relayLine({ id: 'R2', from: { run: 'S1', name: 'Kiln' }, to: null, kind: 'told', at: '2026-09-03T10:00:00Z', text: '', delivered: null, read: null, answered: null }, NOW, Z);
   assert.equal(n.status, 'Not delivered yet');
   assert.equal(n.to, 'whoever is next');
 });

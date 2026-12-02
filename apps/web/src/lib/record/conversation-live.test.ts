@@ -102,7 +102,8 @@ test('forgetting a conversation says plainly when nothing is kept yet', async ()
 test('a message’s four steps come off its instruction, a read one counted delivered with no time of its own', () => {
   const base = { at: '2026-09-03T11:00:00Z', seen_at: null, taken_at: null, replied_at: null, replies: [], state: 'sent' as const };
   assert.deepEqual(threadTrack(base), { sent: '2026-09-03T11:00:00Z', delivered: null, read: null, answered: null });
-  assert.deepEqual(threadTrack({ ...base, delivered: '2026-09-03T11:00:01Z' }).delivered, '2026-09-03T11:00:01Z');
+  assert.deepEqual(threadTrack({ ...base, delivered_at: '2026-09-03T11:00:01Z' }).delivered, '2026-09-03T11:00:01Z');
   assert.deepEqual(threadTrack({ ...base, seen_at: '2026-09-03T11:00:09Z' }), { sent: '2026-09-03T11:00:00Z', delivered: '', read: '2026-09-03T11:00:09Z', answered: null });
-  assert.equal(threadTrack({ ...base, replies: [{ said: 'Done', state: 'done', at: '2026-09-03T11:05:00Z' }] }).answered, '2026-09-03T11:05:00Z');
+  const replied = threadTrack({ ...base, replies: [{ said: 'Done', state: 'done', at: '2026-09-03T11:05:00Z' }] });
+  assert.deepEqual([replied.delivered, replied.read, replied.answered], ['', null, '2026-09-03T11:05:00Z']);
 });

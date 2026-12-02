@@ -53,10 +53,11 @@ export type Session = {
 export type Span = [from: string, to: string, kind: 'working' | 'idle'];
 export type Lane = { run: string; spans: Span[]; asks: string[]; compactions: string[]; handovers: string[] };
 
-export type RelayKind = 'handover' | 'message' | 'read';
+export type RelayKind = 'handover' | 'told' | 'read';
 /**
- * A message between sessions, one session reading another, or what he told a session from BrainDog (`from.run` null,
- * said "You"). `delivered`, `read` and `answered` are times, else null.
+ * A word between sessions (`told`), a handover, one session reading another, or what he told a session from BrainDog
+ * (`from.run` null, said "You"). `delivered`, `read` and `answered` are times, else null; the record never says `read`
+ * unless the agent's own take marks it seen, so a message is mostly Sent, Delivered, Answered.
  */
 export type Relay = {
   id: string;
@@ -87,7 +88,7 @@ export type Card =
   | { kind: 'deploy'; what: string; at: string | null; ok: boolean }
   | { kind: 'page'; slug: string | null; title: string; pageKind: string; version: number | null }
   | { kind: 'draft'; where: string; to: string }
-  | { kind: 'question'; id: string; q: string }
+  | { kind: 'asks'; id: string; q: string }
   | { kind: 'relay'; relay: Relay };
 
 export type MarkerKind = 'compact' | 'handover' | 'gap' | 'model' | 'error' | 'end';
@@ -178,7 +179,8 @@ export function sessionOf(v: unknown): Session | null {
   const where = obj(o.where);
   return {
     run,
-    name: text(o.name) ?? projectOf(o.project)?.name ?? 'A session',
+    /* THE PROJECT'S NAME FIRST, as the board is read ("Portage"); the run's own ("Claude in Portage") where it has none. */
+    name: projectOf(o.project)?.name ?? text(o.name) ?? 'A session',
     project: projectOf(o.project),
     state: stateOf(o.state),
     word: words(o.word),
@@ -196,7 +198,7 @@ export function sessionOf(v: unknown): Session | null {
   };
 }
 
-const RELAY_KINDS: readonly RelayKind[] = ['handover', 'message', 'read'];
+const RELAY_KINDS: readonly RelayKind[] = ['handover', 'told', 'read'];
 
 function endOf(v: unknown): { run: string; name: string } | null {
   const o = obj(v);
@@ -222,7 +224,7 @@ export function relayOf(v: unknown): Relay | null {
     id: text(o.id) ?? `${from.run ?? 'you'}@${at}`,
     from,
     to: endOf(o.to),
-    kind: RELAY_KINDS.includes(o.kind as RelayKind) ? (o.kind as RelayKind) : 'message',
+    kind: RELAY_KINDS.includes(o.kind as RelayKind) ? (o.kind as RelayKind) : 'told',
     at,
     text: words(o.text),
     delivered: mark(o.delivered),
@@ -245,18 +247,55 @@ function laneOf(v: unknown): Lane | null {
 
 const some = <T>(list: unknown, of: (v: unknown) => T | null): T[] => arr(list).map(of).filter((x): x is T => x !== null);
 
+const folderOf = (cwd: string | null): string | null => cwd?.split(/[\\/]/u).filter(Boolean).at(-1) ?? null;
+
+/**
+ * NO TWO SESSIONS ON THE BOARD WEAR ONE NAME. Four sessions opened in one folder were four "Developer" pills, and which
+ * one a message went to was a guess. Where names meet, each takes what tells them apart, the first of these that differs
+ * for all of them: the machine, the folder, then `hints` (the profile it runs as, its branch, when it opened); where none
+ * does, the second and later take a number. Relay lines take the same names, by run.
+ */
+export function namesApart(board: Board, hints: ReadonlyMap<string, readonly (string | null)[]> = new Map()): Board {
+  const groups = new Map<string, Session[]>();
+  for (const s of board.sessions) groups.set(s.name, [...(groups.get(s.name) ?? []), s]);
+  const named = new Map<string, string>();
+  for (const [name, group] of groups) {
+    if (group.length < 2) continue;
+    const asides = group.map((s) => [s.where.host, folderOf(s.where.cwd), ...(hints.get(s.run) ?? [])]);
+    const most = Math.max(...asides.map((a) => a.length));
+    let k = -1;
+    for (let i = 0; i < most && k < 0; i++) {
+      const vals = asides.map((a) => a[i] ?? null);
+      if (vals.every((x) => x !== null && x !== name) && new Set(vals).size === vals.length) k = i;
+    }
+    group.forEach((s, i) => named.set(s.run, k >= 0 ? `${name} (${asides[i]![k]!})` : i === 0 ? name : `${name} ${String(i + 1)}`));
+  }
+  if (named.size === 0) return board;
+  const said = <T extends { run: string | null; name: string }>(e: T): T => (e.run !== null && named.has(e.run) ? { ...e, name: named.get(e.run)! } : e);
+  return {
+    ...board,
+    sessions: board.sessions.map((s) => (named.has(s.run) ? { ...s, name: named.get(s.run)! } : s)),
+    relay: board.relay.map((r) => ({ ...r, from: said(r.from), to: r.to ? said(r.to) : null })),
+  };
+}
+
 /** The board as the record answered `agentsBoard`, or `null` for an answer that is not one. */
 export function boardOf(v: unknown): Board | null {
   const o = obj(v);
   if (o === null || !Array.isArray(o.sessions)) return null;
   const t = obj(o.today) ?? {};
-  return {
-    today: { since: iso(t.since), asks: count(t.asks), steps: count(t.steps), sessions: count(t.sessions), builders: count(t.builders), tokens: count(t.tokens) },
-    sessions: some(o.sessions, sessionOf),
-    lanes: some(o.lanes, laneOf),
-    relay: some(o.relay, relayOf),
-    thin: false,
-  };
+  /* THE RUN'S OWN NAME ("Claude in Portage") TELLS TWO SESSIONS OF ONE PROJECT APART where the machine and folder do not. */
+  const hints = new Map(arr(o.sessions).flatMap((x) => (text(obj(x)?.run) !== null ? [[text(obj(x)?.run)!, [text(obj(x)?.name)]] as const] : [])));
+  return namesApart(
+    {
+      today: { since: iso(t.since), asks: count(t.asks), steps: count(t.steps), sessions: count(t.sessions), builders: count(t.builders), tokens: count(t.tokens) },
+      sessions: some(o.sessions, sessionOf),
+      lanes: some(o.lanes, laneOf),
+      relay: some(o.relay, relayOf),
+      thin: false,
+    },
+    hints,
+  );
 }
 
 function cardOf(v: unknown): Card | null {
@@ -268,16 +307,16 @@ function cardOf(v: unknown): Card | null {
     case 'deploy':
       return text(o.what) ? { kind: 'deploy', what: words(o.what), at: iso(o.at), ok: o.ok !== false } : null;
     case 'page': {
-      /* THE CONTRACT NAMES THE PAGE'S KIND `kind` TOO, beside the card's: read where it can be told apart. */
-      const pageKind = text(o.pageKind) ?? text(o.page_kind) ?? text(o.type) ?? 'Page';
+      /* THE PAGE'S OWN KIND IS `type`, since the card's is `kind`. */
+      const pageKind = text(o.type) ?? 'Page';
       const slug = text(o.slug);
       const title = text(o.title) ?? slug;
       return title !== null ? { kind: 'page', slug, title, pageKind: upFirst(pageKind), version: count(o.version) } : null;
     }
     case 'draft':
       return { kind: 'draft', where: words(o.where), to: words(o.to) };
-    case 'question':
-      return text(o.id) !== null || text(o.q) !== null ? { kind: 'question', id: text(o.id) ?? '', q: words(o.q) } : null;
+    case 'asks':
+      return text(o.id) !== null || text(o.q) !== null ? { kind: 'asks', id: text(o.id) ?? '', q: words(o.q) } : null;
     case 'relay': {
       const relay = relayOf(o.relay);
       return relay ? { kind: 'relay', relay } : null;
@@ -481,7 +520,11 @@ function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: Read
 export function boardFromToday(rows: readonly LiveRun[], threads: readonly Thread[], projects: ReadonlyMap<string, Project>, now: number, since: string | null): Board {
   const leads = rows.filter((r) => r.parent === null && r.state !== 'ended' && r.state !== 'gone' && r.looks !== true);
   const from = since ? Date.parse(since) : now - 24 * 3_600_000;
-  return {
+  const opened = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const hints = new Map(
+    leads.map((r) => [r.run, [r.seat && r.seat !== 'default' ? `as ${r.seat}` : null, r.branch, `opened ${opened.format(now - r.for_s * 1000)}`] as const]),
+  );
+  return namesApart({
     today: {
       since,
       asks: threads.filter((t) => t.kind === 'tell' && Date.parse(t.at) >= from).length,
@@ -494,7 +537,7 @@ export function boardFromToday(rows: readonly LiveRun[], threads: readonly Threa
     lanes: [],
     relay: [],
     thin: true,
-  };
+  }, hints);
 }
 
 /**
@@ -534,7 +577,7 @@ export function conversationFromToday(run: string, row: LiveRun | null, threads:
       more: [],
       work: null,
       answer: last ? { at: last.at, text: last.said } : null,
-      cards: last?.state === 'needs_you' ? [{ kind: 'question', id: t.thread ?? t.id, q: '' }] : [],
+      cards: last?.state === 'needs_you' ? [{ kind: 'asks', id: t.thread ?? t.id, q: '' }] : [],
       markers: [],
       told: t.id,
     };

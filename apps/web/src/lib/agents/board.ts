@@ -149,10 +149,13 @@ export function dotOf(s: Pick<Session, 'state' | 'asking'>): 'working' | 'asks' 
   return 'idle';
 }
 
+/** "1 message", "12 messages". */
+export const messagesSaid = (n: number): string => (n === 1 ? '1 message' : `${num(n)} messages`);
+
 /** "12 messages · 1,204 steps · 3 builders · 1.2M tokens · summarised twice", leaving out what the record did not count. */
 export function sizeLine(s: Pick<Session, 'asks' | 'steps' | 'builders' | 'tokens' | 'compactions'>): string {
   const parts: string[] = [];
-  if (s.asks !== null) parts.push(pl(s.asks, 'message'));
+  if (s.asks !== null) parts.push(messagesSaid(s.asks));
   if (s.steps !== null) parts.push(pl(s.steps, 'step'));
   if (s.builders !== null && s.builders > 0) parts.push(pl(s.builders, 'builder'));
   if (s.tokens !== null && s.tokens > 0) parts.push(tokensSaid(s.tokens));
@@ -221,36 +224,39 @@ export type Track = { sent: string; delivered: string | null; read: string | nul
 
 export type TrackStep = { label: string; at: string; state: 'on' | 'next' | 'off' };
 
-/** How far a message got: 0 sent, 1 delivered, 2 read, 3 answered. */
+/** How far a message got: 0 sent, 1 delivered, 2 read, 3 replied. */
 export const reached = (t: Track): number => (t.answered !== null ? 3 : t.read !== null ? 2 : t.delivered !== null ? 1 : 0);
 
 /**
- * THE FOUR STEPS, each with its time where the record has one, and the line under them. A message held for the next stop
- * (`queued`) shows no next step pulsing: it is waiting on purpose.
+ * THE STEPS, each with its time where the record has one, and the line under them: Sent, Delivered, Replied, with Read
+ * between only where the record says it was read (it says so only when the agent's own take marks it seen). A message
+ * held for the next stop (`queued`) shows no next step pulsing: it is waiting on purpose.
  */
 export function trackOf(t: Track, o: { now: number; zone?: string; fresh: boolean; busy: boolean; queued: boolean; host: string | null }): { steps: TrackStep[]; note: string; held: boolean } {
-  const s = reached(t);
-  const held = o.queued && s === 1;
+  const r = reached(t);
+  const held = o.queued && r === 1;
   const at = (iso: string | null) => (iso ? clock(iso, o.now, o.zone) : '');
   const rows: [string, string | null][] = [
     ['Sent', t.sent],
     [o.fresh ? 'Session started' : 'Delivered', t.delivered],
-    ['Read', t.read],
-    ['Answered', t.answered],
+    ...(t.read !== null ? [['Read', t.read] as [string, string | null]] : []),
+    ['Replied', t.answered],
   ];
+  /* THE LAST STEP REACHED, by place in the rows drawn: a reply is the last row whether Read is drawn or not. */
+  const s = r === 3 ? rows.length - 1 : r === 2 ? 2 : r;
   const steps = rows.map(([label, when], i): TrackStep => ({ label, at: i <= s ? at(when) : '', state: i <= s ? 'on' : i === s + 1 && !held ? 'next' : 'off' }));
   const note =
-    s === 0
+    r === 0
       ? `On its way to ${hostSaid(o.host)}.`
       : held
         ? 'Held for its next stop. It reads this when the step it is on ends.'
-        : s === 1
+        : r === 1
           ? o.busy
             ? 'Delivered. It reads this between two steps.'
             : 'Delivered. It reads this at once.'
-          : s === 2
-            ? 'Read. Its answer lands here and on Today.'
-            : 'Answered.';
+          : r === 2
+            ? 'Read. Its reply lands here and on Today.'
+            : 'It replied.';
   return { steps, note, held };
 }
 
@@ -339,7 +345,7 @@ export function relayLine(r: Relay, now: number, zone?: string): RelayLine {
   const status = [
     r.delivered !== null ? `Delivered${at(r.delivered)}` : null,
     r.read !== null ? `read${at(r.read)}` : null,
-    r.answered !== null ? `answered${at(r.answered)}` : null,
+    r.answered !== null ? `replied${at(r.answered)}` : null,
   ].filter((x): x is string => x !== null);
   return {
     key: r.id,

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Conversation, Session, Turn } from './convo-shape.ts';
-import { beforeOf, blocksOf, headOf, introOf, isLive, outcomeOf, positionSaid, sizeRows, spansOf, stepRows, stepsFoot, stepTo, workLine } from './talk.ts';
+import { beforeOf, blocksOf, headOf, introOf, isLive, namesOf, outcomeOf, positionSaid, sizeRows, spansOf, stepRows, stepsFoot, stepTo, workLine } from './talk.ts';
 
 const turn = (over: Partial<Turn> = {}): Turn => ({
   n: 1,
@@ -19,6 +19,15 @@ const turn = (over: Partial<Turn> = {}): Turn => ({
   cards: [],
   markers: [],
   ...over,
+});
+
+test('a step named with the row’s own verb is said by its name alone, and steps that start differently are kept whole', () => {
+  assert.deepEqual(namesOf(['Read signup.ts']), ['signup.ts']);
+  assert.deepEqual(namesOf(['Searched for loadPlans', 'Searched for plans']), ['loadPlans', 'plans']);
+  assert.deepEqual(namesOf(['Searched the web for kiln temperatures']), ['kiln temperatures']);
+  assert.deepEqual(namesOf(['Edited a.ts', 'Wrote b.ts']), ['Edited a.ts', 'Wrote b.ts']);
+  assert.deepEqual(namesOf(['Builder: Find the slow query']), ['Find the slow query']);
+  assert.deepEqual(namesOf(['notes']), ['notes']);
 });
 
 test('the folded line says the minutes, steps, builders and files, with the failures apart', () => {

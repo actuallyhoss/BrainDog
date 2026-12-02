@@ -115,12 +115,13 @@ export const KEEP_PREF = 'agents.keep_conversations';
 /* ── delivery ───────────────────────────────────────────────────────────── */
 
 /**
- * A MESSAGE'S FOUR STEPS FROM ITS INSTRUCTION. `delivered` is the record's own (the bridge took it); a record without it
- * still knows a message that was read was delivered, so read implies delivered with no time of its own.
+ * A MESSAGE'S STEPS FROM ITS INSTRUCTION. `delivered_at` is the record's own (the bridge took it), and Read is only
+ * where the agent's take marked it seen (`seen_at`, else `taken_at`). A record without the delivered time still knows a
+ * message that was read or replied to was delivered, so that is delivered with no time of its own.
  */
-export function threadTrack(t: Pick<Thread, 'at' | 'seen_at' | 'replied_at' | 'replies' | 'state' | 'taken_at'> & { delivered?: string | null | undefined }): Track {
+export function threadTrack(t: Pick<Thread, 'at' | 'seen_at' | 'replied_at' | 'replies' | 'state' | 'taken_at'> & { delivered_at?: string | null | undefined }): Track {
   const answered = t.replies?.at(-1)?.at ?? t.replied_at ?? null;
-  const read = t.seen_at ?? t.taken_at ?? (answered ? '' : null);
-  const delivered = t.delivered ?? (read !== null ? '' : null);
+  const read = t.seen_at ?? t.taken_at ?? null;
+  const delivered = t.delivered_at ?? (read !== null || answered !== null ? '' : null);
   return { sent: t.at, delivered, read, answered };
 }

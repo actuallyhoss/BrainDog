@@ -172,6 +172,20 @@ test('today stands in for the board: one session a lead run, thin, with nothing 
   assert.deepEqual(b.lanes, []);
 });
 
+test('sessions that share a name are told apart: by profile where it differs, else when each opened, else a number', () => {
+  const opened = (iso: string) => (NOW - Date.parse(iso)) / 1000;
+  const inFolder = (over: Partial<LiveRun>) => run({ project: null, cwd: '/work', ...over });
+  const bySeat = boardFromToday([inFolder({ run: 'S1', seat: 'north' }), inFolder({ run: 'S2', seat: 'south' }), run({ run: 'S3' })], [], projects, NOW, null);
+  assert.deepEqual(bySeat.sessions.map((s) => s.name), ['work (as north)', 'work (as south)', 'Kiln']);
+  const byTime = boardFromToday([inFolder({ run: 'S1', for_s: opened('2026-09-03T09:00:00Z') }), inFolder({ run: 'S2', for_s: opened('2026-09-03T10:30:00Z') })], [], projects, NOW, null);
+  assert.equal(new Set(byTime.sessions.map((s) => s.name)).size, 2);
+  assert.match(byTime.sessions[0]?.name ?? '', /^work \(opened \d\d:\d\d\)$/u);
+  const same = { ...session, project: null, name: 'Notes', where: { host: 'Studio Mac', cwd: '/work' } };
+  const b = boardOf({ today: {}, sessions: [{ ...same, run: 'S1' }, { ...same, run: 'S2' }], lanes: [], relay: [{ id: 'R1', from: { run: 'S2', name: 'Notes' }, to: { run: 'S1', name: 'Notes' }, kind: 'told', at: '2026-09-03T11:00:00Z', text: 'Over to you' }] });
+  assert.deepEqual(b?.sessions.map((s) => s.name), ['Notes', 'Notes 2']);
+  assert.deepEqual([b?.relay[0]?.from.name, b?.relay[0]?.to?.name], ['Notes 2', 'Notes']);
+});
+
 test('a thread waiting on him puts its session under Needs you, with the question on one line', () => {
   const b = boardFromToday([run({ state: 'waiting' })], [word({ state: 'needs_you', replies: [{ said: 'The log has two gaps. Should I fill them from the backup?', state: 'needs_you', at: '2026-09-03T11:05:00Z' }] })], projects, NOW, null);
   const s = b.sessions[0]!;
@@ -209,7 +223,7 @@ test('the record’s conversation reads whole: a turn before his first ask, step
     id,
     from: { run: null, name: 'You' },
     to: { run: 'S12', name: 'Kiln' },
-    kind: 'message',
+    kind: 'told',
     at,
     text: 'Use the slow cool',
     delivered: at,
@@ -230,7 +244,7 @@ test('the record’s conversation reads whole: a turn before his first ask, step
         cards: [
           { kind: 'shot', sha: null, caption: 'Kiln log', at: '2026-09-03T09:02:00Z' },
           { kind: 'page', slug: null, title: 'Glaze notes', type: 'recap', version: 1, at: '2026-09-03T09:03:00Z' },
-          { kind: 'question', id: null, q: 'Fire again tonight?', at: '2026-09-03T09:04:00Z' },
+          { kind: 'asks', id: null, q: 'Fire again tonight?', at: '2026-09-03T09:04:00Z' },
           { kind: 'relay', relay: you('IN8', '2026-09-03T09:04:30Z', '2026-09-03T09:04:40Z', null), at: '2026-09-03T09:04:30Z' },
         ],
         markers: [
@@ -262,12 +276,12 @@ test('the record’s conversation reads whole: a turn before his first ask, step
   assert.equal(first?.work?.builders[0]?.state, 'running');
   assert.deepEqual(
     first?.cards.map((x) => x.kind),
-    ['shot', 'page', 'question'],
+    ['shot', 'page', 'asks'],
     'his message read at 09:04:40 was answered at 09:05, so it is not a card of its own',
   );
   assert.deepEqual(first?.cards[0], { kind: 'shot', sha: null, caption: 'Kiln log' });
   assert.deepEqual(first?.cards[1], { kind: 'page', slug: null, title: 'Glaze notes', pageKind: 'Recap', version: 1 });
-  assert.deepEqual(first?.cards[2], { kind: 'question', id: '', q: 'Fire again tonight?' });
+  assert.deepEqual(first?.cards[2], { kind: 'asks', id: '', q: 'Fire again tonight?' });
   assert.deepEqual(first?.markers.map((m) => m.kind), ['model', 'error', 'end']);
   assert.equal(second?.ask?.pictures, 2);
   assert.equal(second?.cards[0]?.kind === 'relay' && second.cards[0].relay.from.run, null, 'his own message keeps no run and says You');
@@ -278,7 +292,7 @@ test('the record’s conversation reads whole: a turn before his first ask, step
 
 test('his message stops being a card once it is answered, on the thread or by the next answer after it was read', () => {
   const turnAt = (n: number, at: string, answer: string | null, cards: unknown[] = []) => ({ n, at, ask: { text: 'x', at, images: [] }, more: [], work: null, answer: answer ? { at: answer, text: 'ok' } : null, cards, markers: [] });
-  const relay = (id: string, read: string | null, answered: string | null) => ({ kind: 'relay', relay: { id, from: { run: null, name: 'You' }, to: { run: 'S12', name: 'Kiln' }, kind: 'message', at: '2026-09-03T09:10:00Z', text: 'Go', delivered: '2026-09-03T09:10:00Z', read, answered } });
+  const relay = (id: string, read: string | null, answered: string | null) => ({ kind: 'relay', relay: { id, from: { run: null, name: 'You' }, to: { run: 'S12', name: 'Kiln' }, kind: 'told', at: '2026-09-03T09:10:00Z', text: 'Go', delivered: '2026-09-03T09:10:00Z', read, answered } });
   const c = conversationOf({
     session,
     turns: [

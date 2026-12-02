@@ -53,7 +53,7 @@ export const sentMessages = {
   /** Where a message is now: the instruction as last heard, else sent only. */
   track(m: SentMessage): Track {
     const t = heard.get(m.id);
-    return t ? threadTrack(t as Thread & { delivered?: string | null }) : { sent: m.at, delivered: null, read: null, answered: null };
+    return t ? threadTrack(t as Thread & { delivered_at?: string | null }) : { sent: m.at, delivered: null, read: null, answered: null };
   },
   /** Whether any message is still on its way to an answer, so the screen keeps asking. */
   get moving(): boolean {
