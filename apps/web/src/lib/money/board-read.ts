@@ -142,7 +142,9 @@ export async function readMoney(ledger: Ledger, slug: string, requires: readonly
   /* THE ACCOUNTS IN NO BOOK, as a book's page draws its own; every account where no book could be read. */
   const source = `register.${ledger.account.list}`;
   const card = pages.flatMap((p) => p ?? []).find((b) => b.kind === 'cards' && b.source === source);
-  const loose = await preview([looseCard(ledger, card, named.length > 0)]).catch(() => null);
+  /* A CARD THE RECORD REFUSED HOLDS NO ROWS, and that is not "no account in no book": it is not read. */
+  const answered = await preview([looseCard(ledger, card, named.length > 0)]).catch(() => null);
+  const loose = answered?.every((b) => !Array.isArray(b.refusals) || b.refusals.length === 0) ? answered : null;
 
   const lifted = (trust?.agents ?? []).flatMap((a) => a.kinds.filter((k) => k.rung !== 'ask').map((k) => k.kind));
   const coming = further?.find((b) => b.kind === 'timeline') ?? null;
