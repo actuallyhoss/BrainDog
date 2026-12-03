@@ -12,7 +12,7 @@
  * it, and what was not checked said as plainly as what was.
  */
 
-import { inline, text, type InlineOptions } from './inline.ts';
+import { blockLink, inline, text, type BlockLink, type InlineOptions } from './inline.ts';
 import { MISSING } from './format.ts';
 
 /* ── what rides on the segment ─────────────────────────────────────────── */
@@ -60,7 +60,10 @@ export type RecapHost = {
   decide?: (n: number, word: 'agree' | 'change' | null, said: string | null, ask: { ref: string; key: string } | null) => Promise<boolean>;
 };
 
-export type RecapOptions = InlineOptions & { recap?: RecapHost };
+export type RecapOptions = InlineOptions & { recap?: RecapHost; href?: (path: string) => string };
+
+/** A block link's address as the host serves it (`RenderOptions.href`), as a link in a sentence is (`hrefFor`). */
+export const linkHref = (o: { href?: ((path: string) => string) | undefined }, href: string): string => (o.href ? o.href(href) : href);
 
 /* ── words ─────────────────────────────────────────────────────────────── */
 
@@ -391,14 +394,14 @@ export function numbersPlan(r: Raw, o: InlineOptions): { head: RecapHead; tiles:
 
 /* ── lines, asks, steps ────────────────────────────────────────────────── */
 
-export type Line = { text: string; jump: string | null; href: string | null };
+export type Line = { text: string; jump: string | null; link: BlockLink | null };
 
-const lineOf = (v: unknown): Line | null => {
-  if (typeof v === 'string') return v.trim() === '' ? null : { text: v, jump: null, href: null };
-  if (isObject(v) && typeof v.text === 'string') return { text: v.text, jump: str(v.jump), href: str(v.href) };
+const lineOf = (v: unknown, o: Pick<InlineOptions, 'links'>): Line | null => {
+  if (typeof v === 'string') return v.trim() === '' ? null : { text: v, jump: null, link: null };
+  if (isObject(v) && typeof v.text === 'string') return { text: v.text, jump: str(v.jump), link: blockLink(v.text, v.href, o) };
   return null;
 };
-const linesOf = (v: unknown): Line[] => list(v).map(lineOf).filter((l): l is Line => l !== null);
+const linesOf = (v: unknown, o: Pick<InlineOptions, 'links'> = {}): Line[] => list(v).flatMap((l) => lineOf(l, o) ?? []);
 
 export function prosePlan(r: Raw): { head: RecapHead; lines: Line[] } {
   return { head: headOf(r), lines: linesOf(r.parts) };
@@ -441,7 +444,8 @@ const refsOf = (v: unknown): string[] => list(v).filter((x): x is string => type
 
 export function asksPlan(r: Raw, o: InlineOptions): { head: RecapHead; asks: Ask[]; hidden: boolean } {
   const resolved = resolvedOf(r);
-  const refs = refsOf(r.parts);
+  /* EACH QUESTION ONCE, at its own place: a kept page that names one twice draws it once. */
+  const refs = [...new Set(refsOf(r.parts))];
   const asks = refs.map((ref) => askOf(ref, resolved[ref], o)).filter((a): a is Ask => a !== null);
   return { head: headOf(r, openCount(asks.filter((a) => a.open).length)), asks, hidden: asks.length < refs.length };
 }
@@ -526,8 +530,8 @@ export type ShippedPlan = {
   title: string;
   state: { word: string; tone: Tone } | null;
   since: string | null;
-  at: { text: string; href: string | null } | null;
-  refs: { label: string; href: string | null }[];
+  at: { text: string; link: BlockLink | null } | null;
+  refs: { label: string; link: BlockLink | null }[];
   what: string | null;
   shown: string[];
   rest: string[];
@@ -536,17 +540,32 @@ export type ShippedPlan = {
   side: boolean;
   shots: ShotsPlan | null;
   compare: ComparePlan | null;
-  proof: { ok: boolean; text: string; href: string | null }[];
+  proof: { ok: boolean; text: string; link: BlockLink | null }[];
   asks: Ask[];
 };
 
-/** Where an area is live: drawn without its scheme, opened at its https address. */
-function atOf(v: unknown): { text: string; href: string | null } | null {
+/**
+ * Where an area is live: drawn without its scheme, opened at its https address, or a path of this record. Opened only
+ * by the rule a link in a sentence keeps (`blockLink`), so `//evil.example`, which starts with a slash, is words.
+ */
+function atOf(v: unknown, o: Pick<InlineOptions, 'links'>): { text: string; link: BlockLink | null } | null {
   const at = str(v);
   if (at === null) return null;
-  if (at.startsWith('/')) return { text: at, href: at };
+  if (at.startsWith('/')) return { text: at, link: blockLink(at, at, o) };
   const bare = at.replace(/^https:\/\//u, '');
-  return { text: bare.replace(/\/$/u, ''), href: /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/iu.test(bare) ? `https://${bare}` : null };
+  const text = bare.replace(/\/$/u, '');
+  return { text, link: /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/iu.test(bare) ? blockLink(text, `https://${bare}`, o) : null };
+}
+
+/**
+ * A proof line's link, in the words a link that leaves says it with: the host it goes to, the record's own words ("Open
+ * in Work") only for a path of this record, and "See it below" for a place on the page.
+ */
+function proofLink(v: unknown, o: Pick<InlineOptions, 'links'>): BlockLink | null {
+  const link = blockLink('', v, o);
+  if (link === null) return null;
+  if (link.away) return { ...link, words: link.host ?? link.href, host: null };
+  return { ...link, words: link.href.startsWith('#') ? RECAP_WORDS.seeBelow : RECAP_WORDS.openInWork };
 }
 
 function areaChartOf(v: unknown, o: InlineOptions): AreaChart | null {
@@ -586,8 +605,8 @@ export function shippedPlan(r: Raw, o: RecapOptions): ShippedPlan {
     title: String(r.heading ?? ''),
     state,
     since: str(r.since) ? momentWords(String(r.since), o) : null,
-    at: atOf(r.at),
-    refs: list(r.refs).flatMap((x) => (typeof x === 'string' ? [{ label: x, href: null }] : isObject(x) && typeof x.label === 'string' ? [{ label: x.label, href: str(x.href) }] : [])),
+    at: atOf(r.at, o),
+    refs: list(r.refs).flatMap((x) => (typeof x === 'string' ? [{ label: x, link: null }] : isObject(x) && typeof x.label === 'string' ? [{ label: x.label, link: blockLink(x.label, x.href, o) }] : [])),
     what,
     shown,
     rest,
@@ -596,8 +615,8 @@ export function shippedPlan(r: Raw, o: RecapOptions): ShippedPlan {
     side: r.side === true && compare !== null,
     shots,
     compare,
-    proof: list(r.proof).flatMap((c) => (isObject(c) && typeof c.text === 'string' ? [{ ok: c.ok === true, text: c.text, href: str(c.href) }] : [])),
-    asks: refsOf(r.asks)
+    proof: list(r.proof).flatMap((c) => (isObject(c) && typeof c.text === 'string' ? [{ ok: c.ok === true, text: c.text, link: proofLink(c.href, o) }] : [])),
+    asks: [...new Set(refsOf(r.asks))]
       .map((ref) => askOf(ref, resolved[ref], o))
       .filter((a): a is Ask => a !== null),
   };
@@ -651,8 +670,8 @@ export type ProvenancePlan = { head: RecapHead; read: Line[]; unchecked: Line[];
 export function provenancePlan(r: Raw, o: InlineOptions): ProvenancePlan {
   return {
     head: headOf(r),
-    read: linesOf(r.read),
-    unchecked: linesOf(r.unchecked),
+    read: linesOf(r.read, o),
+    unchecked: linesOf(r.unchecked, o),
     readAt: str(r.read_at) ? readWords(String(r.read_at), o) : null,
     readFrom: str(r.read_from),
     next: str(r.next_at) ? dayWords(String(r.next_at), o) : null,
@@ -827,6 +846,11 @@ function areaChartHTML(c: AreaChart, k: HtmlKit): string {
   return `<div class="pg-chart">${bars}${split}${c.source ? `<p class="pg-chn">${k.escape(c.source)}</p>` : ''}</div>`;
 }
 
+/** A block's link as `BlockLink.svelte` draws it: its words, `rel` where it leaves, and the host after it where they do not say it. */
+function linkHTML(l: BlockLink, words: string, k: HtmlKit, o: RecapOptions): string {
+  return `<a href="${k.escape(linkHref(o, l.href))}"${l.away ? ' rel="noreferrer"' : ''}>${words}</a>${l.host ? ` (${k.escape(l.host)})` : ''}`;
+}
+
 function shippedHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
   const p = shippedPlan(r, o);
   const head = `<header class="pg-ah">${p.n !== null ? `<span class="pg-n">${p.n}</span>` : ''}<div class="pg-aht"><h3>${k.escape(p.title)}</h3>${
@@ -836,10 +860,8 @@ function shippedHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
   }</div></header>`;
   const refs =
     p.at || p.refs.length
-      ? `<p class="pg-refs">${p.at ? `<span>${gl(k, RECAP_GLYPHS.live)}${p.at.href ? `<a href="${k.escape(p.at.href)}" rel="noreferrer">${k.escape(p.at.text)}</a>` : k.escape(p.at.text)}</span>` : ''}${
-          p.refs.length
-            ? `<span>${gl(k, RECAP_GLYPHS.refs)}${p.refs.map((x) => (x.href ? `<a href="${k.escape(x.href)}" rel="noreferrer">${k.escape(x.label)}</a>` : k.escape(x.label))).join(', ')}</span>`
-            : ''
+      ? `<p class="pg-refs">${p.at ? `<span>${gl(k, RECAP_GLYPHS.live)}${p.at.link ? linkHTML(p.at.link, k.escape(p.at.link.words), k, o) : k.escape(p.at.text)}</span>` : ''}${
+          p.refs.length ? `<span>${gl(k, RECAP_GLYPHS.refs)}${p.refs.map((x) => (x.link ? linkHTML(x.link, k.escape(x.link.words), k, o) : k.escape(x.label))).join(', ')}</span>` : ''
         }</p>`
       : '';
   const li = (l: string): string => `<li>${k.words(l)}</li>`;
@@ -856,7 +878,7 @@ function shippedHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
         .map(
           (c) =>
             `<li class="pg-ck"${c.ok ? '' : ' data-no=""'}>${gl(k, c.ok ? RECAP_GLYPHS.ok : RECAP_GLYPHS.wait)}<span>${c.ok ? '' : `<b>${k.escape(RECAP_WORDS.uncheckedLead)}</b> `}${k.words(c.text)}${
-              c.href ? ` <a href="${k.escape(c.href)}">${k.escape(RECAP_WORDS.openInWork)}</a>` : ''
+              c.link ? ` ${linkHTML(c.link, k.escape(c.link.words), k, o)}` : ''
             }</span></li>`,
         )
         .join('')}</ul>`
@@ -916,7 +938,7 @@ function datesHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
 
 function provenanceHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
   const p = provenancePlan(r, o);
-  const li = (l: Line): string => `<li>${l.href ? `<a href="${k.escape(l.href)}" rel="noreferrer">${k.words(l.text)}</a>` : k.words(l.text)}</li>`;
+  const li = (l: Line): string => `<li>${l.link ? linkHTML(l.link, k.words(l.link.words), k, o) : k.words(l.text)}</li>`;
   return `<div class="pg-b"${idAttr(k, anchorOf(r))}>${headHTML(p.head, k)}<section class="pg-tile pg-prov"><div><p class="pg-pvh">${gl(k, RECAP_GLYPHS.ok)}${k.escape(RECAP_WORDS.read)}</p><ul>${p.read
     .map(li)
     .join('')}</ul></div><div data-no=""><p class="pg-pvh">${gl(k, RECAP_GLYPHS.wait)}${k.escape(RECAP_WORDS.unchecked)}</p>${

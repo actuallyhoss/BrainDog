@@ -200,6 +200,29 @@ const CASES: Record<string, Record<string, unknown>> = {
   },
   'risks past the fold': { kind: 'risks', heading: 'Risks', parts: ['a', 'b', 'c', 'd', 'e', 'f'].map((t) => ({ text: t, sign: `${t} shows`, then: `stop ${t}` })) },
   'open questions, one waiting on you': { kind: 'unknowns', heading: 'Open', parts: ['Which host?', { text: 'Which price?', ask: 'plan#1', why: 'Two quotes are in.' }, { text: 'Who signs?', by: '2026-12-09' }], resolved: { 'plan#1': QUESTION('Which price?') } },
+  'an area whose links try other hosts': {
+    kind: 'shipped',
+    heading: 'Links',
+    at: '//evil.example/x',
+    refs: [
+      { label: '#1', href: '/\\evil.example' },
+      { label: '#2', href: 'javascript:alert(1)' },
+      { label: '#3', href: 'https://code.example.com/o/r/pull/3' },
+      { label: 'shop.example.com', href: 'https://evil.example/' },
+    ],
+    proof: [
+      { ok: true, text: 'Checked', href: 'data:text/html,hi' },
+      { ok: true, text: 'Built', href: 'https://ci.example.com/run/1' },
+      { ok: false, text: 'In Work', href: '/r/tasks/1' },
+      { ok: true, text: 'Tabbed', href: '/\t/evil.example' },
+    ],
+  },
+  'read lines with links, some hostile': {
+    kind: 'provenance',
+    read: [{ text: 'The log', href: '//evil.example' }, { text: 'The board', href: 'https://board.example.com/x' }, { text: 'yourbank.com', href: 'https://evil.example/' }],
+    unchecked: [{ text: 'A phone', href: 'javascript:alert(1)' }],
+    read_at: '2026-12-02T10:00:00Z',
+  },
   'carried over, every way': {
     kind: 'carried',
     heading: 'Carried over',
@@ -232,6 +255,30 @@ for (const [name, recap] of Object.entries(CASES)) {
     });
   }
 }
+
+test('A BLOCK LINK KEEPS THE RULE A LINK IN A SENTENCE KEEPS, in both renderers: no other host behind a slash, no script, the host said', () => {
+  for (const opts of [BASE, host(), { ...BASE, links: 'away' as const }]) {
+    for (const name of ['an area whose links try other hosts', 'read lines with links, some hostile']) {
+      const block = seg(CASES[name]!);
+      for (const html of [render(Block, { props: { block, opts } }).body, toHTML([block], opts)]) {
+        const hrefs = [...html.matchAll(/href="([^"]*)"/gu)].map((m) => decode(m[1]!));
+        for (const h of hrefs) assert.ok(/^(?:https:\/\/|\/[^/\\\s]|#)/u.test(h), `${name}: ${h}`);
+        assert.ok(!/javascript:|data:text/u.test(html), name);
+      }
+    }
+  }
+  const area = tree(toHTML([seg(CASES['an area whose links try other hosts']!)], BASE));
+  assert.match(area, /<\/span>\/\/evil\.example\/x<\/span>/u, 'an address behind two slashes is words');
+  assert.match(area, /<\/span>#1, #2, /u, 'a link behind a backslash or a script is its words');
+  assert.match(area, /<a href="https:\/\/code\.example\.com\/o\/r\/pull\/3" rel="noreferrer">#3<\/a> \(code\.example\.com\)/u, 'a pull request says the host it leaves for');
+  assert.match(area, /<a href="https:\/\/evil\.example\/" rel="noreferrer">https:\/\/evil\.example\/<\/a> \(evil\.example\)/u, 'words that name another host are drawn as where it goes');
+  assert.match(area, /<a href="https:\/\/ci\.example\.com\/run\/1" rel="noreferrer">ci\.example\.com<\/a>/u, 'a proof link that leaves says its host');
+  assert.match(area, /<a href="\/r\/tasks\/1">Open in Work<\/a>/u, 'only the record\'s own address opens in Work');
+  assert.equal((area.match(/Open in Work/gu) ?? []).length, 1);
+  assert.ok(!tree(toHTML([seg(CASES['an area whose links try other hosts']!)], { ...BASE, links: 'away' })).includes('/r/tasks/1'), 'a shared page draws no path into the record');
+  const read = tree(toHTML([seg(CASES['read lines with links, some hostile']!)], host()));
+  assert.match(read, /<a href="https:\/\/board\.example\.com\/x" rel="noreferrer">The board<\/a> \(board\.example\.com\)/u);
+});
 
 test('the comparison is not vacuous: every kind draws something past its frame', () => {
   for (const k of RECAP_DRAWN) {
@@ -380,7 +427,7 @@ test('an area folds its lines past three, or past two under a line that says wha
   assert.equal(area.side, true);
   assert.equal(area.shots?.shown[0]?.ratio, '390/844');
   assert.equal(area.at?.text, 'example.com/search');
-  assert.equal(area.at?.href, 'https://example.com/search/');
+  assert.equal(area.at?.link?.href, 'https://example.com/search/');
   const said = shippedPlan({ heading: 'x', body: 'What it is', lines: ['a', 'b', 'c', 'd'] }, BASE);
   assert.deepEqual([said.shown.length, said.rest.length], [2, 2]);
   const empty = shippedPlan(CASES['an area whose proof came to nothing']!, BASE);

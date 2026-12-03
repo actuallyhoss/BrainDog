@@ -14,6 +14,7 @@
   import Shots from './Shots.svelte';
   import Compare from './Compare.svelte';
   import Ask from './Ask.svelte';
+  import Link from './Link.svelte';
 
   let { plan, opts = {} }: { plan: ShippedPlan; opts?: RenderOptions } = $props();
 </script>
@@ -44,9 +45,9 @@
     ></header
   >{#if plan.at || plan.refs.length}<p class="pg-refs"
       >{#if plan.at}<span
-          ><Glyph name={RECAP_GLYPHS.live} {opts} />{#if plan.at.href}<a href={plan.at.href} rel="noreferrer">{plan.at.text}</a>{:else}{plan.at.text}{/if}</span
+          ><Glyph name={RECAP_GLYPHS.live} {opts} />{#if plan.at.link}<Link link={plan.at.link} {opts} />{:else}{plan.at.text}{/if}</span
         >{/if}{#if plan.refs.length}<span
-          ><Glyph name={RECAP_GLYPHS.refs} {opts} />{#each plan.refs as x, i}{#if i > 0},{' '}{/if}{#if x.href}<a href={x.href} rel="noreferrer">{x.label}</a>{:else}{x.label}{/if}{/each}</span
+          ><Glyph name={RECAP_GLYPHS.refs} {opts} />{#each plan.refs as x, i}{#if i > 0},{' '}{/if}{#if x.link}<Link link={x.link} {opts} />{:else}{x.label}{/if}{/each}</span
         >{/if}</p
     >{/if}{#if plan.side}<div class="pg-acols">{@render words()}<div class="pg-aside">{#if plan.compare}<Compare plan={plan.compare} {opts} />{/if}</div></div
     >{#if plan.shots}<div class="pg-proof">{@render below()}</div>{/if}{:else}{@render words()}{#if plan.compare || plan.shots}<div class="pg-proof"
@@ -54,7 +55,7 @@
       >{/if}{/if}{#if plan.proof.length}<ul class="pg-proof"
       >{#each plan.proof as c}<li class="pg-ck" data-no={c.ok ? undefined : ''}
           ><Glyph name={c.ok ? RECAP_GLYPHS.ok : RECAP_GLYPHS.wait} {opts} /><span
-            >{#if !c.ok}<b>{RECAP_WORDS.uncheckedLead}</b>{' '}{/if}<Text nodes={inline(c.text, opts)} {opts} />{#if c.href}{' '}<a href={c.href}>{RECAP_WORDS.openInWork}</a>{/if}</span
+            >{#if !c.ok}<b>{RECAP_WORDS.uncheckedLead}</b>{' '}{/if}<Text nodes={inline(c.text, opts)} {opts} />{#if c.link}{' '}<Link link={c.link} {opts} />{/if}</span
           ></li
         >{/each}</ul
     >{/if}{#if plan.asks.length}<div class="pg-aasks"

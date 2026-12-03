@@ -37,6 +37,7 @@
   import Compare from './recap/Compare.svelte';
   import Shots from './recap/Shots.svelte';
   import Next from './recap/Next.svelte';
+  import Link from './recap/Link.svelte';
   import Plan from './Plan.svelte';
 
   let { block, opts = {} }: { block: Block; opts?: RenderOptions } = $props();
@@ -99,12 +100,12 @@
         ><div>
           <p class="pg-pvh"><Glyph name={RECAP_GLYPHS.ok} {opts} />{RECAP_WORDS.read}</p>
           <ul>
-            {#each p.read as l}<li>{#if l.href}<a href={l.href} rel="noreferrer"><Text nodes={inline(l.text, opts)} {opts} /></a>{:else}<Text nodes={inline(l.text, opts)} {opts} />{/if}</li>{/each}
+            {#each p.read as l}<li>{#if l.link}<Link link={l.link} {opts} words />{:else}<Text nodes={inline(l.text, opts)} {opts} />{/if}</li>{/each}
           </ul>
         </div><div data-no="">
           <p class="pg-pvh"><Glyph name={RECAP_GLYPHS.wait} {opts} />{RECAP_WORDS.unchecked}</p>
           {#if p.unchecked.length}<ul>
-              {#each p.unchecked as l}<li>{#if l.href}<a href={l.href} rel="noreferrer"><Text nodes={inline(l.text, opts)} {opts} /></a>{:else}<Text nodes={inline(l.text, opts)} {opts} />{/if}</li>{/each}
+              {#each p.unchecked as l}<li>{#if l.link}<Link link={l.link} {opts} words />{:else}<Text nodes={inline(l.text, opts)} {opts} />{/if}</li>{/each}
             </ul>{:else}<p class="pg-none">{RECAP_WORDS.nothingUnchecked}</p>{/if}
         </div></section
       ></div

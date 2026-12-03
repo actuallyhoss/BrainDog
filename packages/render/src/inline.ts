@@ -268,6 +268,26 @@ function linkNodes(label: string, href: string, drawn: (words: string) => Inline
   return misleads || !wordsSay(said, host) ? [{ type: 'link', href, body }, { type: 'text', text: ` (${host})` }] : [{ type: 'link', href, body }];
 }
 
+/** A link a block draws (`blockLink`): where it goes, the words it is said in, and the host it leaves for. */
+export type BlockLink = { href: string; words: string; host: string | null; away: boolean };
+
+/**
+ * A LINK A BLOCK GIVES (a proof line's, an area's address, its pull requests, a provenance line's), BY THE RULE A LINK IN
+ * A SENTENCE KEEPS: only an address `safeHref` keeps and `drawnLink` draws, so never `//host`, `/\host`, `javascript:` or
+ * `data:`; words that read as another address are drawn as the address it goes to (`linkMisleads`); and a link that
+ * leaves the record says the host it goes to after its words, unless they say it already. `null` where it is no link.
+ */
+export function blockLink(label: string, raw: unknown, opts: Pick<InlineOptions, 'links'>): BlockLink | null {
+  if (typeof raw !== 'string') return null;
+  const href = drawnLink(safeHref(raw), opts);
+  if (href === null) return null;
+  const host = linkHost(href);
+  if (host === '') return { href, words: label, host: null, away: false };
+  const said = label.replace(SETS_DIRECTION, '');
+  if (linkMisleads(said, href)) return { href, words: href.replace(SETS_DIRECTION, ''), host, away: true };
+  return { href, words: said, host: wordsSay(said, host) ? null : host, away: true };
+}
+
 /** A safe address as `opts` draw it: `null` for one that stays in the record where only links away are drawn (`links`). */
 export const drawnLink = (href: string | null, opts: Pick<InlineOptions, 'links'>): string | null =>
   href !== null && opts.links === 'away' && !/^(?:https:\/\/|mailto:)/iu.test(href) ? null : href;
