@@ -12,12 +12,13 @@
  * PURE, AND NO SVELTE, so `node --test` reads it (`today-top.test.ts`).
  */
 
-import { exponentOf, kpiView, readAmount } from 'braindog-render';
+import { dayIn, exponentOf, kpiView, readAmount } from 'braindog-render';
 
 import { kpiInputOf, type KpiAnswered } from '../page/kpis-in.ts';
 import { isGlyph } from '../ui/icons.ts';
 import { whereFrom } from '../kpis/where-from.ts';
 import { groupOf, toneOf, wordOf, type Tone } from '../agents/board.ts';
+import { recordZone } from '../record/zone.ts';
 import type { Board, Session } from '../agents/convo-shape.ts';
 
 const DAY = 86_400_000;
@@ -72,19 +73,17 @@ const W = 200;
 const H = 44;
 const PAD = 4;
 
-/** A day as a person says it, "2 Nov", with the year when it is not this one. */
-export function daySaid(t: number, now: number): string {
-  const d = new Date(t);
-  const y = d.getUTCFullYear();
-  return `${String(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]!}${y === new Date(now).getUTCFullYear() ? '' : ` ${String(y)}`}`;
+/** A day, `YYYY-MM-DD`, as a person says it, "2 Nov", with the year when it is not today's. */
+export function daySaid(day: string, today: string): string {
+  const [y = '', m = '', d = ''] = day.split('-');
+  return `${String(Number(d))} ${MONTHS[Number(m) - 1] ?? ''}${y === today.slice(0, 4) ? '' : ` ${y}`}`;
 }
 
-const startOfDay = (t: number): number => {
-  const d = new Date(t);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-};
+/** Whole days from one day to another. */
+const daysFrom = (from: string, to: string): number => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
 
-const instant = (at: string): number => Date.parse(/^\d{4}-\d{2}-\d{2}$/u.test(at) ? `${at}T00:00:00Z` : at);
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/u;
+const instant = (at: string): number => Date.parse(DAY_ONLY.test(at) ? `${at}T00:00:00Z` : at);
 
 /** A reading's number, in whole units for money. */
 export function pointValue(p: { value?: number | null | undefined; amount?: string | null | undefined }, unit: string | undefined): number | null {
@@ -150,13 +149,20 @@ export function sparkOf(points: readonly { t: number; n: number }[], from: numbe
   return { line, area, end: { x: (lx / W) * 100, y: (ly / H) * 100 }, gap };
 }
 
-/** One number's tile, from the record's answer. */
-export function tileOf(k: TodayKpi, now: number, home: string | null): NumberTile {
+/**
+ * One number's tile, from the record's answer. ITS DAYS ARE THE RECORD'S (`zone`): a reading's day and today on its wall,
+ * so "No reading since" and "silent N days" are not a day out near midnight. A reading kept as a day is that day.
+ */
+export function tileOf(k: TodayKpi, now: number, home: string | null, zone: string = recordZone()): NumberTile {
   const v = kpiView(k, { now, home });
   const unit = k.unit;
+  const today = dayIn(now, zone);
   const read = k.points
-    .map((p) => ({ t: instant(p.at), n: pointValue(p, unit) }))
-    .filter((p): p is { t: number; n: number } => Number.isFinite(p.t) && p.n !== null)
+    .map((p) => {
+      const t = instant(p.at);
+      return { t, n: pointValue(p, unit), day: DAY_ONLY.test(p.at) ? p.at : Number.isFinite(t) ? dayIn(t, zone) : '' };
+    })
+    .filter((p): p is { t: number; n: number; day: string } => Number.isFinite(p.t) && p.n !== null)
     .sort((a, b) => a.t - b.t);
   const last = read[read.length - 1] ?? null;
   const from = now - windowDays(k.every ?? undefined) * DAY;
@@ -165,18 +171,18 @@ export function tileOf(k: TodayKpi, now: number, home: string | null): NumberTil
   const start = series.length > 0 ? Math.min(series[0]!.t, from) : from;
   const quiet = k.stale?.stale === true;
   const where = whereFrom(k);
-  const days = k.stale?.days ?? (last ? Math.floor((startOfDay(now) - startOfDay(last.t)) / DAY) : null);
+  const days = k.stale?.days ?? (last ? daysFrom(last.day, today) : null);
   const from$ = quiet
     ? `${where.feed ?? where.said} · ${days === null ? 'no reading yet' : `silent ${String(days)} ${days === 1 ? 'day' : 'days'}`}`
-    : [windowOf(k.name), where.said, last ? daySaid(last.t, now) : null].filter(Boolean).join(' \u00b7 ');
+    : [windowOf(k.name), where.said, last ? daySaid(last.day, today) : null].filter(Boolean).join(' \u00b7 ');
   let moved: NumberTile['moved'] = null;
-  if (quiet && last) moved = { said: `No reading since ${daySaid(last.t, now)}`, tone: 'warn' };
+  if (quiet && last) moved = { said: `No reading since ${daySaid(last.day, today)}`, tone: 'warn' };
   else if (series.length >= 2 && last) {
     const first = series[0]!;
     const diff = last.n - first.n;
     const up = diff > 0;
     const good = (k.good ?? 'up') === 'up' ? up : !up;
-    const since = `since ${daySaid(first.t, now)}`;
+    const since = `since ${daySaid(first.day, today)}`;
     if (diff === 0) moved = { said: `No change ${since}`, tone: null };
     else if (isMoney(unit) || first.n === 0) {
       const pct = first.n === 0 ? null : Math.abs(diff / first.n) * 100;
@@ -200,7 +206,7 @@ export function tileOf(k: TodayKpi, now: number, home: string | null): NumberTil
 export const TILES_MOST = 6;
 
 /** Every number's tile, in the record's order, the ones it says are quiet kept where they stand. */
-export const tilesOf = (kpis: readonly TodayKpi[], now: number, home: string | null): NumberTile[] => kpis.slice(0, TILES_MOST).map((k) => tileOf(k, now, home));
+export const tilesOf = (kpis: readonly TodayKpi[], now: number, home: string | null, zone: string = recordZone()): NumberTile[] => kpis.slice(0, TILES_MOST).map((k) => tileOf(k, now, home, zone));
 
 /* ── agents now ─────────────────────────────────────────────────────────────────────────────────────────────── */
 

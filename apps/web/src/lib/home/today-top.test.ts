@@ -7,7 +7,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { learnZone } from '../record/zone.ts';
 import { agentRows, dayLine, iconOf, labelOf, readRows, sparkOf, tileOf, todayKpiOf, whereFrom, windowOf } from './today-top.ts';
+
+/* THE RECORD SAYS ITS ZONE (`zone.ts`); these say Greenwich's, so they read the same on any machine. */
+learnZone('UTC');
 
 const NOW = Date.parse('2026-03-20T10:00:00Z');
 const day = (d: number): string => new Date(NOW - d * 86_400_000).toISOString();
@@ -125,4 +129,19 @@ test('Agents now opens the agents place the record has, never the bare address t
   const top = readFileSync(new URL('./TodayTop.svelte', import.meta.url), 'utf8');
   assert.doesNotMatch(top, /['"`]\/agents['"`]/u, '`/agents` alone answers Not found');
   assert.match(top, /agentsPlace\(/u);
+});
+
+test("a tile's days are the record's: its last reading and how long it has been silent, on the record's own wall", () => {
+  /* HALF PAST TEN AT NIGHT IN GREENWICH IS HALF PAST MIDNIGHT IN CAIRO, the next day. */
+  const night = Date.parse('2026-03-20T22:30:00Z');
+  const quiet = (at: string) => todayKpiOf({ name: 'Servers', unit: 'servers', stale: { stale: true }, points: [{ at: '2026-03-10T09:00:00Z', value: 1 }, { at: '2026-03-15T09:00:00Z', value: 2 }, { at, value: 3 }] })!;
+  const late = tileOf(quiet('2026-03-20T21:30:00Z'), night, null, 'Africa/Cairo');
+  assert.equal(late.moved?.said, 'No reading since 20 Mar', 'read at 23:30 in Cairo, the day before');
+  assert.match(late.from, /silent 1 day$/u, 'Cairo is a day on');
+  assert.match(tileOf(quiet('2026-03-20T21:30:00Z'), night, null, 'UTC').from, /silent 0 days$/u, 'the same in Greenwich is today');
+  const past = tileOf(quiet('2026-03-20T22:10:00Z'), night, null, 'Africa/Cairo');
+  assert.equal(past.moved?.said, 'No reading since 21 Mar', 'ten past midnight in Cairo is the new day, where Greenwich said the old');
+  /* A READING KEPT AS A DAY IS THAT DAY, west of Greenwich too. */
+  const dayOnly = todayKpiOf({ name: 'Players', unit: 'players', points: [{ at: '2026-03-17', value: 5 }, { at: '2026-03-18', value: 6 }, { at: '2026-03-19', value: 7 }] })!;
+  assert.match(tileOf(dayOnly, night, null, 'America/New_York').from, /19 Mar$/u);
 });
