@@ -2177,7 +2177,12 @@
    * segment or an option says its value alone and draws through `valueSaid`. A title with a label in it still reads
    * back: `where.ts` `declaredValue` takes a value by its label.
    */
-  const saidInLine = (field: string, value: string): string => fieldOf(field)?.labels?.[value] ?? value.replace(/_/g, ' ');
+  /* A ROW NAMED BY ITS NUMBER, as a project's own link names it (`f=thing:is:3`), IS SAID BY ITS NAME where it is known. */
+  const saidInLine = (field: string, value: string): string => {
+    const f = fieldOf(field);
+    const row = f?.type === 'ref' && f.to && /^[1-9]\d*$/u.test(value) ? named?.get(`${f.to}#${value}`) : undefined;
+    return row ?? f?.labels?.[value] ?? value.replace(/_/g, ' ');
+  };
   /* AND ONLY FOR SOMEBODY WHO MAY CHANGE THE LIST, so a Reads colleague is drawn no pencil. */
   const editableHere = (field: string) => {
     const f = fieldOf(field);
