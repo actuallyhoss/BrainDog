@@ -3470,8 +3470,60 @@
       "author": "BrainDog",
       "license": "MIT",
       "audience": "addon",
-      "latest": "3.8.3",
+      "latest": "3.8.4",
       "versions": [
+        {
+          "version": "3.8.4",
+          "checksum": "f2d53575f43add6895a5d8e12ce92c913595bfb46d39f33a49713c2ddac4daf9",
+          "bytes": 73093,
+          "published_at": "2026-12-03T17:51:22.964Z",
+          "bump": "patch",
+          "reach": {
+            "modules": [
+              "money-core"
+            ],
+            "lists": [
+              "Holdings",
+              "Buys",
+              "Gold rates"
+            ],
+            "pages": [
+              "Investments and gold",
+              "{{label}}"
+            ],
+            "rules": [
+              "holdings_cost",
+              "holdings_buy",
+              "holdings_rate",
+              "Say when a price is over 30 days old",
+              "Say when a gold rate is over 7 days old"
+            ],
+            "examples": 0,
+            "skills": [],
+            "calls_out": [
+              {
+                "host": "latest.currency-api.pages.dev",
+                "line": "CALLS OUT latest.currency-api.pages.dev, cdn.jsdelivr.net and api.gold-api.com · every 1d · no key",
+                "key": null
+              }
+            ],
+            "widgets": [
+              "Gold price"
+            ],
+            "uses": [
+              {
+                "id": "register.accounts",
+                "writes": true
+              },
+              {
+                "id": "register.fx",
+                "writes": false
+              }
+            ]
+          },
+          "notes": "The gold rate is old only when the rate your gold is valued by is. A rate for a karat you no longer hold stays in Gold rates, no longer in use.",
+          "preview": true
+        },
         {
           "version": "3.8.3",
           "checksum": "b204538158eeb2d55f82249dda15f25566687109b23412ab741a23f3bd11bbe3",
