@@ -134,7 +134,7 @@
     else if (seq === books[0]?.seq) url.searchParams.delete('book');
     else url.searchParams.set('book', String(seq));
     /* PUSHED, so Back undoes the switch (the header says so). */
-    void goto(`${url.pathname}${url.search}`, { noScroll: true, keepFocus: true });
+    void goto(`?${url.searchParams}`, { noScroll: true, keepFocus: true });
   }
 
   /* ── what the record already worked out ──────────────────────────────── */
@@ -174,8 +174,9 @@
   /** An amount inside a sentence, written by the one writer every figure is (`braindog-render`). */
   const amountText = (a: Amount): string => moneyInText(money(a.minor, a.currency));
   const maxOf = (m: Months): number => Math.max(1, ...m.months.flatMap((x) => [x.in, x.out]));
-  const accountHref = (a: Account): string => at(`/r/${ledger.account.list}/${a.seq}`);
-  const bookHref = (seq: number): string | null => (ledger.book ? at(`/r/${ledger.book.list}/${seq}`) : null);
+  const accountHref = (a: Account): string => `/r/${ledger.account.list}/${a.seq}`;
+  const bookHref = (list: string, seq: number): string => `/r/${list}/${seq}`;
+  const bookList = $derived(ledger.book?.list ?? null);
   const pct = (paid: number, parts: number): number => (parts > 0 ? Math.min(100, Math.max(0, (paid / parts) * 100)) : 0);
 
   function add(e: MouseEvent) {
@@ -200,7 +201,7 @@
 {#snippet accountRows(accounts: readonly Account[], unit: string | null)}
   <div class="rows">
     {#each accounts as a (a.seq)}
-      <a class="row" href={accountHref(a)}>
+      <a class="row" href={at(accountHref(a))}>
         <span class="rmain">
           <span class="rt">{a.name}</span>
           {#if a.confirmed}<span class="age" data-stale={a.stale ? '' : undefined}><i class="dot"></i>{words.confirmed(said(a.confirmed))}</span>{/if}
@@ -245,7 +246,7 @@
           {#if !data?.booksRead}<p class="none">{words.booksUnread}</p>{/if}
           {#each perBook as b (b.seq)}
             {#if perBook.length > 1 || (looseShown && loose.length > 0)}
-              <div class="grp"><Icon name={b.seq === books[0]?.seq ? 'user' : 'building-2'} size="s" />{#if bookHref(b.seq)}<a href={bookHref(b.seq)}>{b.name}</a>{:else}{b.name}{/if}</div>
+              <div class="grp"><Icon name={b.seq === books[0]?.seq ? 'user' : 'building-2'} size="s" />{#if bookList}<a href={at(bookHref(bookList, b.seq))}>{b.name}</a>{:else}{b.name}{/if}</div>
             {/if}
             {#if !b.read}<p class="none">{words.bookUnread}</p>{:else if b.accounts.length === 0}<p class="none">{words.noAccounts}</p>{/if}
             {@render accountRows(b.accounts, b.unit)}
@@ -353,7 +354,7 @@
       </AgentTile>
     {/if}
 
-    <p class="doors"><a href={at(`/r/${ledger.list}`)}>{words.every(ledger.one || ledger.name)}</a>{#each books as b (b.seq)}{#if bookHref(b.seq)}{' · '}<a href={bookHref(b.seq)}>{b.name}</a>{/if}{/each}</p>
+    <p class="doors"><a href={at(`/r/${ledger.list}`)}>{words.every(ledger.one || ledger.name)}</a>{#each books as b (b.seq)}{#if bookList}{' · '}<a href={at(bookHref(bookList, b.seq))}>{b.name}</a>{/if}{/each}</p>
   {/if}
 </div>
 
