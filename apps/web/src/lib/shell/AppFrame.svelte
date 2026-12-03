@@ -85,7 +85,7 @@
   import { AGENTS_PAGE, agentsHref, agentsPlace, heldHref, railOf } from '$lib/nav/rail.ts';
   import { TASKS } from '$lib/work/list.ts';
   import { needYouCount, toldReadable } from '$lib/home/need-you.ts';
-  import { heardNeeds, needsDrawn, needsHeard } from '$lib/work/needs-heard.svelte.ts';
+  import { countWait, heardNeeds, needsDrawn, needsHeard } from '$lib/work/needs-heard.svelte.ts';
   import { answerTakenBack, answerWritten, heardWaits, waitsNow, waitsTicket, workingNow } from '$lib/home/waits.svelte.ts';
   import { outWaiting } from '$lib/record/answers-out.ts';
   import { heardTold, toldNow } from '$lib/home/told-now.svelte.ts';
@@ -541,18 +541,28 @@
      task brings Work back, and until then the palette and Today's capture line both add one. */
   const holdsTasks = $derived(data.index.registers.some((r) => r.id === TASKS && r.count > 0));
   /* ON A SCREEN THAT DOES NOT COUNT IT ITSELF, Work's count once the page is quiet and again as the record moves
-     (`needs-count.ts`, its own chunk), so the badge on every screen says what Needs you lists. */
+     (`needs-count.ts`, its own chunk), so the badge on every screen says what Needs you lists. AT MOST ONCE A MINUTE AND
+     ONLY IN FRONT (`countWait`): a busy record moves every few seconds, and each count is Work's whole read. Each count
+     says when it was asked, so a slow one never sets an older number than Work or Today said (`heardNeeds`). */
+  let countAsked = Number.NEGATIVE_INFINITY;
+  let shown = $state(typeof document === 'undefined' || !document.hidden);
+  $effect(() => {
+    const on = (): void => void (shown = !document.hidden);
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  });
   $effect(() => {
     const version = live.version;
-    if (!holdsTasks || needsDrawn()) return;
+    if (!holdsTasks || needsDrawn() || !shown) return;
     const t = setTimeout(() => {
+      const asked = (countAsked = performance.now());
       void import('$lib/work/needs-count.ts')
         .then((m) => m.countNeeds(version))
         .then((n) => {
-          if (n !== null) heardNeeds(n);
+          if (n !== null) heardNeeds(n, asked);
         })
         .catch(() => {});
-    }, 1200);
+    }, countWait(countAsked, performance.now()));
     return () => clearTimeout(t);
   });
   /* AND HOW MANY ROWS EACH LIST HOLDS, so Projects takes its slot on a starter's bar by its projects and not its pages
