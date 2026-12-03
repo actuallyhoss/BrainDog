@@ -30,7 +30,7 @@
   import ReadState from '../ui/ReadState.svelte';
   import Person from './Person.svelte';
   import { betweenOf, companiesOf, countSaid, namesFor, peopleOf, shownOf, type Between, type Company, type Person as Someone } from './board.ts';
-  import { NOT_PEOPLE, readPeople, type PeopleRead } from './read.ts';
+  import { NOT_PEOPLE, readPeople, type PeopleKept, type PeopleRead } from './read.ts';
 
   let {
     home,
@@ -58,6 +58,9 @@
     seePayees: 'See them',
     contacts: 'Have a contacts file from your phone, Google or Outlook?',
     noPeople: 'Nobody here yet.',
+    cutMost: (n: number) => `Only the first ${n.toLocaleString('en-US')} are listed here.`,
+    cutFailed: 'Part of the list could not be read just now.',
+    seeAll: 'See the whole list',
     noCompanies: 'No company holds a person or a project yet.',
     choose: 'Choose someone to see what is open between you.',
     open: 'Open',
@@ -66,10 +69,19 @@
     projects: 'Projects',
   } as const;
 
+  /* WHAT THIS BOARD LAST READ, PART BY PART, so a move of the record reads again only what it could have changed. */
+  const kept: PeopleKept = new Map();
   const board = read<PeopleRead>(
     () => `folk-board:${apiBase()}:${list}:${note ?? ''}`,
-    async () => readPeople(list, note),
+    async () => readPeople(list, note, kept),
   );
+  /* WORK'S PART DRAWN AS LAST READ WHILE THE RECORD KEPT MOVING is read again once its quiet period is over. */
+  $effect(() => {
+    const due = board.value?.due ?? null;
+    if (due === null) return;
+    const t = setTimeout(() => void board.reread(), Math.max(0, due - Date.now()));
+    return () => clearTimeout(t);
+  });
   $effect(() => {
     if (board.state === 'refused' && board.refusal === NOT_PEOPLE) onnot();
   });
@@ -170,6 +182,10 @@
   </a>
 {/snippet}
 
+{#snippet cutLine(cut: 'most' | 'failed', n: number, of: string)}
+  <p class="rule"><Icon name="info" size="s" /><span>{cut === 'most' ? words.cutMost(n) : words.cutFailed} <a href={at(`/r/${of}`)}>{words.seeAll}</a></span></p>
+{/snippet}
+
 {#snippet listTile()}
   <AgentTile label={title}>
     <div class="mseg" role="group" aria-label={title}>
@@ -179,9 +195,11 @@
     {#if seg === PERSONS}
       {#if people.length === 0}<p class="none">{words.noPeople}</p>{/if}
       <div class="rows">{#each people as p (p.seq)}{@render personRow(p)}{/each}</div>
+      {#if data?.cut}{@render cutLine(data.cut, data.people.length, list)}{/if}
     {:else}
       {#if comp.companies.length === 0}<p class="none">{words.noCompanies}</p>{/if}
       <div class="rows">{#each comp.companies as c (c.seq)}{@render companyRow(c)}{/each}</div>
+      {#if data?.orgsCut && orgTo}{@render cutLine(data.orgsCut, data.orgs.length, orgTo)}{/if}
     {/if}
     {#if comp.payees > 0}
       <p class="rule"><Icon name="money" size="s" /><span>{words.payees(comp.payees)} {#if orgTo}<a href={at(`/r/${orgTo}`)}>{words.seePayees}</a>{/if}</span></p>

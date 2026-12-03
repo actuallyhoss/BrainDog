@@ -26,6 +26,7 @@ import {
   touchSaid,
 } from './board.ts';
 import { peopleHomeOf } from './home.ts';
+import { QUIET_MS, wayOf } from './kept.ts';
 
 const PEOPLE = SEED.people as unknown as RegisterDecl;
 const ORGS = SEED.organisations as unknown as RegisterDecl;
@@ -186,4 +187,23 @@ test('who is shown stays the same person when a re-read sorts the list again', (
   /* A PHONE ASKS FOR NOBODY AND SHOWS THE LIST. */
   assert.equal(shownOf([a, b], null, 1, false), null);
   assert.equal(shownOf([], null, null, true), null);
+});
+
+test('a move of the record reads a part again only when what it reads moved, Work at most once a quiet period', () => {
+  const at = 1_000_000;
+  const kept = { token: 'log 7', wrote: 0, at };
+  /* NOTHING READ YET, or this tab wrote since: read. */
+  assert.equal(wayOf(undefined, 'log 7', 0, at, 0), 'read');
+  assert.equal(wayOf(kept, 'log 7', 1, at + 1, QUIET_MS), 'read');
+  /* THE LOG SAYS ITS LIST DID NOT MOVE: kept, however long ago. */
+  assert.equal(wayOf(kept, 'log 7', 0, at + 3_600_000, 0), 'kept');
+  /* ITS LIST MOVED: the people are read again at once. */
+  assert.equal(wayOf(kept, 'log 8', 0, at + 1, 0), 'read');
+  /* WORK, KEPT BY THE VERSION: drawn as kept inside its quiet period, read again after it. */
+  const work = { token: 'v 41', wrote: 0, at };
+  assert.equal(wayOf(work, 'v 42', 0, at + 5_000, QUIET_MS), 'behind');
+  assert.equal(wayOf(work, 'v 57', 0, at + QUIET_MS - 1, QUIET_MS), 'behind');
+  assert.equal(wayOf(work, 'v 57', 0, at + QUIET_MS, QUIET_MS), 'read');
+  /* A CLOCK THAT WENT BACK reads again rather than waiting. */
+  assert.equal(wayOf(work, 'v 42', 0, at - 1, QUIET_MS), 'read');
 });
