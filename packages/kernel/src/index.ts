@@ -531,6 +531,8 @@ export {
 } from './presence.ts';
 /* LIVE PRESENCE: the finer words for a session open now, read with the bridge's pulse. */
 export { CALL_MS, GONE_MS, PULSE_MIN_MS, THINKING_MS, isPresent, liveStateOf, placesHeard, presentRuns, type LiveState } from './presence.ts';
+export { CARD_KINDS, CONVO_KINDS, CONVO_READ_MOST, CONVO_SEND_MOST, STEP_GROUPS, convoLineOf, convoOf, convoRuns, forgetConvo, hasConvo, keepConvo, keyless, type ConvoKind, type ConvoLine, type KeptLine, type StepGroup } from './conversation.ts';
+export { EMAIL as CUT_EMAIL, HIDDEN as CUT_HIDDEN, PHONE as CUT_PHONE, clipText, cutText } from './conversation-clean.ts';
 /* INSTRUCTIONS AND SETTINGS ROWS (agents and MCP plan §8.3), the kernel's half of what wave 2 builds on. The functions
    take the record's `Sql` first; the kernel's own methods of the same names (`instructionFor`, `takeInstruction`, …)
    are bound to the record's clock and write path. */
@@ -560,6 +562,7 @@ export {
   instructionsTakenBy,
   openInstructions,
   threadMessages,
+  deliveredInstructions,
   THREAD_FIELD,
   REPLIED_FIELD,
   type Delta,
@@ -781,6 +784,7 @@ export type { Claimed as KeyClaimed, EntityList, KeyList, ProjectList, SameList,
 export { clashes, foldPlan as sameFoldPlan, sameListOf, sameRuleOf } from './same.ts';
 export type { FoldGroup, FoldWrite, SameDecl, SameGroup } from './same.ts';
 export { isMarkGlyph, isUnknownMark } from './marks.ts';
+export { LIBRARY_GLYPHS } from './glyph-library.ts';
 export { GLYPH_LIST, glyphFault } from './glyph-names.ts';
 export { PANEL_TABLE, PANELS } from './kinds/words.ts';
 export { CEILING, CLIENT_KINDS, SCOPES, ceilingOf, DEFAULT_DAYS as TOKEN_DAYS } from './token.ts';

@@ -78,6 +78,7 @@ import { ROUTES as TODAY } from './today.ts';
 import { ROUTES as WIDGETS } from './widgets.ts';
 import { ROUTES as board } from './board.ts';
 import { ROUTES as ATTACHMENTS } from './attachments.ts';
+import { ROUTES as CONVERSATION } from './conversation.ts';
 import { ROUTES as PAGE_WRITE } from './page-write.ts';
 /* END ROUTES */
 
@@ -148,6 +149,7 @@ export const EXTRA_ROUTES: readonly Route[] = [
   ...TODAY,
   ...WIDGETS,
   ...ATTACHMENTS,
+  ...CONVERSATION,
   ...PAGE_WRITE,
   /* END ROUTES */
 ];
