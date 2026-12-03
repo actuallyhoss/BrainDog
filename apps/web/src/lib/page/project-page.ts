@@ -94,7 +94,9 @@ export function onProject<T extends Block>(blocks: readonly T[], register: strin
   const plan = kept.findIndex((b, n) => isPlan(b) && main(b) && n < at && b.drawn !== false);
   const run = kept.slice(at + 1, end);
   const over = kept.flatMap((b, n) => (n < at && n !== plan && lifts(b) ? [n] : []));
-  run.push(...over.map((n) => kept[n]!));
+  /* EACH KEYED ANEW, as the plan is: a look orders the blocks it names among the places they hold, and one that still
+     named it would put it back over the fold. */
+  run.push(...over.map((n) => ({ ...kept[n]!, key: `${String(kept[n]!.key ?? `${kept[n]!.kind}|${kept[n]!.heading ?? ''}`)}:folded` })));
   /* A KEY OF ITS OWN, so a look that lifts the plan to the top of the page (`look.ts` `lookOrder`) no longer finds it. */
   if (plan !== -1) run.push({ ...kept[plan]!, heading: PLAN_BY_DATE, span: 12, key: `${String(kept[plan]!.key ?? 'plan')}:by-date` });
   const ordered = run
