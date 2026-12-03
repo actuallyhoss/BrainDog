@@ -266,6 +266,7 @@ const SHADOWS: Record<string, readonly string[]> = {
   'packages/skin/kinds/cards.css': ['.cards-face'], // edge
   'packages/skin/kinds/instruct.css': ['.ins-said'], // edge
   'packages/skin/kinds/presence.css': ['.pres-input'], // edge
+  'packages/skin/kinds/plan.css': ['.pg-field', '.pg-field:focus-within', '.pg-rdnow', '.pg-rdnow[data-over]', '.pg-rdgate', '.pg-bul em'], // edge as `.field` draws it, ring cut out of the road and the bar under today's dot, line and the last day's diamond
 };
 
 /**

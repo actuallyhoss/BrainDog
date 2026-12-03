@@ -436,10 +436,10 @@
   }
 
   .ctxcard {
-    padding: 14px 16px;
+    padding: 13px 15px;
+    border: 1px solid var(--rule);
     border-radius: 12px;
     background: var(--tile-2);
-    box-shadow: inset 0 0 0 1px var(--rule);
   }
 
   .ctx {
