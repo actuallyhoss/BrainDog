@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { gitShell, HOOK_END_STATUS, HOOK_STATUS, HOOKS_HELD, hookCommand, installAt, SAY_BEFORE, SAY_EVENTS } from '../src/install.ts';
+import { claudeBuild, gitShell, HOOK_END_STATUS, HOOK_STATUS, HOOKS_HELD, hookCommand, installAt, SAY_BEFORE, SAY_EVENTS, sayHere, staleProfiles } from '../src/install.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'braindog-install-status-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -82,6 +82,35 @@ test('a fresh install adds six hooks ending inside ten seconds, the start and en
 
   const again = installAt(file, options(true));
   assert.ok(again[0]!.startsWith(`${file} ${HOOKS_HELD}. Nothing to change.`), again.join('\n'));
+});
+
+test('THE CONVERSATION\'S EVENTS GO ONLY TO A CLAUDE CODE THAT PASSES OVER ONE IT DOES NOT KNOW: 2.1.101 on, or one that cannot be told', () => {
+  assert.equal(claudeBuild({ AI_AGENT: 'claude-code_2-1-334_agent' }), '2.1.334');
+  for (const [build, ok] of [['2.1.100', false], ['2.0.76', false], ['1.9.999', false], ['2.1.101', true], ['2.1.334', true], ['2.2.0', true], ['3.0.0', true], [null, true]] as const)
+    assert.equal(sayHere(build), ok, String(build));
+  /* A BUILD BEFORE 2.1.101 would skip the whole file over one event it did not know, his permission rules with it. */
+  const rules = { allow: ['Bash(make test-made-up:*)'], deny: ['Read(./made-up.env)'] };
+  const file = settingsIn({ permissions: rules });
+  installAt(file, { ...options(true), claude: '2.1.100' });
+  const old = JSON.parse(readFileSync(file, 'utf8')) as Settings & { permissions: unknown };
+  assert.deepEqual(old.permissions, rules);
+  for (const event of SIX) assert.ok(old.hooks[event]?.some((g) => !isSay(g)), event);
+  assert.equal(Object.values(old.hooks).flat().some(isSay), false, 'an older build was given the conversation\'s events');
+  /* AND THE UPKEEP AT ITS START, which reads the build the same way, finds nothing to add; a newer build, the events. */
+  const was = process.env.AI_AGENT;
+  try {
+    if (process.platform !== 'win32') {
+      process.env.AI_AGENT = 'claude-code_2-1-100_agent';
+      assert.deepEqual(staleProfiles([join(file, '..')], SCRIPTS).filter((p) => p.hooks), []);
+      process.env.AI_AGENT = 'claude-code_2-1-334_agent';
+      assert.equal(staleProfiles([join(file, '..')], SCRIPTS).filter((p) => p.hooks).length, 1);
+    }
+  } finally {
+    if (was === undefined) delete process.env.AI_AGENT;
+    else process.env.AI_AGENT = was;
+  }
+  installAt(file, { ...options(true), claude: '2.1.334' });
+  for (const event of SAY_EVENTS) assert.ok(read(file).hooks[event]!.some(isSay), event);
 });
 
 test('an older BrainDog entry is rewritten where it stands, as one ~ line, with a copy of the file kept', () => {

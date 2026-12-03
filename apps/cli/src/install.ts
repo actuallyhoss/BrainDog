@@ -130,9 +130,10 @@ const PERMIT = { event: 'PermissionRequest', which: 'permit', timeout: 600, stat
  * addresses and phone numbers; the transcript file is never read. Before a tool, only the calls that say what the
  * session is doing while it waits: a question for him, a plan to approve, a command running.
  *
- * EVERY EVENT HERE IS IN THE LIST OF CLAUDE CODE 2.1.331 TO 2.1.334, read from each build: a settings file naming an
- * event its Claude Code does not know is skipped whole ("Files with errors are skipped entirely"), so an event is
- * added here only once the builds in use know it.
+ * EVERY EVENT HERE IS IN THE LIST OF CLAUDE CODE 2.1.331 TO 2.1.334, read from each build. A build from 2.1.101 on
+ * passes over an event it does not know, with a warning ("an unrecognized hook event name in settings.json no longer
+ * causes the entire file to be ignored", its changelog); one before it skips the whole settings file, his permission
+ * rules with it, so these are written only from that build on (`SAY_SINCE`, `sayHere`).
  */
 export const SAY_EVENTS = [
   'SessionStart',
@@ -159,8 +160,47 @@ const SAYS = SAY_EVENTS.map((event) => ({ event, which: 'say' as const, timeout:
 type Which = (typeof EVENTS)[number]['which'] | typeof WATCH.which | typeof PERMIT.which | 'say';
 type Event = { event: string; which: Which; timeout: number; status: string | null; async?: boolean; matcher?: string };
 
-/** The hook entries a run writes: the six, the conversation's, the watcher when `rewake` asks for it and the permission ask when `permit` does (the command asks for both unless `--no-rewake`, `--no-permit`). */
-const eventsOf = (options: Options): Event[] => [...EVENTS, ...SAYS, ...(options.rewake === true ? [WATCH] : []), ...(options.permit === true ? [PERMIT] : [])];
+/** The first Claude Code that passes over a hook event it does not know rather than skipping the settings file. */
+export const SAY_SINCE: readonly [number, number, number] = [2, 1, 101];
+
+let built: string | null | undefined;
+/**
+ * The Claude Code build on this machine, as `x.y.z`: the one running this command, as it says in `AI_AGENT`
+ * (`claude-code_2-1-334_agent`), else what `claude --version` says, asked once a process; `null` when neither says.
+ */
+export function claudeBuild(env: Record<string, string | undefined> = process.env, platform: string = process.platform): string | null {
+  const agent = /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/u.exec(env.AI_AGENT ?? '');
+  if (agent) return `${agent[1]}.${agent[2]}.${agent[3]}`;
+  if (built !== undefined) return built;
+  try {
+    /* A SHELL ON WINDOWS ONLY, where npm's Claude Code is `claude.cmd`; the words are fixed, so nothing reaches it. */
+    const said = execFileSync('claude', ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, timeout: 5_000, shell: platform === 'win32', env: { ...process.env, ...env } as NodeJS.ProcessEnv });
+    const m = /(\d+)\.(\d+)\.(\d+)/u.exec(said);
+    built = m ? `${m[1]}.${m[2]}.${m[3]}` : null;
+  } catch {
+    built = null;
+  }
+  return built;
+}
+
+/**
+ * Whether the conversation's events go in a settings file for Claude Code `build`: from `SAY_SINCE` on, and when the
+ * build cannot be told, since a Claude Code that old has updated itself long since and one off the PATH is today's.
+ */
+export function sayHere(build: string | null): boolean {
+  if (build === null) return true;
+  const have = build.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((have[i] ?? 0) !== SAY_SINCE[i]) return (have[i] ?? 0) > SAY_SINCE[i]!;
+  return true;
+}
+
+/** The hook entries a run writes: the six, the conversation's where its Claude Code takes them (`sayHere`), the watcher when `rewake` asks for it and the permission ask when `permit` does (the command asks for both unless `--no-rewake`, `--no-permit`). */
+const eventsOf = (options: Options): Event[] => [
+  ...EVENTS,
+  ...(sayHere(options.claude === undefined ? claudeBuild() : options.claude) ? SAYS : []),
+  ...(options.rewake === true ? [WATCH] : []),
+  ...(options.permit === true ? [PERMIT] : []),
+];
 
 /** The words a settings file says when it already runs every hook below as written. */
 export const HOOKS_HELD = 'already runs every BrainDog hook';
@@ -418,7 +458,8 @@ export function keepCopy(file: string): string | null {
   return kept;
 }
 
-type Options = { apply: boolean; scripts: string; platform?: string; replace?: Replace | undefined; home?: string; checkout?: string; rewake?: boolean | undefined; permit?: boolean | undefined };
+/* `claude` is the Claude Code build the file is for (`claudeBuild` when not said; `null` for one that cannot be told). */
+type Options = { apply: boolean; scripts: string; platform?: string; replace?: Replace | undefined; home?: string; checkout?: string; rewake?: boolean | undefined; permit?: boolean | undefined; claude?: string | null };
 
 /** One file's change, read and decided before anything is written: the lines to print, and what to write. */
 type Write = { file: string; had: boolean; value: unknown };
