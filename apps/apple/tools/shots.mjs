@@ -123,7 +123,7 @@ const WALKS = {
   ],
   pad: [
     ['sidebar-today', 'go:tab:/', 16],
-    ['sidebar-work', 'go:tab:/?work', 16],
+    ['sidebar-work', 'go:tab:/?work', 30],
     ['sidebar-agents', 'go:tab:/p/agents', 30],
     ['sidebar-money', 'go:/p/money', 18],
     ['sidebar-folded', 'go:bar;;tab:/p/agents', 30],
