@@ -101,7 +101,9 @@ test("a book's months are the bars its page draws, from the first month anything
       unit: 'USD',
     },
   };
-  const m = monthsOf([series])!;
+  const [m, ...more] = monthsOf([series]);
+  assert.ok(m);
+  assert.equal(more.length, 0);
   assert.equal(m.unit, 'USD');
   assert.deepEqual(
     m.months.map((x) => [x.key, x.in, x.out, x.running]),
@@ -112,7 +114,63 @@ test("a book's months are the bars its page draws, from the first month anything
     ],
   );
   assert.equal(m.now?.key, '2026-12');
-  assert.equal(monthsOf([{ kind: 'series' }]), null);
+  assert.deepEqual(monthsOf([{ kind: 'series' }]), []);
+});
+
+test('a book in two currencies the record could not add up is two sets of months, each in its own and none dropped', () => {
+  const series: BlockLike = {
+    kind: 'series',
+    bars: {
+      current: '2026-12',
+      keys: ['2026-10', '2026-11', '2026-12'],
+      states: ['', '', 'partial'],
+      /* THE FIRST CURRENCY AGAIN, as the record writes it beside the split. */
+      values: [
+        [1_000, 2_000, 500],
+        [-300, -900, 0],
+      ],
+      unit: 'EUR',
+      split: [
+        {
+          unit: 'EUR',
+          values: [
+            [1_000, 2_000, 500],
+            [-300, -900, 0],
+          ],
+        },
+        {
+          unit: 'JPY',
+          values: [
+            [null, 40_000, 70_000],
+            [null, -10_000, -5_000],
+          ],
+        },
+      ],
+    },
+  };
+  const got = monthsOf([series]);
+  assert.deepEqual(
+    got.map((m) => [m.unit, m.months.map((x) => [x.key, x.in, x.out]), m.now?.in]),
+    [
+      [
+        'EUR',
+        [
+          ['2026-10', 1_000, 300],
+          ['2026-11', 2_000, 900],
+          ['2026-12', 500, 0],
+        ],
+        500,
+      ],
+      [
+        'JPY',
+        [
+          ['2026-11', 40_000, 10_000],
+          ['2026-12', 70_000, 5_000],
+        ],
+        70_000,
+      ],
+    ],
+  );
 });
 
 test('a plan is read by what each cell is: counts, days and money, so the next part is what is left less what is left after it', () => {
@@ -208,3 +266,4 @@ test('agents may file alone only where he let them, amounts ask unless everythin
     'even with everything let, no agent moves money',
   );
 });
+

@@ -186,26 +186,37 @@ export function accountsOf(blocks: readonly BlockLike[], accountList: string, to
 /** One month of a book: money in and out, in the book's currency, and whether the month is still running. */
 export type Month = { key: string; in: number; out: number; running: boolean };
 
-/** A book's months as its page draws them in bars, its currency, and this month so far. */
+/** A book's months in one currency as its page draws them in bars, the currency, and this month so far. */
 export type Months = { unit: string; months: Month[]; now: Month | null };
 
-/** The last `most` months of the series a book's page draws in bars of in and out. `null` when it draws none. */
-export function monthsOf(blocks: readonly BlockLike[], most = 6): Months | null {
+/**
+ * The last `most` months of the series a book's page draws in bars of in and out, one entry a currency. A book whose
+ * money is in more than one currency the record could not add up in one is drawn one chart a currency (`bars.split`),
+ * so each currency here is its own, never added to another and never left out. Empty when the page draws none.
+ */
+export function monthsOf(blocks: readonly BlockLike[], most = 6): Months[] {
   for (const b of blocks) {
     if (b.kind !== 'series' || !isObj(b.bars)) continue;
     const bars = b.bars;
     const keys = arr(bars.keys).map(String);
-    const [ins, outs] = arr(bars.values).map(arr);
-    const unit = str(bars.unit);
-    if (!unit || !ins || keys.length === 0) continue;
+    if (keys.length === 0) continue;
     const states = arr(bars.states).map(String);
-    const all = keys.map((key, i): Month => ({ key, in: num(ins[i]) ?? 0, out: Math.abs(num(outs?.[i]) ?? 0), running: states[i] === 'partial' || key === bars.current }));
-    /* FROM THE FIRST MONTH ANYTHING MOVED, so a book begun in June is not drawn with five empty months before it. */
-    const first = all.findIndex((m) => m.in !== 0 || m.out !== 0);
-    const moved = first === -1 ? [] : all.slice(first);
-    return { unit, months: moved.slice(-most), now: all.find((m) => m.key === bars.current) ?? null };
+    const split = arr(bars.split)
+      .filter(isObj)
+      .map((t) => ({ unit: str(t.unit), values: arr(t.values) }));
+    const each = split.length > 0 ? split : [{ unit: str(bars.unit), values: arr(bars.values) }];
+    const out = each.flatMap(({ unit, values }): Months[] => {
+      const [ins, outs] = values.map(arr);
+      if (!unit || !ins) return [];
+      const all = keys.map((key, i): Month => ({ key, in: num(ins[i]) ?? 0, out: Math.abs(num(outs?.[i]) ?? 0), running: states[i] === 'partial' || key === bars.current }));
+      /* FROM THE FIRST MONTH ANYTHING MOVED, so a book begun in June is not drawn with five empty months before it. */
+      const first = all.findIndex((m) => m.in !== 0 || m.out !== 0);
+      const moved = first === -1 ? [] : all.slice(first);
+      return [{ unit, months: moved.slice(-most), now: all.find((m) => m.key === bars.current) ?? null }];
+    });
+    if (out.length > 0) return out;
   }
-  return null;
+  return [];
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

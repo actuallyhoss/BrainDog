@@ -5,8 +5,8 @@
     - AGENTS PROPOSE: what agents may do with money, in one line that opens on the ladder, and the questions about money
       waiting on his word, each the one decision card every place answers with.
     - ACCOUNTS, by book: what each holds, how long since it was confirmed, and where the account says otherwise than its
-      lines. Two currencies are never added here.
-    - EACH BOOK BY MONTH: in and out as its own page draws them, in its own currency.
+      lines. Two currencies are never added here. An account in no book is listed too, and with no books every account.
+    - EACH BOOK BY MONTH: in and out as its own page draws them, one chart a currency.
     - CASH NOW AND AHEAD: the record's figure, its walk behind, the lowest day ahead, and what it counts and converts at.
     - COMING UP: the next six weeks of what is due in and out, each a link to the row it comes from.
     - WHAT YOU OWN: the figure drawn over time, what is held beyond cash, and each plan paid in parts.
@@ -78,10 +78,16 @@
     bypassOff: 'Today your agents ask before amounts of money, and file only what you let them.',
     settings: 'Settings › Agents',
     noQuestions: 'No agent is waiting on your word about money.',
+    questionsUnread: 'What agents wait on about money could not be read just now.',
     noAccounts: 'No accounts in this book yet.',
+    noAccountsAll: 'No accounts yet.',
+    bookUnread: 'This book could not be read just now.',
+    looseUnread: 'The accounts in no book could not be read just now.',
+    booksUnread: 'The books could not be read just now, so every account is listed together.',
+    loose: 'In no book',
     apart: 'Currencies are never added together here.',
     confirmed: (when: string) => `confirmed ${when}`,
-    byMonth: (book: string) => `${book}, by month`,
+    byMonth: (book: string, unit: string | null) => (unit ? `${book}, by month, in ${unit}` : `${book}, by month`),
     inMonth: (m: string) => `In this ${m}`,
     out: 'Out',
     net: 'Net',
@@ -136,23 +142,29 @@
   const coming = $derived(comingOf(data?.coming ?? aheadOf(blocks)));
   const perBook = $derived(
     shown.map((b) => {
-      const bb = b.blocks;
+      const bb = b.blocks ?? [];
       const accounts = accountsOf(bb, ledger.account.list, today);
       const months = monthsOf(bb);
-      return { ...b, accounts, months, unit: months?.unit ?? accounts.find((a) => a.says)?.says?.currency ?? null };
+      return { ...b, read: b.blocks !== null, accounts, months, unit: months.length === 1 ? months[0]!.unit : (accounts.find((a) => a.says)?.says?.currency ?? null) };
     }),
   );
+  /* THE ACCOUNTS IN NO BOOK, listed where every book is: with no books (every account), all books together, or the one
+     book there is. A book picked out of several shows that book alone. */
+  const looseShown = $derived(books.length === 0 || everyBook || books.length === 1);
+  const loose = $derived(data?.loose ? accountsOf(data.loose, ledger.account.list, today) : []);
+  const looseRead = $derived(data?.loose !== null);
   /* THE ACCOUNTS TILE IS CALLED WHAT THE BOOKS' PAGES CALL THEIR CARDS, as declared, else what the list is called. */
   const accountsHeading = $derived(
     books
-      .flatMap((b) => b.blocks)
+      .flatMap((b) => b.blocks ?? [])
       .map((x) => (x.kind === 'cards' && x.source === `register.${ledger.account.list}` && typeof x.heading === 'string' ? x.heading : null))
       .find((h) => h !== null) ??
       shell.index?.registers?.find((r) => r.id === ledger.account.list)?.name ??
       ledger.account.list,
   );
-  const held = $derived(over ? (books.map((b) => besideOf(b.blocks, over.metric)).find((h) => h.length > 0) ?? []) : []);
+  const held = $derived(over ? (books.map((b) => besideOf(b.blocks ?? [], over.metric)).find((h) => h.length > 0) ?? []) : []);
   const questions = $derived(data?.questions ?? []);
+  const questionsRead = $derived(data?.questions !== null);
   const rungs = $derived(ladderOf(bypass, data?.lifted ?? [], [ledger.name, ledger.one]));
 
   /* ── how a figure is said ────────────────────────────────────────────── */
@@ -183,11 +195,25 @@
   {#if mayAdd}<a class="gcirc" href={at(`/r/${ledger.list}?new=1`)} aria-label={words.add} title={words.add} onclick={add}><Icon name="plus" /></a>{/if}
 {/snippet}
 
+{#snippet accountRows(accounts: readonly Account[], unit: string | null)}
+  <div class="rows">
+    {#each accounts as a (a.seq)}
+      <a class="row" href={accountHref(a)}>
+        <span class="rmain">
+          <span class="rt">{a.name}</span>
+          {#if a.confirmed}<span class="age" data-stale={a.stale ? '' : undefined}><i class="dot"></i>{words.confirmed(said(a.confirmed))}</span>{/if}
+        </span>
+        <span class="amt">{#if a.says}{@render signed(a.says, unit)}{/if}</span>
+      </a>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet signed(m: Amount, unit: string | null)}
   {m.minor < 0 ? '−' : ''}<Money minor={Math.abs(m.minor)} currency={m.currency} home={unit} form="exact" />
 {/snippet}
 
-<PageHead {title} sentence={data ? waitingSaid(questions.length) : ''} {actions} />
+<PageHead {title} sentence={data && questionsRead ? waitingSaid(questions.length) : ''} {actions} />
 {#if !wide.current && books.length >= 2}<div class="seg-phone">{@render seg()}</div>{/if}
 
 <div class="mboard">
@@ -202,7 +228,9 @@
           <p class="rs">{bypass ? words.bypassOn : words.bypassOff} <a href={at('/settings/agents')}>{words.settings}</a></p>
         </div>
       </details>
-      {#if questions.length === 0}
+      {#if !questionsRead}
+        <p class="none">{words.questionsUnread}</p>
+      {:else if questions.length === 0}
         <p class="none">{words.noQuestions}</p>
       {:else}
         <div class="props">{#each questions as q, i (q.id)}<QueueAnswer question={q} n={i} onanswered={() => board.reread()} />{/each}</div>
@@ -212,23 +240,24 @@
     <div class="cols">
       <div class="stack">
         <AgentTile icon="landmark" title={accountsHeading}>
+          {#if !data?.booksRead}<p class="none">{words.booksUnread}</p>{/if}
           {#each perBook as b (b.seq)}
-            {#if perBook.length > 1}
+            {#if perBook.length > 1 || (looseShown && loose.length > 0)}
               <div class="grp"><Icon name={b.seq === books[0]?.seq ? 'user' : 'building-2'} size="s" />{#if bookHref(b.seq)}<a href={bookHref(b.seq)}>{b.name}</a>{:else}{b.name}{/if}</div>
             {/if}
-            {#if b.accounts.length === 0}<p class="none">{words.noAccounts}</p>{/if}
-            <div class="rows">
-              {#each b.accounts as a (a.seq)}
-                <a class="row" href={accountHref(a)}>
-                  <span class="rmain">
-                    <span class="rt">{a.name}</span>
-                    {#if a.confirmed}<span class="age" data-stale={a.stale ? '' : undefined}><i class="dot"></i>{words.confirmed(said(a.confirmed))}</span>{/if}
-                  </span>
-                  <span class="amt">{#if a.says}{@render signed(a.says, b.unit)}{/if}</span>
-                </a>
-              {/each}
-            </div>
+            {#if !b.read}<p class="none">{words.bookUnread}</p>{:else if b.accounts.length === 0}<p class="none">{words.noAccounts}</p>{/if}
+            {@render accountRows(b.accounts, b.unit)}
           {/each}
+          {#if looseShown}
+            {#if !looseRead}
+              <p class="none">{words.looseUnread}</p>
+            {:else if loose.length > 0}
+              {#if perBook.length > 0}<div class="grp"><Icon name="folder" size="s" />{words.loose}</div>{/if}
+              {@render accountRows(loose, null)}
+            {:else if perBook.length === 0}
+              <p class="none">{words.noAccountsAll}</p>
+            {/if}
+          {/if}
           <p class="rule"><Icon name="triangle-alert" size="s" /><span>{words.apart}</span></p>
         </AgentTile>
         <AgentTile icon="calendar-clock" title={words.coming} count={coming.length}>
@@ -250,9 +279,8 @@
 
       <div class="stack">
         {#each perBook as b (b.seq)}
-          {#if b.months && b.months.months.length > 0}
-            {@const m = b.months}
-            <AgentTile icon="chart-column" title={words.byMonth(b.name)}>
+          {#each b.months.filter((x) => x.months.length > 0) as m (m.unit)}
+            <AgentTile icon="chart-column" title={words.byMonth(b.name, b.months.length > 1 ? m.unit : null)}>
               {#if m.now}
                 <div class="kv">
                   <div><div class="k">{words.inMonth(monthSaid(m.now.key))}</div><div class="v in">+<Money minor={m.now.in} currency={m.unit} home={m.unit} form="whole" /></div></div>
@@ -273,7 +301,7 @@
                 {#if m.now && today}<span>{words.runs(monthSaid(m.now.key), daySaid(today, today))}</span>{/if}
               </div>
             </AgentTile>
-          {/if}
+          {/each}
         {/each}
 
         {#if cash}
