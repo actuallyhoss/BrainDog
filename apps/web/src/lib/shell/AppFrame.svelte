@@ -1392,19 +1392,30 @@
     const from = dx + (sliding ? offset(el) : 0);
     sliding?.cancel();
     sliding = null;
-    if (Math.abs(from) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches || holdsFixed(el)) return;
+    /* A PAGE NOBODY SEES DOES NOT SLIDE: a window behind the others or on a sleeping screen held the slide at its first
+       frame (WebKit in the Mac app, folded from its View menu), and the work sat a sidebar's width off its column and
+       past the window's edge until the window was drawn again. */
+    if (Math.abs(from) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible' || holdsFixed(el)) return;
     const style = getComputedStyle(el);
     try {
-      sliding = el.animate(
-        { translate: [`${from}px 0`, '0 0'] },
-        { duration: ms(style.getPropertyValue('--rail-d'), 240), easing: style.getPropertyValue('--rail-ease').trim() || 'ease-out' },
-      );
+      const duration = ms(style.getPropertyValue('--rail-d'), 240);
+      sliding = el.animate({ translate: [`${from}px 0`, '0 0'] }, { duration, easing: style.getPropertyValue('--rail-ease').trim() || 'ease-out' });
       const done = sliding;
+      /* AND ONE HIDDEN MID-SLIDE ENDS ON TIME: a timer still runs where frames do not, and the work lands in its column. */
+      const late = setTimeout(() => {
+        if (done.playState !== 'running') return;
+        try {
+          done.finish();
+        } catch {
+          done.cancel();
+        }
+      }, duration + 120);
       void done.finished.then(
         () => {
+          clearTimeout(late);
           if (sliding === done) sliding = null;
         },
-        () => undefined,
+        () => clearTimeout(late),
       );
     } catch {
       /* A timing the browser cannot read is the old jump, and nothing worse. */
