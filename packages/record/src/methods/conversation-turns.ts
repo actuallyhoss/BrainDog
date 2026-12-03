@@ -9,7 +9,7 @@
  *
  * THE STATE IS WORKED OUT HERE AND NOWHERE ELSE, from the lines and the run's own clock (`liveStateOf`), in the order a
  * person needs it: it needs you (a question or a permission waits), it is working, it is done and left something to
- * check, it answered, it went quiet mid-turn, it was stopped, it ended.
+ * check that he has not marked checked, it answered, it went quiet mid-turn, it was stopped, it ended.
  */
 
 import type { ConvoLine, KeptLine, LiveState, StepGroup } from '@braindog/kernel';
@@ -55,6 +55,10 @@ export type Session = {
   lastAt: string | null;
   where: { host: string | null; cwd: string | null };
   asking: Asking | null;
+  /** What its last answered turn left him to check, oldest first: a deploy, a draft, a page. */
+  left: Left[];
+  /** His "Mark checked", as the time of the newest thing it covered (`conversationCheck`); one left after it waits. */
+  checked: string | null;
 };
 export type Card =
   | { kind: 'shot'; sha: string | null; caption: string; at: string }
@@ -63,6 +67,8 @@ export type Card =
   | { kind: 'draft'; where: string; to: string | null; at: string }
   | { kind: 'asks'; id: string | null; q: string; at: string }
   | { kind: 'relay'; relay: Relay; at: string };
+/** A card a turn leaves him to check. */
+export type Left = Extract<Card, { kind: 'deploy' | 'draft' | 'page' }>;
 export type Marker = { kind: 'compact' | 'handover' | 'gap' | 'model' | 'error' | 'end'; at: string; text: string };
 export type Group = { key: StepGroup; label: string; count: number; failed: number; items: string[]; more: number };
 export type Builder = { id: string | null; name: string; at: string; mins: number; steps: number; tokens: number | null; report: string | null; state: 'running' | 'done' | 'failed' };
@@ -340,7 +346,18 @@ export type RunFacts = {
   heard: string | null;
   /** The newest question of the record's that this run asked and that still waits, by its id and words. */
   asked: { id: string; q: string } | null;
+  /** His "Mark checked" on this run, as the time of the newest thing it covered; absent or `null` for none. */
+  checked?: string | null;
 };
+
+/** What the last turn left him to check, once it answered: its deploys, drafts and pages, oldest first. */
+export const leftOf = (turns: readonly Turn[]): Left[] => {
+  const last = turns.at(-1);
+  return last === undefined || last.answer === null ? [] : last.cards.filter((c): c is Left => c.kind === 'deploy' || c.kind === 'draft' || c.kind === 'page');
+};
+
+/** Those still waiting on him: left after the newest he marked checked. */
+export const waitingOf = (left: readonly Left[], checked: string | null): Left[] => (checked === null ? [...left] : left.filter((c) => c.at > checked));
 
 /** The kinds that are the agent at work, which move "last heard" and close a question waiting before them. */
 const AT_WORK = new Set<ConvoLine['kind']>(['step', 'bstart', 'bend', 'answer', 'ask', 'compact', 'start']);
@@ -430,7 +447,10 @@ export function sessionOf(facts: RunFacts, lines: readonly KeptLine[], turns: re
   const lastAt = [lines.at(-1)?.at ?? null, facts.heard].filter((x): x is string => x !== null).sort().at(-1) ?? null;
   const openTurn = lastAsk !== null && (lastAnswer === null || lastAnswer < lastAsk.at);
   const last = turns.at(-1);
-  const left = last?.answer !== null && last !== undefined ? last.cards.filter((c) => c.kind === 'deploy' || c.kind === 'draft' || c.kind === 'page') : [];
+  const left = leftOf(turns);
+  /* MARKED CHECKED, A THING IS DONE WITH; one it leaves after his mark waits on him again. */
+  const checked = facts.checked ?? null;
+  const waits = waitingOf(left, checked);
   const page = left.find((c): c is Extract<Card, { kind: 'page' }> => c.kind === 'page');
   const asking: Asking | null =
     facts.asked !== null
@@ -476,10 +496,10 @@ export function sessionOf(facts: RunFacts, lines: readonly KeptLine[], turns: re
       word = 'Gone quiet';
       now = `Quiet for ${String(Math.round(quietMs / 60_000))} min.`;
     }
-  } else if (left.length > 0) {
+  } else if (waits.length > 0) {
     state = 'check';
     word = 'Done, check it';
-    const c = left[0]!;
+    const c = waits[0]!;
     now =
       c.kind === 'deploy'
         ? `Shipped ${c.what}.`
@@ -510,6 +530,8 @@ export function sessionOf(facts: RunFacts, lines: readonly KeptLine[], turns: re
     lastAt,
     where: { host: facts.host, cwd: facts.cwd },
     asking,
+    left,
+    checked,
   };
 }
 

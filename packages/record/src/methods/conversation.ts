@@ -11,6 +11,11 @@
  * OUT: `agentsBoard` and `conversation`, the owner's alone, in a browser. No token, no agent working on his word and no
  * other member is handed a line: `admin` and then a person, every time. The state of each session is worked out here
  * from its lines and its run (`conversation-turns.ts`), never on a screen.
+ *
+ * MARK CHECKED (`conversationCheck`, 3 Dec): what a session's last turn left him to check, marked checked up to now,
+ * so it reads Ready until it leaves something new. A mark of the record's own per run (`CHECK_MARKS`), never a row or
+ * an event, holding the time of the newest thing it covered: that time is the session's machine's, as the cards'
+ * are, so a machine clock ahead of the record's or behind it never covers a thing left after the press.
  */
 
 import type { Refusal, Result } from '@braindog/ports';
@@ -36,7 +41,7 @@ import type { CallContext } from '../index.ts';
 import type { RecordDeps } from './index.ts';
 import { OWN_RUN } from './instructions.ts';
 import { AWAKE_MS, restarts, resumable } from './restart.ts';
-import { STATE_ORDER, dayStart, laneOf, sessionOf, sheetOf, turnsOf, type Lane, type Project, type Relay, type RunFacts, type Session, type Sheet, type Turn } from './conversation-turns.ts';
+import { STATE_ORDER, dayStart, laneOf, leftOf, sessionOf, sheetOf, turnsOf, type Lane, type Project, type Relay, type RunFacts, type Session, type Sheet, type Turn } from './conversation-turns.ts';
 
 /** His switch: absent or `true` keeps his agents' conversations, `false` keeps none and stops the hooks sending. */
 export const KEEP_CONVERSATIONS_PREF = 'agents.keep_conversations';
@@ -58,6 +63,20 @@ export const CONVERSATION_LINES = 5_000;
 
 const ADD_TAKES = ['lines'] as const;
 const READ_TAKES = ['run', 'from', 'to'] as const;
+const CHECK_TAKES = ['run', 'undo'] as const;
+
+/** Where his "Mark checked" is kept, by the run's row id: `{ to, at, was }`, as the record's own pref. */
+export const CHECK_MARKS = 'braindog:convo-check';
+/** The most marks kept, the newest; and the age past which one is dropped, since a run that old is long done. */
+export const CHECK_MARKS_MOST = 200;
+export const CHECK_MARK_DAYS = 30;
+
+/** One run's mark: the newest thing it covers (`to`, the machine's time), when he pressed, and the mark it replaced. */
+type CheckMark = { to: string; at: string; was: string | null };
+const markOf = (v: unknown): CheckMark | null => {
+  const m = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : null;
+  return m !== null && typeof m.to === 'string' && typeof m.at === 'string' ? { to: m.to, at: m.at, was: typeof m.was === 'string' ? m.was : null } : null;
+};
 
 export type ConversationAdded = { run: string | null; kept: number; dropped: number; off: boolean };
 export type AgentsBoard = {
@@ -179,8 +198,12 @@ export function methods(deps: RecordDeps) {
     return asked;
   };
 
+  /** Every run's "Mark checked", by its row id, read once for a board. */
+  const checkMarks = (): Map<string, CheckMark> =>
+    new Map(Object.entries(kernel.prefsOf(CHECK_MARKS)).flatMap(([id, v]) => (markOf(v) === null ? [] : [[id, markOf(v)!] as const])));
+
   /** A run's facts as `sessionOf` reads them. */
-  const factsOf = (ctx: CallContext, e: Entry, asked: Map<string, { id: string; q: string }>, now: number): RunFacts => {
+  const factsOf = (ctx: CallContext, e: Entry, asked: Map<string, { id: string; q: string }>, now: number, marks: ReadonlyMap<string, CheckMark>): RunFacts => {
     const f = e.fields as Record<string, unknown>;
     const run = spokenOf(e);
     const live = liveStateOf(e as unknown as Parameters<typeof liveStateOf>[0], now);
@@ -196,7 +219,18 @@ export function methods(deps: RecordDeps) {
       /* WHEN IT WAS LAST HEARD: its own call (`last_seen`, the kernel's) or its bridge's pulse, the later. */
       heard: [e.fields.last_seen, e.fields.pulse_at].filter((v): v is string => typeof v === 'string' && v.trim() !== '').sort().at(-1) ?? null,
       asked: asked.get(run) ?? null,
+      checked: marks.get(e.id)?.to ?? null,
     };
+  };
+
+  /** Keep one run's mark, or take it away with `null`; and drop marks past the age and past the most, the oldest first. */
+  const keepMark = (id: string, mark: CheckMark | null, now: number): void => {
+    kernel.setPref(CHECK_MARKS, id, mark);
+    const room = CHECK_MARKS_MOST - (mark === null ? 0 : 1);
+    const others = [...checkMarks()].filter(([k]) => k !== id).sort((x, z) => z[1].at.localeCompare(x[1].at));
+    others.forEach(([k, m], i) => {
+      if (i >= room || !(now - Date.parse(m.at) < CHECK_MARK_DAYS * 86_400_000)) kernel.setPref(CHECK_MARKS, k, null);
+    });
   };
 
   return {
@@ -244,6 +278,7 @@ export function methods(deps: RecordDeps) {
       const nowIso = new Date(now).toISOString();
       const since = dayStart(now, zone());
       const asked = askedBy();
+      const marks = checkMarks();
       /* THE SESSIONS: every run open now, and every run that kept a line today. */
       const ids = new Set<string>();
       for (const r of kernel.presentRuns()) ids.add(r.id);
@@ -266,7 +301,7 @@ export function methods(deps: RecordDeps) {
         const lines = day.n > 0 ? convoOf(sql, e.id, { from: since, most: BOARD_LINES }) : [];
         /* ITS STATE FROM ITS LATEST LINES, a long session's first ones left to its own page. */
         const all = lines.length > 0 ? convoOf(sql, e.id, { most: BOARD_LINES }) : lines;
-        const facts = factsOf(ctx, e, asked, now);
+        const facts = factsOf(ctx, e, asked, now, marks);
         const mine = relays.filter((r) => r.from.run === facts.run || r.to?.run === facts.run);
         const turns = turnsOf(all, mine);
         const session = sessionOf(facts, all, turns, now);
@@ -299,7 +334,7 @@ export function methods(deps: RecordDeps) {
       const e = said === '' ? null : kernel.get(said);
       if (!e || e.register !== RUN.id) return no('REF_UNKNOWN', 'Name a session by its run, such as S12.', { at: 'run' });
       const now = clock.now();
-      const facts = factsOf(ctx, e, askedBy(), now);
+      const facts = factsOf(ctx, e, askedBy(), now, checkMarks());
       const lines: KeptLine[] = convoOf(sql, e.id, { most: CONVERSATION_LINES });
       const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run, await kernel.jobs.heard(AWAKE_MS));
       /* A LINE BEFORE THE FIRST READ, in the order the lines are drawn (`at`, then `seq`): a line sent late has a later
@@ -330,7 +365,43 @@ export function methods(deps: RecordDeps) {
       const said = typeof a.run === 'string' ? a.run.trim() : '';
       const e = said === '' ? null : kernel.get(said);
       if (!e || e.register !== RUN.id) return no('REF_UNKNOWN', 'Name a session by its run, such as S12.', { at: 'run' });
-      return tail(ok({ run: spokenOf(e), forgot: forgetConvo(sql, e.id) }));
+      const forgot = forgetConvo(sql, e.id);
+      kernel.setPref(CHECK_MARKS, e.id, null);
+      return tail(ok({ run: spokenOf(e), forgot }));
+    },
+
+    /**
+     * "Mark checked": everything one session's last turn left him to check (a deploy, a draft, a page) marked checked
+     * up to now, so it reads Ready; a thing it leaves after reads Done, check it again. `undo` puts back the mark this
+     * one replaced, or none. Answers how many of the things its last turn left are checked now. The owner's, in a browser.
+     */
+    async conversationCheck(args: { run?: string; undo?: boolean } | undefined, ctx: CallContext): Promise<Result<{ run: string; checked: number }>> {
+      const stop = admin(ctx, 'mark what a session left as checked') ?? personOnly(ctx);
+      if (stop) return { ok: false, refusal: stop };
+      const a = (args ?? {}) as Record<string, unknown>;
+      const stray = Object.keys(a).find((k) => !(CHECK_TAKES as readonly string[]).includes(k));
+      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something conversationCheck takes. It takes run and undo.`, { at: stray, allowed: [...CHECK_TAKES] });
+      if (a.undo !== undefined && typeof a.undo !== 'boolean') return no('VALUE_MALFORMED', 'undo is true or false.', { at: 'undo' });
+      const said = typeof a.run === 'string' ? a.run.trim() : '';
+      const e = said === '' ? null : kernel.get(said);
+      if (!e || e.register !== RUN.id) return no('REF_UNKNOWN', 'Name a session by its run, such as S12.', { at: 'run' });
+      const now = clock.now();
+      const left = leftOf(turnsOf(convoOf(sql, e.id, { most: BOARD_LINES })));
+      const was = markOf(kernel.prefsOf(CHECK_MARKS)[e.id]);
+      let to = was?.to ?? null;
+      if (a.undo === true) {
+        to = was?.was ?? null;
+        keepMark(e.id, to === null ? null : { to, at: new Date(now).toISOString(), was: null }, now);
+      } else {
+        /* UP TO THE NEWEST THING IT LEFT, by that thing's own time; pressed again with nothing new, the mark stays as it was. */
+        const newest = left.reduce<string | null>((m, c) => (m === null || c.at > m ? c.at : m), null);
+        if (newest !== null && (to === null || newest > to)) {
+          keepMark(e.id, { to: newest, at: new Date(now).toISOString(), was: to }, now);
+          to = newest;
+        }
+      }
+      const upTo = to;
+      return tail(ok({ run: spokenOf(e), checked: upTo === null ? 0 : left.filter((c) => c.at <= upTo).length }));
     },
   };
 }
