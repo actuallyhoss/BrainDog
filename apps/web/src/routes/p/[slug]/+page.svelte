@@ -62,6 +62,7 @@
   import { MORE, MORE_TITLE, consoleOf, isConsole } from '$lib/agents/console.ts';
   import { peopleHomeOf } from '$lib/folk/home.ts';
   import { projectsHomeOf } from '$lib/home/projects-home.ts';
+  import { isProject } from '$lib/record/project.ts';
   import { leadsWithCash } from '$lib/money/home.ts';
 
   const slug = $derived(route.params.slug ?? '');
@@ -469,7 +470,7 @@
   /* THE PROJECTS BOARD IS THE PROJECTS PAGE (the rewrite of 2 Dec, `lib/home/ProjectsBoard.svelte`): its head, its switch
      and its rows, known by its board (`projects-home.ts`) and drawn before People is asked, whose own test would take the
      projects list for a list of people for a beat. A page with no project in play keeps its own blocks. */
-  const projectsHome = $derived(!showSource && view.got?.from === 'live' ? projectsHomeOf(view.got.page) : null);
+  const projectsHome = $derived(!showSource && view.got?.from === 'live' ? projectsHomeOf(view.got.page, (l) => isProject(REGISTERS[l])) : null);
   let ProjectsBoard = $state.raw<typeof import('$lib/home/ProjectsBoard.svelte').default | null>(null);
   $effect(() => {
     if (projectsHome && ProjectsBoard === null) void import('$lib/home/ProjectsBoard.svelte').then((m) => (ProjectsBoard = m.default));
