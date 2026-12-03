@@ -9,6 +9,7 @@ import { createClient } from '@braindog/client';
 
 import type { Fetch } from '../record/boot-live.ts';
 import { control, told } from '../record/instruct.ts';
+import { shellTold } from '../shell.ts';
 import type { Restart, Session } from './convo-shape.ts';
 import { nowInstead } from './now-instead.ts';
 import { sentMessages, type SentMessage } from './sent.svelte.ts';
@@ -24,6 +25,8 @@ export async function tellSession(base: string, s: Pick<Session, 'run' | 'name' 
   const message: SentMessage = { id: out.value.id, run: s.run, to: s.name, text, at: out.value.at, queued: queued && busy, fresh: false, busy, host: s.where.host, from, restart };
   sentMessages.add(message);
   told.say();
+  /* AND ON THE IPHONE, its steps on the Lock Screen until it is answered: handles, the name and the time, never the words. */
+  shellTold({ run: s.run, id: message.id, name: s.name, at: message.at });
   return { ok: true, message };
 }
 

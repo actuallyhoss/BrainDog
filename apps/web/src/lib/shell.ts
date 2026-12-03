@@ -79,6 +79,8 @@ interface Shell {
   visit?(path: string, opts: { mode: VisitMode }): void;
   /** The store app's Plan sheet for a record, where the App Store sells the plans (StoreKit). Only the Apple apps have it. */
   plans?(record: string): void;
+  /** A message he just sent a session, by its handles, for the iPhone's Live Activity. Never the message itself. */
+  told?(m: { run: string; id: string; name: string; at: string }): void;
 }
 
 const shell = (): Shell | undefined => (globalThis as { __BRAINDOG_SHELL__?: Shell }).__BRAINDOG_SHELL__;
@@ -377,6 +379,17 @@ export function shellTell(prefill = ''): boolean {
   if (!s?.tell) return false;
   s.tell(prefill);
   return true;
+}
+
+/**
+ * A MESSAGE HE SENT A SESSION, FOLLOWED ON THE IPHONE'S LOCK SCREEN (3 Dec): the session's handle and the message's
+ * (`S12`, `IN34`), the session's name as the screen said it, and when it went. The app keeps the name on the phone and
+ * shows Sent, Delivered, Read and Answered in a Live Activity; the words he sent never leave the page. Nothing anywhere
+ * else, or for a message that is not to one session.
+ */
+export function shellTold(m: { run: string | null; id: string; name: string; at: string }): void {
+  if (!inIosApp || m.run === null || !/^S[1-9][0-9]{0,8}$/u.test(m.run) || !/^IN[1-9][0-9]{0,8}$/u.test(m.id)) return;
+  shell()?.told?.({ run: m.run, id: m.id, name: m.name.slice(0, 200), at: m.at });
 }
 
 let placed = '';

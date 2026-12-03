@@ -108,4 +108,5 @@ apps/apple/Mac/Info.plist
 apps/apple/Widgets/Info-*.plist
 apps/apple/Share/Info-*.plist
 apps/apple/NotifyService/Info.plist
+apps/apple/Activity/Info.plist
 .swiftpm/

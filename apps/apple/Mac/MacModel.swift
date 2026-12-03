@@ -205,7 +205,8 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
             desk.go(path)
         case .plans(let record):
             if PlanStore.shared.selling { planFor = PlanSheet(record: record) }
-        case .ready, .haptic, .signedOut, .title, .places, .pushAsk, .drag, .titleBarDoubleClick, .scheme, .modal, .settled, .actions:
+        case .ready, .haptic, .signedOut, .title, .places, .pushAsk, .drag, .titleBarDoubleClick, .scheme, .modal, .settled, .actions, .told:
+            /* A message sent is followed on the iPhone's Lock Screen; the Mac's page shows it where it was sent. */
             break
         }
     }

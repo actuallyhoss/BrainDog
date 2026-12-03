@@ -31,6 +31,9 @@ nonisolated public enum ShellAsk: Sendable, Equatable {
     case actions(JSONValue)
     /// The store app's Plan sheet for a record, by its id (`openPlans` in `shell.ts`).
     case plans(record: String)
+    /// A message he just sent a session from the page (`shellTold` in `shell.ts`): the session (`S12`), the message
+    /// (`IN34`), the session's name as the page said it, and when it went. The iPhone follows it in a Live Activity.
+    case told(run: String, instruction: String, name: String, at: Date)
 }
 
 /// The kind of shell a web view is in, which the web reads as `kind` and decides its frame by.
@@ -119,6 +122,13 @@ public final class ShellBridge: NSObject, WKScriptMessageHandler {
         case "plans":
             let record = text("record")
             if !record.isEmpty, record.count <= 128 { hear(.plans(record: record)) }
+        case "told":
+            /* HANDLES ONLY, AS THE RECORD SPELLS THEM: anything else is not a message the page sent. */
+            let run = text("run")
+            let id = text("id")
+            guard run.wholeMatch(of: /S[1-9][0-9]{0,8}/) != nil, id.wholeMatch(of: /IN[1-9][0-9]{0,8}/) != nil else { break }
+            let at = (try? Date(text("at"), strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(text("at"), strategy: .iso8601)) ?? Date()
+            hear(.told(run: run, instruction: id, name: String(text("name").prefix(200)), at: at))
         case "drag":
             hear(.drag)
         case "zoom":

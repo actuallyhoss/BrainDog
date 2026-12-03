@@ -56,6 +56,7 @@ targets:
       - target: WidgetsiOS
       - target: ShareiOS
       - target: NotifyService
+      - target: ActivityiOS
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dog.brain.app
@@ -79,6 +80,8 @@ targets:
         # THE READ IN THE BACKGROUND (`Refresh` in iOS/Doors.swift): iOS wakes the app now and then to read what waits.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [dog.brain.app.refresh]
+        # A message he sent a session, on the Lock Screen and in the Dynamic Island until it is answered (`Activity/`).
+        NSSupportsLiveActivities: true
         ITSAppUsesNonExemptEncryption: false
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
@@ -329,6 +332,32 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+
+  # A message he sent a session, Sent to Answered (`SessionActivity` in BrainDogKit). Reads nothing itself: what it draws
+  # is what the app kept and the steps Apple brings, so it needs no Keychain or App Group.
+  ActivityiOS:
+    type: app-extension
+    platform: iOS
+    sources: [Activity]
+    dependencies:
+      - package: BrainDogKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dog.brain.app.activity
+        PRODUCT_NAME: BrainDogActivity
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    info:
+      path: Activity/Info.plist
+      properties:
+        CFBundleDisplayName: BrainDog
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 
 schemes:
   BrainDog:

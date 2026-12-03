@@ -290,6 +290,10 @@ final class AppModel {
                 let given = await askPush()
                 screen?.emit("pushAnswer", given ? "yes" : "no")
             }
+        case .told(let run, let instruction, let name, let at):
+            /* A MESSAGE HE JUST SENT A SESSION, followed on the Lock Screen and in the Dynamic Island until it is answered. */
+            let record = boot?.record?.slug ?? ""
+            Task { await SessionLive.start(run: run, name: name, instruction: instruction, sent: at, record: record) }
         case .notify, .ready, .haptic, .signedOut, .title, .drag, .titleBarDoubleClick, .scheme, .modal, .settled, .actions, .plans:
             /* A notification from the page would ring twice beside the record's push; the rest the screen answered. */
             break

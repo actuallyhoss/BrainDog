@@ -37,6 +37,9 @@
     haptic: (kind) => post('haptic', { kind: text(kind, 16) }),
     share: (what) => post('share', { url: text(what && what.url, 2048), title: text(what && what.title, 200) }),
     tell: (prefill) => post('tell', { prefill: text(prefill, 2000) }),
+    // A message he just sent a session from the page (`tellSession`): its handles, the session's name as the page said
+    // it, and when it went, for the iPhone's Live Activity. Never the message itself.
+    told: (m) => post('told', { run: text(m && m.run, 16), id: text(m && m.id, 16), name: text(m && m.name, 200), at: text(m && m.at, 40) }),
     ask: (prefill) => post('ask', { prefill: text(prefill, 2000) }),
     pushAsk: () => {
       post('pushAsk');

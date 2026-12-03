@@ -45,6 +45,8 @@ struct BrainDogApp: App {
             switch now {
             case .active:
                 let away = awayAt.map { Date().timeIntervalSince($0) } ?? 0
+                /* A MESSAGE'S LIVE ACTIVITY catches up with the record, in case a step's push did not come. */
+                Task { await SessionLive.refresh() }
                 /* THE SESSION ROTATES HERE AND ONLY HERE, once a day (plan 3.6). What waits is the pages' to read again. */
                 Task { await Session.shared.refreshIfDue() }
                 /* BACK AFTER HALF AN HOUR: the tabs take any change the web named meanwhile (M23's settle rule). */
@@ -117,10 +119,16 @@ enum Links {
         }
         /* `braindog://open?path=/money` and a universal link to a page (`/decide/SG4`, `/p/money`, `/r/tasks/3`,
            `/invite/…`): the page, in the tab it belongs to, once signed in. The AASA never names the API. */
+        let items = url.scheme == "braindog" ? URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] : []
         let path: String? = url.scheme == "braindog"
-            ? URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "path" })?.value
+            ? items.first(where: { $0.name == "path" })?.value
             : url.path + (url.query.map { "?\($0)" } ?? "")
         guard let path = path.flatMap(WebGate.appPath) else { return }
+        /* A LIVE ACTIVITY'S TAP names its BrainDog too (`record`), switched to first as a push's tap is. */
+        if let record = items.first(where: { $0.name == "record" })?.value, !record.isEmpty {
+            await AppModel.shared.opened(push: ["open": path, "record": record])
+            return
+        }
         AppModel.shared.open(path)
     }
 }
