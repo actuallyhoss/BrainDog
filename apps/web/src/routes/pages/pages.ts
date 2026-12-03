@@ -5,7 +5,7 @@
  */
 
 import { writtenWords, plainDay } from '../../lib/page/doc.ts';
-import type { RecapOptions } from 'braindog-render';
+import { dayWords, type RecapOptions } from 'braindog-render';
 
 /** One page as the record lists it (`packages/record/src/methods/page-write.ts` `DocPage`). */
 export type Listed = {
@@ -67,6 +67,16 @@ export function madeBy(p: Pick<Listed, 'who' | 'by' | 'project'>): string {
 
 /** When a page was written, as the list says it: `today 16:06`, `Mon 30 Nov, 09:12`. */
 export const whenOf = (p: Pick<Listed, 'written'>, o: RecapOptions): string => (p.written ? writtenWords(p.written, o) : '');
+
+/**
+ * When a page was written, short, as a phone's row says it under the title: `today 16:06`, `yesterday`, `30 Nov`, so
+ * the row is two lines as the mockup draws it.
+ */
+export function dayOf(p: Pick<Listed, 'written'>, o: RecapOptions): string {
+  if (!p.written) return '';
+  const day = dayWords(p.written, o);
+  return day === 'today' ? writtenWords(p.written, o) : day.replace(/^[A-Z][a-z]{2} (?=\d)/u, '');
+}
 
 /** The pages a filter keeps, in the record's order. */
 export const narrowed = (pages: readonly Listed[], kind: KindFilter, project: string | null): Listed[] =>

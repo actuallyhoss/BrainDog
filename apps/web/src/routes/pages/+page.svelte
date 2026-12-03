@@ -26,7 +26,7 @@
   import PageHead from '$lib/ui/PageHead.svelte';
   import ProjectWell from '$lib/ui/ProjectWell.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
-  import { PAGES_WORDS as W, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
+  import { PAGES_WORDS as W, dayOf, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
 
   let pages = $state<Listed[] | null>(null);
   let failed = $state<string | null>(null);
@@ -76,7 +76,8 @@
   <span class="pl-w" data-tone={p.waits > 0 ? 'bad' : undefined}>{W.waits(p.waits)}</span>
 {/snippet}
 
-<PageHead title={W.title} sentence={pages === null ? '' : W.head(all.length, fresh.length, waits)} />
+<!-- NO SENTENCE OVER AN EMPTY LIST: "0 pages · 0 new for you" says again what the empty state says. -->
+<PageHead title={W.title} sentence={pages === null || all.length === 0 ? '' : W.head(all.length, fresh.length, waits)} />
 
 <!-- THE HEAD PADS ITSELF BY THE GUTTER (`PageHead.svelte`), so the list beside it does and the head stays outside it. -->
 <div class="pl">
@@ -142,7 +143,7 @@
             <span class="pl-lwell">{@render well(p)}</span>
             <span class="pl-lmain">
               <span class="pl-rt">{#if freshSlugs.has(p.slug)}<i class="pl-un" title={W.notRead}><span class="pl-sr">{W.notRead}</span></i>{/if}{p.title}</span>
-              <span class="pl-rs"><span class="pl-wo">{p.project ?? madeBy(p)}</span><span class="pl-po">{[W.kind[kindOf(p)], p.project, W.v(p.version), whenOf(p, opts)].filter(Boolean).join(' · ')}</span></span>
+              <span class="pl-rs"><span class="pl-wo">{p.project ?? madeBy(p)}</span><span class="pl-po">{[W.kind[kindOf(p)], p.project, W.v(p.version), dayOf(p, opts)].filter(Boolean).join(' · ')}</span></span>
             </span>
           </span>
           <span class="pl-lk">{W.kind[kindOf(p)]}</span>
@@ -490,7 +491,7 @@
       gap: 10px;
       min-block-size: 58px;
     }
-    .pl-rt,
+    /* TWO LINES A ROW, as the mockup: the title on one, what it is, whose and when on the other. */
     .pl-rs {
       white-space: normal;
     }

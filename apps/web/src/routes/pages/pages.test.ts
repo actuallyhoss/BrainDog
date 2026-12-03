@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PAGES_WORDS, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type Listed } from './pages.ts';
+import { PAGES_WORDS, dayOf, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type Listed } from './pages.ts';
 
 const page = (over: Partial<Listed>): Listed => ({
   slug: 'p',
@@ -59,4 +59,12 @@ test('THE LINE UNDER THE TITLE, and what waits in each row', () => {
 test('THE NEXT RECAPS ARE EACH PROJECT\'S NEWEST RECAP\'S PROMISE, soonest first, and none from the past', () => {
   assert.deepEqual(nextRecaps(PAGES, '2026-12-02', 'UTC'), ['Garden on Fri 4 Dec', 'Shop on Wed 9 Dec']);
   assert.deepEqual(nextRecaps(PAGES, '2026-12-10', 'UTC'), []);
+});
+
+test('A PHONE ROW SAYS THE DAY SHORT, so it is two lines: the time today, else the day alone', () => {
+  const o = { now: Date.parse('2026-12-03T12:00:00Z'), zone: 'UTC' };
+  assert.equal(dayOf({ written: '2026-12-03T09:12:00Z' }, o), 'today 09:12');
+  assert.equal(dayOf({ written: '2026-12-02T09:12:00Z' }, o), 'yesterday');
+  assert.equal(dayOf({ written: '2026-11-24T09:12:00Z' }, o), '24 Nov');
+  assert.equal(dayOf({ written: null }, o), '');
 });
