@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { Session } from './convo-shape.ts';
+import type { Left, Session } from './convo-shape.ts';
 import type { MadePage } from './board.ts';
 import { boardHeard, boardName, heardBoard, namedAs } from './board-names.ts';
-import { FOLLOW_FIRST_MS, FOLLOW_MOST_MS, axisOf, boardSub, clock, dur, flowSaid, flowSub, followAfter, groupOf, grouped, lanesOf, modelSaid, newRouteLine, readWord, recapLine, recapOf, relayLine, routeLine, routeShort, sizeLine, targetOf, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
+import { CHECK_WORD, FOLLOW_FIRST_MS, FOLLOW_MOST_MS, axisOf, boardSub, checkLine, clock, dur, flowSaid, flowSub, followAfter, groupOf, grouped, isChecked, lanesOf, markedAs, modelSaid, newRouteLine, readWord, recapLine, recapOf, relayLine, routeLine, routeShort, sizeLine, targetOf, toCheck, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 const Z = 'UTC';
@@ -243,4 +243,46 @@ test('a session’s page wears the name the board gave it, and keeps its own whe
   assert.equal(namedAs(convo, boardName('S7'))?.session.name, 'Kiln (kiln-type)');
   assert.equal(namedAs(convo, boardName('S9')), convo);
   assert.equal(namedAs(null, 'Kiln'), null);
+});
+
+/* ── Mark checked ───────────────────────────────────────────────────────── */
+
+const shipped: Left = { kind: 'deploy', what: 'Ship the docs to staging.', ok: true, at: '2026-09-03T11:07:00Z' };
+const drafted: Left = { kind: 'draft', where: 'Slack', to: '#launch', at: '2026-09-03T11:08:00Z' };
+const recap: Left = { kind: 'page', title: 'Week one', slug: 'week-one', pageKind: 'Recap', at: '2026-09-03T11:09:00Z' };
+
+test('what waits to be checked is what it left after his newest mark, and a session is checked only when it left something', () => {
+  const done = s({ state: 'check', word: CHECK_WORD, left: [shipped, drafted] });
+  assert.deepEqual(toCheck(done), [shipped, drafted]);
+  assert.equal(isChecked(done), false);
+  assert.deepEqual(toCheck({ ...done, checked: shipped.at }), [drafted], 'a mark covers what was left up to its time');
+  assert.equal(isChecked({ ...done, checked: drafted.at }), true);
+  assert.equal(isChecked(s({ checked: drafted.at })), false, 'nothing left is nothing checked');
+  assert.deepEqual(toCheck(s()), [], 'a record that says nothing left leaves nothing to check');
+});
+
+test('the line beside Mark checked names each thing in plain words: a deploy by its words and time, a draft by where, a page by its title', () => {
+  assert.equal(checkLine([shipped], NOW, Z), 'To check: the deploy “Ship the docs to staging” at 11:07.');
+  assert.equal(checkLine([drafted], NOW, Z), 'To check: the draft in Slack to #launch.');
+  assert.equal(checkLine([recap], NOW, Z), 'To check: the recap “Week one”.');
+  assert.equal(checkLine([{ ...shipped, ok: false }], NOW, Z), 'To check: the deploy “Ship the docs to staging”, which did not finish.');
+  assert.equal(checkLine([{ ...recap, pageKind: '' }, { ...drafted, where: '', to: '' }], NOW, Z), 'To check: the page “Week one” and a draft.');
+  assert.equal(checkLine([shipped, drafted, recap, recap], NOW, Z), 'To check: the deploy “Ship the docs to staging” at 11:07, the draft in Slack to #launch and 2 more.');
+  assert.equal(checkLine([], NOW, Z), '');
+});
+
+test('pressed, a session that waited on a check reads Ready at once, and Undo puts it back, before the record answers', () => {
+  const done = s({ state: 'check', word: CHECK_WORD, now: 'Shipped the docs.', left: [shipped, drafted] });
+  const marked = markedAs(done, true);
+  assert.deepEqual([marked.state, marked.word, marked.checked, marked.now], ['ready', 'Ready', drafted.at, 'Shipped the docs.']);
+  assert.equal(isChecked(marked), true);
+  assert.equal(groupOf(marked), 'ready', 'it stays in Ready to read or check');
+  assert.equal(toneOf(marked), 'good');
+  assert.equal(markedAs(s({ state: 'check', left: [recap, shipped] }), true).word, 'Recap ready', 'a page it left names the word');
+  const back = markedAs(marked, false);
+  assert.deepEqual([back.state, back.word, back.checked], ['check', CHECK_WORD, null]);
+  assert.equal(toneOf(back), 'warn');
+  assert.equal(markedAs(s({ state: 'working', left: [shipped] }), true).state, 'working', 'a session at work stays at work');
+  const none = s({ state: 'ready' });
+  assert.equal(markedAs(none, true), none, 'nothing left, nothing to mark');
 });

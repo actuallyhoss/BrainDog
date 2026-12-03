@@ -6,7 +6,7 @@
  * PURE, every line read by `board.test.ts`. The shapes are `convo-shape.ts`; the screen is `Board.svelte`.
  */
 
-import { hostName, restartSaid, type Lane, type Relay, type Session, type SessionState, type Today } from './convo-shape.ts';
+import { hostName, restartSaid, type Lane, type Left, type Relay, type Session, type SessionState, type Today } from './convo-shape.ts';
 
 /* ── numbers and time, said ─────────────────────────────────────────────── */
 
@@ -195,6 +195,57 @@ export function recapOf(s: Pick<Session, 'run' | 'state' | 'lastAsk'>, pages: re
     if (best === null || at > Date.parse(best.written!)) best = p;
   }
   return best;
+}
+
+/* ── what a session left him to check ───────────────────────────────── */
+
+/** What its last turn left that still waits on him: everything after the newest thing he marked checked. */
+export const toCheck = (s: Pick<Session, 'left' | 'checked'>): Left[] => (s.left ?? []).filter((c) => !s.checked || c.at > s.checked);
+
+/** Whether he marked everything its last turn left as checked. */
+export const isChecked = (s: Pick<Session, 'left' | 'checked'>): boolean => (s.left?.length ?? 0) > 0 && toCheck(s).length === 0;
+
+/** The record's word for a session that left something to check. */
+export const CHECK_WORD = 'Done, check it';
+
+/** A thing's own words, as it named them, quoted and without a closing stop. */
+const quoted = (said: string): string => `“${said.trim().replace(/[.\s]+$/u, '')}”`;
+
+/** One thing to check, in his words: "the deploy “Ship the docs” at 16:07", "the draft in Slack to #launch", "the recap “Week one”". */
+export function leftSaid(c: Left, now: number, zone?: string): string {
+  switch (c.kind) {
+    case 'deploy':
+      return c.ok ? `the deploy ${quoted(c.what)} at ${clock(c.at, now, zone)}` : `the deploy ${quoted(c.what)}, which did not finish`;
+    case 'draft': {
+      const where = c.where.trim();
+      const to = c.to.trim();
+      return `${where ? `the draft in ${where}` : 'a draft'}${to ? ` to ${to}` : ''}`;
+    }
+    case 'page':
+      return `the ${c.pageKind.trim().toLowerCase() || 'page'} ${quoted(c.title)}`;
+  }
+}
+
+/** The quiet line beside Mark checked: "To check: A.", "To check: A and B.", "To check: A, B and 2 more.". */
+export function checkLine(left: readonly Left[], now: number, zone?: string): string {
+  const said = left.map((c) => leftSaid(c, now, zone));
+  if (said.length === 0) return '';
+  if (said.length === 1) return `To check: ${said[0]!}.`;
+  if (said.length === 2) return `To check: ${said[0]!} and ${said[1]!}.`;
+  return `To check: ${said[0]!}, ${said[1]!} and ${num(said.length - 2)} more.`;
+}
+
+/**
+ * THE SESSION AS THE RECORD SAYS IT ONCE HE PRESSES Mark checked (`on`) OR ITS UNDO, drawn before the record answers:
+ * everything left so far checked and a session that waited on it Ready, or none of it and Done, check it again.
+ */
+export function markedAs(s: Session, on: boolean): Session {
+  const left = s.left ?? [];
+  if (left.length === 0) return s;
+  if (!on) return { ...s, checked: null, ...(s.state === 'ready' ? { state: 'check' as const, word: CHECK_WORD } : {}) };
+  const newest = left.reduce((m, c) => (c.at > m ? c.at : m), left[0]!.at);
+  const page = left.find((c) => c.kind === 'page');
+  return { ...s, checked: newest, ...(s.state === 'check' ? { state: 'ready' as const, word: page ? `${page.pageKind || 'Page'} ready` : 'Ready' } : {}) };
 }
 
 /** The button that opens it: "Read the recap", "Read the plan", else "Read the page". */

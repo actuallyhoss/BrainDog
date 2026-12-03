@@ -24,7 +24,7 @@
   import { read } from '$lib/data/read.svelte.ts';
   import { recordNow } from '$lib/record/boot-live.ts';
   import { recordZone } from '$lib/record/zone.ts';
-  import { readBoard } from '$lib/record/conversation-live.ts';
+  import { checkSession, readBoard } from '$lib/record/conversation-live.ts';
   import { aim, control, fill, told, type Project } from '$lib/record/instruct.ts';
   import StepsPanel from '$lib/page/panels/StepsPanel.svelte';
   import AgentMark from '../ui/AgentMark.svelte';
@@ -44,6 +44,7 @@
     GROUPS,
     axisOf,
     boardSub,
+    checkLine,
     clock,
     dotOf,
     dur,
@@ -52,7 +53,9 @@
     followAfter,
     grouped,
     isBusy,
+    isChecked,
     lanesOf,
+    markedAs,
     minsBetween,
     modelSaid,
     newRouteLine,
@@ -65,6 +68,7 @@
     sinceTitle,
     sizeLine,
     targetOf,
+    toCheck,
     toRow,
     toneOf,
     trackOf,
@@ -110,6 +114,9 @@
     stepsOpen: (n: number) => (n === 1 ? 'session open' : 'sessions open'),
     sent: 'Sent',
     noProject: 'No project',
+    markChecked: 'Mark checked',
+    checked: 'Checked. Anything new it leaves shows here again.',
+    undo: 'Undo',
   } as const;
 
   const owner = $derived((page.data as { me?: { owner?: boolean } } | undefined)?.me?.owner === true);
@@ -136,7 +143,13 @@
     return recordZone();
   });
 
-  const sessions = $derived(board.value?.sessions ?? []);
+  /* HIS MARK CHECKED, OR ITS UNDO, BY RUN, drawn the moment he presses (`markedAs`) and until the record has answered and
+     the board been read again; taken back at once if the record refuses. A press on its way holds the row: a second
+     press on it does nothing until the first is answered. */
+  let pressed = $state.raw<ReadonlyMap<string, boolean>>(new Map());
+  let checkFault = $state<{ run: string; fix: string } | null>(null);
+
+  const sessions = $derived((board.value?.sessions ?? []).map((s) => (pressed.has(s.run) ? markedAs(s, pressed.get(s.run)!) : s)));
   const groups = $derived(grouped(sessions));
   const open = $derived([...groups.asks, ...groups.working, ...groups.ready]);
 
@@ -262,6 +275,23 @@
     void follow();
   }
 
+  async function check(s: Session, on: boolean): Promise<void> {
+    if (pressed.has(s.run)) return;
+    pressed = new Map([...pressed, [s.run, on]]);
+    checkFault = null;
+    /* THE BUTTON HE PRESSED GIVES WAY TO ITS OPPOSITE, which takes the focus, so a key press can undo it. */
+    void tick().then(() => document.querySelector<HTMLElement>(`[data-check="${s.run}"]`)?.focus());
+    try {
+      const fix = await checkSession(apiBase(), s.run, !on);
+      if (fix !== null) checkFault = { run: s.run, fix };
+      else await board.reread();
+    } finally {
+      const rest = new Map(pressed);
+      rest.delete(s.run);
+      pressed = rest;
+    }
+  }
+
   async function aimAt(run: string): Promise<void> {
     const s = sessions.find((x) => x.run === run);
     if (s) pin(s);
@@ -373,6 +403,22 @@
       <div class="sx act">
         <button type="button" class="cap" onclick={() => void aimAt(s.run)}><Icon name="send" />{words.tellIt}</button>
         {#if s.lastAsk}<span class="quiet">{words.into(minsBetween(s.lastAsk.at, now), s.builders)}</span>{/if}
+      </div>
+    {:else if owner && s.state === 'check' && toCheck(s).length > 0}
+      <div class="sx">
+        <div class="act">
+          <button type="button" class="cap" data-check={s.run} onclick={() => void check(s, true)}><Icon name="check" />{words.markChecked}</button>
+          <span class="quiet">{checkLine(toCheck(s), now, zone)}</span>
+        </div>
+        {#if checkFault?.run === s.run}<p class="fault" role="alert">{checkFault.fix}</p>{/if}
+      </div>
+    {:else if owner && s.state === 'ready' && isChecked(s)}
+      <div class="sx">
+        <div class="done-line" role="status">
+          <Icon name="check" /><span>{words.checked}</span>
+          <button type="button" class="undo" data-check={s.run} aria-disabled={pressed.has(s.run) ? 'true' : undefined} onclick={() => void check(s, false)}>{words.undo}</button>
+        </div>
+        {#if checkFault?.run === s.run}<p class="fault" role="alert">{checkFault.fix}</p>{/if}
       </div>
     {:else if recap}
       <div class="sx act">
@@ -962,6 +1008,34 @@
     flex: 1 1 220px;
   }
 
+  /* MARKED CHECKED: what was done, and its Undo at the end of the line */
+  .done-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+    border-radius: var(--r-field);
+    background: var(--good-tint);
+    font-size: var(--fs-ctl);
+    line-height: 1.45;
+    color: var(--ink-2);
+  }
+
+  .done-line > :global(.icon) {
+    flex: none;
+    color: var(--good);
+  }
+
+  .undo {
+    margin-inline-start: auto;
+    flex: none;
+    border: 0;
+    background: none;
+    padding: 2px 4px;
+    color: var(--link);
+    font: var(--fw-semi) var(--fs-ctl) / 1 var(--font-ui);
+  }
+
   .oldb {
     display: flex;
     align-items: center;
@@ -1182,6 +1256,11 @@
     .cap {
       block-size: 40px;
       padding: 0 14px;
+    }
+
+    .undo {
+      min-block-size: 40px;
+      min-inline-size: 44px;
     }
 
     .mseg {
