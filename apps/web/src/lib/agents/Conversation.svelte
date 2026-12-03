@@ -649,10 +649,9 @@
   }
 
   /* ── the conversation, one document with its spine ── */
+  /* THE CONVERSATION IS THE COLUMN, edge to edge, as the board's tiles are: never a narrower card on the ground. */
   .doc {
     position: relative;
-    max-inline-size: 780px;
-    margin: 0 auto;
     padding-block: 20px 6px;
     padding-inline: 84px 28px;
     border: 1px solid var(--card-edge);
