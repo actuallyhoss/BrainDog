@@ -186,6 +186,29 @@ public enum Words {
     public static let pushOpenToAnswer = "This one needs a few words. Open BrainDog to answer it."
     public static let pushLaterWhy = "Put off from a notification"
 
+    // A session's push (3 Dec): a tool permission, a question, and what Reply sends
+    public static let pushAllow = "Allow"
+    public static let pushDeny = "Deny"
+    public static let pushReply = "Reply"
+    public static let pushSend = "Send"
+    public static let pushReplyHint = "Your answer"
+    /// A tool permission, as the notification says it: the tool, then what it would do.
+    public static func pushPermit(_ tool: String, _ label: String) -> String { label.isEmpty ? tool : "\(tool): \(label)" }
+    public static let pushPermitGone = "Already answered. Nothing more to do."
+    public static let pushAskGone = "It is not waiting on you any more."
+    public static let pushAllowed = "Allowed"
+    public static let pushDenied = "Denied"
+    public static func pushSentTo(_ name: String) -> String { "Sent to \(name)" }
+    public static let pushNotSent = "Not sent. Open the session to try again."
+    public static let pushElsewhere = "That is in another BrainDog. Open it there."
+
+    // A message on its way, in the Live Activity (3 Dec)
+    public static let liveSent = "Sent"
+    public static let liveDelivered = "Delivered"
+    public static let liveRead = "Read"
+    public static let liveAnswered = "Answered"
+    public static let liveWaiting = "On its way"
+
     // On this iPhone (Settings root, M4 and M5)
     public static let onThisPhone = "On this \(device)"
     public static let notifications = "Notifications"
@@ -194,7 +217,7 @@ public enum Words {
     public static let notificationsDenied = "Off in the \(device)'s own Settings."
     public static let turnOn = "Turn on"
     public static let saysWhat = "Say what it is about"
-    public static let saysWhatLine = "Show the question itself, not only that one came."
+    public static let saysWhatLine = "Show the question or the permission itself, and which session asks."
     public static let faceLock = "Lock with Face ID"
     public static let faceLockLine = "On opening, and after five minutes away."
     public static let faceLockUnavailable = "This \(device) has no Face ID or passcode set up."

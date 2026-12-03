@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         center.delegate = self
         center.setNotificationCategories(Push.categories)
         Refresh.register()
+        /* THE LIVE ACTIVITIES STILL RUNNING are followed again, and their tokens handed to the record again. */
+        SessionLive.resume()
         return true
     }
 
@@ -43,20 +45,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return [.banner, .list, .sound]
     }
 
-    /// A tap opens what it is about, in the right tab and BrainDog; Accept and Later are given where they were pressed.
+    /// A tap opens what it is about, in the right tab and BrainDog; Accept and Later, a session's Allow and Deny, its
+    /// Reply and its answers are given where they were pressed (`Push`, `AgentPush`).
+    ///
+    /// AWAITED TO THE END: a press on the Lock Screen runs the app in the background for as long as this takes, and no
+    /// longer, so the call is made before it returns.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let action = response.actionIdentifier
+        let typed = (response as? UNTextInputNotificationResponse)?.userText
         nonisolated(unsafe) let info = response.notification.request.content.userInfo
-        await MainActor.run {
-            Task { @MainActor in
-                if action == Push.Action.accept || action == Push.Action.later {
-                    await Push.act(action, on: info)
-                    AppModel.shared.refreshAll()
-                } else if action == UNNotificationDefaultActionIdentifier {
-                    await AppModel.shared.opened(push: info)
-                }
+        await Task { @MainActor in
+            if action == Push.Action.accept || action == Push.Action.later {
+                await Push.act(action, on: info)
+                AppModel.shared.refreshAll()
+            } else if AgentPush.handles(action) {
+                await AgentPush.act(action, text: typed, on: info)
+                AppModel.shared.refreshAll()
+            } else if action == UNNotificationDefaultActionIdentifier {
+                await AppModel.shared.opened(push: info)
             }
-        }
+        }.value
     }
 }
 

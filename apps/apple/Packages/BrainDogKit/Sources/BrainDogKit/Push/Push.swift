@@ -12,7 +12,8 @@ import Foundation
 /// NO CONTENT THROUGH APPLE. What arrives says one fixed line for its kind; the service extension reads the question
 /// itself with the app session over TLS and says its real words on the phone (`enrich`), unless "Say what it is about" is
 /// off. Accept is offered only where the web's one press would give the answer (`Question.quickAnswer`), and only for
-/// someone who may answer; Later is offered on every question.
+/// someone who may answer; Later is offered on every question. A session's push (a tool permission, a question, a session
+/// done) is read and answered by `AgentPush`.
 public enum Push {
     /// The categories the server names (`apps/worker/src/apns.ts` `categoryOf`) and the one the extension may widen to.
     public enum Category {
@@ -20,6 +21,11 @@ public enum Push {
         public static let question = "question"
         /// A question the web answers with one press: Accept and Later. Only the extension sets it, after reading it.
         public static let questionAccept = "question.accept"
+        /// A session waiting on his OK for a tool: Allow and Deny (`AgentPush`).
+        public static let permit = "permit"
+        /// A session waiting on his answer in its conversation: Reply, and the answers it offers where the extension
+        /// found some (`asks.<answers>`, `AgentPush`).
+        public static let asks = "asks"
         /// Anything else: a tap opens it.
         public static let open = "open"
     }
@@ -29,20 +35,22 @@ public enum Push {
         public static let later = "later"
     }
 
-    /// Accept and Later run with the phone unlocked and without bringing the app forward.
+    /// Accept and Later run with the phone unlocked and without bringing the app forward; a session's buttons are
+    /// `AgentPush`'s.
     public static var categories: Set<UNNotificationCategory> {
         let accept = UNNotificationAction(identifier: Action.accept, title: Words.pushAccept, options: [.authenticationRequired])
         let later = UNNotificationAction(identifier: Action.later, title: Words.later, options: [.authenticationRequired])
-        return [
+        let own: Set<UNNotificationCategory> = [
             UNNotificationCategory(identifier: Category.questionAccept, actions: [accept, later], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Category.question, actions: [later], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: Category.open, actions: [], intentIdentifiers: [], options: []),
         ]
+        return own.union(AgentPush.categories)
     }
 
     // MARK: the settings this phone keeps
 
-    private static var shared: UserDefaults { Server.appGroup.flatMap { UserDefaults(suiteName: $0) } ?? .standard }
+    static var shared: UserDefaults { Server.appGroup.flatMap { UserDefaults(suiteName: $0) } ?? .standard }
 
     /// "Say what it is about" (plan 3.7): on by default; off, the fixed line stays and nothing is read on receipt.
     public static var saysWhat: Bool {
@@ -150,6 +158,7 @@ public enum Push {
     /// the questions alone are not what Work counts, and a second number would flip it.
     public static func enrich(_ content: UNMutableNotificationContent) async {
         guard Session.shared.signedIn, isHere(content.userInfo) else { return }
+        if await AgentPush.enrich(content) { return }
         guard let needs = try? await Calls.needs() else { return }
         guard let id = question(in: content.userInfo), let q = needs.open.first(where: { $0.id == id }) else { return }
         if saysWhat {
@@ -190,12 +199,16 @@ public enum Push {
         }
     }
 
-    /// One line from the app itself, shown at once.
-    private static func say(_ line: String) {
+    /// One line from the app itself, shown at once and quietly: no sound, and the screen stays dark. With `opening`, the
+    /// push it answers, a tap opens what that one opens, in its BrainDog.
+    static func say(_ line: String, opening info: [AnyHashable: Any] = [:]) {
         let content = UNMutableNotificationContent()
         content.title = "BrainDog"
         content.body = line
         content.categoryIdentifier = Category.open
+        content.interruptionLevel = .passive
+        if let open = info["open"] as? String, !open.isEmpty { content.userInfo = ["open": open, "record": info["record"] as? String ?? ""] }
+        if let thread = info["record"] as? String, !thread.isEmpty { content.threadIdentifier = thread }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 }
