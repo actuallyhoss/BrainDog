@@ -51,3 +51,12 @@ export function stopped(sentence: string): string {
   if (t === '' || /[.!?…:]["”’)\]]*$/u.test(t)) return t;
   return `${t}.`;
 }
+
+/**
+ * A PAGE'S LINE UNDER ITS NAME ENDS WITH NO FULL STOP (the mockup of 2 Dec: "21 yours · 7 with agents · 7 waiting on
+ * others"), however the page wrote it. Only a lone stop goes: an ellipsis, a question and a stop between two sentences
+ * stay as written.
+ */
+export function unstopped(sentence: string): string {
+  return sentence.trimEnd().replace(/(?<!\.)\.$/u, '');
+}

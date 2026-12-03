@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { partsOf, stopped } from './headline.ts';
+import { partsOf, stopped, unstopped } from './headline.ts';
 
 const joined = (s: string, needs?: string) => partsOf(s, needs).map((p) => p.text).join('');
 
@@ -45,4 +45,12 @@ test('a header line ends with its full stop, added only where it was left off', 
   assert.equal(stopped('8 need you. £7,200 owed to you is late.'), '8 need you. £7,200 owed to you is late.');
   assert.equal(stopped('Cash is £33,850 '), 'Cash is £33,850.');
   for (const done of ['Ready?', 'Wait…', 'Two things:', 'He said “stop.”', '(nothing yet.)']) assert.equal(stopped(done), done);
+});
+
+test('a page line under its name ends with no full stop, and only a lone stop goes', () => {
+  assert.equal(unstopped('3 people · 2 companies.'), '3 people · 2 companies');
+  assert.equal(unstopped('Nothing waits. Two are late. '), 'Nothing waits. Two are late');
+  assert.equal(unstopped('More to come...'), 'More to come...');
+  assert.equal(unstopped('Ready?'), 'Ready?');
+  assert.equal(unstopped('Paid £1.50'), 'Paid £1.50');
 });

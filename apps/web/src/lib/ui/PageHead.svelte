@@ -52,11 +52,10 @@
   import { renamesPage } from '../things/page-verbs.ts';
   import { inIosApp } from '../shell.ts';
   import { handOver } from '../shell/head-actions.ts';
-  import Bell from '../shell/Bell.svelte';
   import HereFaces from '$lib/shell/HereFaces.svelte';
   import { barTitled, frame, narrow } from '../shell/frame.svelte.ts';
   import YouMenu from '../shell/YouMenu.svelte';
-  import { partsOf, stopped } from '../shell/headline.ts';
+  import { partsOf, unstopped } from '../shell/headline.ts';
   import { settled } from './screen.svelte.ts';
   import type { Noun } from '$lib/define.svelte.ts';
   import type { IconName } from './icons.ts';
@@ -197,7 +196,7 @@
     return () => untrack(() => (frame.heads -= 1));
   });
   /* THE SENTENCE AS WORDS, cut into its figures and the phrase that needs him (`shell/headline.ts`). */
-  const parts = $derived(typeof sentence === 'string' ? partsOf(stopped(sentence), needs) : null);
+  const parts = $derived(typeof sentence === 'string' ? partsOf(unstopped(sentence), needs) : null);
 
   /* A SENTENCE ON ITS WAY HOLDS ITS ROOM, and only while the screen is reading for the first time: a page that settles
      with nothing to say gives the line back, and it never comes back. `settled()` goes the moment a press moves away and
@@ -211,6 +210,9 @@
   /* ON A DESK, A TITLED HEAD WITH NO SENTENCE PUTS ITS BUTTONS IN THE TOP BAR, beside the name the bar already says
      (space pass, 4 Nov): with the sentence gone, Share and the "⋯" stood alone on a row of their own under the bar. */
   const inBar = $derived(titled && !narrow.current && !inIosApp && Boolean(actions) && !sentence);
+  /* ON A PHONE THE NAME'S ROW HOLDS THE FACE ALONE (the mockup of 2 Dec): the page's buttons, its red + among them, stand
+     at the end of its line under the name, still on the screen, and that line runs the screen's width. */
+  const actsInLine = $derived(narrow.current && !inIosApp && !titled && !headless && !tiled);
   $effect(() => {
     if (!inBar) return;
     const s = barActions;
@@ -244,8 +246,8 @@
   {/if}
 {/if}
 {#if tiled && narrow.current && !inIosApp && !frame.crumbed}
-  <!-- ON A PHONE A PAGE WHOSE NAME IS ITS LEAD TILE'S STILL HAS THE BELL AND THE FACE, on a row of their own over it. -->
-  <div class="tiled-you"><span class="head-you"><HereFaces /><Bell phone /><YouMenu phone /></span></div>
+  <!-- ON A PHONE A PAGE WHOSE NAME IS ITS LEAD TILE'S STILL HAS THE FACE, on a row of its own over it. -->
+  <div class="tiled-you"><span class="head-you"><HereFaces /><YouMenu phone /></span></div>
 {/if}
 <header class="page-head" data-titled={titled ? '' : undefined} data-kicked={crumb && !headless && !titled ? '' : undefined} data-headless={headless ? '' : undefined} data-tiled={tiled ? '' : undefined} data-handed={handed ? '' : undefined}>
   <div class="head-main">
@@ -289,14 +291,15 @@
         {:else if held}
           <p class="page-said head-line" data-held aria-hidden="true" style:--held-lines={heldLines}>{#if heldText}<span class="held-words">{heldText}</span>{/if}</p>
         {/if}
+        {#if actsInLine && actions}<div class="head-actions head-acts-line" bind:this={actionsRow}>{@render actions()}</div>{/if}
       </div>
     {/if}
-    {#if (actions && !inBar) || yours}
-      <!-- THE END OF THE ROW: the page's buttons, then who else is here, and on a phone the bell and the face. -->
-      <div class="head-end">
-        {#if actions && !inBar}<div class="head-actions" bind:this={actionsRow}>{@render actions()}</div>{/if}
+    {#if (actions && !inBar && !actsInLine) || yours}
+      <!-- THE END OF THE ROW: the page's buttons, then who else is here, and on a phone the face. -->
+      <div class="head-end" data-you-only={actsInLine || !actions || inBar ? '' : undefined}>
+        {#if actions && !inBar && !actsInLine}<div class="head-actions" bind:this={actionsRow}>{@render actions()}</div>{/if}
         {#if yours}
-          <span class="head-you"><HereFaces />{#if narrow.current}<Bell phone /><YouMenu phone />{/if}</span>
+          <span class="head-you"><HereFaces />{#if narrow.current}<YouMenu phone />{/if}</span>
         {/if}
       </div>
     {/if}
@@ -726,6 +729,54 @@
 
     .page-said.head-line {
       flex-basis: auto;
+    }
+
+    /* THE FACE ALONE AT THE NAME'S END, centred on its line, and the name and its line under it the screen's width. */
+    .head-main:has(> .head-end[data-you-only]) {
+      position: relative;
+    }
+
+    .head-main:has(> .head-end[data-you-only]) .name-row {
+      flex-basis: 100%;
+    }
+
+    .head-main:has(> .head-end[data-you-only]) .page-name {
+      padding-inline-end: calc(var(--tap) + var(--sp-2));
+    }
+
+    .head-end[data-you-only] {
+      position: absolute;
+      inset-block-start: calc((var(--lead-page) - var(--tap)) / 2);
+      inset-inline-end: 0;
+      margin: 0;
+    }
+
+    /* THE PAGE'S BUTTONS AT THE END OF THE LINE UNDER THE NAME, the line taking the rest of the row. */
+    .page-said.head-line:has(+ .head-acts-line) {
+      flex: 1 1 0;
+      min-inline-size: 0;
+    }
+
+    .head-acts-line {
+      margin-inline-start: auto;
+      margin-block: -8px;
+      align-self: center;
+    }
+
+    /* A + THERE IS SMALL AND TINTED, the line's height, so it reads as the line's own and not a second face under the
+       first; its press still the 44 square round it. */
+    .head-acts-line :global(a.gcirc) {
+      position: relative;
+      inline-size: 28px;
+      block-size: 28px;
+      background: var(--red-tint);
+      color: var(--red);
+    }
+
+    .head-acts-line :global(a.gcirc::before) {
+      position: absolute;
+      inset: -8px;
+      content: '';
     }
 
     /* THE WAY BACK: a chevron and the parent's name, 15 at 500 in the second ink (the mockup's `.backb`). */
