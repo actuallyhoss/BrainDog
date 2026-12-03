@@ -30,7 +30,10 @@ struct Shell: View {
            nothing above it to read. Past the top it steps aside as usual. */
         .tabBarMinimizeBehavior(app.current?.top?.restsAtTop == true ? .never : .onScrollDown)
         .modifier(TellAccessory(tells: app.canTell, stepsAside: app.current?.top?.modal == true, open: { app.openTell() }, search: { app.openSearch() }))
-        .background(BadgeTones(live: app.places.filter { app.worn($0).live && app.worn($0).count > 0 }.map(\.label)))
+        .background(BadgeTones(
+            live: app.places.filter { app.worn($0).live && app.worn($0).count > 0 }.map(\.label),
+            counts: Dictionary(app.places.map { ($0.label, app.worn($0).count) }, uniquingKeysWith: { first, _ in first })
+        ))
         .sensoryFeedback(.selection, trigger: app.selected)
         .sheet(isPresented: $app.tellOpen) {
             TellSheet(model: app.tell)
@@ -111,7 +114,9 @@ struct Shell: View {
                 }
             }
         }
-        .badge(app.worn(place).count)
+        /* WHILE THE IPAD'S SIDEBAR IS OUT ITS ROWS WEAR THE COUNT (`SideCounts`): UIKit writes a tab's own badge there
+           plain grey beside it. */
+        .badge(app.sideShown ? 0 : app.worn(place).count)
     }
 }
 
@@ -565,18 +570,24 @@ struct PageActionLabel: View {
 }
 
 /// The tab bar's badges in the web's colours (`TabBar.svelte`): the red fill for what needs you, the green for who is at
-/// work, named by the tabs that wear the green. SwiftUI's `badge` has no colour of its own, so the bar's items are told.
+/// work, named by the tabs that wear the green. SwiftUI's `badge` has no colour of its own, so the bar's items are told,
+/// and on an iPad the sidebar's rows wear each place's count (`counts`, by name) in the same colours (`SideCounts`).
 struct BadgeTones: UIViewControllerRepresentable {
     let live: [String]
+    var counts: [String: Int] = [:]
 
     func makeUIViewController(context: Context) -> Finder { Finder() }
     func updateUIViewController(_ finder: Finder, context: Context) {
         finder.live = live
+        finder.counts = counts
         finder.dress()
     }
 
     final class Finder: UIViewController {
         var live: [String] = []
+        var counts: [String: Int] = [:]
+        /// Held here: the sidebar keeps its delegate weakly.
+        private var standIn: SideCounts?
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
@@ -586,21 +597,40 @@ struct BadgeTones: UIViewControllerRepresentable {
         /// Every item's badge, after SwiftUI has set its number this turn.
         func dress() {
             DispatchQueue.main.async { [weak self] in
-                guard let self, let bar = self.tabBar() else { return }
-                for item in bar.items ?? [] {
+                guard let self, let tabs = self.controller() else { return }
+                for item in tabs.tabBar.items ?? [] {
                     let green = self.live.contains(item.title ?? "")
                     item.badgeColor = green ? PlatformPalette.good : PlatformPalette.redFill
                     item.setBadgeTextAttributes([.foregroundColor: green ? PlatformPalette.tile : PlatformPalette.onRed], for: .normal)
                 }
+                if AppModel.wide { self.dressSide(tabs) }
             }
         }
 
-        /// The tab bar this view stands in: SwiftUI's own controller, found up the chain or among the window's.
-        private func tabBar() -> UITabBar? {
+        /// The sidebar's rows, told again whenever a count or who wears the green moves.
+        private func dressSide(_ tabs: UITabBarController) {
+            let sidebar = tabs.sidebar
+            let rows: SideCounts
+            if let standing = sidebar.delegate as? SideCounts {
+                rows = standing
+            } else {
+                rows = SideCounts(standingFor: sidebar.delegate)
+                standIn = rows
+                sidebar.delegate = rows
+            }
+            guard rows.live != live || rows.counts != counts || rows.told == false else { return }
+            rows.live = live
+            rows.counts = counts
+            rows.told = true
+            for tab in tabs.tabs where !(tab is UITabGroup) { sidebar.reconfigureItem(for: tab) }
+        }
+
+        /// The tab bar controller this view stands in: SwiftUI's own, found up the chain or among the window's.
+        private func controller() -> UITabBarController? {
             var at: UIViewController? = self
             while let controller = at {
-                if let tabs = controller as? UITabBarController { return tabs.tabBar }
-                if let tabs = controller.tabBarController { return tabs.tabBar }
+                if let tabs = controller as? UITabBarController { return tabs }
+                if let tabs = controller.tabBarController { return tabs }
                 at = controller.parent
             }
             func find(_ controller: UIViewController?) -> UITabBarController? {
@@ -609,7 +639,82 @@ struct BadgeTones: UIViewControllerRepresentable {
                 for child in controller.children { if let tabs = find(child) { return tabs } }
                 return find(controller.presentedViewController)
             }
-            return find(view.window?.rootViewController)?.tabBar
+            return find(view.window?.rootViewController)
         }
+    }
+}
+
+/// THE IPAD SIDEBAR'S COUNTS AS THE BAR WEARS THEM: Work's in the red, Agents' in the green (`BadgeTones`). The sidebar
+/// writes a tab's badge as plain grey words at the row's end and gives no colour for it, so while it is out the tabs wear
+/// none (`Shell.tab`) and each row wears its place's count as a badge of its own. Its delegate may dress each row
+/// (`itemForRequest`, `updateItem`), but the delegate is SwiftUI's own and leaves those calls out. So this stands in front
+/// of it: it answers those two and hands every other call the sidebar makes on to SwiftUI's, untouched.
+final class SideCounts: NSObject, UITabBarController.Sidebar.Delegate {
+    /// SwiftUI's delegate, which every call but these two goes on to.
+    nonisolated(unsafe) private weak var standing: (any UITabBarController.Sidebar.Delegate)?
+    /// The names of the tabs that wear the green.
+    var live: [String] = []
+    /// Each place's count, by its name.
+    var counts: [String: Int] = [:]
+    /// The rows have been told once since this stood in.
+    var told = false
+
+    init(standingFor standing: (any UITabBarController.Sidebar.Delegate)?) {
+        self.standing = standing
+        super.init()
+    }
+
+    nonisolated override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || standing?.responds(to: selector) == true
+    }
+
+    nonisolated override func forwardingTarget(for selector: Selector!) -> Any? {
+        standing?.responds(to: selector) == true ? standing : super.forwardingTarget(for: selector)
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, sidebar: UITabBarController.Sidebar, itemFor request: UITabSidebarItem.Request) -> UITabSidebarItem {
+        let item = UITabSidebarItem(request: request)
+        dress(item)
+        return item
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, sidebar: UITabBarController.Sidebar, update item: UITabSidebarItem) {
+        dress(item)
+    }
+
+    /// A row's count as a badge in its colour, where it has one; the one it wore taken off.
+    private func dress(_ item: UITabSidebarItem) {
+        guard case .tab(let tab) = item.content else { return }
+        let others = item.accessories.filter { if case .customView = $0.accessoryType { false } else { true } }
+        guard let count = counts[tab.title], count > 0 else {
+            if others.count != item.accessories.count { item.accessories = others }
+            return
+        }
+        let badge = Self.badge(count.formatted(), green: live.contains(tab.title))
+        item.accessories = others + [.customView(configuration: .init(customView: badge, placement: .trailing()))]
+    }
+
+    /// The web's sidebar badge (`.s-badge`): the number at 11 and 600 on a pill 18 high, five either side.
+    private static func badge(_ count: String, green: Bool) -> UIView {
+        let label = UILabel()
+        label.text = count
+        label.font = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 11, weight: .semibold))
+        label.textColor = green ? PlatformPalette.tile : PlatformPalette.onRed
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let pill = UIView()
+        pill.backgroundColor = green ? PlatformPalette.good : PlatformPalette.redFill
+        pill.layer.cornerCurve = .continuous
+        pill.addSubview(label)
+        let height = max(18, label.font.lineHeight + 4)
+        pill.layer.cornerRadius = height / 2
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 5),
+            label.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -5),
+            label.centerYAnchor.constraint(equalTo: pill.centerYAnchor),
+            pill.heightAnchor.constraint(equalToConstant: height),
+            pill.widthAnchor.constraint(greaterThanOrEqualToConstant: height),
+        ])
+        return pill
     }
 }
