@@ -45,6 +45,26 @@ nonisolated public enum Address {
         return Spot(place: place, extra: !rest.isEmpty || !fragment.isEmpty)
     }
 
+    /// An address as a push says it, `/<record>/decide/SG4`, read inside its record: the name the Worker puts before it
+    /// cut off, as the Worker itself reads it (`placeOf` in `apps/worker/src/apns.ts`). One that does not start with the
+    /// name is itself.
+    public static func inside(_ open: String, record: String?) -> String {
+        guard let record, !record.isEmpty else { return open }
+        if open == "/\(record)" { return "/" }
+        if open.hasPrefix("/\(record)/") { return String(open.dropFirst(record.count + 1)) }
+        if open.hasPrefix("/\(record)?") || open.hasPrefix("/\(record)#") { return "/" + open.dropFirst(record.count + 1) }
+        return open
+    }
+
+    /// The tab a door from outside belongs to when no tab is lit on it, by the tab's name (`work`, `agents`): a question
+    /// is Work's, where Needs you is now, and a session's conversation Agents'. Nil for anything else.
+    public static func home(of spot: Spot) -> String? {
+        func under(_ root: String) -> Bool { spot.place == root || spot.place.hasPrefix(root + "/") }
+        if under("/decide") { return "work" }
+        if under("/agents") { return "agents" }
+        return nil
+    }
+
     /// The place among `places` (each its address and the addresses it is lit on, `near`) an address belongs to, as the
     /// web's tab bar lights it (`isHere`): its own place, one of its addresses, or one under them. Nil when none is.
     public static func owner(of spot: Spot, among places: [(href: String, near: [String])]) -> Int? {

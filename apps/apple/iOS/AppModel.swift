@@ -15,6 +15,8 @@ struct Place: Codable, Hashable, Identifiable {
     var tone: String? = nil
     var count: Int? = nil
     var id: String { href }
+    /// Its name as the web reads it (`work`, `agents`), whatever its address: the Agents place may be a page of his own.
+    var name: String { key.replacingOccurrences(of: "section:", with: "").trimmingCharacters(in: .whitespaces).lowercased() }
 
     /// What the tab bar draws of it: a change here waits for the next launch (`settlePlaces`); one in what it wears does not.
     var look: [String] { [key, href, label, icon] }
@@ -353,8 +355,8 @@ final class AppModel {
     }
 
     /// An address from outside the app (a universal link, `braindog://open?path=`, a notification): in the tab it
-    /// belongs to, as the web would light it (Work for a question), pushed over that tab's root, or over Today's when no
-    /// tab holds it.
+    /// belongs to, as the web lights it, else by what it is (a question in Work, a session's conversation in Agents),
+    /// pushed over that tab's root, or over Today's when no tab holds it.
     func open(_ path: String) {
         guard Session.shared.signedIn else {
             waiting = path
@@ -366,7 +368,9 @@ final class AppModel {
             return
         }
         let rest = Array(places.dropFirst())
-        let owner = Address.owner(of: at, among: rest.map { (href: $0.href, near: $0.near ?? []) }).map { rest[$0] } ?? places.first
+        let owner = Address.owner(of: at, among: rest.map { (href: $0.href, near: $0.near ?? []) }).map { rest[$0] }
+            ?? Address.home(of: at).flatMap { home in rest.first { $0.name == home } }
+            ?? places.first
         if let owner {
             select(owner.href, toRoot: true)
             push(path, on: stack(owner.href))
@@ -568,7 +572,7 @@ final class AppModel {
             guard (try? await Calls.open(record)) != nil else { return }
             await reopened()
         }
-        open((info["open"] as? String).flatMap(WebGate.appPath) ?? Address.work)
+        open(Push.place(in: info).flatMap(WebGate.appPath) ?? Address.work)
     }
 
     // MARK: Handoff (M5)

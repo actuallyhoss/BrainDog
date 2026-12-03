@@ -120,11 +120,20 @@ public enum Push {
 
     // MARK: what a push opens
 
-    /// The question id a push opens, from its `open` path (`/decide/SG4`), or nil.
+    /// Where a push opens inside its BrainDog: its `open` with the record's name the Worker puts before it cut off
+    /// (`/the-studio/decide/SG4` is `/decide/SG4`), the name read from its `record`, else the BrainDog open here. Nil when
+    /// it opens nothing.
+    public static func place(in info: [AnyHashable: Any]) -> String? {
+        guard let open = info["open"] as? String, !open.isEmpty else { return nil }
+        let record = (info["record"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? Kept.load("boot", as: Boot.self)?.record?.slug
+        return Address.inside(open, record: record)
+    }
+
+    /// The question id a push opens, from its `open` path (`/<record>/decide/SG4`), or nil.
     public static func question(in info: [AnyHashable: Any]) -> String? {
-        guard let open = info["open"] as? String, open.hasPrefix("/decide/") else { return nil }
+        guard let open = place(in: info), open.hasPrefix("/decide/") else { return nil }
         let id = String(open.dropFirst("/decide/".count))
-        return id.isEmpty || id.contains("/") ? nil : id
+        return id.isEmpty || id.contains("/") || id.contains("?") ? nil : id
     }
 
     /// The BrainDog a push is from (its name in the app's address), and whether it is the one this session has open.

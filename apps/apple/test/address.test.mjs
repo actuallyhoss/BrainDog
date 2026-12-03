@@ -58,6 +58,23 @@ check(Address.owner(of: s("/decidedly"), among: tabs) == nil, "a path that only 
 check(Address.owner(of: s("/?menu"), among: tabs) == 3, "More")
 check(Address.owner(of: s("/x"), among: [(href: "/y", near: ["/"])]) == nil, "Today's / owns nothing under it")
 
+// A door from outside that no tab is lit on goes home by what it is.
+check(Address.home(of: s("/decide/SG3")) == "work", "a question is Work's")
+check(Address.home(of: s("/decide")) == "work", "the old Needs you is Work")
+check(Address.home(of: s("/agents/S12")) == "agents", "a session's conversation is Agents'")
+check(Address.home(of: s("/the-studio/agents/S12")) == "agents", "under the record's name too")
+check(Address.home(of: s("/decidedly")) == nil, "a path that only starts the same")
+check(Address.home(of: s("/p/money")) == nil, "anything else has no home")
+
+// A push's path is read inside its record: the name the Worker puts before it comes off.
+check(Address.inside("/the-studio/decide/SG4", record: "the-studio") == "/decide/SG4", "a question")
+check(Address.inside("/the-studio/agents/S12", record: "the-studio") == "/agents/S12", "a session")
+check(Address.inside("/the-studio", record: "the-studio") == "/", "the record itself is Today")
+check(Address.inside("/the-studio?work", record: "the-studio") == "/?work", "Work under the name keeps its word")
+check(Address.inside("/decide/SG4", record: "the-studio") == "/decide/SG4", "a path without the name is itself")
+check(Address.inside("/the-studio-two/decide/SG4", record: "the-studio") == "/the-studio-two/decide/SG4", "a name that only starts the same")
+check(Address.inside("/the-studio/decide/SG4", record: nil) == "/the-studio/decide/SG4", "no name to cut")
+
 if bad > 0 { print("\(bad) failed"); exit(1) }
 print("ok")
 `;
