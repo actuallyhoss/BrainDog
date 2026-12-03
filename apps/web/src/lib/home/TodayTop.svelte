@@ -191,16 +191,16 @@
   {/if}
 {/snippet}
 
-{#snippet spark(t: NumberTile)}
-  {#if t.spark}
-    <div class="spark" data-quiet={t.stale ? '' : undefined}>
+{#snippet sparkline(t: NumberTile)}
+  {#if t.sparkline}
+    <div class="sparkline" data-quiet={t.stale ? '' : undefined}>
       <svg viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true">
         <line class="sp-base" x1="0" y1="44" x2="200" y2="44" />
-        <path class="sp-area" d={t.spark.area} />
-        <path class="sp-line" d={t.spark.line} />
-        {#if t.spark.gap}<path class="sp-gap" d={t.spark.gap} />{/if}
+        <path class="sp-area" d={t.sparkline.area} />
+        <path class="sp-line" d={t.sparkline.line} />
+        {#if t.sparkline.gap}<path class="sp-gap" d={t.sparkline.gap} />{/if}
       </svg>
-      <span class="sp-dot" style:left="{t.spark.end.x.toFixed(2)}%" style:top="{t.spark.end.y.toFixed(2)}%"></span>
+      <span class="sp-dot" style:left="{t.sparkline.end.x.toFixed(2)}%" style:top="{t.sparkline.end.y.toFixed(2)}%"></span>
     </div>
   {/if}
 {/snippet}
@@ -216,7 +216,7 @@
             <span class="lab"><Icon name={t.icon as never} size="s" /><span>{t.label}</span></span>
             <span class="fig num">{t.figure}</span>
             {#if t.moved}<span class="dl" data-tone={t.moved.tone ?? undefined}>{t.moved.said}</span>{/if}
-            {@render spark(t)}
+            {@render sparkline(t)}
             <span class="src">{t.from}</span>
           </svelte:element>
           {#if t.stale}
@@ -397,7 +397,7 @@
     align-self: flex-start;
   }
 
-  .spark {
+  .sparkline {
     --sc: var(--info);
 
     position: relative;
@@ -405,15 +405,15 @@
     margin-block-start: 12px;
   }
 
-  .spark[data-quiet] {
+  .sparkline[data-quiet] {
     --sc: var(--ink-3);
   }
 
-  .nums > .nt:first-child .spark {
+  .nums > .nt:first-child .sparkline {
     block-size: 52px;
   }
 
-  .spark svg {
+  .sparkline svg {
     display: block;
     inline-size: 100%;
     block-size: 100%;

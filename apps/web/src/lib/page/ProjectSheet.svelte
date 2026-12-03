@@ -361,7 +361,7 @@
                       <span class="mn-v num">{c.figure}</span>
                       {#if c.sub}<span class="mn-d" data-tone={deltaTone(c)}>{c.sub}</span>{/if}
                       {#if c.trail}
-                        <span class="mn-spark" aria-hidden="true">
+                        <span class="mn-sparkline" aria-hidden="true">
                           <svg viewBox="0 0 120 32" preserveAspectRatio="none"><path d={c.trail.area} class="mn-area" /><path d={c.trail.line} class="mn-line" vector-effect="non-scaling-stroke" /></svg>
                           <i class="mn-end" style:inset-inline-start="{(c.trail.end[0] / 120) * 100}%" style:inset-block-start="{(c.trail.end[1] / 32) * 100}%"></i>
                         </span>
@@ -880,14 +880,14 @@
     color: var(--red);
   }
 
-  .mn-spark {
+  .mn-sparkline {
     position: relative;
     display: block;
     block-size: 34px;
     margin-block-start: var(--sp-2);
   }
 
-  .mn-spark svg {
+  .mn-sparkline svg {
     display: block;
     inline-size: 100%;
     block-size: 100%;

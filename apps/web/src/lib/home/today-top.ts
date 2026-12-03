@@ -62,12 +62,12 @@ export type NumberTile = {
   /** Where it came from and how old it is ("Last 30 days · api.example.com · 1 Dec", "shop-numbers · silent 21 days"). */
   from: string;
   stale: boolean;
-  spark: Spark | null;
+  sparkline: Sparkline | null;
   kpi: TodayKpi;
 };
 
 /** The small chart in a `0 0 200 44` box: the line, the area under it, the last point (as shares of the box), and a quiet feed's stretch to today. */
-export type Spark = { line: string; area: string; end: { x: number; y: number }; gap: string | null };
+export type Sparkline = { line: string; area: string; end: { x: number; y: number }; gap: string | null };
 
 const W = 200;
 const H = 44;
@@ -132,7 +132,7 @@ export function iconOf(k: Pick<TodayKpi, 'name' | 'unit' | 'mark'>): string {
 }
 
 /** The small chart over the window, the quiet stretch to today dashed. `null` under three readings. */
-export function sparkOf(points: readonly { t: number; n: number }[], from: number, now: number, quiet = false): Spark | null {
+export function sparklineOf(points: readonly { t: number; n: number }[], from: number, now: number, quiet = false): Sparkline | null {
   if (points.length < 3) return null;
   const ns = points.map((p) => p.n);
   const min = Math.min(...ns);
@@ -197,7 +197,7 @@ export function tileOf(k: TodayKpi, now: number, home: string | null, zone: stri
     moved,
     from: from$,
     stale: quiet,
-    spark: sparkOf(series, start, now, quiet),
+    sparkline: sparklineOf(series, start, now, quiet),
     kpi: k,
   };
 }

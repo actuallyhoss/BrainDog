@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { learnZone } from '../record/zone.ts';
-import { agentRows, dayLine, iconOf, labelOf, readRows, sparkOf, tileOf, todayKpiOf, whereFrom, windowOf } from './today-top.ts';
+import { agentRows, dayLine, iconOf, labelOf, readRows, sparklineOf, tileOf, todayKpiOf, whereFrom, windowOf } from './today-top.ts';
 
 /* THE RECORD SAYS ITS ZONE (`zone.ts`); these say Greenwich's, so they read the same on any machine. */
 learnZone('UTC');
@@ -55,7 +55,7 @@ test('a fresh number: its figure, its move since the chart starts, and where and
   assert.deepEqual(t.moved, { said: '+20% since 28 Feb', tone: 'good' });
   assert.equal(t.from, 'Last 30 days · api.example.com · 19 Mar');
   assert.equal(t.stale, false);
-  assert.equal(t.spark?.gap, null);
+  assert.equal(t.sparkline?.gap, null);
 });
 
 test('a count moves by how many, and down is bad where up is good', () => {
@@ -76,12 +76,12 @@ test('a feed gone quiet says when it last read, how long it has been silent, and
   assert.equal(t.stale, true);
   assert.deepEqual(t.moved, { said: 'No reading since 27 Feb', tone: 'warn' });
   assert.equal(t.from, 'kiln-numbers · silent 21 days');
-  assert.match(t.spark?.gap ?? '', /H200$/u);
+  assert.match(t.sparkline?.gap ?? '', /H200$/u);
 });
 
 test('a chart needs three readings', () => {
-  assert.equal(sparkOf([{ t: 1, n: 1 }, { t: 2, n: 2 }], 0, 3), null);
-  assert.ok(sparkOf([{ t: 1, n: 1 }, { t: 2, n: 2 }, { t: 3, n: 3 }], 0, 3));
+  assert.equal(sparklineOf([{ t: 1, n: 1 }, { t: 2, n: 2 }], 0, 3), null);
+  assert.ok(sparklineOf([{ t: 1, n: 1 }, { t: 2, n: 2 }, { t: 3, n: 3 }], 0, 3));
 });
 
 const session = (run: string, state: string, lastAt: string, asking = false) =>
