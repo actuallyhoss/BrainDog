@@ -106,7 +106,7 @@
   });
   /* NOT READ IS NOT NOTHING: a read that failed, or the tasks of a record that holds some, unread, is said as such. */
   const holds = $derived(workOf((page.data as { index?: { registers?: { id: string; count: number }[] } } | undefined)?.index?.registers ?? []) !== null);
-  const failed = $derived(!asked ? null : read === null ? 'all' : read.tasks === false && holds ? 'tasks' : null);
+  const failed = $derived(!asked ? null : read === null ? 'all' : read.tasks === false && holds ? 'list' : null);
   const view = $derived<NeedsView>({ reading: read === null && !asked, failed, total, drawn: drawn.length, more: mine.length - drawn.length, rows });
 </script>
 

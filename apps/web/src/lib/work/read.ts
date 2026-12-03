@@ -210,7 +210,7 @@ export async function readWork(today: string): Promise<WorkRead | null> {
 export async function readWorkOrNeeds(today: string): Promise<WorkRead | null> {
   const work = await readWork(today).catch(() => null);
   if (work !== null) return work;
-  const decl = { id: TASKS, name: 'Tasks', one: 'task', title: '', fields: [] } as unknown as RegisterDecl;
+  const decl = { id: TASKS, title: '', fields: [] } as unknown as RegisterDecl;
   const shape = shapeOf(decl);
   const names: Names = new Map();
   const [runs, queue, told, permits] = await Promise.all([
