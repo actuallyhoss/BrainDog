@@ -365,10 +365,9 @@ nonisolated public enum Reads {
         f.maximumFractionDigits = a >= 1000 ? 0 : a >= 10 ? 1 : 2
         let said = f.string(from: NSNumber(value: a)) ?? "\(a)"
         let main = "\(n < 0 && said != "0" ? minus : "")\(said)"
-        let u = (unit ?? "").trimmingCharacters(in: .whitespaces)
-        if u == "%" { return "\(main)%" }
-        if u.isEmpty { return main }
-        return "\(main) \(abs(n) == 1 && u.hasSuffix("s") ? String(u.dropLast()) : u)"
+        /* THE UNIT WORD IS LEFT TO THE NAME, as Today's own tile leaves it (`today-top.ts`, the figure's main part):
+           "Beta users 412", never "412 users" under it. A share keeps its sign. */
+        return (unit ?? "").trimmingCharacters(in: .whitespaces) == "%" ? "\(main)%" : main
     }
 
     // MARK: coming up
