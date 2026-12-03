@@ -93,11 +93,12 @@ export function wearsIcon(register: string, fields: Readonly<Record<string, unkn
 }
 
 /**
- * The picture a row is drawn by, from its own fields, where its list names one and the row holds it: never a project's
- * that wears an icon (`wearsIcon`). `pictureHeldBy` is the one it holds either way, for the changer that takes it off.
+ * The picture a row is drawn by, from its own fields, where its list names one and the row holds it: never a project's,
+ * which is drawn by its icon or its letter (his word of 2 December). `pictureHeldBy` is the one it holds either way, for
+ * the changer that takes it off.
  */
 export function pictureOfRow(register: string, fields: Readonly<Record<string, unknown>>): string | null {
-  return wearsIcon(register, fields) ? null : pictureHeldBy(register, fields);
+  return projectList(register) ? null : pictureHeldBy(register, fields);
 }
 
 /** The picture a row holds, drawn or not. */

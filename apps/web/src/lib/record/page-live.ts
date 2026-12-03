@@ -73,7 +73,6 @@ import { scriptOf } from './scripts.ts';
 import { noteWithoutLeftovers } from './brief.ts';
 import { learnZone, recordToday } from './zone.ts';
 import { pathOf } from '../ui/icons.ts';
-import { pictureOf, pictureSrc } from '../picture/picture.ts';
 import { rowsOf as tabRows, walkRows } from '../data/ref-rows.ts';
 import type { BlockResult as Answer } from '@braindog/kernel';
 
@@ -497,12 +496,11 @@ const EVERYWHERE = 'Everywhere';
  */
 const scopeMarkOf = (v: unknown): ScopeMark | null => {
   if (!isObject(v)) return null;
-  const { mark, hue, picture } = v;
-  const sha = pictureOf(picture);
+  const { mark, hue } = v;
+  /* A PROJECT IS DRAWN BY ITS ICON OR ITS LETTER, never a picture it holds (his word of 2 December). */
   return {
     mark: typeof mark === 'string' && mark.trim() !== '' ? mark : null,
     hue: typeof hue === 'number' && Number.isInteger(hue) && hue >= 0 && hue <= 359 ? hue : null,
-    ...(sha === null ? {} : { picture: pictureSrc(sha) }),
   };
 };
 

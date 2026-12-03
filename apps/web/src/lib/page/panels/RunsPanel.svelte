@@ -135,7 +135,7 @@
           <span class="runs-end">
             <!-- ONE FORMAT FOR EVERY ROW, plain text and no chips: its project, how many times where it ran more
                  than once, then how it ended and when. -->
-            {#if project}<span class="runs-proj"><ProjectPic {project} />{project.name}</span>{/if}
+            {#if project}<span class="runs-proj"><ProjectPic {project} inline />{project.name}</span>{/if}
             {#if (line.times ?? 1) + n - 1 > 1}<span class="runs-times num">{words.times((line.times ?? 1) + n - 1)}</span>{/if}
             <span class="runs-said" title={line.said}>{line.outcome ?? firstWord(line.said)}</span>
             <span class="runs-when num">{since(line.at, recordNow())}</span>

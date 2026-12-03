@@ -19,7 +19,7 @@
   import IconWell from '$lib/ui/IconWell.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import ProjectCard from '$lib/ui/ProjectCard.svelte';
-  import ProjectWell from '$lib/ui/ProjectWell.svelte';
+  import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Segmented from '$lib/ui/Segmented.svelte';
   import { apiBase } from '$lib/at.ts';
   import { rowWriter } from '$lib/record/rows-write.ts';
@@ -170,7 +170,7 @@
             <div class="draft" style={slotStyle(c.hue)}>
               <a class="d-open" href={at(c.href)}>
                 <span class="d-top">
-                  <ProjectWell mark={c.mark} name={shownName(c.name)} hue={c.hue} picture={c.picture} row={c.key} />
+                  <ProjectPic project={{ name: shownName(c.name), mark: c.mark, hue: c.hue }} size={40} />
                   <span class="d-name" dir="auto">{shownName(c.name)}</span>
                 </span>
                 <span class="d-said">{words.formed}</span>

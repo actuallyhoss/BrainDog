@@ -35,7 +35,7 @@
   import ProjectPages from './ProjectPages.svelte';
   import ProjectSheet from './ProjectSheet.svelte';
   import { knownRow } from './known-project.ts';
-  import ProjectWell from '$lib/ui/ProjectWell.svelte';
+  import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import AgentFace from '$lib/ui/AgentFace.svelte';
   import Face from '$lib/ui/Face.svelte';
   import Icon from '$lib/ui/Icon.svelte';
@@ -181,7 +181,7 @@
       {@const steps = hold.checklist.filter((c) => !facts.headline.includes(c.text.length > 60 ? c.text.slice(0, 57).trimEnd() : c.text))}
       <section class="hero" aria-label={name} style={slotStyle(hold.hue)} data-quiet={status.quiet || undefined} id="part-overview" data-part="Overview" data-part-icon="eye">
         <div class="h-top">
-          <span class="h-well"><ProjectWell mark={hold.mark} {name} hue={hold.hue} size="l" picture={hold.picture} row={hold.key} change={changing} /></span>
+          <span class="h-well"><ProjectPic project={{ name, mark: hold.mark, hue: hold.hue }} size={56} change={changing} /></span>
           <div class="h-name">
             <!-- THE PROJECT'S NAME IS THE PAGE'S HEADING, and the sentence under it a paragraph (Q60 of 29 October). HEARD, NOT
                  SEEN (3 Nov): the bar over the page already says the name at its largest, and the hero said it again under

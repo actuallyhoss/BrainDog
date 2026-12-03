@@ -30,7 +30,7 @@
   import { untrack } from 'svelte';
   import { at } from '$lib/at.ts';
   import Icon from './Icon.svelte';
-  import ProjectWell from './ProjectWell.svelte';
+  import ProjectPic from './ProjectPic.svelte';
   import AgentFace from './AgentFace.svelte';
   import { renames } from '../things/rename.ts';
   import { money } from 'braindog-render';
@@ -144,7 +144,7 @@
 
 <a class="pcard" href={at(card.href)} style={slotStyle(card.hue)} aria-label={named} data-thin={thin ? '' : undefined} {@attach renames(card.href)}>
   <span class="pc-a">
-    <ProjectWell mark={card.mark} name={title} hue={card.hue} picture={card.picture} row={card.key} />
+    <ProjectPic project={{ name: title, mark: card.mark, hue: card.hue }} size={40} />
     <span class="pc-id">
       <span class="pc-name own-dir">{title}</span>
       {#if lane || health}
@@ -608,7 +608,7 @@
       min-block-size: 36px;
     }
 
-    .pc-a :global(.well[data-size='card']) {
+    .pc-a :global(.pic) {
       inline-size: 36px;
       block-size: 36px;
     }

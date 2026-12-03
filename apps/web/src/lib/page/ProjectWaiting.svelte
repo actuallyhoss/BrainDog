@@ -16,7 +16,7 @@
 <script lang="ts">
   import { copy } from '$lib/copy.ts';
   import { slotStyle } from '$lib/home/project-cards.ts';
-  import ProjectWell from '$lib/ui/ProjectWell.svelte';
+  import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import { REGISTERS } from '$lib/record/held.ts';
   import { laneLabelsOf, laneSaid } from '$lib/shell/side.ts';
   import type { KnownProject } from './known-project.ts';
@@ -38,7 +38,7 @@
 <div class="pw" data-shape-waiting role="status" aria-busy="true">
   <span class="said">{copy.waiting}</span>
   <section class="pw-hero" style={slotStyle(project.hue)}>
-    <span class="pw-well" aria-hidden="true"><ProjectWell mark={project.mark} name={project.name} hue={project.hue} size="xl" picture={project.picture ?? null} /></span>
+    <span class="pw-well" aria-hidden="true"><ProjectPic {project} size={56} /></span>
     <div class="pw-name">
       <h1 class="pw-title" dir="auto">{project.name}</h1>
       {#if project.lane}<p class="pw-status">{lane}</p>{:else}<span class="bar status"></span>{/if}

@@ -24,7 +24,7 @@
   import Empty from '$lib/ui/Empty.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import PageHead from '$lib/ui/PageHead.svelte';
-  import ProjectWell from '$lib/ui/ProjectWell.svelte';
+  import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import { PAGES_WORDS as W, dayOf, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
 
@@ -67,9 +67,9 @@
 
 <svelte:head><title>{titleOf(W.title)}</title></svelte:head>
 
-{#snippet well(p: Listed)}
+{#snippet well(p: Listed, size: number)}
   {@const k = markOf(p)}
-  {#if p.project}<ProjectWell mark={k?.mark ?? ''} name={p.project} hue={k?.hue ?? null} picture={k?.picture ?? null} row={p.project_ref} />{:else}<span class="pl-none"><Icon name="doc" size="s" /></span>{/if}
+  {#if p.project}<ProjectPic project={{ name: p.project, mark: k?.mark, hue: k?.hue }} {size} />{:else}<span class="pl-none"><Icon name="doc" size="s" /></span>{/if}
 {/snippet}
 
 {#snippet waitWords(p: Listed)}
@@ -99,7 +99,7 @@
         <div class="pl-nrows">
           {#each fresh as p (p.slug)}
             <a class="pl-nrow" href={inApp(`/p/${p.slug}`)}>
-              <span class="pl-nwell">{@render well(p)}</span>
+              <span class="pl-nwell">{@render well(p, 36)}</span>
               <span class="pl-nmain">
                 <span class="pl-nk">{p.project ? `${p.project} · ` : ''}{W.kind[kindOf(p)]}</span>
                 <span class="pl-nt">{p.title}</span>
@@ -140,7 +140,7 @@
       {#each shown as p (p.slug)}
         <a class="pl-lrow" href={inApp(`/p/${p.slug}`)}>
           <span class="pl-lt">
-            <span class="pl-lwell">{@render well(p)}</span>
+            <span class="pl-lwell">{@render well(p, 22)}</span>
             <span class="pl-lmain">
               <span class="pl-rt">{#if freshSlugs.has(p.slug)}<i class="pl-un" title={W.notRead}><span class="pl-sr">{W.notRead}</span></i>{/if}{p.title}</span>
               <span class="pl-rs"><span class="pl-wo">{p.project ?? madeBy(p)}</span><span class="pl-po">{[W.kind[kindOf(p)], p.project, W.v(p.version), dayOf(p, opts)].filter(Boolean).join(' · ')}</span></span>

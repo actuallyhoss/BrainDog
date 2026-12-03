@@ -108,8 +108,8 @@
   >
 {/snippet}
 
-<!-- WHO HAS IT AND WHERE, the project with its picture before its name where it holds one (`ProjectPic`). -->
-{#snippet meta(c: ThreadCard)}{#if c.project}{c.by}{' · '}<ProjectPic project={c.project} />{c.project.name}{:else}{c.who}{/if}{/snippet}
+<!-- WHO HAS IT AND WHERE, the project with its mark before its name (`ProjectPic`). -->
+{#snippet meta(c: ThreadCard)}{#if c.project}{c.by}{' · '}<ProjectPic project={c.project} inline />{c.project.name}{:else}{c.who}{/if}{/snippet}
 
 {#if cards.length > 0}
   <ol class="threads" aria-label="What you told agents">

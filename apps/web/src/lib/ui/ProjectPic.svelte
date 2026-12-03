@@ -1,86 +1,129 @@
 <!--
-  A project's icon, small and inline before its name, where a line of words names the project: the Agents page's
-  conversations ("Claude · Portage") and recent runs, and an agent's question in Needs you. What the sidebar draws the
-  project by: its glyph in its colour, else its picture (`pictureNow`: what this tab just wrote first, else the row's).
-  Nothing where it has neither or the picture will not load, since its name is written beside it: a letter there would
-  only say the name's first letter again.
+  A PROJECT'S MARK, THE ONE EVERY SCREEN DRAWS (his word of 2 December, "instead of using uploaded logos, to instead use
+  appropriate icons"): Projects, a project's page, Today, Agents, Work, People and the sidebar's pins all draw this.
 
-  Decoration: hidden from a screen reader, which reads the name.
+  ITS ICON WHERE ITS MARK NAMES ONE (`markNow`: the glyph set, then the library), ELSE ITS LETTER, in its colour slot
+  (`slotOf`) over the slot's tint, as a rounded square of any size: the corner a little over a quarter of the side, never
+  under 5, the letter a little over half of it. A picture the row still holds is never drawn and never fetched.
+
+  NO PROJECT is a neutral square with the session glyph, which an agent's run on no project wears.
+
+  `inline` sets it in a line of words, before the name: 14, a step before it, on the line's middle.
+
+  `change`, handed only where the reader may write the project, makes the mark the changer's button (`PictureChange`).
+  Decoration: the name is always written beside it, so the mark is hidden from a screen reader.
 -->
 <script lang="ts">
-  import { glyphOf, pictureSrc } from '$lib/picture/picture.ts';
-  import { pictureNow } from '$lib/picture/pictures.svelte.ts';
+  import { changer } from '$lib/picture/changer.svelte.ts';
+  import type { PictureTarget } from '$lib/picture/picture.ts';
   import { slotOf } from './face.ts';
   import Icon from './Icon.svelte';
+  import { isGlyph, markNow, type IconName } from './icons.ts';
 
   let {
     project,
-  }: { project: { key: string; mark?: string | null | undefined; hue?: number | null | undefined; picture?: string | null | undefined } | null | undefined } = $props();
+    inline = false,
+    size = inline ? 14 : 16,
+    change,
+  }: {
+    project: { name: string; mark?: string | null | undefined; hue?: number | null | undefined } | null | undefined;
+    /** In a line of words, before the name. */
+    inline?: boolean;
+    /** Its side, in pixels. */
+    size?: number;
+    /** The project, handed where the reader may write it: the mark changes its icon. */
+    change?: PictureTarget | null | undefined;
+  } = $props();
 
-  /* THE PICTURE THAT WOULD NOT LOAD, so the name stands alone rather than beside a broken image. */
-  let failed = $state<string | null>(null);
-  const shown = $derived.by(() => {
-    const sha = project ? pictureNow(project.key, project.picture ?? null, project.mark ?? null) : null;
-    return sha !== null && sha !== failed ? sha : null;
+  const said = $derived(project ? markNow(project.mark ?? '', project.name) : null);
+  const glyph = $derived<IconName | null>(!project ? 'session' : said !== null && said.length > 1 && isGlyph(said) ? (said as IconName) : null);
+  const letter = $derived(glyph === null ? (said && said.length === 1 ? said : (project?.name.trim().charAt(0) ?? '')).toUpperCase() || '·' : '');
+  const slot = $derived(project ? slotOf(project.hue ?? null) : null);
+
+  $effect(() => {
+    if (change) changer.want();
   });
-  const glyph = $derived(glyphOf(project?.mark));
 </script>
 
-{#if shown}<img class="project-pic" src={pictureSrc(shown)} alt="" aria-hidden="true" width="14" height="14" loading="lazy" decoding="async" onerror={() => (failed = shown)} />{:else if glyph}<span
-    class="project-glyph"
-    data-slot={slotOf(project?.hue ?? null)}
-    aria-hidden="true"><Icon name={glyph} size="s" /></span
-  >{/if}
+{#snippet mark()}<span class="pic" data-inline={inline ? '' : undefined} data-slot={slot ?? undefined} style:--pic="{size}px" aria-hidden="true"
+    >{#if glyph}<Icon name={glyph} size={size >= 28 ? 'l' : 's'} />{:else}{letter}{/if}</span
+  >{/snippet}
+
+{#if change && changer.component}{@const Changer = changer.component}<Changer target={change} big={size >= 48}>{@render mark()}</Changer>{:else}{@render mark()}{/if}
 
 <style>
-  /* 14 SQUARE ON THE LINE'S MIDDLE, rounded as the sidebar's mark is, a step before the name. */
-  .project-pic,
-  .project-glyph {
-    display: inline-block;
-    inline-size: 14px;
-    block-size: 14px;
+  .pic {
+    --ph: var(--ink-2);
+    --ph-tint: var(--soft-fill);
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    inline-size: var(--pic);
+    block-size: var(--pic);
+    border-radius: max(5px, calc(var(--pic) * 0.28));
+    background: var(--ph-tint);
+    color: var(--ph);
+    font-family: var(--font-ui);
+    font-weight: var(--fw-semi);
+    font-size: calc(var(--pic) * 0.55);
+    line-height: 1;
+    overflow: hidden;
+  }
+
+  .pic[data-inline] {
     margin-inline-end: 4px;
-    border-radius: 4px;
-    object-fit: cover;
     vertical-align: -2px;
   }
 
-  /* THE GLYPH IN THE PROJECT'S OWN COLOUR, as the sidebar draws it, at the picture's size. */
-  .project-glyph {
-    color: var(--cat-blue, var(--ink-2));
+  /* THE ICON AT SEVEN TENTHS OF THE SIDE, as the mockup draws it. The attribute is in the selector so this outranks `Icon`'s own size rule. */
+  .pic :global(.icon[data-size]) {
+    inline-size: calc(var(--pic) * 0.7);
+    block-size: calc(var(--pic) * 0.7);
   }
 
-  .project-glyph :global(.icon[data-size]) {
-    display: block;
-    inline-size: 14px;
-    block-size: 14px;
+  .pic[data-slot='blue'] {
+    --ph: var(--cat-blue, var(--info));
+    --ph-tint: var(--cat-blue-tint, var(--tile-2));
   }
 
-  .project-glyph[data-slot='violet'] {
-    color: var(--cat-violet, var(--ink-2));
+  .pic[data-slot='violet'] {
+    --ph: var(--cat-violet, var(--info));
+    --ph-tint: var(--cat-violet-tint, var(--tile-2));
   }
 
-  .project-glyph[data-slot='pink'] {
-    color: var(--cat-pink, var(--ink-2));
+  .pic[data-slot='pink'] {
+    --ph: var(--cat-pink, var(--ink-2));
+    --ph-tint: var(--cat-pink-tint, var(--tile-2));
   }
 
-  .project-glyph[data-slot='teal'] {
-    color: var(--cat-teal, var(--ink-2));
+  .pic[data-slot='teal'] {
+    --ph: var(--cat-teal, var(--good));
+    --ph-tint: var(--cat-teal-tint, var(--tile-2));
   }
 
-  .project-glyph[data-slot='sky'] {
-    color: var(--cat-sky, var(--ink-2));
+  .pic[data-slot='sky'] {
+    --ph: var(--cat-sky, var(--info));
+    --ph-tint: var(--cat-sky-tint, var(--tile-2));
   }
 
-  .project-glyph[data-slot='yellow'] {
-    color: var(--cat-yellow, var(--ink-2));
+  .pic[data-slot='yellow'] {
+    --ph: var(--cat-yellow, var(--warn));
+    --ph-tint: var(--cat-yellow-tint, var(--tile-2));
   }
 
-  .project-glyph[data-slot='lime'] {
-    color: var(--cat-lime, var(--ink-2));
+  .pic[data-slot='lime'] {
+    --ph: var(--cat-lime, var(--good));
+    --ph-tint: var(--cat-lime-tint, var(--tile-2));
   }
 
-  .project-glyph[data-slot='slate'] {
-    color: var(--cat-slate, var(--ink-3));
+  .pic[data-slot='slate'] {
+    --ph: var(--cat-slate, var(--ink-3));
+    --ph-tint: var(--cat-slate-tint, var(--tile-2));
+  }
+
+  @media (forced-colors: active) {
+    .pic {
+      border: 1px solid CanvasText;
+    }
   }
 </style>

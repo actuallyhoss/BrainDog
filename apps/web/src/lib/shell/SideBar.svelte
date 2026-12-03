@@ -28,7 +28,7 @@
   import Icon from '../ui/Icon.svelte';
   import type { IconName } from '../ui/icons.ts';
   import PageHead from '../ui/PageHead.svelte';
-  import ProjectWell from '../ui/ProjectWell.svelte';
+  import ProjectPic from '../ui/ProjectPic.svelte';
   import Kbd from '../ui/Kbd.svelte';
   import { titleOf } from '../title.ts';
   import { drew, rested } from '../ui/screen.svelte.ts';
@@ -291,8 +291,8 @@
 </Menu>
 
 {#snippet mark(p: SideProject)}
-  <!-- ITS MARK IN ITS SQUARE (`ProjectWell`): its picture, else the glyph its mark names, else its first letter. -->
-  <span class="s-pm" aria-hidden="true"><ProjectWell mark={p.mark ?? ''} name={shownName(p.name)} hue={p.hue ?? null} picture={p.picture ?? null} row={p.key} /></span>
+  <!-- ITS MARK IN ITS SQUARE (`ProjectPic`): the glyph its mark names, else its first letter. -->
+  <span class="s-pm" aria-hidden="true"><ProjectPic project={{ name: shownName(p.name), mark: p.mark, hue: p.hue }} size={18} /></span>
 {/snippet}
 
 {#snippet end(r: Row)}
@@ -354,7 +354,7 @@
           {#each pinned as p (p.key)}
             <li>
               <a class="m-row tap" href={at(p.href)} {@attach renames(p.href)}>
-                <span class="s-pm m-pm" aria-hidden="true"><ProjectWell mark={p.mark ?? ''} name={shownName(p.name)} hue={p.hue ?? null} picture={p.picture ?? null} row={p.key} /></span>
+                <span class="s-pm m-pm" aria-hidden="true"><ProjectPic project={{ name: shownName(p.name), mark: p.mark, hue: p.hue }} size={22} /></span>
                 <span class="m-main"><span class="m-t">{shownName(p.name)}</span></span>
                 {#if p.working}<span class="s-dot" title={words.working}><span class="sr-only">{words.working}</span></span>{/if}
                 <span class="m-go" aria-hidden="true"><Icon name="chevron" size="s" /></span>

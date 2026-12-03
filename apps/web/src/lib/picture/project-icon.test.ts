@@ -1,7 +1,7 @@
 /**
  * A project is drawn by its icon, not by a picture it holds (his word of 2 December): `pictureOfRow` and `pictureNow`
- * draw a project's picture only where its mark is a letter; a person's and an organisation's are drawn as before. A
- * picture chosen for a project takes its icon off, and an icon chosen takes its picture off.
+ * never draw a project's picture, whatever its mark; a person's and an organisation's are drawn as before. A picture
+ * chosen for a project takes its icon off, and an icon chosen takes its picture off.
  */
 
 import { test } from 'node:test';
@@ -46,24 +46,26 @@ test('A MARK DRAWS A GLYPH WHEN IT NAMES ONE, the bundle\'s or the library\'s', 
   assert.equal(drawsGlyph('x'), false, 'a control is never a mark');
 });
 
-test('A PROJECT WEARING AN ICON IS NOT DRAWN BY ITS PICTURE; one wearing a letter is, and a person always is', () => {
+test('A PROJECT IS NEVER DRAWN BY ITS PICTURE, whatever its mark; a person always is', () => {
   const picture = REGISTERS.things?.identity?.picture;
   assert.equal(typeof picture, 'string', 'the sample projects keep a picture');
   if (typeof picture !== 'string') return;
   assert.equal(pictureOfRow('things', { name: 'Kiln', mark: 'rocket', [picture]: FILE }), null);
   assert.equal(pictureHeldBy('things', { name: 'Kiln', mark: 'rocket', [picture]: FILE }), SHA, 'still held');
-  assert.equal(pictureOfRow('things', { name: 'Kiln', mark: 'K', [picture]: FILE }), SHA);
-  assert.equal(pictureOfRow('things', { name: 'Kiln', [picture]: FILE }), SHA);
+  assert.equal(pictureOfRow('things', { name: 'Kiln', mark: 'K', [picture]: FILE }), null);
+  assert.equal(pictureOfRow('things', { name: 'Kiln', [picture]: FILE }), null);
   assert.equal(pictureOfRow('folk', { name: 'Wren', mark: 'rocket', picture: FILE }), SHA, 'a face stays');
 });
 
-test('pictureNow, HANDED THE MARK, DRAWS THE ICON; what this tab just wrote comes first', () => {
+test('pictureNow NEVER DRAWS A PROJECT BY A PICTURE; a face this tab just wrote comes first', () => {
   assert.equal(pictureNow('things#7', SHA, 'rocket'), null);
-  assert.equal(pictureNow('things#7', SHA, 'K'), SHA);
-  assert.equal(pictureNow('things#7', SHA), SHA, 'a drawer that hands no mark draws as before');
-  assert.equal(pictureNow('folk#2', SHA, 'rocket'), SHA);
+  assert.equal(pictureNow('things#7', SHA, 'K'), null);
+  assert.equal(pictureNow('things#7', SHA), null, 'nor for a drawer that hands no mark');
   holdPicture('things#8', SHA);
-  assert.equal(pictureNow('things#8', null, 'rocket'), SHA, 'a picture just chosen is drawn at once');
+  assert.equal(pictureNow('things#8', null, 'rocket'), null, 'nor one just chosen');
+  assert.equal(pictureNow('folk#2', SHA, 'rocket'), SHA);
+  holdPicture('folk#3', SHA);
+  assert.equal(pictureNow('folk#3', null), SHA, 'a face just chosen is drawn at once');
 });
 
 test('A PICTURE CHOSEN FOR A PROJECT TAKES ITS ICON OFF; AN ICON CHOSEN TAKES ITS PICTURE OFF', () => {
@@ -78,14 +80,12 @@ test('A PICTURE CHOSEN FOR A PROJECT TAKES ITS ICON OFF; AN ICON CHOSEN TAKES IT
   assert.deepEqual(glyphPatch({ ...target, register: 'folk' }, 'rocket'), { mark: 'rocket' });
 });
 
-test('A MARK STILL ARRIVING KEEPS THE PICTURE WITH THE ROW, and the drawer, which hears the library, decides', () => {
+test('A MARK STILL ARRIVING OR NO ICON AT ALL STILL DRAWS NO PICTURE: the letter stands in', () => {
   const picture = REGISTERS.things?.identity?.picture as string;
   libraryLater();
   const row = { name: 'Kiln', mark: 'tb-kiln-x', [picture]: FILE };
-  assert.equal(pictureOfRow('things', row), SHA, 'not known to be an icon yet, so the row keeps its picture');
-  assert.equal(pictureNow('things#9', SHA, 'tb-kiln-x'), null, 'drawn as the icon arriving');
+  assert.equal(pictureOfRow('things', row), null);
   learnLibrary([['tb-kiln-x', false]]);
-  assert.equal(pictureNow('things#9', SHA, 'tb-kiln-x'), SHA, 'no such icon: the picture comes back');
-  learnLibrary([['tb-kiln-y', true]]);
-  assert.equal(pictureOfRow('things', { ...row, mark: 'tb-kiln-y' }), null, 'known to be one: the icon');
+  assert.equal(pictureNow('things#9', SHA, 'tb-kiln-x'), null, 'no such icon: still no picture');
+  assert.equal(pictureHeldBy('things', row), SHA, 'still held, for the changer to take off');
 });

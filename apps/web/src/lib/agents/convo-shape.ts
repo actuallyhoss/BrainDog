@@ -575,7 +575,7 @@ function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: Read
   return {
     run: r.run,
     name,
-    project: p ? { id: p.key, name: p.name, mark: null, hue: p.hue } : null,
+    project: p ? { id: p.key, name: p.name, mark: p.mark ?? null, hue: p.hue } : null,
     state,
     word,
     now: (asking ? `Asks: ${asking.q}` : nowOf(r)) ?? '',

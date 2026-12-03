@@ -4,7 +4,7 @@
   you here, its money, its people and partners, what was decided, and its files and feeds. On a phone one column, in the
   order a person reads it: what needs you first, then where it stands, its numbers and its tasks.
 
-  THE HERO: its picture, its name, what it is and its lane, the one word its row on Projects says with the fact behind it,
+  THE HERO: its mark, its name, what it is and its lane, the one word its row on Projects says with the fact behind it,
   and where it lives (its domain, its folder, its repos, when its numbers were last read). At a desk, Ask about it, a red
   plus for a new task, and the page's Share and "⋯" lent from the head. A PARKED OR FINISHED ONE, FOR ITS OWNER, says
   Bring it back and Close it under its places, on every width: the sheet had left the two with the old side tile.
@@ -43,7 +43,7 @@
   import Face from '$lib/ui/Face.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import type { IconName } from '$lib/ui/icons.ts';
-  import ProjectWell from '$lib/ui/ProjectWell.svelte';
+  import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Tile from '$lib/ui/Tile.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
@@ -285,7 +285,7 @@
     <!-- THE HERO. The project's name is the page's heading, and said once: where a bar over the page says it, the
          heading is heard and not seen. -->
     <section class="sh-hero surface-card" aria-labelledby="{uid}-name" data-quiet={hold.status.quiet || undefined} id="part-overview">
-      <span class="sh-pic"><ProjectWell mark={hold.mark} {name} hue={hold.hue} size="l" picture={hold.picture} row={hold.key} change={changing} /></span>
+      <span class="sh-pic"><ProjectPic project={{ name, mark: hold.mark, hue: hold.hue }} size={56} change={changing} /></span>
       <div class="sh-main">
         <h1 class="sh-name own-dir" class:sr-only={barTitled()} id="{uid}-name">{name}</h1>
         {#if sub}<p class="sh-sub own-dir">{sub}</p>{/if}

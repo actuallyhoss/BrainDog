@@ -35,7 +35,7 @@
   import { ownMenu } from '$lib/ui/context-menu.ts';
   import Icon from '$lib/ui/Icon.svelte';
   import PageHead from '$lib/ui/PageHead.svelte';
-  import ProjectWell from '$lib/ui/ProjectWell.svelte';
+  import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Empty from '$lib/ui/Empty.svelte';
@@ -151,7 +151,7 @@
   {@const age = ageOf(r)}
   {@const s = trail(r)}
   {@const right = s ? null : rightOf(r)}
-  <ProjectWell mark={r.mark} name={r.name} hue={r.hue} picture={r.picture} row={r.key} change={changeOf(r.key, r.name, r.mark, r.hue, r.picture)} />
+  <ProjectPic project={r} size={28} change={changeOf(r.key, r.name, r.mark, r.hue, r.picture)} />
   <span class="p-id">
     <a class="p-name own-dir" href={at(r.href)} {@attach renames(r.href)}>{r.name}</a>
     {#if r.laneWord}<span class="rs">{r.laneWord}</span>{/if}
@@ -171,7 +171,7 @@
 
 <!-- A PARKED OR FINISHED PROJECT UNDER ALL: its mark, its name over its lane, and what of it still falls due. -->
 {#snippet shelfRow(p: Parked)}
-  <ProjectWell mark={p.mark} name={p.name} hue={p.hue} picture={p.picture} row={p.key} change={changeOf(p.key, p.name, p.mark, p.hue, p.picture)} />
+  <ProjectPic project={p} size={28} change={changeOf(p.key, p.name, p.mark, p.hue, p.picture)} />
   <span class="p-id">
     <a class="p-name own-dir" href={at(p.href)} {@attach renames(p.href)}>{p.name}</a>
     {#if p.laneWord}<span class="rs">{p.laneWord}</span>{/if}
@@ -395,19 +395,6 @@
   .prow > :global(:first-child) {
     position: relative;
     z-index: var(--z-raise);
-  }
-
-  /* THE MARK AT 28, the row's own size (the mockup's), where the well is a card's 40. */
-  .prow :global(.well[data-size='card']) {
-    inline-size: 28px;
-    block-size: 28px;
-    border-radius: 8px;
-    font-size: var(--fs-meta);
-  }
-
-  .prow :global(.well[data-size='card'] .icon[data-size]) {
-    inline-size: 16px;
-    block-size: 16px;
   }
 
   .p-id {

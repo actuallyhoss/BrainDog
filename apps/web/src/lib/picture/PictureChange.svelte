@@ -15,7 +15,8 @@
 
   A LIST THAT KEEPS NO PICTURE YET (a record whose add-on has not taken its update) changes its glyph alone: a pencil in
   place of the camera, "Change the mark", and no picture taken from a drop. A PROJECT, drawn by its icon, says "Change
-  the icon" over a pencil, and a picture dropped on it is still taken.
+  the icon" over a pencil, and a picture dropped on it is still taken. UNDER A THUMB A PROJECT'S MARK WEARS NO BADGE
+  (the mockup's): the whole mark is still the press, and its name says so to a screen reader.
 -->
 <script lang="ts">
   import type { Component, Snippet } from 'svelte';
@@ -88,6 +89,7 @@
   class="pc"
   data-round={target.round ? '' : undefined}
   data-big={big ? '' : undefined}
+  data-iconed={iconed ? '' : undefined}
   data-over={over ? '' : undefined}
   style:border-radius={corner}
   onpointerenter={shapeOf}
@@ -213,6 +215,10 @@
     }
 
     .pc-word {
+      display: none;
+    }
+
+    .pc[data-iconed] .pc-over {
       display: none;
     }
   }

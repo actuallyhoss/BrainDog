@@ -36,7 +36,7 @@
   import { glyphSet, glyphSetNow, isGlyph, pathOf } from '$lib/ui/icons.ts';
   import Icon from '$lib/ui/Icon.svelte';
   import AgentMark from '$lib/ui/AgentMark.svelte';
-  import ProjectWell from '$lib/ui/ProjectWell.svelte';
+  import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
   import { agentKindOf } from '$lib/ui/face.ts';
   import { toasts } from '$lib/ui/toast.svelte.ts';
@@ -378,7 +378,7 @@
           <a class="pg-crumb" href={inApp('/pages')}><Icon name="back" size="s" />{W.crumb}</a>
           <div class="pg-kick">
             {#if head.project}
-              <ProjectWell mark={project?.mark ?? ''} name={head.project.name} hue={project?.hue ?? null} picture={project?.picture ?? null} row={head.project.ref} />
+              <ProjectPic project={{ name: head.project.name, mark: project?.mark, hue: project?.hue }} size={20} />
               <span>{head.project.name}</span><span class="pg-sep" aria-hidden="true">{'·'}</span>
             {/if}
             <span>{W.kind[head.kind]}</span>

@@ -67,7 +67,7 @@
   <span class="ask-face" aria-hidden="true"><AgentMark kind={agentKindOf(need.agent)} size="s" /></span>
   <div class="ask-body">
     <p class="ask-q" dir="auto">{need.line}</p>
-    <p class="ask-who">{need.who}{#if project}{' · '}<ProjectPic {project} />{project.name}{/if}{#if thread}{' · '}<a class="ask-link" href={at(thread)}>{words.open}</a>{/if}</p>
+    <p class="ask-who">{need.who}{#if project}{' · '}<ProjectPic {project} inline />{project.name}{/if}{#if thread}{' · '}<a class="ask-link" href={at(thread)}>{words.open}</a>{/if}</p>
     <form class="ask-do" aria-label={words.box(need.who)} onsubmit={(e) => (e.preventDefault(), void answer(said))}>
       {#each need.quick as q (q)}<button type="button" class="ask-btn" disabled={busy} onclick={() => void answer(q)}>{q}</button>{/each}
       {#if need.quick.length === 0 || writing}
