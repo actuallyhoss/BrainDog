@@ -334,6 +334,20 @@ test('a refusal for good stops the sending, and one that passes keeps the lines'
   assert.deepEqual(await kept([]), { ok: true, off: false });
 });
 
+test('EVERY PROCESS THE COMMAND STARTS IN THE BACKGROUND HIDES ITS WINDOW on Windows', () => {
+  const src = join(APP, 'src');
+  let detached = 0;
+  for (const name of readdirSync(src).filter((n) => n.endsWith('.ts'))) {
+    const code = readFileSync(join(src, name), 'utf8');
+    for (const m of code.matchAll(/spawn\(([^;]*?)\}\)/gsu)) {
+      if (!/detached:\s*true/u.test(m[1]!)) continue;
+      detached++;
+      assert.match(m[1]!, /windowsHide:\s*true/u, `a detached start in ${name} shows a console window`);
+    }
+  }
+  assert.ok(detached >= 4, `only ${String(detached)} detached starts found`);
+});
+
 test('the hook script writes the line through the hook entry alone, and no file of the conversation names the transcript', () => {
   const dir = folder('script');
   const env = { PATH: process.env.PATH ?? '', HOME: dir, XDG_CONFIG_HOME: dir };

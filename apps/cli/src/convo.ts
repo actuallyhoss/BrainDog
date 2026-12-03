@@ -498,7 +498,8 @@ export function say(stdin: string, env: Env, dir: string, fileIdOf: (id: string)
   if (added > 0 && main !== undefined && main !== '' && ageOf(sentPath(dir, fid), now) > SEND_AFTER_MS && ageOf(startedPath(dir), now) > SEND_AFTER_MS / 2) {
     try {
       writeFileSync(startedPath(dir), String(now), { mode: 0o600 });
-      const child = spawn(process.execPath, [main, 'hook', 'flush'], { detached: true, stdio: 'ignore', env: { ...process.env, ...env } as NodeJS.ProcessEnv });
+      /* NO WINDOW ON WINDOWS, where a detached Node gets a console of its own every fifteen seconds otherwise. */
+      const child = spawn(process.execPath, [main, 'hook', 'flush'], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, ...env } as NodeJS.ProcessEnv });
       child.unref();
     } catch {
       /* No send now; the bridge's next pulse, or the next hook, sends it. */
