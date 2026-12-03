@@ -443,7 +443,8 @@ chooses no colour, font or layout: the frame, the charts, the slider, the phone'
 (`packages/render/src/recap.ts`, `apps/web/src/lib/page/DocView.svelte`). The check is
 `packages/kernel/src/kinds/recap.ts` `recapFaults`, run over the whole page, so a write is refused once with every
 fault named, and nothing is written. Each write is the next version of the run's own page. While the owner keeps
-`agents.write_pages` off it is asked of him instead of published; it is on by default. `docPages` lists them for
+`agents.write_pages` off it is asked of him instead of published; it is on by default. A token that may only ask
+(`propose`) has its page asked of him whatever the switch says. `docPages` lists them for
 `/pages`.
 
 A NUMBER IS A POINTER. A figure is bound to the record (`{{tasks.open}}`, a figure's id in braces) or says where it was

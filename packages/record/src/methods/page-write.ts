@@ -478,9 +478,9 @@ export function methods(deps: RecordDeps) {
       const actor = run?.spoken ?? personOf(ctx) ?? 'system';
       const url = `/p/${slug}`;
 
-      /* ── published, or asked ── */
+      /* ── published, or asked: a token that may only ask (propose) asks, whatever the switch says ── */
       const owner = personOf(ctx);
-      const direct = recordWrites(ctx) || (ownerCalls(ctx) && (ctx.principal.kind === 'person' || owner === null || kernel.prefsOf(owner)[PAGES_DIRECT_PREF] !== false));
+      const direct = recordWrites(ctx) || (ownerCalls(ctx) && scoped(ctx, 'write') === null && (ctx.principal.kind === 'person' || owner === null || kernel.prefsOf(owner)[PAGES_DIRECT_PREF] !== false));
       if (!direct) {
         const asked = kernel.propose(
           { question: `Publish the ${kind} "${clip((a.title as string).trim(), 80)}"?`, body_kind: 'change', body: { declaration_id: decl.id, to: decl } } as never,

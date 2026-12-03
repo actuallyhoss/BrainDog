@@ -152,6 +152,15 @@ test("ANOTHER RUN'S PAGE IS NOT THIS RUN'S TO WRITE OVER, and a page left unname
   assert.equal(beside.version, 1);
 });
 
+test('A TOKEN THAT MAY ONLY ASK HAS ITS PAGE ASKED OF HIM, with the switch on', async () => {
+  const { api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const asking: CallContext = { principal: { kind: 'token', id: 't_propose', scope: 'propose', person: 'p_owner', level: 'owner' }, session: { agent: 'claude', client_id: 'c-ask' } };
+  const asked = value<Written>(await api.writePage({ page: 'plan-asked', title: 'Asked plan', doc: { kind: 'plan' }, blocks: recap(sha, question) } as never, asking));
+  assert.match(asked.proposed ?? '', /^SG[1-9][0-9]*$/u, 'the page waits on his word');
+  assert.equal(api.kernel.declarations().some((d) => d.id === 'page.plan-asked'), false, 'nothing was published');
+});
+
 test("WITH THE OWNER'S SWITCH OFF, A PAGE IS ASKED OF HIM, and docPages lists what was published", async () => {
   const { api, put, question } = await record();
   const sha = put(png(10, 10));
