@@ -1,7 +1,7 @@
 /**
  * WHAT TODAY'S SET DRAWS, AND WHAT IS MONEY'S (after-live, 3 Dec). Today is the set at its top (`TodayTop.svelte`): the
  * numbers, Needs you, Your day, Coming up, Agents now, New to read and Money. His saved board stayed under it, so the
- * same tasks were drawn in four tiles, gold and property twice, and the cash beside Money's own. A widget the set already
+ * same tasks were drawn in four tiles, lists of money twice, and the cash beside Money's own. A widget the set already
  * draws is not drawn again under it, and one that is money's is Money's to show, never Today's: both stay in the saved
  * board as they were kept, and nothing is written. What is left, a widget of his own that is neither, is drawn under
  * the set as before.
