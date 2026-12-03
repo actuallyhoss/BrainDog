@@ -507,6 +507,8 @@
   const waitRows = $derived(sorted ? shown(sorted.waiting) : []);
   const laterRows = $derived(sorted ? shown(sorted.later) : []);
   const notTicked = (list: readonly Entry[]): number => list.filter((r) => ticked[r.seq] === undefined).length;
+  /* TODAY'S COUNT IS TODAY'S: what slipped past its day stands in the same list, after it, and is counted apart. */
+  const lateIn = (list: readonly Entry[]): number => list.filter((r) => ticked[r.seq] === undefined && dueOf(r) !== '' && dueOf(r) < today).length;
   const laterGroups = $derived(shape ? laterOf(laterRows, shape, names) : []);
   /* THE COUNTS OVER ROWS ARE THE ROWS' OWN: under a project chip they count that project, and Yours counts what needs you
      with your own tasks, as its column and its segment draw them. */
@@ -529,7 +531,12 @@
      the record does hold tasks that could not be read, the screen says so. */
   const holdsTasks = $derived(workOf(data.index.registers) !== null);
   const tasksless = $derived(read !== null && (read.tasks === false || !holdsTasks));
-  const line = $derived(counts && !tasksless ? `${counts.yours} yours · ${counts.agents} with agents · ${counts.waiting} waiting on others` : '');
+  /* A PART AT NOUGHT IS NOT SAID ("0 waiting on others"): only what holds something. */
+  const line = $derived(
+    counts && !tasksless
+      ? [`${counts.yours} yours`, counts.agents > 0 ? `${counts.agents} with agents` : '', counts.waiting > 0 ? `${counts.waiting} waiting on others` : ''].filter((p) => p !== '').join(' · ')
+      : '',
+  );
 
   /* ── keys ─────────────────────────────────────────────────────────────── */
 
@@ -808,8 +815,13 @@
 {/snippet}
 
 {#snippet todayTile()}
+  {@const late = lateIn(todayRows)}
+  {@const onDay = notTicked(todayRows) - late}
   <section class="tile" aria-label="Today">
-    <header class="wh">{@render tileHead('today', 'Today', notTicked(todayRows))}</header>
+    <header class="wh">
+      {#if late === 0 || onDay > 0}{@render tileHead('today', 'Today', onDay)}{:else}<Icon name="today" /><h2>Today</h2>{/if}
+      {#if late > 0}<span class="quiet rank">{onDay > 0 ? 'and ' : ''}{late} past {late === 1 ? 'its' : 'their'} day</span>{/if}
+    </header>
     {#if todayRows.length > 0}
       <div class="rows">{#each todayRows as t (t.seq)}{@render own(t)}{/each}</div>
     {:else}
