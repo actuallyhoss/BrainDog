@@ -7,7 +7,7 @@
     - ACCOUNTS, by book: what each holds, how long since it was confirmed, and where the account says otherwise than its
       lines. Two currencies are never added here. An account in no book is listed too, and with no books every account.
     - EACH BOOK BY MONTH: in and out as its own page draws them, one chart a currency.
-    - CASH NOW AND AHEAD: the record's figure, its walk behind, the lowest day ahead, and what it counts and converts at.
+    - CASH NOW AND AHEAD: the record's figure, its walk ahead, the lowest day ahead, and what it counts and converts at.
     - COMING UP: the next six weeks of what is due in and out, each a link to the row it comes from.
     - WHAT YOU OWN: the figure drawn over time, what is held beyond cash, and each plan paid in parts.
 
@@ -50,6 +50,7 @@
     monthsOf,
     overTimeOf,
     plansOf,
+    rateSaid,
     waitingSaid,
     type Account,
     type Amount,
@@ -96,7 +97,7 @@
     cash: 'Cash now and ahead',
     lowest: 'Lowest ahead',
     counts: (n: number | null, asOf: string | null) => [n !== null ? `${n} ${n === 1 ? 'source' : 'sources'}` : null, asOf ? `the oldest from ${asOf}` : null].filter(Boolean).join(', '),
-    rate: (from: string, rate: number, unit: string) => `${from} at ${rate.toFixed(2)} ${unit}`,
+    rate: (from: string, rate: number, unit: string) => `${from} at ${rateSaid(rate)} ${unit}`,
     coming: 'Coming up',
     noComing: 'Nothing due in the next six weeks.',
     own: 'What you own',
@@ -132,7 +133,8 @@
     if (seq === null) url.searchParams.set('book', 'all');
     else if (seq === books[0]?.seq) url.searchParams.delete('book');
     else url.searchParams.set('book', String(seq));
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, noScroll: true, keepFocus: true });
+    /* PUSHED, so Back undoes the switch (the header says so). */
+    void goto(`${url.pathname}${url.search}`, { noScroll: true, keepFocus: true });
   }
 
   /* ── what the record already worked out ──────────────────────────────── */
@@ -308,7 +310,7 @@
           <AgentTile icon="chart-line" title={words.cash}>
             <div class="rs">{cash.label}</div>
             <div class="big"><Money minor={cash.now.minor} currency={cash.now.currency} home={cash.now.currency} form="whole" /></div>
-            {#if cash.trend.length > 1}<Spark values={cash.trend} label={`${cash.label}, the last ${cash.trend.length} days`} />{/if}
+            {#if cash.trend.length > 1}<Spark values={cash.trend} label={`${cash.label}, the next ${cash.trend.length} days from today`} />{/if}
             {#if cash.low}
               <p class="cl"><span class="k">{words.lowest}</span> <span class:bad={cash.low.amount.minor < 0}><Money minor={cash.low.amount.minor} currency={cash.low.amount.currency} home={cash.low.amount.currency} form="whole" /></span> on {said(cash.low.day)}</p>
             {/if}

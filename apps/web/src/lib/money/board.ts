@@ -69,7 +69,7 @@ export type Beside = { label: string; amount: Amount; out: boolean };
 export type Cash = {
   label: string;
   now: Amount;
-  /** The figure day by day behind today, oldest first. */
+  /** The walk ahead day by day, today first (`ahead:` on the lead's cell): where the cash goes, not where it was. */
   trend: number[];
   /** The lowest day of the walk ahead, when the record walked one. */
   low: { day: string; amount: Amount } | null;
@@ -82,6 +82,16 @@ export type Cash = {
   note: string | null;
   beside: Beside[];
 };
+
+/**
+ * A rate as a person reads it: two places from 1 up, and three figures that count below it, so a yen at 0.0052 of a
+ * pound is not said as 0.01 and a rate of 0.79 still reads 0.79.
+ */
+export function rateSaid(rate: number): string {
+  if (!Number.isFinite(rate)) return String(rate);
+  if (Math.abs(rate) >= 1) return rate.toFixed(2);
+  return String(Number(rate.toPrecision(3)));
+}
 
 /** The page's lead figure that walks ahead: cash now. `null` when the page draws none. */
 export function cashOf(blocks: readonly BlockLike[]): Cash | null {

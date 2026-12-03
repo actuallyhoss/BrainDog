@@ -14,6 +14,7 @@ import {
   monthsOf,
   overTimeOf,
   plansOf,
+  rateSaid,
   waitingSaid,
   type BlockLike,
 } from './board.ts';
@@ -267,3 +268,9 @@ test('agents may file alone only where he let them, amounts ask unless everythin
   );
 });
 
+test('a rate is said in the figures that count, so a small one is never rounded to nothing', () => {
+  assert.equal(rateSaid(0.79), '0.79');
+  assert.equal(rateSaid(0.0052137), '0.00521');
+  assert.equal(rateSaid(1.2649), '1.26');
+  assert.equal(rateSaid(152.3), '152.30');
+});
