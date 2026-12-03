@@ -33,6 +33,8 @@ export type SentMessage = {
 };
 
 let list = $state<SentMessage[]>([]);
+/* THE HELD ONES BEING SENT NOW INSTEAD, so a second press waits for the first and the button says it is busy. */
+let going = $state.raw<ReadonlySet<string>>(new Set());
 /* THE INSTRUCTIONS AS LAST READ, by id, so a message's steps move as the record moves them. */
 let heard = $state.raw<ReadonlyMap<string, Thread>>(new Map());
 
@@ -45,6 +47,12 @@ export const sentMessages = {
   },
   drop(id: string): void {
     list = list.filter((m) => m.id !== id);
+  },
+  /** The held messages being sent now instead, by id (`now-instead.ts`). */
+  going: {
+    has: (id: string): boolean => going.has(id),
+    add: (id: string): void => void (going = new Set([...going, id])),
+    delete: (id: string): void => void (going = new Set([...going].filter((x) => x !== id))),
   },
   /** Hear a read of what he told agents: each sent message's instruction, where it is in it. */
   hear(rows: readonly Thread[]): void {

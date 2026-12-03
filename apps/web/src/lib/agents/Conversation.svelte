@@ -156,7 +156,8 @@
 
   async function nowInstead(m: SentMessage): Promise<void> {
     const out = await sendNowInstead(apiBase(), m);
-    if (!out.ok) fault = out.fix;
+    if (out === null) return;
+    fault = out.ok ? null : out.fix;
     void follow();
   }
 
@@ -365,7 +366,7 @@
           <div class="askh"><span>{words.you}</span><span class="no">{m.queued ? words.queued : words.sentHere}</span></div>
           <p class="q" dir="auto">{m.text}</p>
         </div>
-        <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, hm) : t.note} held={t.held} onnow={() => void nowInstead(m)} />
+        <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, hm) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
       </section>
     {/each}
     <div class="end"></div>

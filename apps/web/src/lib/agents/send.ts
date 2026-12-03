@@ -10,6 +10,7 @@ import { createClient } from '@braindog/client';
 import type { Fetch } from '../record/boot-live.ts';
 import { control, told } from '../record/instruct.ts';
 import type { Restart, Session } from './convo-shape.ts';
+import { nowInstead } from './now-instead.ts';
 import { sentMessages, type SentMessage } from './sent.svelte.ts';
 
 export type Sending = { ok: true; message: SentMessage } | { ok: false; fix: string };
@@ -67,11 +68,16 @@ export async function tellNew(base: string, project: { key: string; name: string
   return { ok: true, message };
 }
 
-/** A message held for the next stop, sent now instead: taken back, and sent again to be read between two steps. */
-export async function sendNowInstead(base: string, m: SentMessage, io?: Fetch): Promise<Sending> {
-  if (m.run === null) return { ok: false, fix: 'Only a message to an open session is held for its next stop.' };
-  const back = await control(base, io).takeBack(m.id);
-  if (!back.ok) return back;
-  sentMessages.drop(m.id);
-  return tellSession(base, { run: m.run, name: m.to, state: 'working', where: { host: m.host, cwd: null } }, m.text, false, m.from, io);
+/**
+ * A message held for the next stop, sent now instead (`now-instead.ts`): sent again first, to be read between two
+ * steps, and the held one taken back once that landed, so a failed send loses nothing. `null` while a press is out.
+ */
+export async function sendNowInstead(base: string, m: SentMessage, io?: Fetch): Promise<Sending | null> {
+  const run = m.run;
+  if (run === null) return { ok: false, fix: 'Only a message to an open session is held for its next stop.' };
+  return nowInstead(m.id, sentMessages.going, {
+    send: () => tellSession(base, { run, name: m.to, state: 'working', where: { host: m.host, cwd: null } }, m.text, false, m.from, io),
+    takeBack: () => control(base, io).takeBack(m.id),
+    drop: () => sentMessages.drop(m.id),
+  });
 }

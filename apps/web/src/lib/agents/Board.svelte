@@ -222,7 +222,8 @@
 
   async function nowInstead(m: SentMessage): Promise<void> {
     const out = await sendNowInstead(apiBase(), m);
-    if (!out.ok) fault = out.fix;
+    if (out === null) return;
+    fault = out.ok ? null : out.fix;
     void follow();
   }
 
@@ -388,7 +389,7 @@
                       <span><span class="you">{m.fresh ? words.toNew(m.to) : words.toName(m.to)}</span> <span dir="auto">“{m.text}”</span></span>
                       {#if m.run}<a class="cap" href={at(`/agents/${m.run}`)}>{words.open}</a>{/if}
                     </div>
-                    <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => clock(iso, now)) : t.note} held={t.held} onnow={() => void nowInstead(m)} />
+                    <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => clock(iso, now)) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
                   </div>
                 {/each}
               </div>

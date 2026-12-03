@@ -6,7 +6,7 @@
 <script lang="ts">
   import type { TrackStep } from './board.ts';
 
-  let { steps, note, held = false, onnow }: { steps: TrackStep[]; note: string; held?: boolean; onnow?: (() => void) | undefined } = $props();
+  let { steps, note, held = false, onnow, busy = false }: { steps: TrackStep[]; note: string; held?: boolean; onnow?: (() => void) | undefined; busy?: boolean } = $props();
 
   const words = { now: 'Send now instead', where: 'Where it is' } as const;
 </script>
@@ -19,7 +19,7 @@
   </ol>
   <div class="stn" aria-live="polite">
     <span>{note}</span>
-    {#if held && onnow}<button type="button" class="cap" onclick={onnow}>{words.now}</button>{/if}
+    {#if held && onnow}<button type="button" class="cap" disabled={busy} aria-busy={busy ? 'true' : undefined} onclick={onnow}>{words.now}</button>{/if}
   </div>
 </div>
 
@@ -117,6 +117,10 @@
 
   .cap:hover {
     background: var(--soft-fill-hover);
+  }
+
+  .cap:disabled {
+    color: var(--ink-3);
   }
 
   @keyframes ring {
