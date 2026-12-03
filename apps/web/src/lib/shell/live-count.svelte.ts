@@ -2,8 +2,8 @@
  * HOW MANY PROJECTS ARE LIVE, AS THE PROJECTS PAGE COUNTS THEM (`liveOf` in `home/projects-board.ts`): the sidebar's
  * Projects says this number, so it never says one number beside a page that says another (the owner, 3 Dec).
  *
- * TOLD BY THE PAGE WHEN ITS BOARD LANDS, and kept on this device for the record and the person (`COUNTS_KEY`, as the
- * sidebar keeps its other counts), so the next screen draws it at once. Live needs each project's week (its tasks, runs and
+ * TOLD BY THE PAGE WHEN ITS BOARD LANDS, and kept on this device for the record and the person, as the
+ * sidebar keeps its other counts (`COUNTS_KEY`), so the next screen draws it at once. Live needs each project's week (its tasks, runs and
  * moves), which only the page reads: until it has been read, the sidebar draws no number rather than another one.
  */
 
@@ -11,7 +11,7 @@ import { COUNTS_KEY, countsEntry, countsKept } from './side.ts';
 import { keptPerson } from './side-copy.ts';
 
 /** The kept count's key among the sidebar's counts. */
-const LIVE = 'projects-live';
+const LIVE = 'live-count';
 
 const heard = $state<Record<string, number>>({});
 

@@ -36,7 +36,7 @@
   import { keepOrder } from './project-order.ts';
   import { navPrefs } from '../nav-prefs.svelte.ts';
   import { knowPinProjects, tidyPinsOnce } from './pin-project.ts';
-  import { liveNow } from './projects-live.svelte.ts';
+  import { liveNow } from './live-count.svelte.ts';
   import { pinnedKeys, type PinProject } from './pin-match.ts';
   import { frame } from './frame.svelte.ts';
   import Brand from './Brand.svelte';
@@ -236,7 +236,7 @@
 
   /* WHAT A ROW CARRIES AT ITS END: Work what needs you in the red, Agents who is at work and the live dot, Pages what is
      new for you, Projects what is in play. Every other place carries nothing. */
-  /* PROJECTS SAYS HOW MANY ARE LIVE, THE PROJECTS PAGE'S OWN NUMBER (`projects-live`), and nothing before the page has
+  /* PROJECTS SAYS HOW MANY ARE LIVE, THE PROJECTS PAGE'S OWN NUMBER (`live-count.svelte.ts`), and nothing before the page has
      counted it: the projects in play said one number here and the page another. */
   const live = $derived(liveNow(base));
   type End = { needs?: number; count?: string; live?: boolean };

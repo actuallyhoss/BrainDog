@@ -699,7 +699,7 @@ function headlineOf(fs: Facts[], renewals: readonly BoardRenewal[], input: Board
 
 /**
  * HOW MANY PROJECTS ARE LIVE: the ones in play, less the quiet ones folded under them. What the page opens on and says
- * ("<n> live"), and the number the sidebar's Projects says (`shell/projects-live.svelte.ts`).
+ * ("<n> live"), and the number the sidebar's Projects says (`shell/live-count.svelte.ts`).
  */
 export const liveOf = (board: Pick<Board, 'groups'>): number => board.groups.reduce((n, g) => n + (g.id === 'quiet' ? 0 : g.rows.length), 0);
 

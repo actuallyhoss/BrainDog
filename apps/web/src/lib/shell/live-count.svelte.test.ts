@@ -22,7 +22,7 @@ registerHooks({
   },
 });
 
-const { heardLive, liveNow } = await import('./projects-live.svelte.ts');
+const { heardLive, liveNow } = await import('./live-count.svelte.ts');
 const { liveOf } = await import('../home/projects-board.ts');
 
 const rows = (n: number) => Array.from({ length: n }, () => ({}) as never);

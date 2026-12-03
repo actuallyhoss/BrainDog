@@ -41,7 +41,7 @@
   import Empty from '$lib/ui/Empty.svelte';
   import { slotStyle } from './project-cards.ts';
   import { liveOf, trailOf, type Board, type BoardRow, type Parked } from './projects-board.ts';
-  import { heardLive } from '$lib/shell/projects-live.svelte.ts';
+  import { heardLive } from '$lib/shell/live-count.svelte.ts';
   import { ageOf, healthOf, lineOf, rightOf } from './projects-rows.ts';
   import { readBoard } from './projects-board-read.ts';
   import { BOARD_QUIET_MS, coalesced } from './projects-reads.ts';
@@ -78,7 +78,7 @@
     land: (got) => {
       if (got !== null) board = got;
       failed = got === null && board === null;
-      /* AND THE SIDEBAR'S PROJECTS SAYS THE SAME NUMBER (`projects-live`). */
+      /* AND THE SIDEBAR'S PROJECTS SAYS THE SAME NUMBER (`shell/live-count.svelte.ts`). */
       if (got !== null) heardLive(apiBase(), liveOf(got));
     },
     fail: () => (failed = board === null),
