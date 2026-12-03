@@ -113,6 +113,9 @@ export function frameOf(doc: Document, now: number): Frame | null {
   if (root === null || main === null || doc.getElementById('kept-frame') !== null) return null;
   /* NOTHING OPEN OVER IT: a sheet or a menu in the picture would be drawn over the next open with nothing behind it. */
   if (doc.querySelector('dialog[open], [aria-modal="true"], [role="menu"]') !== null) return null;
+  /* NOTHING STILL READING (after-live, 3 Dec): a tile kept as its bars opened the next Today on bars with no motion,
+     drawn over by the tile as it landed. */
+  if (main.querySelector('[aria-busy="true"]') !== null) return null;
   const copy = root.cloneNode(true) as Element;
   for (const el of copy.querySelectorAll(LEFT_OUT)) el.remove();
   /* A QUESTION ANSWERED IS NOT KEPT, not as its card and not as the answered line standing in its place, and the counts
@@ -163,7 +166,7 @@ const frameKey = (): string => new URL(FRAME_PATH, `${location.origin}${BASE}/`)
  * Keep Today as drawn now, for the next open. Only on a page the worker controls (see above), and never while seeing
  * the record as somebody else, whose Today is not this phone's to keep, nor for a guest (`markGuest`).
  */
-export async function keepFrame(now: number = Date.now()): Promise<void> {
+export async function keepFrame(now: number = Date.now(), tries = 0): Promise<void> {
   if (typeof caches === 'undefined' || typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return;
   try {
     if (sessionStorage.getItem('braindog.see-as') !== null) return;
@@ -172,7 +175,12 @@ export async function keepFrame(now: number = Date.now()): Promise<void> {
   }
   if (await guestHere()) return;
   const frame = frameOf(document, now);
-  if (frame === null) return;
+  if (frame === null) {
+    /* STILL READING (`frameOf`): looked at again a little later, a few times, while the screen is still the one asked. */
+    const at = location.href;
+    if (tries < 5 && document.querySelector('main [aria-busy="true"]') !== null) setTimeout(() => void (location.href === at && keepFrame(Date.now(), tries + 1)), 1_500);
+    return;
+  }
   const box = await caches.open(COPY);
   await box.put(frameKey(), new Response(JSON.stringify(frame), { headers: { 'content-type': 'application/json', [KEPT]: String(now) } }));
 }
