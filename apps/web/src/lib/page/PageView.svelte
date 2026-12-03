@@ -440,6 +440,7 @@
   /* WHO MAY SHARE, as `ShareLazy` asks it: an owner or an Admin, and never while the record is seen as somebody. */
   const sharable = $derived(seeingAs() === null && canShare((route.data as { me?: Parameters<typeof canShare>[0] }).me));
   let sharingOpen = $state(false);
+
   /** How many times the page's Share asked for the account's sheet. */
   let accountAsk = $state(0);
   const sharing = $derived.by((): Subject | null => {
@@ -973,6 +974,9 @@
   /* A PHONE'S HEAD HOLDS TWO CONTROLS BESIDE THE NAME, Share and the "⋯" menu, so Show the data is the menu's first row
      there, as Edit details is on a project: a button of its own pushed the row past a 390px screen. */
   const roomy = new MediaQuery('(width >= 640px)', true);
+  /* SHARE FOLDS INTO THE "⋯" ON A PROJECT'S PHONE HEAD (review of 3 Dec): Share, the menu and the bell crowded its bar. */
+  const shareFolded = $derived(projectPage && !roomy.current);
+  let shareMenu = $state<{ share: () => void } | null>(null);
 
   /* THE BUTTONS GO TO THE LEAD TILE where the head would hold nothing else (`page-buttons.svelte.ts`): a project's page
      from 900px, while the page is read and not arranged. Projects opens on its projects now and keeps them in the head (4 Nov). */
@@ -1283,7 +1287,7 @@
         {@const account = accountPage && sharable ? about : null}
         <!-- ONLY TO SOMEBODY WHO MAY SHARE (collab pass, 2 Nov): a contractor shared one project was offered Share, and every
              choice in it refused her at the press. -->
-        {#if only && sharable}<only.ShareMenu {slug} project={projectPage} people={account ? () => (accountAsk += 1) : sharing && sharable ? () => (sharingOpen = true) : undefined} peopleLabel={account ? copy.accountShareOpen : copy.shareWithPeopleOpen} />{/if}
+        {#if only && sharable}<only.ShareMenu bind:this={shareMenu} folded={shareFolded} {slug} project={projectPage} people={account ? () => (accountAsk += 1) : sharing && sharable ? () => (sharingOpen = true) : undefined} peopleLabel={account ? copy.accountShareOpen : copy.shareWithPeopleOpen} />{/if}
         {#if sharing && sharable && !account && only}<only.ShareLazy bind:open={sharingOpen} subject={sharing} />{/if}
         {#if account}{#await import('$lib/money/AccountShare.svelte') then { default: AccountShare }}<AccountShare part="sheet" ask={accountAsk} seq={account.seq} name={account.title} />{/await}{/if}
         <ChangePage
@@ -1303,6 +1307,12 @@
               : dataHref && !showSource && !roomy.current
                 ? [{ label: words.showData, icon: 'rows' as const, href: dataHref }]
                 : []),
+            ...(shareFolded && only && sharable
+              ? [
+                  ...(sharing ? [{ label: copy.shareWithPeopleOpen, icon: 'user-plus' as const, onclick: () => (sharingOpen = true) }] : []),
+                  { label: words.shareLink, icon: 'link' as const, onclick: () => shareMenu?.share() },
+                ]
+              : []),
             ...(projectPage
               ? [{ label: navPrefs.isPinned(pinHref(slug)) ? pinWords.unpin : pinWords.pin, icon: 'pin' as const, onclick: () => void togglePin(pinHref(slug), live.page.page.title) }]
               : []),

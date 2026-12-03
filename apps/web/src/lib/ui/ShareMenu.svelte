@@ -17,6 +17,9 @@
   the button becomes a menu of three, With people, A read-only link and As a template, so the page head stays Share and
   "⋯" and never grows a third control. `people` is the page's way to the Share sheet; absent, it is the button.
 
+  FOLDED (`folded`), IT DRAWS NO BUTTON OF ITS OWN: a project's head on a phone puts Share in its "⋯" menu, which opens
+  the sheet with `share()` (review of 3 Dec: Share, "⋯" and the bell crowded the bar).
+
   "SHARE AS A TEMPLATE" LIVES IN THE SAME SHEET, so the page head keeps its one line. It reads the page as the
   record stores it, makes a pack of that page alone (`lib/market/template.ts`), and says what the pack adds, what it
   reads, what it calls out to and the page as drawn now, before Download or Publish. Publishing sends the file to the
@@ -49,7 +52,13 @@
     people,
     peopleLabel,
     project = false,
-  }: { slug: string; people?: (() => void) | undefined; peopleLabel?: string | undefined; project?: boolean } = $props();
+    folded = false,
+  }: { slug: string; people?: (() => void) | undefined; peopleLabel?: string | undefined; project?: boolean; folded?: boolean } = $props();
+
+  /** Opens the sheet from the menu Share is folded into. */
+  export function share(): void {
+    show();
+  }
 
   let open = $state(false);
   let days = $state<number>(SHARE_DAYS_DEFAULT);
@@ -209,7 +218,9 @@
   }
 </script>
 
-{#if people}
+{#if folded}
+  <!-- Its button is a row of the page's "⋯" menu. -->
+{:else if people}
   <Menu label={words.shareOpen} align="end">
     {#snippet trigger()}<span class="share-trigger"><Icon name="link" size="s" /><span class="share-word">{words.shareOpen}</span></span>{/snippet}
     <button type="button" role="menuitem" data-share-people onclick={() => people?.()}><Icon name="user-plus" size="s" />{peopleLabel ?? words.shareOpen}</button>

@@ -29,6 +29,8 @@ export const words = {
   /* A PAGE ABOUT ONE ROW SPEAKS FIRST (things, not rows), and the row's own fields are one press under it. */
   addProject: 'Add a project',
   showData: 'Show the data',
+  /* SHARE'S LINK, A ROW OF A PROJECT'S "⋯" ON A PHONE, where Share is folded in (`ShareMenu` `folded`). */
+  shareLink: 'Share a read-only link',
   /** A block with no heading and a kind with no name, said to a screen reader only: the region's name. */
   unnamed: 'Part of this page',
   /** A long block folded in place: what is under the fold, one press away. */
