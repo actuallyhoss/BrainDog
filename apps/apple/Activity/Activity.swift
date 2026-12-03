@@ -6,8 +6,8 @@ import WidgetKit
 /// The iPhone's Live Activity for a message he sent a session (3 Dec, `SessionActivity` in BrainDogKit): Sent, Delivered,
 /// Read and Answered with their times, on the Lock Screen and in the Dynamic Island. An extension of its own, so the
 /// widgets' bundle is left as it is. Drawn plain, as the Agents screens draw the same steps (`TrackLine.svelte`): a dot
-/// filled green once a step happened, the next one ringed, the session's name from what the app kept, the times in
-/// Geist Mono. A tap opens the session's conversation.
+/// filled green once a step happened, the next one ringed, the session's name from what the app kept, the times in the
+/// app's own face as secondary text, with digits of one width so they line up. A tap opens the session's conversation.
 @main
 struct BrainDogActivity: WidgetBundle {
     init() {
@@ -23,7 +23,7 @@ struct MessageActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SessionActivity.self) { context in
             LockScreen(attributes: context.attributes, steps: context.state)
-                .activityBackgroundTint(Palette.tile)
+                .activityBackgroundTint(Color.clear)
                 .activitySystemActionForegroundColor(Palette.ink)
                 .widgetURL(context.attributes.opens)
         } dynamicIsland: { context in
@@ -60,6 +60,10 @@ struct MessageActivity: Widget {
 // MARK: - the parts
 
 /// What the Lock Screen shows: the session's name and the time of the latest step, then the four steps.
+///
+/// ITS OWN BACKGROUND, NOT THE SYSTEM'S TINT: the Lock Screen resolves a tint in the phone's appearance but can draw the
+/// content in the other one, which put near-white words on a white card in light mode (seen on the simulator, 3 Dec).
+/// Drawn here, the card and its words always come from the same palette.
 private struct LockScreen: View {
     let attributes: SessionActivity
     let steps: SessionActivity.Steps
@@ -74,6 +78,8 @@ private struct LockScreen: View {
             Track(steps: steps, onDark: false)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.tile)
     }
 }
 
@@ -95,13 +101,12 @@ private struct Latest: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(steps.state.said)
-                .font(Typeface.caption)
             if let at = steps.at(steps.state) {
                 Text(at, format: .dateTime.hour().minute())
-                    .font(Typeface.code)
-                    .monospacedDigit()
             }
         }
+        .font(Typeface.meta)
+        .monospacedDigit()
         .foregroundStyle(Palette.ink3)
     }
 }
@@ -132,7 +137,7 @@ private struct Track: View {
                             Text(" ")
                         }
                     }
-                    .font(Typeface.code)
+                    .font(Typeface.meta)
                     .monospacedDigit()
                     .foregroundStyle(Palette.ink3)
                     .padding(.leading, 13)
