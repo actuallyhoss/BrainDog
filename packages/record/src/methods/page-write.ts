@@ -26,7 +26,7 @@
 
 import type { Refusal, Result } from '@braindog/ports';
 import { ok } from '@braindog/ports';
-import { CUSTOM_MOST, DOC_KINDS, KIND_KEYS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, slugify, type Declaration, type RecapResolved } from '@braindog/kernel';
+import { CUSTOM_MOST, DOC_KINDS, KIND_KEYS, PICTURE_MIMES, RECAP_KINDS, digest, docFault, jcs, recapFaults, slugify, type Declaration, type Json, type Kernel, type RecapResolved } from '@braindog/kernel';
 /* A PLAN'S OWN KINDS (`kernel/src/kinds/plan.ts`): checked as a recap's are, and its decisions held to the live version. */
 import { PLAN_KINDS, planAgainst, planFaults } from '@braindog/kernel';
 
@@ -40,6 +40,25 @@ export const PAGES_DIRECT_PREF = 'agents.write_pages' satisfies PrefKey;
 
 /** The record writing a page itself (`recaps.ts`): published as it is, signed BrainDog, and only ever over its own. */
 export const RECORD_WRITER = 'braindog:recaps';
+
+/** Where the page tool keeps the questions it asked, by id, each with the page's address and the sum of the bytes asked. */
+export const PAGES_ASKED = 'braindog:pages';
+
+/**
+ * Whether an answered question is one the page tool asked, and asks to install the very page it wrote: then the install
+ * is the tool's own (`DeclaredBy.stamped`), and the page keeps the `doc.by` and `doc.made` it wrote. Any other question,
+ * a run's own `propose` naming itself included, installs no page that says who wrote it.
+ */
+export async function askedHere(kernel: Pick<Kernel, 'prefsOf'>, suggestion: string | undefined, body: unknown): Promise<boolean> {
+  if (suggestion === undefined) return false;
+  const kept = kernel.prefsOf(PAGES_ASKED)[suggestion] as { sum?: unknown } | undefined;
+  if (kept === undefined || typeof kept.sum !== 'string') return false;
+  try {
+    return (await digest(jcs(body as Json))) === kept.sum;
+  } catch {
+    return false;
+  }
+}
 
 /** The most blocks one page holds. */
 export const PAGE_BLOCKS_MOST = 24;
@@ -449,9 +468,12 @@ export function methods(deps: RecordDeps) {
         );
         if (!asked.ok) return asked as Result<never>;
         const id = String((asked.value as { id: unknown }).id);
+        /* KEPT AS THIS TOOL'S OWN QUESTION, with the bytes it asked, so his yes installs the page it wrote (`askedHere`). */
+        kernel.setPref(PAGES_ASKED, id, { page: slug, sum: await digest(jcs(decl.body as unknown as Json)) });
         return tail(ok({ page: slug, version: liveAt(slug)?.version ?? 0, url, blocks: blocks.length, waits: 0, proposed: id }));
       }
-      const installed = await kernel.install([decl], undefined, { actor });
+      /* STAMPED: THE ONE INSTALL A PAGE'S `by` AND `made` ARRIVE BY, which this tool wrote itself just above (`signedPage`). */
+      const installed = await kernel.install([decl], undefined, { actor, stamped: true });
       if (!installed.ok) return installed as Result<never>;
       const version = installed.value.find((d) => d.id === decl.id)?.version ?? liveAt(slug)?.version ?? 1;
       return tail(ok({ page: slug, version, url, blocks: blocks.length, waits: waitsOn(ctx, slug) }));

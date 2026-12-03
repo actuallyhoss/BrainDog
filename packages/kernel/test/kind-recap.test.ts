@@ -75,7 +75,7 @@ test('a recap written right installs, and its tasks and questions are answered a
   assert.ok(asked.ok);
   const sg = (asked as { value: { id: string } }).value.id;
   const blocks = RIGHT.map((b) => (b.kind === 'asks' ? { ...b, parts: [sg] } : b));
-  assert.equal(refusalOf(await k.install([pageOf(blocks, { kind: 'recap', period: { from: '2026-11-30', to: '2026-12-02' }, by: 'S12', written: '2026-12-02T16:06:00Z' })])), null);
+  assert.equal(refusalOf(await k.install([pageOf(blocks, { kind: 'recap', period: { from: '2026-11-30', to: '2026-12-02' }, by: 'S12', written: '2026-12-02T16:06:00Z' })], undefined, { actor: 'S12', stamped: true })), null);
 
   const ask = k.block(blocks[3] as unknown as PageBlock);
   assert.deepEqual(ask.refusals, []);
@@ -123,6 +123,32 @@ test('every fault of a block is said, not only the first', () => {
     faults.map((f) => f.at),
     ['parts[0].value', 'parts[1].value', 'parts[1].tone'],
   );
+});
+
+test('WHO WROTE A PAGE IS BRAINDOG\'S TO SAY: doc.by and doc.made install from the page tool, its own question, or a version held', async () => {
+  const sql = openSqlite();
+  const k = await openRecord(sql, fixedClock(NOW));
+  const lede = [{ kind: 'lede', body: 'Hello.' }];
+  const forged = pageOf(lede, { kind: 'recap', made: { name: 'BrainDog', record: true } });
+  const signed = pageOf(lede, { kind: 'recap', by: 'S12' });
+  /* AN INSTALL, A STAGED ONE AND A FILE, nobody saying BrainDog wrote them. */
+  for (const page of [forged, signed]) {
+    assert.equal(refusalOf(await k.install([page]))?.at, 'doc');
+    assert.equal(refusalOf(await k.install([page], undefined, { actor: 'p_1' }))?.at, 'doc');
+    assert.equal(refusalOf(await k.stageInstall([page]))?.at, 'doc');
+  }
+  /* A QUESTION ANSWERED, EVEN ONE THE RUN IT NAMES ASKED: a proposal says what it likes of who wrote it. */
+  const asked = k.propose({ question: 'Publish the page?', body_kind: 'options', body: { options: [{ id: 'go', label: 'Go', because: 'Ready' }, { id: 'no', label: 'No', because: 'Not yet' }] } }, 'p_1');
+  assert.ok(asked.ok);
+  const sg = (asked as { value: { id: string } }).value.id;
+  sql.exec('UPDATE suggestion SET opened_by = ? WHERE id = ?', 'S12', sg);
+  for (const page of [forged, signed]) assert.equal(refusalOf(await k.install([page], undefined, { actor: 'p_1', suggestion: sg }))?.at, 'doc');
+  /* THE PAGE TOOL'S OWN, ITS QUESTION ANSWERED, AND A VERSION PUT BACK. */
+  assert.equal(refusalOf(await k.install([signed], undefined, { actor: 'p_1', suggestion: sg, stamped: true })), null);
+  assert.equal(refusalOf(await k.install([forged], undefined, { actor: 'system', stamped: true })), null);
+  assert.equal(refusalOf(await k.install([pageOf([{ kind: 'lede', body: 'Hello again.' }], { kind: 'recap' })], undefined, { actor: 'p_1' })), null);
+  assert.equal(refusalOf(await k.install([forged], undefined, { actor: 'p_1' })), null, 'the same bytes the page had');
+  sql.close();
 });
 
 test('a sentence of more than sixty words, and a lede of four sentences, are refused', () => {

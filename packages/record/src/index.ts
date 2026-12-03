@@ -254,6 +254,7 @@ import type { Directory } from './directory.ts';
 import { methods, type RecordDeps as MethodDeps } from './methods/index.ts';
 import { narrowBeyond } from './methods/own-tokens.ts';
 import { markedOf } from './methods/marked.ts';
+import { askedHere } from './methods/page-write.ts';
 import { namesOf as shareNamesOf, sharedSaid } from './methods/sharing.ts';
 import { actsFor } from './acts-for.ts';
 import { maskMoneyText, sharesFor as heldSharesOf } from '@braindog/kernel';
@@ -10900,7 +10901,9 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       /* AGAINST THE VERSION THE GATE NAMES, as `setDeclaration` has always installed. Without it the second of two
          changes drawn from one reading replaced the first whole, and `domain` went with a value still under it
          (`test/schema-add.test.ts`). A conflict reopens the question below, like any install that will not land. */
-      put = await kernel.install([decl as never], decided.expects ?? decided.expect, { actor, suggestion: decided.suggestion });
+      /* A QUESTION THE PAGE TOOL ASKED, ANSWERED WITH THE BYTES IT ASKED, IS ITS OWN INSTALL (`askedHere`). */
+      const stamped = decl.kind === 'page' && (await askedHere(kernel, decided.suggestion, decl.body));
+      put = await kernel.install([decl as never], decided.expects ?? decided.expect, { actor, suggestion: decided.suggestion, ...(stamped ? { stamped: true as const } : {}) });
     } catch (thrown) {
       if (!(thrown instanceof TypeError)) {
         kernel.reopen(decided.suggestion);
@@ -18405,7 +18408,9 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
          has passed and before anything is cleared, so a file that is refused leaves no copy behind. */
       const before = args.replace === true && snapshots ? () => snapshots.take('before-restore') : undefined;
       /* AND WHO PUT IT BACK, so the hand mark names them and not 'an operator'. */
-      return tail(await kernel.import(args.lines, { replace: args.replace === true, by: ctx.principal.id, ...(before === undefined ? {} : { before }) }));
+      /* AND NO PAGE IN IT SAYS BRAINDOG OR A RUN WROTE IT unless this record held it already: only the owner's own file is
+         his record put back, and anybody else's could sign a page (`signedPage`). */
+      return tail(await kernel.import(args.lines, { replace: args.replace === true, by: ctx.principal.id, ...(before === undefined ? {} : { before }), ...(ctx.principal.kind === 'person' ? {} : { held: true as const }) }));
     },
 
     /* ── ADMIN: BACKUPS, ERASURE AND DELETION ──────────── */

@@ -498,6 +498,18 @@ export function docFault(doc: unknown): Refusal | null {
 }
 
 /**
+ * Whether a page's declaration says who wrote it: `doc.by`, the run, or `doc.made`, what the page tool knew of it.
+ *
+ * BRAINDOG WRITES BOTH ITSELF, as the page is written (`page-write.ts`), and nobody else may: a page that says a run or
+ * the record wrote it is believed, and the record writes over a page it wrote. So the kernel installs such a page only
+ * from the page tool, from a question that tool asked, or as a version the page already had (`DeclaredBy.stamped`).
+ */
+export function signedPage(body: unknown): boolean {
+  if (!isObject(body) || !isObject(body.doc)) return false;
+  return body.doc.by !== undefined || body.doc.made !== undefined;
+}
+
+/**
  * Whether a page's declaration says the record wrote it itself (`doc.made.record`, `recaps.ts`).
  *
  * SUCH A PAGE IS THE OWNER'S ALONE. The record composes it from everything it holds, task titles on every work list, the

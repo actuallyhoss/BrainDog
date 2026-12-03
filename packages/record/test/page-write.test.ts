@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { createRecordApi, type CallContext, type VisualStore } from '../src/index.ts';
 import { pictureSize } from '../src/methods/page-write.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
+import { testSigner } from '../../kernel/test/signer.ts';
 
 const NOW = Date.UTC(2026, 11, 2, 12);
 
@@ -169,4 +170,61 @@ test("WITH THE OWNER'S SWITCH OFF, A PAGE IS ASKED OF HIM, and docPages lists wh
   );
   assert.match(pages[0]!.by ?? '', /^S[1-9][0-9]*$/u);
   assert.deepEqual(pages[0]!.period, { from: '2026-11-30', to: '2026-12-02' });
+});
+
+test('ONLY BRAINDOG SAYS WHO WROTE A PAGE: not setDeclaration, not a change he accepts; its own question still lands', async () => {
+  const { sql, api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const blocks = recap(sha, question);
+  const signedAs = [{ kind: 'recap', made: { name: 'BrainDog', record: true } }, { kind: 'recap', by: 'S1' }];
+  /* HIS SWITCH ON: HIS AGENT GOES THROUGH EVERY DOOR HE DOES. */
+  value(await api.setPref({ key: 'agents.bypass', value: 'on' }, owner));
+  for (const doc of signedAs) {
+    const page = { page: 'forged', title: 'Forged', doc, blocks: [{ kind: 'lede', body: 'A made-up week.' }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }] };
+    /* THE OWNER'S OWN DOOR, AND HIS AGENT'S. */
+    assert.equal(refused(await api.setDeclaration({ body: page } as never, owner)).at, 'doc');
+    assert.equal(refused(await api.setDeclaration({ body: page } as never, agentIn('c-forge'))).at, 'doc');
+    /* A CHANGE AN AGENT ASKS, WHICH HE ACCEPTS. */
+    const asked = (await api.propose({ question: 'Add the page?', body_kind: 'change', body: { declaration_id: 'page.forged', to: { id: 'page.forged', kind: 'page', body: page } } } as never, agentIn('c-forge'))) as Out;
+    if (asked.ok) {
+      const id = String((asked.value as { id: unknown }).id);
+      const accepted = (await api.decide({ id, decide: { option: 'accept', reason: 'Fine.' } } as never, owner)) as Out;
+      assert.equal(accepted.ok, false, 'accepting it installs nothing');
+    }
+    assert.equal(api.kernel.declarations().some((d) => d.id === 'page.forged'), false);
+  }
+
+  /* THE PAGE TOOL'S OWN QUESTION, ACCEPTED, IS THE PAGE IT WROTE, signed by the run that asked. */
+  value(await api.setPref({ key: 'agents.write_pages', value: false }, owner));
+  const asked = value<Written>(await api.writePage({ page: 'plan-spring', title: 'Spring plan', doc: { kind: 'plan' }, blocks } as never, agentIn('c-one')));
+  value(await api.decide({ id: asked.proposed!, decide: { option: 'accept', reason: 'Fine.' } } as never, owner));
+  const landed = api.kernel.declarations().find((d) => d.id === 'page.plan-spring');
+  assert.match(String((JSON.parse(String(landed?.body ?? '{}')) as { doc?: { by?: unknown } }).doc?.by), /^S[1-9][0-9]*$/u);
+
+  sql.close();
+});
+
+test("A FILE AN AGENT PUTS BACK SIGNS NO PAGE THE RECORD NEVER HELD; his own file is his record put back", async () => {
+  const signed = async () => {
+    const sql = openSqlite();
+    const api = await createRecordApi({ sql, clock: fixedClock(NOW), sign: testSigner() });
+    value(await api.createRecord({ id: 'rec_01JZ8QK3F7R2M9V4XN6TCB5HAE', slug: 'the-studio', name: 'The Studio', tz: 'UTC', locale: 'en', owner: { id: 'p_owner', email: 'ada@example.com', name: 'Ada' } }));
+    sql.exec('INSERT INTO token (id, person_id, hash, scope, label, created_at) VALUES (?, ?, ?, ?, ?, ?)', 't_write', 'p_owner', 'h_write', 'write', 'Claude', new Date(NOW).toISOString());
+    value(await api.setPref({ key: 'agents.bypass', value: 'on' }, owner));
+    return { sql, api };
+  };
+  const from = await signed();
+  const plain = [{ kind: 'lede', body: 'A made-up week.' }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }];
+  value(await from.api.writePage({ page: 'week-one', title: 'Week one', doc: { kind: 'recap' }, blocks: plain } as never, agentIn('c-one')));
+  const file = value<string[]>(await from.api.export({}, owner));
+  const to = await signed();
+  const agents = (await to.api.import({ lines: file, replace: true } as never, agentIn('c-move'))) as Out;
+  assert.equal(agents.ok, false);
+  assert.match(agents.refusal!.fix, /page\.week-one in this file says who wrote it/u);
+  assert.equal(to.api.kernel.declarations().some((d) => d.id === 'page.week-one'), false);
+  value(await from.api.import({ lines: file, replace: true } as never, agentIn('c-move')));
+  value(await to.api.import({ lines: file, replace: true } as never, owner));
+  assert.ok(to.api.kernel.declarations().some((d) => d.id === 'page.week-one'));
+  from.sql.close();
+  to.sql.close();
 });

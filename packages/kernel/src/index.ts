@@ -199,6 +199,7 @@ import { HeldDeclarations } from './held-declarations.ts';
 import { HeldSigns, heldOn, noticeSign, signTraceOf, tablesWritten, wroteNothing, type SignHeldOn, type SignTrace } from './held-signs.ts';
 import { localDays, readableZone } from './measures.ts';
 import { evaluateMetric, predicateOf, readDeclaredSigns, scorePrediction, snapshot, unaggregatableIn, type EvalContext, type MetricDecl, type ReadMemo, type Reading } from './metrics.ts';
+import { signedPage } from './kinds/recap.ts';
 import { ROWS_SAID_MOVES, ROWS_SAID_NAMES, claimRank, fill, readBlock, readPage, registersOf, registersOfBlock, resolvePages, runByOf, staleAt, type ActivityEvent, type BlockResult, type ListsBeside, type PageBlock, type PageDecl, type PageDeps, type PageSees, type LastChange, type PageResult, type QueueCandidate, type QueueOption, type QueueQuestion, type QuestionFacts, type RunBy } from './pages.ts';
 import { doesOf } from './does.ts';
 import { additionsOf } from './page-adds.ts';
@@ -626,7 +627,7 @@ export { CAPABILITIES, capability, notInThisBuild, serves, type Capability, type
 export { isUlid, ulids, ulidTime } from './ids.ts';
 export { digest, indexesFor, indexName, registerOfIndex, validate as validateDeclaration, BLOCK_KINDS, KINDS, REMOVED_WINDOW_DAYS } from './declare.ts';
 /* FOR THE RECORD'S PAGE TOOL (`methods/page-write.ts`), which says every fault of a recap at once. */
-export { CUSTOM_MOST, DOC_KINDS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, writtenByRecord, type Resolved as RecapResolved } from './kinds/recap.ts';
+export { CUSTOM_MOST, DOC_KINDS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, signedPage, writtenByRecord, type Resolved as RecapResolved } from './kinds/recap.ts';
 /* FOR THE PAGE TOOL AND THE PLAN'S FRAME: a plan's own kinds, a decision kept under its number, and what changed between versions. */
 export {
   CARRIED_HOW,
@@ -944,7 +945,16 @@ export { CONFIG_TYPES, configReads, configValue, fillConfig, readConfig } from '
  * OPTIONAL ON `install` BECAUSE THE SEED AND A BARE KERNEL CALL IT TOO, and an install nobody is named for writes no
  * `declare` line: it is setup, not a change somebody made (see `declared`).
  */
-export type DeclaredBy = { actor: string; suggestion?: string };
+export type DeclaredBy = {
+  actor: string;
+  suggestion?: string;
+  /**
+   * The page tool's own install (`page-write.ts`), which writes a page's `doc.by` and `doc.made` itself from the run or the
+   * record that sends it, and the one install those may arrive by (`signedPage`): written, or its question answered with
+   * the bytes it asked. No caller hands it in: the record's doors build this object, and only that tool's paths set it.
+   */
+  stamped?: true;
+};
 
 /** One part of an add-on a plan held back, and the lists or roles it waits for the record to hold (`when: { holds }`). */
 export type PackWaiting = { at: string; holds: string[] };
@@ -3862,6 +3872,70 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
    * A reader changed in the same batch compiled with the batch, so what it is asked here is its words alone, as sent. One
    * sent again unchanged is the record's, and is asked everything.
    */
+  /** Whether a declaration held these very bytes at some version: the same body, as `jcs` writes it. */
+  function hadBefore(id: string, body: unknown): boolean {
+    let said: string;
+    try {
+      said = jcs(body as Json);
+    } catch {
+      return false;
+    }
+    return sql.all<{ body: string }>('SELECT body FROM declaration WHERE id = ?', id).some((r) => {
+      try {
+        return jcs(JSON.parse(r.body) as Json) === said;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /**
+   * The first page in a `.brain` file that says who wrote it and is not a version this record already holds, as a
+   * sentence, or `null` (`signedNot`, for a file). Asked of an import nobody vouches for, an agent's (`import`'s `held`).
+   */
+  function fileSignedNot(lines: readonly string[]): string | null {
+    const kinds = fileColumn(lines, 'declaration', 'kind') ?? [];
+    const bodies = fileColumn(lines, 'declaration', 'body') ?? [];
+    const ids = fileColumn(lines, 'declaration', 'id') ?? [];
+    for (let i = 0; i < bodies.length; i++) {
+      if (kinds[i] !== 'page') continue;
+      let body: unknown;
+      try {
+        body = typeof bodies[i] === 'string' ? JSON.parse(bodies[i] as string) : bodies[i];
+      } catch {
+        continue;
+      }
+      if (signedPage(body) && !hadBefore(String(ids[i]), body))
+        return `${String(ids[i])} in this file says who wrote it, which BrainDog writes itself, and this BrainDog never held it.`;
+    }
+    return null;
+  }
+
+  /**
+   * The first page in a batch that says who wrote it (`signedPage`: `doc.by`, `doc.made`) without BrainDog having said it,
+   * as a refusal, or `null`.
+   *
+   * A PAGE THAT SAYS THE RECORD OR A RUN WROTE IT IS BELIEVED: it reads as BrainDog's, and the record writes over a page it
+   * wrote itself. The page tool writes both from the run or the record that sends the page, and refuses them from the
+   * caller; a page set any other way (`setDeclaration`, a proposal's pages, an add-on, an agent with his switch on) carried
+   * them as given. So they arrive two ways only, here, where every install comes through:
+   *   - the page tool's own install (`by.stamped`), its question answered included, which the record knows as its own;
+   *   - a version the page already had, the same bytes (Undo, a version put back).
+   * A question a run asks itself, naming itself, is a proposal like any other: what it says of who wrote it is its own.
+   */
+  function signedNot(batch: readonly Declaration[], by?: DeclaredBy): Refusal | null {
+    for (const d of batch) {
+      if (d.kind !== 'page' || !signedPage(d.body) || by?.stamped === true) continue;
+      if (hadBefore(d.id, d.body)) continue;
+      return {
+        code: 'DECLARATION_INVALID',
+        fix: `${d.id}: doc.by and doc.made say who wrote the page, and BrainDog writes them itself as the page is written. Leave them out, or write the page with the page tool.`,
+        at: 'doc',
+      };
+    }
+    return null;
+  }
+
   function stranded(batch: readonly Declaration[]): Refusal | null {
     /* A READER RESENT WITH THE SAME BYTES IS NOT THE BATCH'S. A pack update sends every declaration it holds, so its own
        figure arrived beside the widening unchanged, was passed over as "checked with the batch", and `lane is earning
@@ -13376,7 +13450,7 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
      * next export of the record must be the file it came from, manifest for manifest, because that round trip is the
      * only proof the import is complete, so the event is never one row more in a file.
      */
-    async import(lines: Iterable<string>, opts: { replace?: boolean; before?: () => Promise<unknown>; by?: string } = {}) {
+    async import(lines: Iterable<string>, opts: { replace?: boolean; before?: () => Promise<unknown>; by?: string; held?: true } = {}) {
       /* The one destructive path that was not gated. `migrate.ts` says in bold that the refusal is
          sticky and every `Result`-returning method short-circuits on it; this one wrote seven rows
          into a record whose schema the code cannot read. */
@@ -13393,6 +13467,10 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       if (!sound.ok) return sound;
       const unsound = declarationFault(all);
       if (unsound !== null) return no<ImportReport>('DECLARATION_INVALID', `${unsound} Nothing was imported.`, { at: 'declaration' });
+      /* `held`: A FILE NOBODY VOUCHES FOR SAYS NO PAGE WAS WRITTEN BY BRAINDOG OR A RUN THAT THIS RECORD DOES NOT ALREADY
+         HOLD (`fileSignedNot`). The owner's own file is his record put back; an agent's is a page it could have signed. */
+      const signed = opts.held === true ? fileSignedNot(all) : null;
+      if (signed !== null) return no<ImportReport>('DECLARATION_INVALID', `${signed} Nothing was imported.`, { at: 'declaration' });
 
       if (opts.replace !== true) {
         const out = importBrainl(sql, transaction, all, { shape: allowShape });
@@ -13614,7 +13692,7 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       if (refused) return refused;
       /* THE ROWS LAST, after every check about the declarations alone, so a declaration that is wrong in itself is told that
          first rather than how many rows it would also break. */
-      const cannot = unreadable(batch) ?? lintBatch(sql, batch, undefined, lintTableNow()) ?? unserved(batch) ?? keysKept(batch) ?? contradicted(batch) ?? stranded(batch);
+      const cannot = unreadable(batch) ?? lintBatch(sql, batch, undefined, lintTableNow()) ?? unserved(batch) ?? keysKept(batch) ?? contradicted(batch) ?? stranded(batch) ?? signedNot(batch, by);
       if (cannot) return { ok: false as const, refusal: cannot };
       /* THE HISTORY LINE IS WRITTEN IN THE TRANSACTION THAT WRITES THE VERSION, so a change that lands always has one and a
          refused or rolled-back one never does. The wrapper sees only this call's result, which is `Result<Installed[]>`. */
@@ -13687,7 +13765,9 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
          AND ITS LIST HALF (`tagsNarrowed`), which counts rules and not rows, so it is not `plan`'s to ask. Asked by rule
          alone, a pack that narrowed Jobs' `tags` to `list<enum>` of `[chase]`, or to `int`, under an installed `rule.late`
          staged, applied and left the next Rent untagged. */
-      const cannot = stagingFault(batch);
+      /* AND NO PAGE THAT SAYS WHO WROTE IT (`signedNot`): an add-on, a retype and a staged proposal are none of them the
+         page tool. */
+      const cannot = stagingFault(batch) ?? signedNot(batch);
       if (cannot) return { ok: false as const, refusal: cannot };
       const staged = await stageDeclarations(batch);
       if (!staged.ok) return staged;
