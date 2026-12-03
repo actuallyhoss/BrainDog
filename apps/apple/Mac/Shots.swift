@@ -58,6 +58,26 @@ enum Shots {
         write(NSBitmapImageRep(cgImage: cg), name: name)
     }
 
+    /// A menu of the menu bar (Go, View) as its items stand now, each its name and keys, in the system's own type: AppKit
+    /// draws no menu that is not open, and opening one would take the Mac from the person at it.
+    static func menu(titled title: String, name: String) {
+        guard let menu = NSApp.mainMenu?.items.first(where: { $0.title == title })?.submenu else { return }
+        /* AS IF IT OPENED: SwiftUI fills a menu's items when it is about to show. */
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
+        let rows = menu.items.filter { !$0.isHidden }.map { item in
+            item.isSeparatorItem ? MenuRow(title: nil, keys: "", on: false) : MenuRow(title: item.title, keys: keys(of: item), on: item.isEnabled)
+        }
+        view(MenuPicture(title: title, rows: rows), name: name)
+    }
+
+    private static func keys(of item: NSMenuItem) -> String {
+        guard !item.keyEquivalent.isEmpty else { return "" }
+        let mask = item.keyEquivalentModifierMask
+        let held = [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")].filter { mask.contains($0.0) }.map(\.1).joined()
+        return held + item.keyEquivalent.uppercased()
+    }
+
     private static func save(_ image: NSImage, scale: CGFloat, name: String) {
         let w = Int(image.size.width * scale), h = Int(image.size.height * scale)
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
@@ -73,6 +93,51 @@ enum Shots {
     private static func write(_ rep: NSBitmapImageRep, name: String) {
         guard let png = rep.representation(using: .png, properties: [:]) else { return }
         try? png.write(to: folder.appendingPathComponent("\(name).png"))
+        /* `-braindogShotsOut YES`, the binary run from a shell that may not read the app's container: each picture on
+           standard output too, one line, `braindog-shot <name> <base64>`. */
+        if UserDefaults.standard.bool(forKey: "braindogShotsOut") {
+            print("braindog-shot \(name) \(png.base64EncodedString())")
+            fflush(stdout)
+        }
+    }
+}
+
+private struct MenuRow: Identifiable {
+    let id = UUID()
+    let title: String?
+    let keys: String
+    let on: Bool
+}
+
+/// A menu's items drawn as the system lists them: its name over them, a line for a separator, the keys at the end.
+private struct MenuPicture: View {
+    let title: String
+    let rows: [MenuRow]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.system(size: 13, weight: .semibold)).padding(.horizontal, 14).frame(height: 26)
+            ForEach(rows) { row in
+                if let name = row.title {
+                    HStack {
+                        Text(name)
+                        Spacer(minLength: 40)
+                        Text(row.keys).foregroundStyle(.secondary)
+                    }
+                    .font(.system(size: 13))
+                    .foregroundStyle(row.on ? .primary : .secondary)
+                    .padding(.horizontal, 14)
+                    .frame(height: 22)
+                } else {
+                    Divider().padding(.horizontal, 14).padding(.vertical, 5)
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(width: 320, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .windowBackgroundColor)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)))
+        .padding(16)
     }
 }
 #endif

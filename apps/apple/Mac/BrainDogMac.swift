@@ -200,6 +200,11 @@ enum Links {
                 case let s where s.hasPrefix("dropshot:"):
                     Shots.view(DropRing().frame(width: 520, height: 420).environment(\.font, Typeface.body), name: String(s.dropFirst(9)))
                 case "menubar": model.openWindow?("menubar-shot")
+                case "side": model.toggleRail()
+                case let s where s.hasPrefix("menushot:"):
+                    /* `menushot:Go=menu-go`: the menu's items as they stand. */
+                    let parts = s.dropFirst(9).split(separator: "=", maxSplits: 1).map(String.init)
+                    if parts.count == 2 { Shots.menu(titled: parts[0], name: parts[1]) }
                 case "search": model.desk.emit("search")
                 case let s where s.hasPrefix("shot:"): await Shots.window(String(s.dropFirst(5)))
                 case let s where s.hasPrefix("panel:"):
@@ -277,8 +282,8 @@ struct Menus: Commands {
             Button(Words.back) { model.back() }.keyboardShortcut("[")
             Button("Forward") { model.forward() }.keyboardShortcut("]")
             Divider()
-            /* THE SIDEBAR'S PLACES IN ITS ORDER, Today ⌘1, Work ⌘2, Agents, Pages, Projects, People, Money, then the record's
-               pages, ⌘ and a number to ⌘9 while they last. */
+            /* THE SIDEBAR'S PLACES IN ITS ORDER, Today ⌘1, Work ⌘2, Agents, Pages, Projects, People, Money (`model.places`),
+               ⌘ and a number to ⌘9 while they last. */
             ForEach(Array(model.places.enumerated()), id: \.element.id) { i, place in
                 if i < 9 {
                     Button(place.label) { model.go(place.href) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1))))

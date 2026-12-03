@@ -5,7 +5,7 @@
  *   pnpm --filter @braindog/web dev                    the web app on 5183
  *   node apps/apple/tools/build.mjs mac --server http://localhost:5183 --press email:mina@the-studio.example
  *   node apps/apple/tools/build.mjs mac --server http://localhost:5183 --launch --press code:<the six digits>
- *   node apps/apple/tools/mac-shots.mjs [--only window,tell] [--themes light,dark] [--out m6] [--server http://localhost:5183]
+ *   node apps/apple/tools/mac-shots.mjs [--only window,tell] [--themes light,dark] [--out m6] [--server http://localhost:5183] [--stdout]
  *
  * THE APP DRAWS ITS OWN PICTURES (`Mac/Shots.swift`), because a shell may not be allowed to record the screen: the
  * window at 1512 wide from the page's own snapshot with the traffic lights where AppKit holds them, the Tell and Settings
@@ -18,8 +18,8 @@
  * for an app opened in the background), so `window*` need `--front`, run only when nobody is using the Mac.
  */
 
-import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { argv } from 'node:process';
@@ -39,6 +39,9 @@ const server = opt('server') ?? 'http://localhost:5183';
 /* `--front`: launch in front as a person would, for the window's page shots (WebKit draws no page for an app opened in
    the background). Only when nobody is using the Mac: each launch takes the front. */
 const front = rest.includes('--front');
+/* `--stdout`: for a shell macOS keeps out of the app's container (other apps' data): the binary is run itself, and hands
+   each picture over standard output (`-braindogShotsOut`, `Mac/Shots.swift`) instead of the walk copying it. */
+const viaStdout = rest.includes('--stdout');
 const made = join(homedir(), 'Library', 'Containers', 'dog.brain.desktop', 'Data', 'tmp', 'shots');
 const app = join(apple, 'build', 'dd', 'Build', 'Products', 'Debug', 'BrainDog.app');
 const binary = join(app, 'Contents', 'MacOS', 'BrainDog');
@@ -46,7 +49,10 @@ const binary = join(app, 'Contents', 'MacOS', 'BrainDog');
 /** Each picture: its name, the launch press (`go:` steps joined by `;;`, three seconds apart), and how long to wait. */
 const WALK = [
   ['window', 'size:1512x945;;/;;/;;shot:window', 16],
-  ['window-needs', 'size:1512x945;;/decide;;/decide;;shot:window-needs', 16],
+  ['window-work', 'size:1512x945;;/?work;;/?work;;shot:window-work', 16],
+  ['window-agents', 'size:1512x945;;/p/agents;;/p/agents;;shot:window-agents', 16],
+  /* VIEW › TOGGLE SIDEBAR, asked of the page (`side`): the window with the sidebar folded. */
+  ['window-side', 'size:1512x945;;/;;/;;side;;shot:window-side', 19],
   ['window-money', 'size:1512x945;;/p/money;;/p/money;;shot:window-money', 16],
   ['window-project', 'size:1512x945;;/p/tidepool;;/p/tidepool;;shot:window-project', 16],
   ['window-person', 'size:1512x945;;/r/people/8;;/r/people/8;;shot:window-person', 16],
@@ -56,6 +62,9 @@ const WALK = [
   ['window-small', 'size:900x600;;/;;/;;shot:window-small', 16],
   ['tell', 'size:1200x760;;tell:Paid £120 for the domain renewal yesterday|New project: autumn fair|Call Nadia tomorrow;;window:Tell BrainDog=tell', 12],
   ['menubar', 'size:1200x760;;/;;menubar;;window:Menu bar=menubar', 14],
+  /* THE GO AND VIEW MENUS, each item and its keys as they stand once the page has named its places. */
+  ['menu-go', 'size:1200x760;;/;;/;;/;;/;;menushot:Go=menu-go', 24],
+  ['menu-view', 'size:1200x760;;/;;menushot:View=menu-view', 12],
   ['settings', 'size:1200x760;;/;;settings;;window:General=settings', 14],
   ['settings-shortcut', 'size:1200x760;;/;;settings:shortcut;;window:Shortcut=settings-shortcut', 14],
   ['settings-signing-in', 'size:1200x760;;/;;settings:signing-in;;window:Signing in=settings-signing-in', 14],
@@ -79,6 +88,20 @@ for (const theme of themes) {
   for (const [name, press, wait, host] of WALK) {
     if (only && !only.includes(name)) continue;
     stopOurs();
+    if (viaStdout) {
+      await sleep(800);
+      const args = ['-braindogServer', host ?? server, '-braindogAppearance', theme, ...(front ? [] : ['-braindogQuiet', 'YES']), '-braindogShotsOut', 'YES', '-braindogPress', `go:${press}`];
+      const child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+      let said = '';
+      child.stdout.on('data', (d) => (said += d));
+      await sleep(wait * 1000);
+      child.kill();
+      await sleep(500);
+      const drawn = said.split('\n').map((l) => /^braindog-shot (\S+) (\S+)$/.exec(l)).filter(Boolean);
+      for (const [, shot, png] of drawn) writeFileSync(join(out, `${shot}-${theme}.png`), Buffer.from(png, 'base64'));
+      console.log(drawn.length > 0 ? `  ${name}-${theme}.png` : `  ${name}-${theme}: not drawn`);
+      continue;
+    }
     rmSync(join(made, `${name}.png`), { force: true });
     await sleep(800);
     execFileSync('open', [...(front ? [] : ['-g']), '-n', app, '--args', '-braindogServer', host ?? server, '-braindogAppearance', theme, ...(front ? [] : ['-braindogQuiet', 'YES']), '-braindogPress', `go:${press}`]);
