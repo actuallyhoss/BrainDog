@@ -199,11 +199,14 @@ export function recapOf(s: Pick<Session, 'run' | 'state' | 'lastAsk'>, pages: re
 
 /* ── what a session left him to check ───────────────────────────────── */
 
+/** A session's things left to check and his mark on them, as `Session` carries them. */
+type LeftMarked = { left?: Left[]; checked?: string | null };
+
 /** What its last turn left that still waits on him: everything after the newest thing he marked checked. */
-export const toCheck = (s: Pick<Session, 'left' | 'checked'>): Left[] => (s.left ?? []).filter((c) => !s.checked || c.at > s.checked);
+export const toCheck = (s: LeftMarked): Left[] => (s.left ?? []).filter((c) => !s.checked || c.at > s.checked);
 
 /** Whether he marked everything its last turn left as checked. */
-export const isChecked = (s: Pick<Session, 'left' | 'checked'>): boolean => (s.left?.length ?? 0) > 0 && toCheck(s).length === 0;
+export const isChecked = (s: LeftMarked): boolean => (s.left?.length ?? 0) > 0 && toCheck(s).length === 0;
 
 /** The record's word for a session that left something to check. */
 export const CHECK_WORD = 'Done, check it';
