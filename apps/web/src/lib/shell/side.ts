@@ -201,6 +201,8 @@ export type NavPlace = {
   live?: boolean | undefined;
   /** What needs the person here, said in the red: Work carries Needs you's count. */
   needs?: number | undefined;
+  /** The place a page he made a place of its own came out of (`lifted`'s `from`): it is drawn under that one (`nestOf`). */
+  under?: string | undefined;
 };
 
 /** What a list's declaration says about where it belongs, once the record has said it. */
@@ -309,6 +311,24 @@ export function sideOrder<P extends { key: string }>(places: readonly P[], at: {
   const rest = places.filter((p) => p !== agents);
   const after = rest.findIndex((p) => p.key === at.money);
   return [...rest.slice(0, after + 1), agents, ...rest.slice(after + 1)];
+}
+
+/**
+ * A PLACE OF HIS OWN UNDER THE PLACE ITS PAGE SITS IN (the owner, 3 Dec: a page of Money's he made a place belongs
+ * under Money): a page he lifted (`nav.places`) out of a section that is a place stands under that place, straight after it,
+ * with `parent` its key; every other place stands as it was. Only one deep: a place that is itself under one takes none.
+ */
+export function nestOf<P extends { key: string; label: string; under?: string | undefined }>(places: readonly P[]): (P & { parent?: string })[] {
+  const tops = new Map(places.filter((p) => p.under === undefined).map((p) => [word(p.label), p] as const));
+  const parentOf = (p: P): P | undefined => (p.under === undefined ? undefined : tops.get(word(p.under)));
+  const kids = places.filter((p) => parentOf(p) !== undefined);
+  const out: (P & { parent?: string })[] = [];
+  for (const p of places) {
+    if (kids.includes(p)) continue;
+    out.push(p);
+    for (const k of kids) if (parentOf(k) === p) out.push({ ...k, parent: p.key });
+  }
+  return out;
 }
 
 /** A place as the sidebar draws it: its row, what it counts, and the lists that unfold under it while you are there. */

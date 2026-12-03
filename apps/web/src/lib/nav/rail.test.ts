@@ -185,6 +185,8 @@ test('A PAGE MADE A PLACE OF ITS OWN STANDS AFTER MONEY (P1), or where he put it
   assert.deepEqual(out.map((e) => [e.section, e.lifted ?? false]), [['Money', false], ['Gold and investments', true], ['People', false]]);
   const plain = railOf(flatNav(arrange(out, []), 0, WORDS));
   assert.deepEqual(plain.places.map((i) => i.label), ['Today', 'Agents', 'Pages', 'People', 'Money', 'Gold and investments']);
+  /* AND IT KEEPS THE SECTION ITS PAGE CAME OUT OF, which the sidebar draws it under (`nestOf`). */
+  assert.deepEqual(plain.places.map((i) => i.under ?? null), [null, null, null, null, null, 'Money']);
   const order = ['section:Gold and investments', 'section:Money'];
   const rail = railOf(flatNav(arrange(out, order), 0, WORDS), order);
   assert.deepEqual(rail.places.map((i) => i.label), ['Today', 'Gold and investments', 'Money', 'Agents', 'Pages', 'People']);

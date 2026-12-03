@@ -151,6 +151,11 @@ export type FlatItem = {
   holds?: number;
   /** A page this person made a place of its own (`nav.places`, `lifted`), never a starter's own place. */
   lifted?: true;
+  /**
+   * THE SECTION ITS PAGE WAS LIFTED OUT OF (`lifted`'s `from`), where that was another: Money for Investments. The sidebar
+   * draws such a place under that one, as its page's crumb says it is (`side.ts` `nestedOf`).
+   */
+  under?: string;
 };
 
 /**
@@ -158,11 +163,16 @@ export type FlatItem = {
  * one, under the name the nav draws them by, so Gold and investments is a place on the rail and a tab the phone's bar can
  * hold. A page whose name is already a section's stays where it is, so two places are never drawn as one.
  */
-export function lifted<T extends { href: string; title: string; section: string; row?: boolean | undefined }>(entries: readonly T[], places: readonly string[]): (T & { lifted?: true })[] {
+export function lifted<T extends { href: string; title: string; section: string; row?: boolean | undefined }>(entries: readonly T[], places: readonly string[]): (T & { lifted?: true; from?: string })[] {
   if (places.length === 0) return [...entries];
   const sections = new Set(entries.map((e) => plainOf(e.section)));
   const wanted = new Set(places);
-  return entries.map((e) => (wanted.has(e.href) && !e.row && !sections.has(plainOf(e.title)) ? { ...e, section: e.title, lifted: true as const } : e));
+  /* AND THE SECTION IT CAME OUT OF (`from`), which its page still sits under: the sidebar draws it there (`under`). */
+  return entries.map((e) =>
+    wanted.has(e.href) && !e.row && !sections.has(plainOf(e.title))
+      ? { ...e, section: e.title, lifted: true as const, ...(e.section.trim() !== '' && plainOf(e.section) !== plainOf(e.title) ? { from: e.section } : {}) }
+      : e,
+  );
 }
 
 /** The words the fixed rows say, handed in so this module stays pure and the words stay in `copy`. */
@@ -201,7 +211,7 @@ function leadOf<T extends { title: string; row?: boolean | undefined }>(entries:
    rail's Projects is the same picture on every record. Any other section wears its lead page's glyph. */
 const SECTION_ICONS: Readonly<Record<string, string>> = { projects: 'projects', work: 'work' };
 
-function sectionItem<T extends { href: string; icon: string; place?: number | undefined; row?: boolean | undefined; register?: string | undefined; lifted?: true | undefined }>(
+function sectionItem<T extends { href: string; icon: string; place?: number | undefined; row?: boolean | undefined; register?: string | undefined; lifted?: true | undefined; from?: string | undefined }>(
   section: string,
   lead: T,
   entries: readonly T[],
@@ -223,6 +233,7 @@ function sectionItem<T extends { href: string; icon: string; place?: number | un
     ...(rows > 0 ? { rows } : {}),
     ...(holds === undefined ? {} : { holds }),
     ...(entries.some((e) => e.lifted === true) ? { lifted: true as const } : {}),
+    ...((from) => (from === undefined ? {} : { under: from }))(entries.find((e) => e.lifted === true && typeof e.from === 'string')?.from),
   };
 }
 
@@ -244,7 +255,7 @@ export function listCounts(registers: readonly { id: string; name: string; count
  * Today leads, Activity and Decide follow the first sections (Decide only while something waits on it), and the list
  * stops at `FLAT_MOST`: what does not fit is a row under More, the sections that come last going first.
  */
-export function flatNav<T extends { title: string; href: string; icon: string; row?: boolean | undefined; register?: string | undefined; lifted?: true | undefined }>(
+export function flatNav<T extends { title: string; href: string; icon: string; row?: boolean | undefined; register?: string | undefined; lifted?: true | undefined; from?: string | undefined }>(
   sections: readonly (readonly [string, readonly T[]])[],
   open: number,
   words: FlatWords,

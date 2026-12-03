@@ -44,7 +44,7 @@
   import { placeGlyph } from './place-glyph.ts';
   import { openPalette } from '../palette/open.svelte.ts';
   import { glide, placeIn } from '$lib/motion/index.ts';
-  import { SIDE_MAX, SIDE_MIN, byWeek, shownName, splitOf, widthOf, type SideModel, type SidePlace, type SideProject } from './side.ts';
+  import { SIDE_MAX, SIDE_MIN, byWeek, nestOf, shownName, splitOf, widthOf, type SideModel, type SidePlace, type SideProject } from './side.ts';
   import { keptRead, readSide, type SideRead, type SideRow } from './side-read.ts';
   import { settle } from '../ui/same.ts';
   import { ownMenu } from '../ui/context-menu.ts';
@@ -199,15 +199,17 @@
   const projectLit = $derived(lit === null || lit === model.projects?.href ? (split ? [...split.play, ...split.parked, ...split.finished].find(openOf)?.href : undefined) : undefined);
   const isLit = (href: string): boolean => projectLit === undefined && href === lit;
 
-  /** A row of the places: a place, or the projects' own, where the rail puts Projects. */
-  type Row = SidePlace & { projects?: true };
-  /* THE PROJECTS' ROW STANDS BEFORE THE FIRST PLACE THE RAIL PUT AFTER IT (`projectsAfter`), else after them all. */
+  /** A row of the places: a place, a place of his own drawn under one (`parent`), or the projects' own. */
+  type Row = SidePlace & { projects?: true; parent?: string };
+  /* THE PROJECTS' ROW STANDS BEFORE THE FIRST PLACE THE RAIL PUT AFTER IT (`projectsAfter`), else after them all. A PLACE
+     OF HIS OWN WHOSE PAGE SITS UNDER ANOTHER PLACE IS DRAWN UNDER IT (`nestOf`): Investments under Money. */
   const rows = $derived.by((): Row[] => {
     const p = model.projects;
     const proj: Row | null = p?.href ? { key: '#projects', href: p.href, label: p.label, icon: 'projects', near: [], kids: p.kids, projects: true } : null;
-    const after = model.places.find((x) => model.projectsAfter?.includes(x.key) === true)?.key ?? null;
+    const places = nestOf(model.places);
+    const after = places.find((x) => x.parent === undefined && model.projectsAfter?.includes(x.key) === true)?.key ?? null;
     const out: Row[] = [];
-    for (const x of model.places) {
+    for (const x of places) {
       if (proj && x.key === after) out.push(proj);
       out.push(x);
     }
@@ -223,7 +225,11 @@
     model.projects?.href != null &&
       (isLit(model.projects.href) || projectLit !== undefined || model.projects.things.some((t) => isLit(t.href)) || model.projects.kids.some((k) => isLit(k.href))),
   );
-  const onRow = (r: Row): boolean => (r.projects ? projectsLit : isLit(r.href) || r.kids.some((k) => isLit(k.href)));
+  const ownLit = (r: Row): boolean => isLit(r.href) || r.kids.some((k) => isLit(k.href));
+  /* A PLACE IS LIT ON A PLACE DRAWN UNDER IT TOO, as Projects is on a project's page; the one under it is washed. */
+  const onRow = (r: Row): boolean => (r.projects ? projectsLit : r.parent === undefined && (ownLit(r) || rows.some((c) => c.parent === r.key && ownLit(c))));
+  /* THE ROWS DRAWN UNDER A PLACE, which the rail does not draw: it lights their place. */
+  const topRows = $derived(rows.filter((r) => r.parent === undefined));
   /* THE MORE PAGE IS LIT ON ITSELF, and Settings on any of its own pages. */
   const onSettings = $derived(path === '/settings' || path.startsWith('/settings/'));
 
@@ -300,6 +306,8 @@
 
   /* THE MORE PAGE: the places the tab bar does not carry, each with what it holds, then the pinned projects. */
   const morePlaces = $derived(rows.filter((r) => r.key !== 'today' && !tabbed.includes(r.href)));
+  /* A ROW UNDER A PLACE IS DRAWN UNDER IT ON THE MORE PAGE TOO, where its place is drawn there. */
+  const keptUnder = (r: Row): boolean => r.parent !== undefined && morePlaces.some((x) => x.key === r.parent);
   const settings = $derived(model.foot.find((l) => l.href === '/settings') ?? { href: '/settings', label: 'Settings', icon: 'settings' });
   const subOf = (r: Row): string | null => {
     if (r.projects) return inPlay > 0 ? words.inPlay(inPlay) : null;
@@ -329,9 +337,16 @@
 
 {#snippet place(r: Row)}
   <li in:placeIn={{ hold: settling() }}>
-    <a class="s-row tap" href={at(r.href)} aria-current={onRow(r) ? 'page' : undefined} {@attach renames(r.href)}>
-      <Icon name={glyphOf(r)} size="m" /><span class="s-name">{r.label}</span>{@render end(r)}
-    </a>
+    {#if r.parent !== undefined}
+      <!-- UNDER ITS PLACE: no glyph, its name on its place's name's line, washed while its page is open. -->
+      <a class="s-row s-kid tap" href={at(r.href)} data-open={ownLit(r) ? '' : undefined} aria-current={ownLit(r) ? 'location' : undefined} {@attach renames(r.href)}>
+        <span class="s-name">{r.label}</span>{@render end(r)}
+      </a>
+    {:else}
+      <a class="s-row tap" href={at(r.href)} aria-current={onRow(r) ? 'page' : undefined} {@attach renames(r.href)}>
+        <Icon name={glyphOf(r)} size="m" /><span class="s-name">{r.label}</span>{@render end(r)}
+      </a>
+    {/if}
   </li>
 {/snippet}
 
@@ -346,10 +361,10 @@
   </li>
 {/snippet}
 
-{#snippet moreRow(href: string, icon: IconName, label: string, sub: string | null, n: number | null = null)}
+{#snippet moreRow(href: string, icon: IconName, label: string, sub: string | null, n: number | null = null, kid = false)}
   <li>
-    <a class="m-row tap" href={at(href)} {@attach renames(href)}>
-      <Icon name={icon} size="m" />
+    <a class="m-row tap" href={at(href)} data-kid={kid ? '' : undefined} {@attach renames(href)}>
+      {#if !kid}<Icon name={icon} size="m" />{/if}
       <span class="m-main"><span class="m-t">{label}</span>{#if sub}<span class="m-s">{sub}</span>{/if}</span>
       {#if n}<span class="s-count num">{n.toLocaleString('en-GB')}</span>{/if}
       <span class="m-go" aria-hidden="true"><Icon name="chevron" size="s" /></span>
@@ -370,7 +385,7 @@
     {#if morePlaces.length > 0}
       <nav class="m-tile" aria-label={words.morePlaces}>
         <ul class="m-rows">
-          {#each morePlaces as r (r.key)}{@render moreRow(r.href, glyphOf(r), r.label, subOf(r))}{/each}
+          {#each morePlaces as r (r.key)}{@render moreRow(r.href, glyphOf(r), r.label, subOf(r), null, keptUnder(r))}{/each}
         </ul>
       </nav>
     {/if}
@@ -398,7 +413,7 @@
     <div class="s-rhead"><Brand bare size={26} /></div>
     <button type="button" class="s-ricon tap" aria-label={words.search} title={words.search} aria-keyshortcuts="Meta+K Control+K" onclick={openPalette}><Icon name="search" size="m" /></button>
     <ul class="s-rlist">
-      {#each rows as r (r.key)}
+      {#each topRows as r (r.key)}
         {@const e = endOf(r)}
         <li>
           <a class="s-ricon tap" href={at(r.href)} aria-current={onRow(r) ? 'page' : undefined} title={r.label}>
@@ -686,6 +701,19 @@
   .s-proj[data-open] {
     background: var(--row-wash);
     color: var(--ink);
+  }
+
+  /* A PLACE UNDER A PLACE: shorter and a step smaller, its name on its place's name's line (10 in, the 18 glyph, 10). */
+  .s-kid {
+    block-size: 32px;
+    padding-inline-start: 38px;
+    font-size: calc(13.5px * var(--type, 1));
+  }
+
+  .s-kid[data-open] {
+    background: var(--row-wash);
+    color: var(--ink);
+    font-weight: var(--fw-medium);
   }
 
   /* A NAME SOMEBODY TYPED takes its direction from its own first letter, from the sheet. */
@@ -1040,6 +1068,11 @@
     border-radius: var(--r-ctl);
     color: var(--ink);
     text-decoration: none;
+  }
+
+  /* UNDER ITS PLACE, its name on its place's name's line (10 in, the 20 glyph, 12). */
+  .m-row[data-kid] {
+    padding-inline-start: 42px;
   }
 
   .m-row > :global(.icon) {

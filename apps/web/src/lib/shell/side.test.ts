@@ -19,6 +19,7 @@ import {
   homesOf,
   lanesOf,
   litOf,
+  nestOf,
   phoneLine,
   pinsKept,
   shownName,
@@ -397,4 +398,28 @@ test('AGENTS DRAWS ONE DOOR IN PLACE OF ITS ROWS, and every row it folds is stil
   assert.deepEqual(crew.kids.map((k) => `${k.label} ${k.href}`), [`Runs and setup ${CREW.href}?more`]);
   assert.equal(crew.count, 3, 'the place keeps its count of who is working');
   assert.ok(crew.near?.includes('/automations'), 'a row it folds is an address it answers for');
+});
+
+test('A PLACE OF HIS OWN STANDS UNDER THE PLACE ITS PAGE SITS IN, straight after it, one deep', () => {
+  const places = [
+    { key: 'today', label: 'Today' },
+    { key: 'section:Money', label: 'Money' },
+    { key: 'section:People', label: 'People' },
+    { key: 'section:Savings', label: 'Savings', under: 'money' },
+    { key: 'section:Trips', label: 'Trips', under: 'Life' },
+    { key: 'section:Rates', label: 'Rates', under: 'Savings' },
+  ];
+  assert.deepEqual(
+    nestOf(places).map((p) => [p.label, p.parent ?? null]),
+    [
+      ['Today', null],
+      ['Money', null],
+      ['Savings', 'section:Money'],
+      ['People', null],
+      ['Trips', null],
+      ['Rates', null],
+    ],
+    'under a place by its name; a section that is no place, or a place that is under one, stands as it was',
+  );
+  assert.deepEqual(nestOf([{ key: 'a', label: 'A' }]), [{ key: 'a', label: 'A' }]);
 });
