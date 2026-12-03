@@ -15,6 +15,12 @@
  * reads the question itself over TLS with the person's own session and rewrites the line on the phone; Apple sees only
  * the fixed sentence. `mutable-content` asks for that; `category` lets the phone offer Accept and Later.
  *
+ * AN AGENT'S PUSH SAYS WHY BY ITS CAUSE, NEVER BY A WORD (`whyOf`). Every session's push opens its conversation,
+ * `/agents/S12`, so the path no longer tells "it needs your answer" from "it finished"; the cause the record queued it
+ * under does (`packages/record/src/push.ts`), read into one word of a closed list. A tool permission is the category
+ * `permit` (Allow and Deny, which the app registers) and carries the card's id, a handle, so a press answers the ask the
+ * phone was rung for and no later one. Nothing else of the cause, and nothing of the ask, reaches Apple.
+ *
  * THE KEY IS HIS. Three Worker secrets, none set by an agent:
  *   wrangler secret put APNS_KEY_ID  --env <environment>   the ten-character key id Apple shows beside the key
  *   wrangler secret put APNS_TEAM_ID --env <environment>   MG86668Z52 (the team, Quartz Apps LLC)
@@ -103,13 +109,51 @@ export const forgetProviderToken = (): void => {
 };
 
 /**
- * The line a push says, from its kind and where it opens: the web's own sentences (`apps/web/src/lib/phone/kinds.ts`
- * `pushLine`), kept word for word so the lock screen says the same on an iPhone app as in the browser.
+ * WHY AN AGENT'S PUSH RINGS, from the cause the record queued it under (a handle, `packages/record/src/push.ts` and the
+ * kernel's `asked.`): `asks` an agent waits on his answer (a question it asked, an instruction answered Needs you),
+ * `done` an instruction he gave was answered Done, `permit` a session waits on his OK for a tool. Anything else is `null`,
+ * and the line falls back to where the push opens, as it did before causes were read.
  */
-export function lineOf(kind: string | undefined, path: string | null): string {
+export const AGENT_WHYS = ['asks', 'done', 'permit'] as const;
+export type AgentWhy = (typeof AGENT_WHYS)[number];
+
+/** A tool permission's cause, `permit.<card>`, the card being the id of the ask `permitsOpen` names it by (a ULID). */
+const PERMIT_CAUSE = /^permit\.([0-9A-HJKMNP-TV-Z]{26})$/u;
+
+export function whyOf(cause: unknown): AgentWhy | null {
+  if (typeof cause !== 'string') return null;
+  if (PERMIT_CAUSE.test(cause)) return 'permit';
+  const said = /^instruction\.[A-Za-z0-9_-]{1,64}\.(done|needs_you)$/u.exec(cause)?.[1];
+  if (said !== undefined) return said === 'done' ? 'done' : 'asks';
+  return /^asked\.\S/u.test(cause) ? 'asks' : null;
+}
+
+/** The card a tool permission's push is about, as `permitDecide` takes it back, or `null` for any other push. */
+export const permitOf = (cause: unknown): string | null => (typeof cause === 'string' ? (PERMIT_CAUSE.exec(cause)?.[1] ?? null) : null);
+
+/**
+ * A push's path as the record says it: the record's name the Worker put before it (`Record$.pushTargetFor`, `/<slug>`)
+ * cut off, so `/the-studio/decide/sg_1` is read as `/decide/sg_1`. A path that does not start with that name is itself.
+ */
+export function placeOf(path: string | null, record: string | null): string | null {
+  if (path === null || !record) return path;
+  return path.startsWith(`/${record}/`) ? path.slice(record.length + 1) : path;
+}
+
+/**
+ * The line a push says, from its kind, where it opens, and for an agent's push why it rings: the web's own sentences
+ * (`apps/web/src/lib/phone/kinds.ts` `pushLine`), kept word for word so the lock screen says the same on an iPhone app as
+ * in the browser. `path` is the record's own (`placeOf`).
+ */
+export function lineOf(kind: string | undefined, path: string | null, why: AgentWhy | null = null): string {
   const at = path ?? '';
   if (kind === 'summary' || at.includes('/agents/summary/')) return 'Your BrainDog summary is ready';
-  if (kind === 'agents') return at.includes('/decide') ? 'An agent needs your answer' : 'An agent finished what you gave it';
+  if (kind === 'agents') {
+    if (why === 'permit') return 'A session is waiting on your OK';
+    if (why === 'asks') return 'An agent needs your answer';
+    if (why === 'done') return 'An agent finished what you gave it';
+    return at.includes('/decide') ? 'An agent needs your answer' : 'An agent finished what you gave it';
+  }
   if (kind === 'money') return 'Something in your money is coming due';
   if (kind === 'people') {
     if (/^\/decide\/[^/]+\/thread$/u.test(at) || /^\/r\/[^/]+\/[^/]+$/u.test(at)) return 'Someone mentioned you in a comment';
@@ -121,28 +165,46 @@ export function lineOf(kind: string | undefined, path: string | null): string {
 
 /**
  * The phone's category, which decides the buttons under the notification (the app registers them, `Push.swift`):
- * `question` for something that opens one question (Later, and Accept where the app finds the web's one press allows
- * it), `open` for everything else (a tap opens it). Never decided here from what the question says, which Apple never
- * sees: the app's service extension reads the question and keeps or narrows the buttons.
+ * `permit` for a session waiting on his OK for a tool (Allow and Deny), `question` for something that opens one question
+ * (Later, and Accept where the app finds the web's one press allows it), `open` for everything else (a tap opens it).
+ * Decided by handles alone, the record's own path (`placeOf`) and the cause's word (`whyOf`), never from what the ask or
+ * the question says, which Apple never sees: the app's service extension reads it and keeps or narrows the buttons.
  */
-export const categoryOf = (path: string | null): string => (path !== null && /^\/decide\/[A-Za-z0-9_-]+$/u.test(path) ? 'question' : 'open');
+export const categoryOf = (path: string | null, why: AgentWhy | null = null): string =>
+  why === 'permit' ? 'permit' : path !== null && /^\/decide\/[A-Za-z0-9_-]+$/u.test(path) ? 'question' : 'open';
 
-/** The JSON Apple carries: the fixed line, the category, the BrainDog as the thread, and where a tap opens. */
-export function apnsPayload(args: { open: string | null; kind: string | undefined; record: string | null }): Record<string, unknown> {
+/**
+ * The JSON Apple carries: the fixed line, the category, the BrainDog as the thread, where a tap opens, the kind and, for
+ * an agent's push, why it rings; for a tool permission the card a press answers. `cause` is read here and never sent.
+ */
+export function apnsPayload(args: { open: string | null; kind: string | undefined; record: string | null; cause?: unknown }): Record<string, unknown> {
+  const at = placeOf(args.open, args.record);
+  const why = args.kind === 'agents' ? whyOf(args.cause) : null;
+  const permit = why === 'permit' ? permitOf(args.cause) : null;
   return {
     aps: {
-      alert: { title: 'BrainDog', body: lineOf(args.kind, args.open) },
+      alert: { title: 'BrainDog', body: lineOf(args.kind, at, why) },
       sound: 'default',
-      category: categoryOf(args.open),
+      category: categoryOf(at, why),
       'mutable-content': 1,
       ...(args.record ? { 'thread-id': args.record } : {}),
       ...(args.kind === 'summary' ? { 'interruption-level': 'passive' } : {}),
     },
     ...(args.open ? { open: args.open } : {}),
     ...(args.kind ? { kind: args.kind } : {}),
+    ...(why ? { why } : {}),
+    ...(permit ? { permit } : {}),
     ...(args.record ? { record: args.record } : {}),
   };
 }
+
+/**
+ * How long Apple keeps trying a phone that is off. A day, as a Web Push's TTL, so a phone off overnight hears it in the
+ * morning; but a tool permission only as long as its ask stays open on Needs you (`PERMIT_OPEN_MS` in the record), so a
+ * phone switched on an hour later is not rung for an ask that is long gone.
+ */
+export const APNS_LIVES_S = 24 * 3600;
+export const PERMIT_LIVES_S = 15 * 60;
 
 /** What Apple answered: the status, and the `reason` its JSON names for a refusal. */
 export type ApnsSend = (url: string, headers: Record<string, string>, body: string) => Promise<{ status: number; reason?: string }>;
@@ -180,8 +242,8 @@ export async function sendApns(
     'apns-topic': at.topic,
     'apns-push-type': 'alert',
     'apns-priority': '10',
-    /* A day, as a Web Push's TTL: a phone off overnight hears it in the morning, and a week-old one never arrives. */
-    'apns-expiration': String(Math.floor(nowMs / 1000) + 24 * 3600),
+    /* A day, as a Web Push's TTL, and a tool permission no longer than its ask is open (`APNS_LIVES_S`). */
+    'apns-expiration': String(Math.floor(nowMs / 1000) + (payload.why === 'permit' ? PERMIT_LIVES_S : APNS_LIVES_S)),
     'content-type': 'application/json',
   };
   const out = await send(`${at.host}/3/device/${at.token}`, headers, JSON.stringify(payload));

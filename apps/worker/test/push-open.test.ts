@@ -101,3 +101,36 @@ test('A QUESTION\'S PUSH OPENS /<record>/decide/<id> ON A TAP, and one that name
   assert.equal(bare.headers['Content-Encoding'], undefined);
   sql.close();
 });
+
+test('AN AGENT’S PUSH SAYS WHY IT RINGS, one word read off its cause, since every session’s push opens its conversation', async () => {
+  const sql = openSqlite();
+  const api = await createRecordApi({ sql, clock: fixedClock(NOW), delivers: ['notify.push'] as never });
+  assert.ok((await api.createRecord({ id: 'rec_01JZ8QK3F7R2M9V4XN6TCB5HAD', slug: 'the-studio', name: 'The Studio', tz: 'UTC', locale: 'en', owner: { id: 'p_1', email: 'ada@example.com', name: 'Ada' } } as never)).ok);
+  const p = await phone();
+  assert.ok((await api.subscribePush({ endpoint: PHONE, expirationTime: null, keys: p.keys }, ADA)).ok);
+  const sub = sql.one<{ id: string }>('SELECT id FROM push_sub')!.id;
+  const sent: Uint8Array[] = [];
+  const target = leasedTarget(async (args) => {
+    const out = api.kernel.pushTarget(args) as { ok: boolean; value: PushAddress | null };
+    if (!out.ok || !out.value?.open) return out as never;
+    return { ok: true, value: { ...out.value, open: `/the-studio${out.value.open}` } };
+  });
+  const deliver = makeDeliver({ from: 'notify@brain.example', push: { vapid: await throwaway(), subject: 'mailto:hello@brain.dog', send: async (_e, _h, body) => (body && sent.push(body), { status: 201 }), target } });
+  const record: Leasable = {
+    lease: async (n = 10) => api.kernel.leaseOutbox(delivers({ VAPID_PUBLIC: 'x', VAPID_PRIVATE: 'y' }), n),
+    ack: async (done) => void api.kernel.ackOutbox(done),
+  };
+  api.kernel.outbox('notify.push', { sub: { id: sub }, cause: 'instruction.e_1.needs_you', open: '/agents/S1', kind: 'agents' });
+  api.kernel.outbox('notify.push', { sub: { id: sub }, cause: 'permit.01JZ8QK3F7R2M9V4XN6TCB5HAD', open: '/agents/S2', kind: 'agents' });
+  /* A CAUSE ON ANOTHER KIND, OR NONE, ADDS NOTHING. */
+  api.kernel.outbox('notify.push', { sub: { id: sub }, cause: 'handed.sg_1', open: '/decide/sg_1', kind: 'people' });
+  await pump(record, deliver);
+  const bodies = await Promise.all(sent.map(async (b) => JSON.parse(await decrypt(p, b)) as Record<string, unknown>));
+  assert.deepEqual(bodies, [
+    { open: '/the-studio/agents/S1', kind: 'agents', why: 'asks' },
+    { open: '/the-studio/agents/S2', kind: 'agents', why: 'permit' },
+    { open: '/the-studio/decide/sg_1', kind: 'people' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(bodies), /instruction|e_1|01JZ8QK3/u, 'the cause itself reached a browser');
+  sql.close();
+});

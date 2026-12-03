@@ -29,7 +29,7 @@ import { fixOf, type Result } from '@braindog/ports';
 import { unwrap, type KeyStore } from './keys.ts';
 import { SENDER_NAME, recordLetter } from './mail.ts';
 import { PUSH_BODY_HEADERS, encryptPush, pushHeaders, type PushSend, type Vapid } from './vapid.ts';
-import { apnsKeyed, apnsPayload, isApns, sendApns, type Apns, type ApnsSend } from './apns.ts';
+import { apnsKeyed, apnsPayload, isApns, sendApns, whyOf, type AgentWhy, type Apns, type ApnsSend } from './apns.ts';
 
 /**
  * One message as Email Service takes it: `to` is one address or up to fifty, and `from` is required. The text and the
@@ -294,9 +294,15 @@ export type PushTargetAsk = (args: { outbox: string; leasedUntil: string }) => P
 
 /**
  * What a push carries to the phone, encrypted to it: where a tap opens and, when the record named one, the kind of thing
- * it is, one lower-case word (`PUSH_KINDS` in the kernel), so the phone can say "An agent is asking you something".
+ * it is, one lower-case word (`PUSH_KINDS` in the kernel), so the phone can say "An agent is asking you something"; and
+ * for an agent's push why it rings (`whyOf` in `apns.ts`, `asks`, `done` or `permit`), since every session's push opens
+ * the same conversation and the path no longer tells them apart.
  */
-const bodyOf = (open: string, kind: string | undefined): { open: string; kind?: string } => (kind && /^[a-z]{1,16}$/u.test(kind) ? { open, kind } : { open });
+const bodyOf = (open: string, kind: string | undefined, why: AgentWhy | null): { open: string; kind?: string; why?: AgentWhy } => ({
+  open,
+  ...(kind && /^[a-z]{1,16}$/u.test(kind) ? { kind } : {}),
+  ...(why ? { why } : {}),
+});
 
 /** One subscription as the record hands it under the lease, and, where the job names one, the app path a tap opens. */
 export type PushAddress = { id: string; endpoint: string; open?: string; kind?: string; keys?: { p256dh: string; auth: string } };
@@ -444,7 +450,8 @@ export function makeDeliver(transports: Transports): Deliver {
         } catch {
           record = null;
         }
-        const sent = await sendApns(key, transports.apns.send, address, apnsPayload({ open, kind: found.kind, record }));
+        /* AND THE CAUSE THE RECORD QUEUED IT UNDER, a handle read into the line's reason and never sent on (`whyOf`). */
+        const sent = await sendApns(key, transports.apns.send, address, apnsPayload({ open, kind: found.kind, record, cause: payload.cause }));
         if (sent === 'gone') return { gone: true };
         await count(transports, job);
         return;
@@ -459,13 +466,14 @@ export function makeDeliver(transports: Transports): Deliver {
          goes through the same `postable()` as a webhook: a push to the metadata service is still a request to it. */
       const endpoint = postable(address);
       if (!endpoint) throw new Error('a push goes to an https address on a public host');
-      /* NOTHING FROM THE PAYLOAD BUT THE ID, AND NOTHING FROM THE RECORD BUT THE ADDRESS, AND WHERE A TAP OPENS: an
-         app path the record checked (`pushOpenOf`), encrypted to the phone's keys. A job that names none has no body. */
+      /* NOTHING FROM THE PAYLOAD BUT THE ID AND ITS CAUSE'S WORD, AND NOTHING FROM THE RECORD BUT THE ADDRESS, AND WHERE A
+         TAP OPENS: an app path the record checked (`pushOpenOf`), encrypted to the phone's keys. A job that names none
+         has no body. The cause itself is never sent: only `whyOf`'s word from a closed list, for an agent's push. */
       const headers = await pushHeaders(vapid, endpoint, subject);
       const open = found.open && found.keys && /^\/[a-z0-9][a-z0-9-]{0,63}\/[A-Za-z0-9_/-]{0,200}$/u.test(found.open) ? found.open : null;
       const { status } =
         open && found.keys
-          ? await send(endpoint, { ...headers, ...PUSH_BODY_HEADERS }, await encryptPush(found.keys, new TextEncoder().encode(JSON.stringify(bodyOf(open, found.kind)))))
+          ? await send(endpoint, { ...headers, ...PUSH_BODY_HEADERS }, await encryptPush(found.keys, new TextEncoder().encode(JSON.stringify(bodyOf(open, found.kind, found.kind === 'agents' ? whyOf(payload.cause) : null)))))
           : await send(endpoint, headers);
       if (status >= 200 && status < 300) {
         await count(transports, job);
