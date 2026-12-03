@@ -10,6 +10,10 @@
  * of what it would do, already cut by the hook; his answer is a note line beside it (`ANSWER_FIELD`); a hook that gave up
  * waiting, or a terminal that was answered first, leaves one more (`GONE_FIELD`). No migration.
  *
+ * AND IT RINGS HIS PHONES, once per card (`tellPermit` in `../push.ts`): a session held on a tool is the most urgent thing
+ * he has, so an ask pushes as Needs you does, under the run's settings row, his `agents` switch and quiet hours, and opens
+ * that session's conversation. The push carries the card's name and the run's handle, never the tool or its label.
+ *
  * AN ANSWER IS FOR THE ASK HE SAW: a card is one run's ask (the run's row and the hook's `key`, a hash of the tool, what
  * it was handed, the session and its folder), named by the ask's own id, and his answer lands on that run's open asks
  * with that key and on no other session's. An ask a hook keyed by tool and input alone, before the key held the session,
@@ -24,6 +28,7 @@ import { ok } from '@braindog/ports';
 import { looksLikeCredential, sessionDeclaration, ulids, type Entry } from '@braindog/kernel';
 
 import type { CallContext } from '../index.ts';
+import { runWho, tellPermit } from '../push.ts';
 import { OWN_RUN } from './instructions.ts';
 import type { RecordDeps } from './index.ts';
 
@@ -144,6 +149,20 @@ export function methods(deps: RecordDeps) {
     const e = id === '' ? null : kernel.get(kernel.nameOf(id));
     return e && e.register === RUN.id ? e : null;
   };
+  /**
+   * HIS PHONES, once per card (`tellPermit`): the card is the run's first open ask with this key, so the same ask again
+   * while it waits rings nothing more. The run's settings row decides, as it does for Needs you. Never fails the ask.
+   */
+  const ring = (run: Entry, key: string): void => {
+    try {
+      const card = openAsks().find((x) => x.target === `entry:${run.id}` && x.key === key);
+      if (card === undefined) return;
+      const deps = { sql, outbox: (kind: 'notify.push', payload: unknown) => void kernel.outbox(kind, payload), nowMs: clock.now(), tz: kernel.identity()?.tz ?? 'UTC' };
+      tellPermit(deps, { card: card.id, run: kernel.nameOf(run.id) }, kernel.profileFor(runWho(run.fields as Record<string, unknown>)));
+    } catch {
+      /* A PUSH IS NEVER WORTH THE ASK: the hook gets its id either way, and the card is on Needs you. */
+    }
+  };
   const textOf = (e: Entry, key: string): string | null => {
     const v = (e.fields as Record<string, unknown>)[key];
     return typeof v === 'string' && v.trim() !== '' ? v : null;
@@ -179,6 +198,7 @@ export function methods(deps: RecordDeps) {
         JSON.stringify({ k: a.key, t: a.tool, l: label === '' ? a.tool : label, a: a.always === true }),
         `Asks to use ${a.tool}.`,
       );
+      ring(run, a.key);
       /* THE DOORBELL, so Needs you on an open screen draws the card at once. */
       return tail(ok({ id, run: spoken }));
     },
