@@ -107,10 +107,16 @@ public enum Push {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
     }
 
-    /// The app icon's badge is the Needs you count.
+    /// The app icon's badge is the web's own count (`setBadge`): what Work says needs you. Kept, so the next launch, and
+    /// an answer given from the lock screen, start from the number the web last said.
     public static func badge(_ n: Int) {
-        UNUserNotificationCenter.current().setBadgeCount(max(0, n)) { _ in }
+        let n = max(0, n)
+        shared.set(n, forKey: "badge.web")
+        UNUserNotificationCenter.current().setBadgeCount(n) { _ in }
     }
+
+    /// The count the web last said, 0 before it has said one.
+    public static var kept: Int { max(0, shared.integer(forKey: "badge.web")) }
 
     // MARK: what a push opens
 
@@ -131,11 +137,11 @@ public enum Push {
     // MARK: the service extension
 
     /// The real line, read on the phone (plan 3.7): the question in the record's words, the suggested answer under it,
-    /// Accept where one press is safe, and the badge set to what waits. Anything that fails leaves the fixed line.
+    /// and Accept where one press is safe. Anything that fails leaves the fixed line. THE BADGE IS LEFT AS THE WEB SET IT:
+    /// the questions alone are not what Work counts, and a second number would flip it.
     public static func enrich(_ content: UNMutableNotificationContent) async {
         guard Session.shared.signedIn, isHere(content.userInfo) else { return }
         guard let needs = try? await Calls.needs() else { return }
-        content.badge = NSNumber(value: needs.waiting)
         guard let id = question(in: content.userInfo), let q = needs.open.first(where: { $0.id == id }) else { return }
         if saysWhat {
             content.body = q.question
@@ -160,13 +166,13 @@ public enum Push {
             case Action.accept:
                 guard let option = q.quickAnswer else { return say(Words.pushOpenToAnswer) }
                 switch try await Calls.answer(q.id, option: option.key) {
-                case .written: badge(max(0, needs.waiting - 1))
+                case .written: badge(kept - 1)
                 case .wantsReason: say(Words.pushOpenToAnswer)
                 }
             case Action.later:
                 let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
                 try await Calls.later(q.id, until: Said.iso(tomorrow), why: Words.pushLaterWhy)
-                badge(max(0, needs.waiting - 1))
+                badge(kept - 1)
             default:
                 break
             }
