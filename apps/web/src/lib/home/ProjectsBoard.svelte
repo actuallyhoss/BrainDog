@@ -40,7 +40,8 @@
   import Button from '$lib/ui/Button.svelte';
   import Empty from '$lib/ui/Empty.svelte';
   import { slotStyle } from './project-cards.ts';
-  import { trailOf, type Board, type BoardRow, type Parked } from './projects-board.ts';
+  import { liveOf, trailOf, type Board, type BoardRow, type Parked } from './projects-board.ts';
+  import { heardLive } from '$lib/shell/projects-live.svelte.ts';
   import { ageOf, healthOf, lineOf, rightOf } from './projects-rows.ts';
   import { readBoard } from './projects-board-read.ts';
   import { BOARD_QUIET_MS, coalesced } from './projects-reads.ts';
@@ -77,6 +78,8 @@
     land: (got) => {
       if (got !== null) board = got;
       failed = got === null && board === null;
+      /* AND THE SIDEBAR'S PROJECTS SAYS THE SAME NUMBER (`projects-live`). */
+      if (got !== null) heardLive(apiBase(), liveOf(got));
     },
     fail: () => (failed = board === null),
     quiet: BOARD_QUIET_MS,
@@ -104,7 +107,7 @@
   const trail = (r: BoardRow) => (r.number.kind === 'kpi' ? trailOf(r.number.points, W, H) : null);
   const inPlay = $derived(board ? board.groups.reduce((n, g) => n + g.rows.length, 0) : 0);
   /* LIVE IS WHAT THE PAGE OPENS ON: in play, less the quiet ones folded under them. */
-  const liveCount = $derived(board ? board.groups.reduce((n, g) => n + (g.id === 'quiet' ? 0 : g.rows.length), 0) : 0);
+  const liveCount = $derived(board ? liveOf(board) : 0);
   const shelved = $derived(board ? board.parked.length + board.closed.length : 0);
 
   /* LIVE, OR ALL OF THEM: the parked and the finished under the ones in play. A record with none in play opens on all. */

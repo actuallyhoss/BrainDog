@@ -36,6 +36,7 @@
   import { keepOrder } from './project-order.ts';
   import { navPrefs } from '../nav-prefs.svelte.ts';
   import { knowPinProjects, tidyPinsOnce } from './pin-project.ts';
+  import { liveNow } from './projects-live.svelte.ts';
   import { pinnedKeys, type PinProject } from './pin-match.ts';
   import { frame } from './frame.svelte.ts';
   import Brand from './Brand.svelte';
@@ -114,7 +115,7 @@
     needs: (n: number) => `${n.toLocaleString('en-GB')} ${n === 1 ? 'needs' : 'need'} you`,
     atWork: (n: number) => `${n.toLocaleString('en-GB')} at work`,
     fresh: (n: number) => `${n.toLocaleString('en-GB')} new`,
-    inPlay: (n: number) => `${n.toLocaleString('en-GB')} in play`,
+    live: (n: number) => `${n.toLocaleString('en-GB')} live`,
     pinnedOf: (n: number) => `${n.toLocaleString('en-GB')} pinned`,
     moreOf: (name: string) => `More for ${name}`,
   } as const;
@@ -235,10 +236,12 @@
 
   /* WHAT A ROW CARRIES AT ITS END: Work what needs you in the red, Agents who is at work and the live dot, Pages what is
      new for you, Projects what is in play. Every other place carries nothing. */
-  const inPlay = $derived(split?.play.length ?? 0);
+  /* PROJECTS SAYS HOW MANY ARE LIVE, THE PROJECTS PAGE'S OWN NUMBER (`projects-live`), and nothing before the page has
+     counted it: the projects in play said one number here and the page another. */
+  const live = $derived(liveNow(base));
   type End = { needs?: number; count?: string; live?: boolean };
   const endOf = (r: Row): End => {
-    if (r.projects) return inPlay > 0 ? { count: inPlay.toLocaleString('en-GB') } : {};
+    if (r.projects) return live !== null && live > 0 ? { count: live.toLocaleString('en-GB') } : {};
     if (r.needs !== undefined) return r.needs > 0 ? { needs: r.needs } : {};
     if (r.key === 'pages') {
       const n = pagesNew();
@@ -310,7 +313,7 @@
   const keptUnder = (r: Row): boolean => r.parent !== undefined && morePlaces.some((x) => x.key === r.parent);
   const settings = $derived(model.foot.find((l) => l.href === '/settings') ?? { href: '/settings', label: 'Settings', icon: 'settings' });
   const subOf = (r: Row): string | null => {
-    if (r.projects) return inPlay > 0 ? words.inPlay(inPlay) : null;
+    if (r.projects) return live !== null && live > 0 ? words.live(live) : null;
     if (r.needs) return words.needs(r.needs);
     if (r.live !== undefined) return r.count ? words.atWork(r.count) : null;
     return r.count ? `${r.count.toLocaleString('en-GB')} ${r.label.toLowerCase()}` : null;
