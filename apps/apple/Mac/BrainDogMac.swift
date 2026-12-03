@@ -263,7 +263,7 @@ struct Menus: Commands {
         CommandGroup(replacing: .toolbar) {
             Button("Reload") { model.desk.reload() }.keyboardShortcut("r")
             Divider()
-            /* THE RAIL'S OWN CONTROL, pressed: the web keeps whether it is folded. */
+            /* THE SIDEBAR'S OWN FOLD, asked of the page (`side`): the web keeps whether it is folded. */
             Button("Toggle Sidebar") { model.toggleRail() }
                 .keyboardShortcut("s", modifiers: [.control, .command])
                 .disabled(!session.signedIn)
@@ -277,7 +277,8 @@ struct Menus: Commands {
             Button(Words.back) { model.back() }.keyboardShortcut("[")
             Button("Forward") { model.forward() }.keyboardShortcut("]")
             Divider()
-            /* TODAY ⌘1, NEEDS YOU ⌘2, then the web's own places and the record's pages, ⌘3 to ⌘9 while they last. */
+            /* THE SIDEBAR'S PLACES IN ITS ORDER, Today ⌘1, Work ⌘2, Agents, Pages, Projects, People, Money, then the record's
+               pages, ⌘ and a number to ⌘9 while they last. */
             ForEach(Array(model.places.enumerated()), id: \.element.id) { i, place in
                 if i < 9 {
                     Button(place.label) { model.go(place.href) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1))))

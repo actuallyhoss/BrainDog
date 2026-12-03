@@ -15,12 +15,16 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
     let desk = WebScreen(kind: .mac, path: "/")
     /// Tell, natively, in its own small window and from Siri and Shortcuts.
     let tell = TellModel()
-    /// The count and the first questions, and Today's key numbers: what the menu bar and the Dock show.
+    /// The first questions, and Today's key numbers: what the menu bar's panel lists.
     private(set) var glance: Glance? = GlanceStore.kept
     /// The record and who is reading it, for Settings.
     private(set) var boot: Boot? = Kept.load("boot", as: Boot.self)
 
-    var count: Int { glance?.waiting ?? 0 }
+    /// ONE COUNT, THE WEB'S (`setBadge`): what Work says needs you, worn by the Dock and the menu bar. Kept, so a launch
+    /// shows the last number the web said until it says the next; nothing native counts on its own, so it never flips.
+    private(set) var count: Int = max(0, UserDefaults.standard.integer(forKey: "mac.badge")) {
+        didSet { UserDefaults.standard.set(count, forKey: "mac.badge") }
+    }
 
     /// A file the page opened to be looked at (an attached PDF), in Quick Look over the window.
     var previewing: URL?
@@ -41,15 +45,21 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
         var id: String { href }
     }
 
-    /// Where the Go menu goes: Today and Needs you, then the web's own places (`places`, its first four, as the iPhone's
-    /// tabs take them), then the record's pages that sit in its navigation, each once.
+    /// Where the Go menu goes, ⌘1 onward: every place the web's sidebar lists, in its order (Today, Work, Agents, Pages,
+    /// Projects, People, Money), or its tabs from a page that names no more, then the record's pages that sit in its
+    /// navigation, each once. Today and Work until the page has said.
     var places: [Place] {
-        var out = [Place(href: "/", label: Words.today, icon: "today"), Place(href: "/decide", label: Words.needsYou, icon: "decide")]
+        var out: [Place] = []
         func add(_ place: Place) { if !out.contains(where: { $0.href == place.href }) { out.append(place) } }
-        for tab in desk.places?.array ?? [] {
-            if let href = tab["href"]?.string, href.hasPrefix("/"), let label = tab["label"]?.string {
+        let all = desk.allPlaces?.array ?? []
+        for tab in all.isEmpty ? (desk.places?.array ?? []) : all {
+            if let href = tab["href"]?.string, href.hasPrefix("/"), href != Address.more, let label = tab["label"]?.string {
                 add(Place(href: href, label: label, icon: tab["icon"]?.string ?? ""))
             }
+        }
+        if out.isEmpty {
+            add(Place(href: "/", label: Words.today, icon: "today"))
+            add(Place(href: Address.work, label: Words.work, icon: "work"))
         }
         let pages = (boot?.pages ?? []).filter { $0.nav != nil }.sorted { ($0.nav?.order ?? 999) < ($1.nav?.order ?? 999) }
         for page in pages { add(Place(href: "/p/\(page.slug)", label: page.title, icon: page.icon ?? "")) }
@@ -141,8 +151,10 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
         badge(count)
     }
 
+    /// The Dock's badge and the menu bar's number: the web's count, and nothing else.
     private func badge(_ n: Int) {
-        NSApp.dockTile.badgeLabel = n > 0 ? n.formatted() : nil
+        count = max(0, n)
+        NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
     }
 
     /// Signed out: nothing of the last person stays in the Dock, the menu bar or Tell.
@@ -176,8 +188,9 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
         case .open(let url):
             NSWorkspace.shared.open(url)
         case .badge(let n):
-            badge(n)
+            /* THE NUMBER MOVED: the menu bar's questions are read again to match it. */
             if n != count { Task { await read() } }
+            badge(n)
         case .notify(let title, let body, let goto):
             notify(title: title, body: body, goto: goto)
         case .share(let url, _):
@@ -285,8 +298,10 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
         openWindow?("tell")
     }
 
+    /// View › Toggle Sidebar: the web folds its sidebar to the rail or opens it again, as its own button and `[` do
+    /// (`side`), whether or not Character keys are on.
     func toggleRail() {
-        desk.webView.evaluateJavaScript("var b=document.querySelector('.s-hide');if(b)b.click();else window.dispatchEvent(new KeyboardEvent('keydown',{key:'[',bubbles:true}))")
+        desk.emit("side")
     }
 
     func back() { desk.webView.goBack() }
