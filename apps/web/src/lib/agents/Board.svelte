@@ -337,7 +337,7 @@
         </span>
         {#if s.now}<span class="snow">{#if working}<span class="sdot" data-dot="working"></span>{/if}<span dir="auto">{s.now}</span></span>{/if}
         {#if s.lastAsk}<span class="sask"><span class="you">{words.you(clock(s.lastAsk.at, now, zone))}</span> <span dir="auto">“{s.lastAsk.text}”</span></span>{/if}
-        {#if sizeLine(s) || model}<span class="ssize">{#if model}<span class="mdl2">{model} · </span>{/if}{sizeLine(s)}</span>{/if}
+        {#if sizeLine(s) || model}<span class="ssize">{#if model}<span class="mdl2">{sizeLine(s) ? `${model} · ` : model}</span>{/if}{sizeLine(s)}</span>{/if}
       </span>
       <Icon name="chevron" />
     </a>
@@ -836,8 +836,21 @@
   }
 
   .sn {
+    min-inline-size: 0;
     font: var(--fw-semi) var(--fs-row) / 20px var(--font-ui);
     color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* THE STATE WORD AND THE TIME KEEP THEIR WIDTH; the name is what gives way. */
+  .sh > :global(*) {
+    flex: none;
+  }
+
+  .sh > .sn {
+    flex: 0 1 auto;
   }
 
   .sh .when {
@@ -1136,9 +1149,9 @@
       block-size: 36px;
     }
 
+    /* ONE LINE ON A PHONE: the name gives way before the state word or the time wraps under it. */
     .sh {
-      flex-wrap: wrap;
-      gap: 2px 10px;
+      gap: 8px;
     }
 
     .mdl {

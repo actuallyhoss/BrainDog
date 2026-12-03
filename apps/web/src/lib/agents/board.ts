@@ -152,11 +152,14 @@ export function dotOf(s: Pick<Session, 'state' | 'asking'>): 'working' | 'asks' 
 /** "1 message", "12 messages". */
 export const messagesSaid = (n: number): string => (n === 1 ? '1 message' : `${num(n)} messages`);
 
-/** "12 messages · 1,204 steps · 3 builders · 1.2M tokens · summarised twice", leaving out what the record did not count. */
+/**
+ * "12 messages · 1,204 steps · 3 builders · 1.2M tokens · summarised twice", leaving out what the record did not count
+ * and what it counted none of: "0 messages · 0 steps" says nothing a row needs.
+ */
 export function sizeLine(s: Pick<Session, 'asks' | 'steps' | 'builders' | 'tokens' | 'compactions'>): string {
   const parts: string[] = [];
-  if (s.asks !== null) parts.push(messagesSaid(s.asks));
-  if (s.steps !== null) parts.push(pl(s.steps, 'step'));
+  if (s.asks !== null && s.asks > 0) parts.push(messagesSaid(s.asks));
+  if (s.steps !== null && s.steps > 0) parts.push(pl(s.steps, 'step'));
   if (s.builders !== null && s.builders > 0) parts.push(pl(s.builders, 'builder'));
   if (s.tokens !== null && s.tokens > 0) parts.push(tokensSaid(s.tokens));
   if (s.compactions !== null && s.compactions > 0) parts.push(`summarised ${times(s.compactions)}`);

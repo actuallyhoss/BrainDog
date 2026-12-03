@@ -61,6 +61,9 @@ test('the size line says only what the record counted', () => {
   assert.equal(sizeLine(s({ asks: 12, steps: 1204, builders: 3, tokens: 1_234_567, compactions: 2 })), '12 messages · 1,204 steps · 3 builders · 1.2M tokens · summarised twice');
   assert.equal(sizeLine(s({ asks: 1 })), '1 message');
   assert.equal(sizeLine(s()), '');
+  /* NONE COUNTED IS NOT SAID: no "0 messages · 0 steps". */
+  assert.equal(sizeLine(s({ asks: 0, steps: 0, builders: 0, tokens: 0 })), '');
+  assert.equal(sizeLine(s({ asks: 0, steps: 40 })), '40 steps');
   assert.equal(tokensSaid(48_200), '48k tokens');
   assert.equal(tokensSaid(12_000_000), '12M tokens');
 });
