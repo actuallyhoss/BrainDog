@@ -335,5 +335,5 @@ export function ageOf(asOf: string | null, today: string, accounts: number | nul
   if (asOf === null || !DAY_ONLY.test(asOf) || !DAY_ONLY.test(today)) return null;
   const days = Math.max(0, daysFrom(asOf, today));
   const ago = days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days.toLocaleString('en-GB')} days ago`;
-  return { said: `${days > 0 && accounts !== null && accounts > 1 ? 'Oldest count' : 'Counted'} ${ago}`, old: days >= 7 };
+  return { said: days > 0 && accounts !== null && accounts > 1 ? `Oldest count ${ago}` : `Counted ${ago}`, old: days >= 7 };
 }
