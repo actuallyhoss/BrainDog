@@ -18,11 +18,23 @@ export const kindIn = (v: unknown): PushKind | null => ((PUSH_KINDS as readonly 
 /** The person's `push.off` as kinds, dropping anything that is not one. */
 export const kindsOff = (v: unknown): PushKind[] => (Array.isArray(v) ? v.map(kindIn).filter((k): k is PushKind => k !== null) : []);
 
-/** The line a push says, from its kind and where it opens. */
-export function pushLine(kind: PushKind | null, path: string | null): string {
+/** Why an agent's push rings, as the Worker reads it off the push's cause (`apps/worker/src/apns.ts` `whyOf`). */
+export type PushWhy = 'asks' | 'done' | 'permit';
+export const whyIn = (v: unknown): PushWhy | null => (v === 'asks' || v === 'done' || v === 'permit' ? v : null);
+
+/**
+ * The line a push says, from its kind, where it opens and, for an agent's push, why it rings: every session's push opens
+ * its conversation (`/agents/S12`), so the path no longer tells "needs your answer" from "finished".
+ */
+export function pushLine(kind: PushKind | null, path: string | null, why: PushWhy | null = null): string {
   const at = path ?? '';
   if (kind === 'summary' || at.includes('/agents/summary/')) return 'Your BrainDog summary is ready';
-  if (kind === 'agents') return at.includes('/decide') ? 'An agent needs your answer' : 'An agent finished what you gave it';
+  if (kind === 'agents') {
+    if (why === 'permit') return 'A session is waiting on your OK';
+    if (why === 'asks') return 'An agent needs your answer';
+    if (why === 'done') return 'An agent finished what you gave it';
+    return at.includes('/decide') ? 'An agent needs your answer' : 'An agent finished what you gave it';
+  }
   if (kind === 'money') return 'Something in your money is coming due';
   /* A COLLEAGUE'S DOING (collab pass 2): handed you a row (opens its question), named you on a row (opens the row) or
      under a question (opens its thread), or joined from your invitation (opens People). Told apart by where it opens, never by anything it says. */

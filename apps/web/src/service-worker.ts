@@ -52,7 +52,7 @@
 
 import { CEILING, COPY, KEPT, accessEnded, freshFor, guestIn, guestMarkOf, markOf, route, words, type Route } from './lib/data/offline.ts';
 /* ─── the phone lane's imports: the kinds of push and a share from another app (`lib/phone/`) ─── */
-import { kindIn, pushLine } from './lib/phone/kinds.ts';
+import { kindIn, pushLine, whyIn } from './lib/phone/kinds.ts';
 import { SHARED, isShare, isSharedPhoto, sharedPhoto, takeShare } from './lib/phone/share.ts';
 
 type Waits = { waitUntil(p: Promise<unknown>): void };
@@ -108,7 +108,8 @@ sw.addEventListener('push', (e) => {
      record older than the kinds) says what every push said before. */
   const kind = kindIn(body !== null && typeof body === 'object' ? (body as { kind?: unknown }).kind : undefined);
   const path = open === null ? null : new URL(open).pathname;
-  const line = pushLine(kind, path);
+  const why = whyIn(body !== null && typeof body === 'object' ? (body as { why?: unknown }).why : undefined);
+  const line = pushLine(kind, path, why);
   /* ONE LINE PER KIND, so a summary does not replace the question waiting on him, and two of one kind are one line. */
   const tag = kind === null ? 'braindog' : `braindog-${kind}`;
   /* AND THE APP'S ICON WEARS A DOT where the platform has one (the Badging API): the push carries no count, so it is a

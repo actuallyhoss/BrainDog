@@ -29,6 +29,10 @@ test('A PUSH SAYS ITS KIND AND NEVER WHAT IT IS ABOUT, and a push with no kind s
   assert.equal(pushLine('needs', '/kiln/decide'), 'Something in your BrainDog needs you');
   assert.equal(pushLine('agents', '/kiln/decide/sg_1'), 'An agent needs your answer');
   assert.equal(pushLine('agents', '/kiln/p/agents'), 'An agent finished what you gave it');
+  /* EVERY SESSION'S PUSH OPENS ITS CONVERSATION, so why it rings is said apart from where it opens. */
+  assert.equal(pushLine('agents', '/kiln/agents/S12', 'asks'), 'An agent needs your answer');
+  assert.equal(pushLine('agents', '/kiln/agents/S12', 'done'), 'An agent finished what you gave it');
+  assert.equal(pushLine('agents', '/kiln/agents/S12', 'permit'), 'A session is waiting on your OK');
   assert.equal(pushLine('money', '/kiln/r/installments'), 'Something in your money is coming due');
   assert.equal(pushLine(null, '/kiln/agents/summary/morning'), 'Your BrainDog summary is ready');
   assert.equal(kindIn('Invoice 41'), null);
