@@ -419,6 +419,27 @@ test('AND ANY OTHER REFUSAL OF A LINKED LIST IS STILL THE SCREEN\'S', async () =
   assert.equal(out.ok, false);
 });
 
+test('THE LISTS A LIST POINTS AT ARE WALKED TOGETHER, so their reads go out at once and not a list at a time', async () => {
+  tab(record);
+  const source = await open();
+  const answer = value(await source.page('obligations', EMPTY, null), 'the page');
+  /* `people` HOLDS TWO PAGES: walked one list after another, its second page went before `things` was asked at all. */
+  const lists = sent.filter((r) => r.name === 'list').map((r) => `${r.params.get('register')}${r.params.get('cursor') === null ? '' : ' again'}`);
+  assert.ok(lists.indexOf('things') < lists.indexOf('people again'), `the walks went one at a time: ${lists.join(', ')}`);
+  /* AND THE ANSWER IS THE ONE A WALK AT A TIME GAVE, every name in the list's own order. */
+  assert.deepEqual([...answer.names!.keys()], ['people#1', 'people#2', 'things#4']);
+  assert.equal(answer.entries[0]?.fields.party, 1);
+  assert.equal(answer.entries[0]?.fields.thing, 4);
+});
+
+test('AND OF TWO LINKED LISTS REFUSED, THE SCREEN SAYS THE ONE DECLARED FIRST, whichever answered first', async () => {
+  const no = (code: string) => json(503, { ok: false, refusal: { code, fix: 'Try again.' } });
+  tab((name, params) => (name === 'list' && params.get('register') === 'people' ? no('RECORD_UNAVAILABLE') : name === 'list' && params.get('register') === 'things' ? no('RECORD_BUSY') : record(name, params)));
+  const source = await open();
+  const out = await source.page('obligations', EMPTY, null);
+  assert.equal(refused(out, 'the page').code, 'RECORD_UNAVAILABLE', 'a later list’s refusal was said over the first one’s');
+});
+
 test("a list this build does not ship draws a link by the linked row's name, and asks the record what the linked list is", async () => {
   const declared: Record<string, unknown> = {
     rs_meetings: { id: 'rs_meetings', name: 'Meetings', title: 'what', fields: [{ id: 'what', type: 'text' }, { id: 'book', type: 'ref', to: 'rs_books' }] },

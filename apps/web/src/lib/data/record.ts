@@ -274,8 +274,12 @@ function remote(client: ReturnType<typeof createClient>, booted: Boot): Source {
        first open of a list this build does not ship (an add-on's Skills) it had learnt none, so no list was walked, the
        answer named nothing and every project in "Where it applies" was drawn as "A project". */
     await learn(schemaOf, register, asked);
-    for (const target of targetsOf(register)) {
-      const map = await refMap(target);
+    /* EVERY WALK AT ONCE, read in declared order: one after another, each list and its declaration went out by itself,
+       and Work asked five lists and three declarations alone where one `reads` carries them. */
+    const targets = targetsOf(register);
+    const maps = await Promise.all(targets.map((target) => refMap(target)));
+    for (const [i, target] of targets.entries()) {
+      const map = maps[i]!;
       /* A LIST THIS PERSON MAY NOT READ IS NO NAMES, NOT NO LIST. A guest shared Kiln's tasks is refused People, which
          a task's owner points at, and that refusal drew "This screen did not load" over the tasks she was shared. Its
          refs are left out of the entry (`withoutUnread`), never drawn as the ids they arrive as. */
