@@ -119,3 +119,10 @@ test('new to read: the new pages first, with the project before a title that doe
   );
   assert.equal(readRows(pages, () => false, () => 'Mon', 1)[0]!.sub, 'Plan · Mon · 2 wait on you');
 });
+
+test('Agents now opens the agents place the record has, never the bare address that is no page', async () => {
+  const { readFileSync } = await import('node:fs');
+  const top = readFileSync(new URL('./TodayTop.svelte', import.meta.url), 'utf8');
+  assert.doesNotMatch(top, /['"`]\/agents['"`]/u, '`/agents` alone answers Not found');
+  assert.match(top, /agentsPlace\(/u);
+});

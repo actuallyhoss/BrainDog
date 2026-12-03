@@ -39,6 +39,8 @@
   import SkeletonCard from '$lib/ui/SkeletonCard.svelte';
   import { toasts } from '$lib/ui/toast.svelte.ts';
   import { WORK } from '$lib/nav.ts';
+  import { agentsPlace } from '$lib/nav/rail.ts';
+  import { page } from '$app/state';
   import { staleFixOf } from '$lib/kpis/stale-fix.ts';
   import SessionMark from '$lib/agents/SessionMark.svelte';
   import StateWord from '$lib/agents/StateWord.svelte';
@@ -112,6 +114,9 @@
     if (out?.ok) board = out.value;
   }
   const sessions = $derived(board ? agentRows(board, (run) => inApp(`/agents/${run}`)) : []);
+  /* THE AGENTS PLACE, where the record holds its page, else where agents are set up (`agentsPlace`): the bare address is
+     no page. */
+  const agentsAt = $derived(agentsPlace((page.data as { pages?: readonly string[] } | undefined)?.pages));
   const sent = $derived(board ? dayLine(board.today) : null);
 
   /* ── new to read ── */
@@ -238,7 +243,7 @@
         <section class="tile" aria-busy="true" aria-label="Agents now">{@render head('session', 'Agents now', null, null)}<SkeletonCard fill kind="lines" rows={3} /></section>
       {:else if owner && sessions.length > 0}
         <section class="tile" aria-label="Agents now">
-          {@render head('session', 'Agents now', sessions.length, { said: 'Agents', href: '/agents' })}
+          {@render head('session', 'Agents now', sessions.length, { said: 'Agents', href: agentsAt })}
           <div class="rows">
             {#each sessions.slice(0, AGENTS) as s (s.run)}
               <a class="row" href={s.href}>
@@ -248,7 +253,7 @@
               </a>
             {/each}
           </div>
-          {#if sessions.length > AGENTS}<a class="morel" href={inApp('/agents')}>{sessions.length - AGENTS} more in Agents<Icon name="chevron" size="s" /></a>{/if}
+          {#if sessions.length > AGENTS}<a class="morel" href={inApp(agentsAt)}>{sessions.length - AGENTS} more in Agents<Icon name="chevron" size="s" /></a>{/if}
           {#if sent}<p class="quiet sent">{sent}</p>{/if}
         </section>
       {/if}
