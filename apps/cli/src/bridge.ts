@@ -196,8 +196,6 @@ export const CHANNEL_METHOD = 'notifications/claude/channel';
 /** The refusals that mean this session's pulse will never be answered, so it stops: no such method, or no such caller. */
 const PULSE_NEVER: ReadonlySet<string> = new Set(['ROUTE_UNKNOWN', 'NOT_IN_THIS_BUILD', 'FORBIDDEN', 'UNAUTHORIZED']);
 
-/** The most instruction ids the inbox file keeps as reported, newest last. */
-const REPORTED_MOST = 200;
 
 /** How long the bridge waits, once its input closed, for the session's end hook to say it is ending the run itself. */
 export const END_GRACE_MS = 1_500;
@@ -714,7 +712,9 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
       stop,
       stop_line: said,
       hooks: settings.hooks,
-      reported: [...new Set([...(sameRun ? [...reported] : []), ...sent])].slice(-REPORTED_MOST),
+      /* WHAT WAS SENT OF WHAT THE HOOKS STILL KEEP AS SHOWN (`SHOWN_MOST`): bounded as that is, so an id kept as shown is
+         never one let go of here, which the check every two seconds would take for unreported for good. */
+      reported: [...new Set([...(sameRun ? [...reported].filter((r) => state.shown[r] !== undefined) : []), ...sent])],
       ...(committed ? { committed: true as const } : {}),
     };
     try {

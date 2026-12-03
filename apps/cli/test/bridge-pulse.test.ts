@@ -25,7 +25,7 @@ import { openKeyStore, recordKeys } from '../../selfhost/src/keys.ts';
 import { start } from '../../selfhost/src/server.ts';
 import { CHANNEL_CAPABILITY, CHANNEL_METHOD, CHANNEL_REVISION, channelHello, channelOn, serveBridge } from '../src/bridge.ts';
 import { hookStart, readSession, sessionPath } from '../src/hooks.ts';
-import { flagsPath, inboxPath, readInbox, runHook, statePath, writeState } from '../src/inbox-file.ts';
+import { flagsPath, inboxPath, readInbox, readState, runHook, SHOWN_MOST, statePath, writeState } from '../src/inbox-file.ts';
 import type { Target } from '../src/http.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'braindog-bridge-pulse-'));
@@ -135,6 +135,24 @@ test('THE PULSE WRITES THE INBOX FILE, says what the hooks showed once and how, 
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(h.pulses().length, closed, 'it pulsed after the input closed');
   assert.ok(!JSON.stringify(readFileSync(inboxPath(b.env, 'sess-1'), 'utf8')).includes(TARGET.token!), 'the bearer was written');
+});
+
+test('PAST 200 INSTRUCTIONS, WHAT WAS SHOWN IS SAID ONCE: the bridge and the hooks keep the same newest ids, and the pulses go quiet', async () => {
+  const h = host(() => ({ run: 'S883', stamp: 'v41', changed: false, pending: [], stop: null, lines: [] }));
+  const b = open(h.fetch, { pulseMs: 20 });
+  const ids = Array.from({ length: 250 }, (_, i) => `IN${String(i + 1)}`);
+  writeState(statePath(b.env, 'sess-1'), { shown: Object.fromEntries(ids.map((id) => [id, 'prompt'])), said_stop: null, redirected: [], blocked: [] });
+  b.hello();
+  await until(() => h.pulses().length >= 12);
+  b.input.end();
+  await b.done;
+  const newest = ids.slice(-SHOWN_MOST);
+  /* THE HOOKS KEEP THE NEWEST 200 AS SHOWN, and the bridge reports each of those once, 50 a pulse. */
+  assert.deepEqual(Object.keys(readState(statePath(b.env, 'sess-1')).shown), newest);
+  const said = h.pulses().flatMap((p) => (Array.isArray(p.body.shown) ? (p.body.shown as string[]) : []));
+  assert.deepEqual([...said].sort(), [...newest].sort(), 'an id was reported twice, or one never');
+  assert.deepEqual([...readInbox(inboxPath(b.env, 'sess-1'))!.reported].sort(), [...newest].sort());
+  assert.equal(h.pulses().at(-1)!.body.shown, undefined, 'the pulses never went quiet');
 });
 
 test('A HOST THAT WILL NEVER ANSWER A PULSE STOPS IT, and a session with no host session id is never pulsed', async () => {

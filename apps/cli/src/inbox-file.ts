@@ -202,6 +202,13 @@ export type HookState = { shown: Record<string, SeenHow>; said_stop: string | nu
 
 export const NO_STATE: HookState = { shown: {}, said_stop: null, redirected: [], blocked: [] };
 
+/**
+ * The most instruction ids the hooks keep as shown, the newest last (`readState`). The bridge keeps as reported only
+ * the ids still here (`bridge.ts`), so the two lists are bounded alike and an id the hooks let go of is never one the
+ * bridge reads as not yet reported. An instruction let go of while still open would be shown once more: the safe side.
+ */
+export const SHOWN_MOST = 200;
+
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const text = (x: unknown, most = 4_000): string | null => (typeof x === 'string' && x.length <= most ? x : null);
 const ids = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && s.length <= 64) : []);
@@ -257,8 +264,9 @@ export function readState(file: string): HookState {
     return { ...NO_STATE, shown: {} };
   }
   if (!isObject(x)) return { ...NO_STATE, shown: {} };
-  const shown: Record<string, SeenHow> = {};
-  if (isObject(x.shown)) for (const [id, how] of Object.entries(x.shown)) if (id.length <= 64 && SEEN.includes(how as SeenHow)) shown[id] = how as SeenHow;
+  const all: [string, SeenHow][] = [];
+  if (isObject(x.shown)) for (const [id, how] of Object.entries(x.shown)) if (id.length <= 64 && SEEN.includes(how as SeenHow)) all.push([id, how as SeenHow]);
+  const shown: Record<string, SeenHow> = Object.fromEntries(all.slice(-SHOWN_MOST));
   const noticed = ids(x.noticed);
   return { shown, said_stop: text(x.said_stop, 64), redirected: ids(x.redirected), blocked: ids(x.blocked), ...(noticed.length > 0 ? { noticed } : {}), ...(x.learned === true ? { learned: true as const } : {}) };
 }
