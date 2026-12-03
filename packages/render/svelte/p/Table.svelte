@@ -36,7 +36,7 @@
   import { ariaSort, cardCells, cardPlan, chunkRows, moveCell, type CardCell, type Cell, type Column, type TableRow } from '../types.ts';
   import { glyphColumn, intrinsicRows, sameRows, cellIn, tableCellBody, tracksOf, TABLE_CHUNK, TABLE_ROWS_LABEL } from '../../src/table.ts';
   import { MISSING } from '../../src/format.ts';
-  import { rowGroup, tableLines } from '../../src/html.ts';
+  import { lineKeys, rowGroup, tableLines } from '../../src/html.ts';
   import { AMOUNT_SPACE } from '../../src/money.ts';
   import { WORKING_GLYPH, WORKING_LABEL } from '../../src/working.ts';
   import { ROW_ACTIONS_HEAD, rowActionsTrack, type OnAct } from '../../src/actions.ts';
@@ -164,7 +164,7 @@
   const settled = () => (still || !settle ? { duration: 0 } : settle());
   /* A line's key and its row, for the keyed body, where every line is a row (no group heads). */
   type Line = (typeof lines)[number];
-  const keyOf = (l: Line): string => (l.kind === 'row' ? l.row.key : `\u0000${l.name}`);
+  const keyOf = (l: Line): string => keyAt.get(l) ?? (l.kind === 'row' ? l.row.key : `\u0000${l.name}`);
   const rowOf = (l: Line): TableRow => (l.kind === 'row' ? l.row : ({ key: keyOf(l), cells: [] } as unknown as TableRow));
 
   const acts = $derived(act !== undefined && Array.isArray(rowActions) && rowActions.length > 0);
@@ -193,6 +193,11 @@
     return drawnRows;
   });
   const lines = $derived(tableLines(steady, rowGroup));
+  /* EACH LINE'S OWN KEY (`lineKeys`), so a row a source hands twice is two lines and never one key twice. */
+  const keyAt = $derived.by(() => {
+    const keys = lineKeys(lines);
+    return new Map(lines.map((l, n) => [l, keys[n]!]));
+  });
   const grouped = $derived(chunkRows(lines, chunk));
   /* THE CARET WALKS THE ROWS AS DRAWN, `at`, which is the rows' own index wherever no row is grouped, so a host that
      binds `focus` to its own rows (the register grid, which groups nothing) reads the same row it always did. Each
@@ -498,7 +503,7 @@
 
 {#if windowed(rows.length)}{#await import('./RowsWindow.svelte') then m}<m.default {columns} {rows} {total} {cap} {label} {sort} bind:focus {selected} {menuHost} {onmenu} {onheadmenu} {onactivate} {onsort} {onmore} {cellSnippet} {href} {scope} {icon} {home} {now} {rowActions} {act} />{/await}{:else if rowsAsCards()}
 <ul class="table-cards">
-  {#each lines as line (line.kind === 'group' ? `\u0000${line.name}` : line.row.key)}
+  {#each lines as line (keyOf(line))}
     {#if line.kind === 'group'}
       <!-- THE SAME HEADING ON A PHONE, over its group's cards. -->
       <li class="table-card-group"><span class="group-name">{line.name}</span>{#if counted}{' '}<span class="group-count">{line.count}</span>{/if}</li>

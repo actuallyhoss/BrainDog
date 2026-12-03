@@ -193,7 +193,7 @@
             </button>
             {#if open}
               <ul id="{uid}-money" class="data-items" aria-label="Money">
-                {#each dataRows as r (r.key)}
+                {#each dataRows as r, i (`${i}:${r.key}`)}
                   <li class="data-item"><span class="item-title" dir="auto">{r.title}</span>{#if r.detail}<span class="item-detail num">{r.detail}</span>{/if}</li>
                 {/each}
               </ul>

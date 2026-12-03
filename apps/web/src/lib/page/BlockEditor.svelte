@@ -364,7 +364,7 @@
         {#if register}
           <label class="label" for="{uid}-shows">{blockWords.shows}</label>
           <select id="{uid}-shows" class="choose" value={register} onchange={(e) => showList(e.currentTarget.value)}>
-            {#each choices as list (list.id)}
+            {#each choices as list, i (`${i}:${list.id}`)}
               <option value={list.id}>{blockWords.shownList(list.name)}</option>
             {/each}
           </select>

@@ -333,7 +333,7 @@
         </div>
       {/if}
       <ul class="n-cells" {@attach numberMenus.open ? ownMenu((p) => numberMenus.open?.(null, p)) : null}>
-        {#each nums.cells as c (c.label)}
+        {#each nums.cells as c, i (`${i}:${c.label}`)}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <li class="n-cell" data-stale={c.stale ? '' : undefined} tabindex={numberMenus.open ? 0 : undefined} {@attach numberMenus.open ? ownMenu((p) => numberMenus.open?.(c.label, p)) : null} {@attach numberMenus.edit ? dbl(() => numberMenus.edit?.(c.label)) : null}>
             <span class="n-label own-dir">{c.label}</span>
@@ -403,7 +403,7 @@
     {@const people = hold.people}
     <Tile icon="user-check" title="Who is on it" count={people.length} class="t-people" id="part-people" data-part="Who is on it" data-part-icon="user-check" data-part-count={people.length}>
       <ul class="p-list">
-        {#each people.slice(0, 4) as p (p.key)}
+        {#each people.slice(0, 4) as p, i (`${i}:${p.key}`)}
           <li class="p-row">
             <Face name={p.title} size="m" />
             {#if p.href}<a class="p-words" href={at(p.href)}><span class="p-name own-dir">{p.title}</span>{#if p.detail}<span class="p-sub own-dir">{p.detail}</span>{/if}</a>

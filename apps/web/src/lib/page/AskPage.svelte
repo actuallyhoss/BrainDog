@@ -338,7 +338,7 @@
 
     {#if dropped.length > 0}
       <ul class="ask-dropped">
-        {#each dropped as d (d)}<li class="ask-said">{d}</li>{/each}
+        {#each dropped as d, i (i)}<li class="ask-said">{d}</li>{/each}
       </ul>
     {/if}
 

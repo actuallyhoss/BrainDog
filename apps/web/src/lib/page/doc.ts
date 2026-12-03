@@ -8,7 +8,7 @@
  * draw, what waits on the reader, and what the agent sent, block by block, for "Show what the agent wrote".
  */
 
-import { RECAP_DRAWN, dayWords, isPlanKind, jumpTo, momentMs, openAsks, planOpenAsks, readWords, type RecapOptions } from 'braindog-render';
+import { RECAP_DRAWN, dayWords, isPlanKind, jumpTo, momentMs, openAsks, ownPlaces, planOpenAsks, readWords, type RecapOptions } from 'braindog-render';
 
 type Raw = Readonly<Record<string, unknown>>;
 
@@ -181,10 +181,20 @@ export const placeOf = (b: Raw): string => jumpTo(String(b.anchor ?? b.key ?? ''
  */
 export function laidOut<B extends { kind: string }>(blocks: readonly B[]): (B & { anchor: string; n?: number })[] {
   let n = 0;
+  /* EACH PLACE ITS OWN: a block typed with `key: note-4` beside the fourth block, a note with none, would be one place
+     twice and a keyed each that throws, so the page would draw nothing. The record's keys come first. */
+  const keys = blocks.map((b) => {
+    const answer = (b as { answer?: unknown }).answer;
+    return str((isObject(answer) ? answer : (b as Raw)).key);
+  });
+  const fallback = blocks.map((b, i) => `${b.kind}-${i + 1}`);
+  const order = [...blocks.keys()].sort((a, b) => Number(keys[a] === null) - Number(keys[b] === null));
+  const places = ownPlaces(order.map((i) => keys[i] ?? fallback[i]!));
+  const anchors: string[] = [];
+  order.forEach((i, k) => (anchors[i] = places[k]!));
   return blocks.map((b, i) => {
     const answer = (b as { answer?: unknown }).answer;
-    const key = str((isObject(answer) ? answer : (b as Raw)).key);
-    const laid = { anchor: key ?? `${b.kind}-${i + 1}`, ...(b.kind === 'shipped' ? { n: ++n } : {}) };
+    const laid = { anchor: anchors[i]!, ...(b.kind === 'shipped' ? { n: ++n } : {}) };
     return { ...b, ...laid, ...(isObject(answer) ? { answer: { ...answer, ...laid } } : {}) };
   });
 }

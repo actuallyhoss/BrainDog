@@ -22,7 +22,7 @@
   import { ariaSort, cardCells, cardPlan, moveCell, type CardCell, type Cell, type Column, type TableRow } from '../types.ts';
   import { glyphColumn, cellIn, tableCellBody, TABLE_ROWS_LABEL } from '../../src/table.ts';
   import { MISSING } from '../../src/format.ts';
-  import { rowGroup, tableLines } from '../../src/html.ts';
+  import { lineKeys, rowGroup, tableLines } from '../../src/html.ts';
   import { AMOUNT_SPACE } from '../../src/money.ts';
   import { WORKING_GLYPH, WORKING_LABEL } from '../../src/working.ts';
   import { ROW_ACTIONS_HEAD, rowActionsTrack, type OnAct } from '../../src/actions.ts';
@@ -103,6 +103,8 @@
   /* THE LINES AS `Table` DRAWS THEM: each group under its heading, a heading being a line of the grid. The window is
      cut from the lines, so a heading takes its place in the height like any row. */
   const lines = $derived(tableLines(rows, rowGroup));
+  /* EACH LINE'S OWN KEY (`lineKeys`), so a row a source hands twice is two lines and never one key twice. */
+  const keys = $derived(lineKeys(lines));
   const ariaAt = $derived(lines.flatMap((l, n) => (l.kind === 'row' ? [n + 2] : [])));
   const atOfAria = $derived(new Map(ariaAt.map((aria, at) => [aria, at])));
   const heads = $derived(lines.length - rows.length);
@@ -335,7 +337,7 @@
 {#if rowsAsCards()}
 <ul class="table-cards rw-cards" bind:this={body} tabindex="-1" aria-label={label ?? TABLE_ROWS_LABEL}>
   {#if win.before > 0}<li class="rw-spacer" aria-hidden="true" style="block-size:{win.before}px"></li>{/if}
-  {#each onScreen as { line, n } (line.kind === 'group' ? `\u0000${line.name}` : line.row.key)}
+  {#each onScreen as { line, n } (keys[n])}
     {#if line.kind === 'group'}
       <li class="table-card-group" data-line={n}><span class="group-name">{line.name}</span>{#if counted}{' '}<span class="group-count">{line.count}</span>{/if}</li>
     {:else}
@@ -391,7 +393,7 @@
 
     <div class="rowgroup rw-body" role="rowgroup" bind:this={body}>
       {#if win.before > 0}<div class="rw-spacer" aria-hidden="true" style="block-size:{win.before}px"></div>{/if}
-      {#each onScreen as { line, n } (line.kind === 'group' ? `\u0000${line.name}` : line.row.key)}
+      {#each onScreen as { line, n } (keys[n])}
         {#if line.kind === 'group'}
           <div class="tr tr-group" role="row" aria-rowindex={n + 2} data-line={n}><span class="td" role="gridcell" aria-colspan={cols} style="grid-column:1/-1"><span class="group-name">{line.name}</span>{#if counted}{' '}<span class="group-count">{line.count}</span>{/if}</span></div>
         {:else}

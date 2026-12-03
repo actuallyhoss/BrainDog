@@ -57,7 +57,7 @@
 
 {#snippet rows(list: readonly DataRow[], label: string)}
   <ul class="items" aria-label={label}>
-    {#each list as r (r.key)}
+    {#each list as r, i (`${i}:${r.key}`)}
       <li>
         {#if r.href}
           <a class="item item-link" href={at(r.href)}><span class="item-main"><span class="item-title" dir="auto">{r.title}</span>{#if r.detail}<span class="item-detail">{r.detail}</span>{/if}</span></a>
@@ -114,7 +114,7 @@
             <div class="kind">
               {#if g.kind}<span class="kind-name">{g.kind}</span>{/if}
               <ul class="names" aria-label={g.kind || WORDS[b].title}>
-                {#each g.names as n (n)}<li dir="auto">{n}</li>{/each}
+                {#each g.names as n, i (i)}<li dir="auto">{n}</li>{/each}
               </ul>
             </div>
           {/each}

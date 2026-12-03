@@ -98,3 +98,10 @@ test('WHAT THE AGENT SENT is the block without what the read and the frame added
   ]);
   assert.equal(jsonOf({ refs: ['#12', '#13'], state: { word: 'Live' } }), '{\n  "refs": ["#12", "#13"],\n  "state": {\n    "word": "Live"\n  }\n}');
 });
+
+test('A KEY THAT NAMES ANOTHER BLOCK\'S PLACE IS MADE ITS OWN, so the page never keys one place twice', () => {
+  const laid = laidOut([{ kind: 'lede' }, { kind: 'note' }, { kind: 'prose', key: 'note-2' }, { kind: 'prose', key: 'note-2' }]);
+  const anchors = laid.map((b) => b.anchor);
+  assert.equal(new Set(anchors).size, anchors.length, anchors.join(' '));
+  assert.equal(anchors[2], 'note-2', 'a key the record gave keeps its place');
+});

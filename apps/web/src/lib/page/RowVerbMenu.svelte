@@ -87,7 +87,7 @@
         {/if}
       {/if}
     {:else if m.mode === 'due'}
-      {#each daysFor(host.today()) as d (d.day)}
+      {#each daysFor(host.today()) as d (d.label)}
         <button class="mi" role="menuitem" type="button" onclick={() => host.setDue(r, d.day)}><Icon name="calendar" size="s" /><span class="mi-name">{d.label}</span></button>
       {/each}
       <button class="mi" role="menuitem" type="button" onclick={pickDay}><Icon name="calendar" size="s" /><span class="mi-name">{words.pickDay}…</span></button>
@@ -96,7 +96,7 @@
         <button class="mi" role="menuitem" type="button" onclick={() => host.setDue(r, null)}><Icon name="close" size="s" /><span class="mi-name">{words.noDue}</span></button>
       {/if}
     {:else if m.mode === 'move'}
-      {#each movesFor(entry, shape) as v (v)}
+      {#each movesFor(entry, shape) as v, i (`${i}:${v}`)}
         <button class="mi" role="menuitem" type="button" onclick={() => host.setState(r, v)}><Icon name="arrow" size="s" /><span class="mi-name">{words.moveTo(shape.said[v] ?? v)}</span></button>
       {/each}
     {:else if m.mode === 'project' && shape.project}

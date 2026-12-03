@@ -941,6 +941,21 @@ export function tableLines<R>(rows: readonly R[], groupOf: (row: R) => string | 
 }
 
 /**
+ * EACH LINE'S KEY FOR A KEYED BODY, its own: a row's key and a heading's name, and a repeat told apart. A source can
+ * hand one row twice (a row with two deadlines inside the window is two lines of what falls due), and two lines under
+ * one key in a keyed each throw, so the table drew nothing.
+ */
+export function lineKeys(lines: readonly TableLine<{ key: string }>[]): string[] {
+  const seen = new Map<string, number>();
+  return lines.map((l) => {
+    const base = l.kind === 'row' ? l.row.key : `\u0000${l.name}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return n === 1 ? base : `${base}\u0001${n}`;
+  });
+}
+
+/**
  * A group's heading in a table, as `Table.svelte` writes it: one cell across the columns, the group's name and its
  * count. `at` is its `aria-rowindex`.
  */

@@ -16,7 +16,7 @@ import { render } from 'svelte/server';
 import type { Component } from 'svelte';
 
 import { toHTML } from './index.ts';
-import { tableLines } from './html.ts';
+import { lineKeys, tableLines } from './html.ts';
 import type { Block, Row } from './parse.ts';
 
 registerHooks({
@@ -146,4 +146,13 @@ test('THE LINES THEMSELVES: groups in first-seen order, a group of one still hea
     { kind: 'row', row: 'b', at: 3 },
   ]);
   assert.deepEqual(tableLines(['x', 'y'], () => '  '), [{ kind: 'row', row: 'x', at: 0 }, { kind: 'row', row: 'y', at: 1 }], 'a blank name is no group');
+});
+
+test('A ROW HANDED TWICE IS TWO LINES UNDER TWO KEYS, so the keyed body never meets one key twice', () => {
+  const twice = [{ key: 'tasks#4' }, { key: 'tasks#5' }, { key: 'tasks#4' }];
+  const keys = lineKeys(tableLines(twice, () => null));
+  assert.equal(new Set(keys).size, 3, keys.join(' '));
+  assert.deepEqual(keys.slice(0, 2), ['tasks#4', 'tasks#5'], 'a row the source hands once keeps its own key');
+  const grouped = lineKeys(tableLines(twice, (r) => (r.key === 'tasks#5' ? 'Soon' : 'Late')));
+  assert.equal(new Set(grouped).size, grouped.length);
 });
