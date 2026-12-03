@@ -201,9 +201,10 @@
     background: var(--info);
   }
 
+  /* A LANE IS A THUMB'S 44 TALL (13 §7), the hours and the marks on it drawn at the middle as before. */
   @media (width < 900px) {
     .ln {
-      block-size: 40px;
+      block-size: var(--tap);
     }
   }
 </style>

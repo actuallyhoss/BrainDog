@@ -443,9 +443,9 @@
               <span class="tolab">{words.to}</span>
               <div class="tos" role="group" aria-label={words.to}>
                 {#each shownTo as s (s.run)}
-                  <button type="button" class="to" aria-pressed={target !== 'new' && target.run === s.run} onclick={() => pin(s)}><span class="sdot" data-dot={dotOf(s)}></span>{s.name}</button>
+                  <button type="button" class="to" aria-pressed={target !== 'new' && target.run === s.run} onclick={() => pin(s)}><span class="sdot" data-dot={dotOf(s)}></span><span class="ton">{s.name}</span></button>
                 {/each}
-                <button type="button" class="to" aria-pressed={target === 'new'} onclick={() => pin('new')}><Icon name="plus" size="s" />{words.newSession}</button>
+                <button type="button" class="to" aria-pressed={target === 'new'} onclick={() => pin('new')}><Icon name="plus" size="s" /><span class="ton">{words.newSession}</span></button>
               </div>
             </div>
             {#if target === 'new'}
@@ -453,7 +453,7 @@
                 <span class="tolab">{words.on}</span>
                 <div class="tos" role="group" aria-label={words.on}>
                   {#each projects as p (p.key)}
-                    <button type="button" class="to" aria-pressed={projectKey === p.key} onclick={() => (projectKey = p.key)}><SessionMark project={{ id: p.key, name: p.name, mark: null, hue: p.hue }} size={16} />{p.name}</button>
+                    <button type="button" class="to" aria-pressed={projectKey === p.key} onclick={() => (projectKey = p.key)}><SessionMark project={{ id: p.key, name: p.name, mark: null, hue: p.hue }} size={16} /><span class="ton">{p.name}</span></button>
                   {/each}
                   {#if projects.length === 0}<span class="quiet tonone">{words.noProject}</span>{/if}
                 </div>
@@ -466,8 +466,8 @@
               <span class="routet"><Icon name="laptop" /><span>{route}</span></span>
               {#if targetBusy}
                 <div class="mseg" role="group" aria-label={words.when}>
-                  <button type="button" aria-pressed={!queued} onclick={() => (queued = false)}>{words.sendNow}</button>
-                  <button type="button" aria-pressed={queued} onclick={() => (queued = true)}>{words.queue}</button>
+                  <button type="button" aria-pressed={!queued} onclick={() => (queued = false)}><span class="ml">{words.sendNow}</span></button>
+                  <button type="button" aria-pressed={queued} onclick={() => (queued = true)}><span class="ml">{words.queue}</span></button>
                 </div>
               {/if}
             </div>
@@ -785,6 +785,25 @@
   .to[aria-pressed='true'] {
     background: var(--ink);
     color: var(--tile);
+  }
+
+  /* A NAME LONGER THAN THE CARD IS CUT IN ITS CHIP, never pushed past the card's edge: a session's long name reached
+     320px on a 240px phone. In the label and not the chip, which would cut its press to the size it is drawn; `ml` is
+     the same for the ways to send. */
+  .to {
+    max-inline-size: 100%;
+  }
+
+  .ton,
+  .ml {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ml {
+    display: block;
   }
 
   .cmp {
@@ -1269,7 +1288,20 @@
 
     .mseg button {
       flex: 1;
+      min-inline-size: 0;
       block-size: 36px;
+    }
+
+    /* A THUMB'S 44 (13 §7): the chips, the presses on a session, the ways to send and the links under them keep the size
+       they are drawn at, and take the rest of 44 round them unseen, as `.tap` does. */
+    :is(.to, .cap, .oldb, .more, .undo, .mseg button) {
+      position: relative;
+    }
+
+    :is(.to, .cap, .oldb, .more, .undo, .mseg button)::before {
+      content: '';
+      position: absolute;
+      inset: min(0px, calc((100% - var(--tap)) / 2));
     }
 
     /* ONE LINE ON A PHONE: the name gives way before the state word or the time wraps under it. */
