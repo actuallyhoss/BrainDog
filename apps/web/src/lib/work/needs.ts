@@ -32,10 +32,19 @@ export type Need = { key: string; id: string; item: AskItem; project: number | n
  * `list` of tasks on a record that holds some), so the tile never says nothing needs you when it does not know, how
  * many, and the rows themselves.
  */
-export type NeedsView = { reading: boolean; failed: 'all' | 'list' | null; total: number; drawn: number; more: number; rows: import('svelte').Snippet };
+export type NeedsView = {
+  reading: boolean;
+  failed: 'all' | 'list' | null;
+  total: number;
+  drawn: number;
+  more: number;
+  rows: import('svelte').Snippet;
+  /** Drawn as it was last time (`home/tiles-kept.ts`) while Work is read again. */
+  kept?: boolean;
+};
 
 /** YOUR DAY, as Today's top draws it: Work's own Today rows (`whose.ts`), the first few, ticked where they stand. */
-export type DayView = { n: number; late: number; drawn: number; rows: import('svelte').Snippet };
+export type DayView = { n: number; late: number; drawn: number; rows: import('svelte').Snippet; kept?: boolean };
 
 /**
  * HOW MANY NEED YOU, as Work's header says it: every ask and task `needsOf` lists, and the questions the queue holds past

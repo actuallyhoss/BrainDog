@@ -8,6 +8,9 @@
 
   YOUR DAY FROM THE SAME READ (`day`): Work's Today rows, yours for today and what slipped past its day, the first five,
   each ticked done where it stands with its Undo, or opened in Work.
+
+  BOTH AS THEY WERE LAST DRAWN WHILE WORK IS READ (`home/tiles-kept.ts`), on a device that drew them before: the rows
+  stand where they stood, their presses held until the read is in, and the read's rows take their places by key.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
@@ -18,7 +21,10 @@
   import { listen } from '$lib/page/listen.svelte.ts';
   import type { Identity } from '$lib/record/api.ts';
   import type { Entry } from '$lib/record/schema.ts';
+  import type { AskItem } from './ask.ts';
   import AskRow from './AskRow.svelte';
+  import { holdIn } from '$lib/data/held.svelte.ts';
+  import { keepTiles, seedTiles, tilesHeld, type KeptTiles } from '$lib/home/tiles-kept.ts';
   import { dayOf } from './board.ts';
   import { WORK_KEPT, needsOf, needsTotal, type DayView, type NeedsView } from './needs.ts';
   import { run, type Change } from '$lib/data/optimistic.svelte.ts';
@@ -159,21 +165,48 @@
   /* NOT READ IS NOT NOTHING: a read that failed, or the tasks of a record that holds some, unread, is said as such. */
   const holds = $derived(workOf((page.data as { index?: { registers?: { id: string; count: number }[] } } | undefined)?.index?.registers ?? []) !== null);
   const failed = $derived(!asked ? null : read === null ? 'all' : read.tasks === false && holds ? 'list' : null);
-  const view = $derived<NeedsView>({ reading: read === null && !asked, failed, total, drawn: drawn.length, more: mine.length - drawn.length, rows });
   /* WHAT SLIPPED PAST ITS DAY IS COUNTED APART, as Work's Today counts it. */
   const dayLate = $derived(dayAll.filter((t) => dueOf(t) !== '' && dueOf(t) < today).length);
-  const dayView = $derived<DayView>({ n: dayAll.length, late: dayLate, drawn: dayDrawn.length, rows: dayRows });
+
+  /* ── as last drawn, while Work is read (`tiles-kept.ts`) ── */
+
+  let was = $state.raw<KeptTiles | null>(tilesHeld(apiBase()));
+  if (was === null) void seedTiles(apiBase()).then((t) => (was = t));
+  const kept = $derived(read === null && !asked && was?.needs !== undefined ? was : null);
+  type NeedRow = { key: string; id: string; item: AskItem; project: { name: string; identity: Identity | null } | null };
+  type DayRow = { seq: number; title: string; due: string; project: { name: string; identity: Identity | null } | null; entry: Entry | null };
+  const needRows = $derived<NeedRow[]>(read ? drawn.map((n) => ({ key: n.key, id: n.id, item: n.item, project: proj(n.project) })) : (kept?.needs?.rows ?? []));
+  const dayShown = $derived<DayRow[]>(
+    read
+      ? dayDrawn.map((t) => ({ seq: t.seq, title: titleOf(t), due: dueOf(t), project: proj(projectOfTask(t, read!.shape)), entry: t }))
+      : (kept?.day?.rows ?? []).map((r) => ({ ...r, entry: null })),
+  );
+  /* WHAT IS DRAWN FROM A READ IS KEPT FOR THE NEXT OPEN: the rows as drawn, never the read. A read that failed keeps nothing. */
+  $effect(() => {
+    if (!read) return;
+    const day = read.tasks === false ? undefined : dayShown.length > 0 ? { rows: dayShown.map(({ entry: _, ...r }) => r), n: dayAll.length, late: dayLate } : null;
+    keepTiles({ needs: needRows.length > 0 ? { rows: needRows, total, more: mine.length - drawn.length } : null, ...(day !== undefined ? { day } : {}) }, apiBase());
+  });
+
+  const view = $derived<NeedsView>(
+    kept
+      ? { reading: false, failed: null, total: kept.needs?.total ?? 0, drawn: needRows.length, more: kept.needs?.more ?? 0, rows, kept: true }
+      : { reading: read === null && !asked, failed, total, drawn: drawn.length, more: mine.length - drawn.length, rows },
+  );
+  const dayView = $derived<DayView>(
+    kept ? { n: kept.day?.n ?? 0, late: kept.day?.late ?? 0, drawn: dayShown.length, rows: dayRows, kept: true } : { n: dayAll.length, late: dayLate, drawn: dayDrawn.length, rows: dayRows },
+  );
 </script>
 
 {#snippet dayRows()}
-  <div class="day-list">
-    {#each dayDrawn as t (t.seq)}
-      {@const due = dueOf(t)}
-      {@const p = read ? proj(projectOfTask(t, read.shape)) : null}
+  <div class="day-list" {@attach holdIn(() => read === null)}>
+    {#each dayShown as t (t.seq)}
+      {@const due = t.due}
+      {@const p = t.project}
       <div class="day">
-        <button type="button" class="chk tap" aria-label="Done: {titleOf(t)}" onclick={() => tick(t)}><Icon name="check" size="s" /></button>
+        <button type="button" class="chk tap" aria-label="Done: {t.title}" onclick={() => t.entry && tick(t.entry)}><Icon name="check" size="s" /></button>
         <a class="day-main" href={inApp(`${WORK}&task=${t.seq}`)}>
-          <span class="day-t">{titleOf(t)}</span>
+          <span class="day-t">{t.title}</span>
           {#if p}<span class="day-p"><Proj name={p.name} identity={p.identity} /></span>{/if}
         </a>
         <span class="day-when" data-late={due !== '' && due < today ? '' : undefined}>{whenSaid(due || today, today)}</span>
@@ -183,14 +216,14 @@
 {/snippet}
 
 {#snippet rows()}
-  <div class="needs-list">
-    {#each drawn as n (n.key)}
+  <div class="needs-list" {@attach holdIn(() => read === null)}>
+    {#each needRows as n (n.key)}
       <!-- A ROW OF THE PAGE'S CURSOR (`PageBody`, `data-home-top`): `j` stops here and a number answers it. -->
       <div class="need" data-row={n.key}>
         <AskRow
           id={n.id}
           item={n.item}
-          project={proj(n.project)}
+          project={n.project}
           onanswered={(key, entry) => {
             if (entry) land(entry);
             if (key !== null) answered[n.key] = markNow();
@@ -203,7 +236,7 @@
 {/snippet}
 
 {@render children(view)}
-{#if day && read && read.tasks !== false}{@render day(dayView)}{/if}
+{#if day && (read ? read.tasks !== false : kept?.day !== undefined)}{@render day(dayView)}{/if}
 
 <style>
   .needs-list {

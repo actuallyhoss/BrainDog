@@ -69,6 +69,7 @@
   import type { Board } from '$lib/agents/convo-shape.ts';
   import type { DayView, NeedsView } from './today-tiles.ts';
   import type { TodayMoney } from './today-money.ts';
+  import { keepTiles, seedTiles, tilesHeld, type KeptTiles } from './tiles-kept.ts';
   import { ageOf, agentRows, comingRows, dayLine, daySaid, footSaid, monthSaid, readRows, tilesOf, todayKpiOf, type LastChange, type NumberTile, type TodayKpi } from './today-top.ts';
 
   let {
@@ -190,14 +191,25 @@
      owner, and the live one says it a moment later. Asked once and only then, it was bars for good. */
   const agents = ownerRead<Board>({ ready: () => landed, owner: () => owner, read: () => readBoard(apiBase(), Date.now()) });
   const board = $derived(agents.value);
-  const sessions = $derived(board ? agentRows(board, (run) => `/agents/${run}`) : []);
+
+  /* ── what each tile last drew (`tiles-kept.ts`), drawn as it was while its own read is out ── */
+
+  let was = $state.raw<KeptTiles | null>(tilesHeld(apiBase()));
+  if (was === null) void seedTiles(apiBase()).then((t) => (was = t));
+
+  /* AGENTS NOW AS LAST DRAWN for the owner, or for the owner the copy drew, until the sessions are read. */
+  const agentsKept = $derived(board === null && !agents.asked && (owner || drewOwner) && was?.agents ? was.agents : null);
+  const sessions = $derived(board ? agentRows(board, (run) => `/agents/${run}`) : (agentsKept?.rows ?? []));
   /* THE AGENTS PLACE, where the record holds its page, else where agents are set up (`agentsPlace`): the bare address is
      no page. */
   const agentsAt = $derived(agentsPlace(shell?.pages));
-  const sent = $derived(board ? dayLine(board.today) : null);
+  const sent = $derived(board ? dayLine(board.today) : (agentsKept?.sent ?? null));
   /** The sessions still to be read for the owner, or one the copy drew for the owner before `boot` said so again; only
-      where the tile drew last time, so no wait is drawn and then taken away. */
-  const agentsWait = $derived((owner || drewOwner) && board === null && !agents.asked && keptH('agents') > 0);
+      where the tile drew last time and nothing of it is kept, so no wait is drawn and then taken away. */
+  const agentsWait = $derived((owner || drewOwner) && board === null && !agents.asked && agentsKept === null && was?.agents !== null && keptH('agents') > 0);
+  $effect(() => {
+    if (owner && board) keepTiles({ agents: sessions.length > 0 ? { rows: sessions, sent } : null }, apiBase());
+  });
 
   /* ── new to read ── */
 
@@ -208,15 +220,19 @@
       .docPages()
       .catch(() => null);
     docs = out?.ok ? (out.value.pages as Doc[]) : (docs ?? []);
+    if (out?.ok) keepTiles({ read: docs }, apiBase());
   }
+  /* NEW TO READ AS LAST DRAWN until the pages are read. */
+  const readKept = $derived(docs === null && was?.read !== undefined);
+  const docsShown = $derived(docs ?? was?.read ?? null);
   const store = storeOf();
   const opts = $derived({ now, zone: recordZone() });
   const fresh = (p: Doc): boolean => isNew(p, store, now);
-  const reads = $derived(docs ? readRows(docs, fresh, (p) => (p.written ? writtenWords(p.written, opts) : ''), PAGES) : []);
-  const unread = $derived(docs ? docs.filter(fresh).length : 0);
+  const reads = $derived(docsShown ? readRows(docsShown, fresh, (p) => (p.written ? writtenWords(p.written, opts) : ''), PAGES) : []);
+  const unread = $derived(docsShown ? docsShown.filter(fresh).length : 0);
   /** COMING UP STANDS AT THE FOOT OF THE RIGHT where New to read has nothing (still reading, where it drew nothing last
       time): the left was three tiles over a hole. A plain rule, nothing measured; on a phone the order is the same. */
-  const comingRight = $derived(docs === null ? keptH('read') === 0 : reads.length === 0);
+  const comingRight = $derived(docsShown === null ? keptH('read') === 0 : reads.length === 0);
 
   /* ── coming up: what Today's own Coming up read, the next 30 days ── */
 
@@ -234,7 +250,10 @@
 
   /* ONLY WHERE THE RECORD HAS A MONEY PAGE, the lists its ledger is found among. */
   const money = $derived(heldPage(shell?.pages, 'money') ? (shell?.lists ?? []) : null);
-  let cash = $state.raw<TodayMoney | null | undefined>(undefined);
+  let cashRead = $state.raw<TodayMoney | null | undefined>(undefined);
+  /* THE MONEY TILE AS LAST DRAWN until its read is in; a read that failed keeps nothing. */
+  const cash = $derived(cashRead !== undefined ? cashRead : money ? was?.money : undefined);
+  const moneyKept = $derived(cashRead === undefined && cash !== undefined);
   let moneyAsked = false;
   $effect(() => {
     if (moneyAsked || !landed || !money) return;
@@ -243,8 +262,11 @@
     void import('./today-money.ts')
       .then((m) => m.readTodayMoney(apiBase(), lists))
       .then(
-        (v) => (cash = v),
-        () => (cash = null),
+        (v) => {
+          cashRead = v;
+          keepTiles({ money: v }, apiBase());
+        },
+        () => (cashRead = null),
       );
   });
   const moneyWait = $derived(Boolean(money) && cash === undefined);
@@ -331,7 +353,7 @@
     {#if keptH('needs') > 0}{@render waits('needs', 'inbox', 'Needs you', 3, 'o1', keptH('needs'))}{/if}
     {#if keptH('day') > 0}{@render waits('day', 'today', 'Your day', 4, 'o3', keptH('day'))}{/if}
   {:else if v.drawn > 0 || v.failed !== null}
-    <section class="tile needs o1" aria-label="Needs you" {@attach kept('needs')}>
+    <section class="tile needs o1" aria-label="Needs you" data-kept={v.kept ? '' : undefined} {@attach kept('needs')}>
       {@render head('inbox', 'Needs you', v.drawn > 0 ? v.total : null, { said: workSaid, href: WORK })}
       {@render v.rows()}
       <!-- NOT READ IS NOT NOTHING: never "Nothing needs you" over a read that failed. -->
@@ -341,7 +363,7 @@
       {#if foot}<div class="needs-foot-in">{@render foot(false)}</div>{/if}
     </section>
   {:else}
-    <div class="alone o1" {@attach kept('needs')}>
+    <div class="alone o1" data-kept={v.kept ? '' : undefined} {@attach kept('needs')}>
       {#if signs}<a class="signs tap" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
       {#if foot}{@render foot(true)}{/if}
     </div>
@@ -406,7 +428,7 @@
           {#snippet day(d: DayView)}
             {#if d.drawn > 0}
               <!-- THE COUNT IS WHAT THE TILE IS ABOUT: today's and those past their day, not ticked, as the line under says. -->
-              <section class="tile o3" aria-label="Your day" {@attach kept('day')}>
+              <section class="tile o3" aria-label="Your day" data-kept={d.kept ? '' : undefined} {@attach kept('day')}>
                 {@render head('today', 'Your day', d.n, { said: workSaid, href: WORK })}
                 {@render d.rows()}
                 {#if d.n > d.drawn}<a class="morel tap" href={inApp(WORK)}>{d.n - d.drawn} more in Work{#if d.late > 0}, {d.late} past {d.late === 1 ? 'its' : 'their'} day in all{/if}<Icon name="chevron" size="s" /></a>{/if}
@@ -426,8 +448,8 @@
     <div class="stack">
       {#if agentsWait}
         {@render waits('agents', 'session', 'Agents now', 3, 'o2', keptH('agents'))}
-      {:else if owner && sessions.length > 0}
-        <section class="tile o2" aria-label="Agents now" {@attach kept('agents')}>
+      {:else if (owner || agentsKept !== null) && sessions.length > 0}
+        <section class="tile o2" aria-label="Agents now" data-kept={agentsKept !== null ? '' : undefined} {@attach kept('agents')}>
           {@render head('session', 'Agents now', sessions.length, { said: 'Agents', href: agentsAt })}
           <div class="rows">
             {#each sessions.slice(0, AGENTS) as s (s.run)}
@@ -445,11 +467,11 @@
         <i hidden {@attach gone('agents')}></i>
       {/if}
 
-      {#if docs === null}
+      {#if docsShown === null}
         <!-- NO BARS THAT THEN GO: only where it drew last time, at that height. -->
         {#if keptH('read') > 0}{@render waits('read', 'doc', 'New to read', 3, 'o4', keptH('read'))}{/if}
       {:else if reads.length > 0}
-        <section class="tile o4" aria-label="New to read" {@attach kept('read')}>
+        <section class="tile o4" aria-label="New to read" data-kept={readKept ? '' : undefined} {@attach kept('read')}>
           {@render head('doc', 'New to read', unread, { said: 'Pages', href: '/pages' })}
           <div class="rows">
             {#each reads as p (p.slug)}
@@ -468,7 +490,7 @@
       {#if moneyWait}
         {#if keptH('money') > 0}{@render waits('money', 'money', 'Money', 4, 'o6', keptH('money'))}{/if}
       {:else if cash}
-        <section class="tile o6" aria-label="Money" {@attach kept('money')}>
+        <section class="tile o6" aria-label="Money" data-kept={moneyKept ? '' : undefined} {@attach kept('money')}>
           {@render head('money', 'Money', null, { said: 'Money', href: '/p/money' })}
           <div class="mtop">
             {#if cash.cash}

@@ -642,6 +642,8 @@
       void import('$lib/record/page-drawn.ts').catch(() => null);
       void import('./today-read.ts').catch(() => null);
       void keptFrameCode().catch(() => null);
+      /* AND WHAT TODAY'S TILES LAST DREW (`tiles-kept.ts`), looked up beside Today's copy so each tile draws it as it opens. */
+      void import('./tiles-kept.ts').then((m) => m.seedTiles(apiBase()), () => null);
       /* AND ARRIVALS' CODE WHEN `boot` ALREADY SAYS SOMETHING LANDED (ui-perfect, 3 Nov): asked only once the page was
          read, it drew a beat after the board and the board packed again round it, every card under it moving. */
       if ((data.newsLines?.length ?? 0) > 0) void Promise.all([import('./Landed.svelte'), import('./landed.ts')]).catch(() => null);

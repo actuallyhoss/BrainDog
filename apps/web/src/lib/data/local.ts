@@ -339,6 +339,13 @@ const ASKING = new Set(['decide', 'supersede', 'suggest', 'resolve', 'predict', 
  */
 export const EVERY = ':every';
 
+/**
+ * WHAT A SCREEN LAST DREW, KEPT TO BE DRAWN AGAIN AS IT WAS until its own reads answer (Today's tiles,
+ * `home/tiles-kept.ts`): an answer naming only this names no list a line can touch, so the record moving never drops
+ * it. Kept `always`, it is never taken for current.
+ */
+export const DRAWN = ':drawn';
+
 /** A name for what an answer holds that is not a declared list (`QUESTIONS`, a page's figures): it starts with a colon. */
 export const isPseudo = (list: string): boolean => list.startsWith(':');
 
