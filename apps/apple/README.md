@@ -44,7 +44,7 @@ screen's own control calls; a Release build has none of it.
 - **Tabs**, as the design draws them: Today, Work, Agents and Pages (the web's four, `places` from `tabsOf`), then More
   (the web's `/?menu`), kept for the next launch. Each is a native stack of web screens. Work wears the web's count in
   red, Agents who is at work in green, both as the web sends them (`count`, `tone`). An address is matched on its place,
-  `?work` and `?menu` included (`Address.swift`, tested by `test/address.test.mjs`).
+  `?work` and `?menu` included (`Address.swift`, tested by `apps/desktop/test/apple-address.test.mjs`).
 - **Search or go to** is the magnifier at the end of the line over the tab bar, the web's round search beside its bar.
   It is not a tab: iOS holds five, and a sixth folds More and Search into a More of its own. It opens over the tab in
   front, and what is pressed in it opens in that tab.

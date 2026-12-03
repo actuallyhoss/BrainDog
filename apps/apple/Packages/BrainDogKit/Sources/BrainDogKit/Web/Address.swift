@@ -1,8 +1,8 @@
 import Foundation
 
 /// Where an address is in the app, read the way the web reads it (`placeOf` in `apps/web/src/lib/nav.ts`), in one place
-/// and with no state, so a check outside the app can run every case (`apps/apple/test/address.test.mjs` compiles this
-/// file alone).
+/// and with no state, so a check outside the app can run every case (`apps/desktop/test/apple-address.test.mjs` compiles
+/// this file alone).
 ///
 /// WORK AND MORE ARE TODAY'S ADDRESS WITH A WORD (`/?work`, `/?menu`), so an address is matched on its place, not on its
 /// path with the query cut off: cut off, a link to Work opened Today.
