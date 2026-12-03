@@ -116,6 +116,7 @@
     fresh: (n: number) => `${n.toLocaleString('en-GB')} new`,
     inPlay: (n: number) => `${n.toLocaleString('en-GB')} in play`,
     pinnedOf: (n: number) => `${n.toLocaleString('en-GB')} pinned`,
+    moreOf: (name: string) => `More for ${name}`,
   } as const;
 
   /* THE READ: the projects, asked again when the record's version moves, a moment after. DRAWN AT ONCE FROM THE LAST
@@ -287,6 +288,16 @@
     void tick().then(go);
   });
 
+  /* A PINNED ROW'S "…" OPENS THE ROW'S OWN MENU (`ThingMenu`, as a right-click on it does), hung from the button. */
+  const uid = $props.id();
+  function rowMenu(e: MouseEvent): void {
+    const button = e.currentTarget as HTMLElement;
+    const link = button.parentElement?.querySelector('a[href]');
+    if (!link) return;
+    const r = button.getBoundingClientRect();
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom }));
+  }
+
   /* THE MORE PAGE: the places the tab bar does not carry, each with what it holds, then the pinned projects. */
   const morePlaces = $derived(rows.filter((r) => r.key !== 'today' && !tabbed.includes(r.href)));
   const settings = $derived(model.foot.find((l) => l.href === '/settings') ?? { href: '/settings', label: 'Settings', icon: 'settings' });
@@ -324,12 +335,14 @@
   </li>
 {/snippet}
 
-{#snippet project(p: SideProject)}
-  <li in:placeIn={{ hold: settling() }}>
+{#snippet project(p: SideProject, menu = false)}
+  <li class="s-pli" in:placeIn={{ hold: settling() }}>
     <a class="s-row s-proj tap" href={at(p.href)} data-open={openOf(p) ? '' : undefined} aria-current={openOf(p) ? 'location' : undefined} {@attach renames(p.href)}>
       {@render mark(p)}<span class="s-name">{shownName(p.name)}</span>
       {#if p.working}<span class="s-dot" title={words.working}><span class="sr-only">{words.working}</span></span>{/if}
     </a>
+    <!-- ITS "…" ON HOVER: the menu its right-click opens, Unpin among it. The keys open it from the row (⇧F10). -->
+    {#if menu}<button type="button" class="s-more tap" tabindex="-1" aria-haspopup="menu" aria-label={words.moreOf(shownName(p.name))} title={words.moreOf(shownName(p.name))} onclick={rowMenu}><Icon name="more" size="s" /></button>{/if}
   </li>
 {/snippet}
 
@@ -437,8 +450,10 @@
       </ul>
       {#if pinned.length > 0}
         <div class="s-sep" aria-hidden="true"></div>
-        <ul class="s-list" aria-label={words.pinnedOf(pinned.length)}>
-          {#each pinned as p (p.key)}{@render project(p)}{/each}
+        <!-- WHAT THE ROWS UNDER THE RULE ARE, said quietly (the owner, 3 Dec: he could not tell). -->
+        <h2 class="s-head" id="{uid}-pinned">{words.pinned}</h2>
+        <ul class="s-list" aria-labelledby="{uid}-pinned">
+          {#each pinned as p (p.key)}{@render project(p, true)}{/each}
         </ul>
       {/if}
     </nav>
@@ -752,6 +767,53 @@
     block-size: 1px;
     margin: 8px 10px;
     background: var(--sep);
+  }
+
+  /* "PINNED", QUIET: the meta line in the third ink, on the rows' own inset. */
+  .s-head {
+    margin: 4px 0 2px;
+    padding-inline: 10px;
+    font: var(--t-meta);
+    color: var(--ink-3);
+  }
+
+  .s-pli {
+    position: relative;
+  }
+
+  /* THE ROW'S "…", at its end and only while the row is under the pointer. */
+  .s-more {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 4px;
+    display: grid;
+    place-items: center;
+    inline-size: 28px;
+    block-size: 28px;
+    margin-block-start: -14px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: none;
+    color: var(--ink-3);
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .s-pli:hover .s-more,
+  .s-more:focus-visible {
+    opacity: 1;
+  }
+
+  .s-more:hover {
+    background: var(--hover);
+    color: var(--ink);
+  }
+
+  @media (hover: none) {
+    .s-more {
+      display: none;
+    }
   }
 
   .s-foot {
