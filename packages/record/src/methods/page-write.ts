@@ -1,5 +1,6 @@
 /**
- * The page tool: `writePage` writes a recap, a plan or a report as typed blocks, and `docPages` lists every one.
+ * The page tool: `writePage` writes a recap, a plan or a report as typed blocks, and `docPages` lists every one, or one
+ * project's alone (`project`, by its handle or its name), which a project's page asks for rather than the record's all.
  *
  * AN AGENT SENDS DATA AND BRAINDOG DRAWS IT. The blocks are the kinds `kernel/src/kinds/recap.ts` checks (lede, numbers,
  * prose, asks, shipped, compare, shots, next, dates, provenance), with `section` between parts and at most two `drawn`
@@ -26,11 +27,10 @@
 
 import type { Refusal, Result } from '@braindog/ports';
 import { ok } from '@braindog/ports';
-import { CUSTOM_MOST, DOC_KINDS, KIND_KEYS, PICTURE_MIMES, RECAP_KINDS, digest, docFault, jcs, recapFaults, slugify, type Declaration, type Json, type Kernel, type RecapResolved } from '@braindog/kernel';
+import { CUSTOM_MOST, DOC_KINDS, KIND_KEYS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, slugify, type Declaration, type RecapResolved } from '@braindog/kernel';
 /* A PLAN'S OWN KINDS (`kernel/src/kinds/plan.ts`): checked as a recap's are, and its decisions held to the live version. */
 import { PLAN_KINDS, planAgainst, planFaults } from '@braindog/kernel';
 
-import { madeName } from './page-made.ts';
 import type { CallContext, PrefKey } from '../index.ts';
 import type { RecordDeps } from './index.ts';
 
@@ -42,25 +42,6 @@ export const PAGES_DIRECT_PREF = 'agents.write_pages' satisfies PrefKey;
 /** The record writing a page itself (`recaps.ts`): published as it is, signed BrainDog, and only ever over its own. */
 export const RECORD_WRITER = 'braindog:recaps';
 
-/** Where the page tool keeps the questions it asked, by id, each with the page's address and the sum of the bytes asked. */
-export const PAGES_ASKED = 'braindog:pages';
-
-/**
- * Whether an answered question is one the page tool asked, and asks to install the very page it wrote: then the install
- * is the tool's own (`DeclaredBy.stamped`), and the page keeps the `doc.by` and `doc.made` it wrote. Any other question,
- * a run's own `propose` naming itself included, installs no page that says who wrote it.
- */
-export async function askedHere(kernel: Pick<Kernel, 'prefsOf'>, suggestion: string | undefined, body: unknown): Promise<boolean> {
-  if (suggestion === undefined) return false;
-  const kept = kernel.prefsOf(PAGES_ASKED)[suggestion] as { sum?: unknown } | undefined;
-  if (kept === undefined || typeof kept.sum !== 'string') return false;
-  try {
-    return (await digest(jcs(body as Json))) === kept.sum;
-  } catch {
-    return false;
-  }
-}
-
 /** The most blocks one page holds. */
 export const PAGE_BLOCKS_MOST = 24;
 
@@ -69,26 +50,6 @@ export const FAULTS_SAID = 12;
 
 /** The most pages `docPages` lists. */
 export const DOC_PAGES_MOST = 200;
-
-/**
- * The most pages one `docPages` reads whole for the questions still waiting on them (`waitsOn`): a page is read as its
- * reader reads it, every block, so two hundred in one call was two hundred page reads. Only a page naming a question
- * still open is read at all; past this many, the list stops there and says where to go on from (`next`).
- */
-export const DOC_PAGES_READ = 25;
-
-/** Where a `docPages` list goes on from: the last page it listed, by when it was written and its address. */
-const CURSOR = /^([^|]*)\|([a-z][a-z0-9-]{0,62})$/u;
-const QUESTION = /^SG[1-9][0-9]*$/u;
-
-/** Every question a page's blocks name by its id, wherever they name it. */
-function questionsIn(v: unknown, out: Set<string>): Set<string> {
-  if (typeof v === 'string') {
-    if (QUESTION.test(v)) out.add(v);
-  } else if (Array.isArray(v)) for (const x of v) questionsIn(x, out);
-  else if (v !== null && typeof v === 'object') for (const x of Object.values(v)) questionsIn(x, out);
-  return out;
-}
 
 /** What `writePage` takes. */
 export type WritePageArgs = {
@@ -297,22 +258,13 @@ export function methods(deps: RecordDeps) {
     return live === null || !Array.isArray(live.body.blocks) ? [] : planAgainst(live.body.blocks, blocks).map((f) => `blocks: ${f.fix}`);
   };
 
-  /**
-   * Why this caller may not write over the page at an address, or `null` when it is new or theirs. The record writes over
-   * a page it wrote itself, and only ONE OF THE SAME PROJECT: a recap is written to its project's own address, and a
-   * page the record wrote for another project is not this one's to replace, whatever its address says.
-   */
-  const notTheirs = (ctx: CallContext, slug: string, run: string | null, project: { ref?: string; name: string } | null): string | null => {
+  /** Why this caller may not write over the page at an address, or `null` when it is new or theirs. */
+  const notTheirs = (ctx: CallContext, slug: string, run: string | null): string | null => {
     const live = liveAt(slug);
     if (live === null) return null;
     const doc = live.body.doc;
     if (!isObject(doc)) return `page: ${slug} is a page of the record, not a recap, plan or report, so this tool does not write over it. Name a new page:.`;
-    if (recordWrites(ctx)) {
-      if (doc.by !== undefined || !isObject(doc.made) || doc.made.record !== true) return `page: ${slug} was not written by BrainDog, so BrainDog does not write over it.`;
-      const was = isObject(doc.project) && typeof doc.project.ref === 'string' ? doc.project.ref : null;
-      const same = project === null ? doc.project === undefined : project.ref !== undefined && was === project.ref;
-      return same ? null : `page: ${slug} is BrainDog's page for another project, so BrainDog does not write over it.`;
-    }
+    if (recordWrites(ctx)) return doc.by === undefined && isObject(doc.made) && doc.made.record === true ? null : `page: ${slug} was not written by BrainDog, so BrainDog does not write over it.`;
     if (ownerCalls(ctx) && ctx.principal.kind === 'person') return null;
     if (run !== null && doc.by === run) return null;
     return `page: ${slug} was written by ${typeof doc.by === 'string' ? doc.by : 'somebody else'}, so this run does not write over it. Name a new page:, or leave page: out.`;
@@ -433,7 +385,7 @@ export function methods(deps: RecordDeps) {
 
       const run = runOf(ctx);
       if (slug !== null) {
-        const theirs = notTheirs(ctx, slug, run?.spoken ?? null, project);
+        const theirs = notTheirs(ctx, slug, run?.spoken ?? null);
         if (theirs) fault('page', theirs);
         else for (const f of against(slug, blocks)) fault('blocks', f);
       }
@@ -455,7 +407,7 @@ export function methods(deps: RecordDeps) {
         const stem = slugify(`${kind}-${project === null ? 'all' : project.name}-${nowIso.slice(0, 10)}`).slice(0, 56).replace(/-+$/u, '');
         for (let n = 1; n <= 50 && slug === null; n++) {
           const tried = n === 1 ? stem : `${stem}-${n}`;
-          if (notTheirs(ctx, tried, run?.spoken ?? null, project) === null) slug = tried;
+          if (notTheirs(ctx, tried, run?.spoken ?? null) === null) slug = tried;
         }
         if (slug === null) return no('OUT_OF_BOUNDS', 'Fifty pages of this kind were written for this project today. Name the page with page:.', { at: 'page' });
         /* A PAGE MADE FOR THE DAY MAY BE THIS RUN'S OWN OF THE MORNING, so its decisions are held to it too. */
@@ -479,9 +431,9 @@ export function methods(deps: RecordDeps) {
       const actor = run?.spoken ?? personOf(ctx) ?? 'system';
       const url = `/p/${slug}`;
 
-      /* ── published, or asked: a token that may only ask (propose) asks, whatever the switch says ── */
+      /* ── published, or asked ── */
       const owner = personOf(ctx);
-      const direct = recordWrites(ctx) || (ownerCalls(ctx) && scoped(ctx, 'write') === null && (ctx.principal.kind === 'person' || owner === null || kernel.prefsOf(owner)[PAGES_DIRECT_PREF] !== false));
+      const direct = recordWrites(ctx) || (ownerCalls(ctx) && (ctx.principal.kind === 'person' || owner === null || kernel.prefsOf(owner)[PAGES_DIRECT_PREF] !== false));
       if (!direct) {
         const asked = kernel.propose(
           { question: `Publish the ${kind} "${clip((a.title as string).trim(), 80)}"?`, body_kind: 'change', body: { declaration_id: decl.id, to: decl } } as never,
@@ -489,32 +441,29 @@ export function methods(deps: RecordDeps) {
         );
         if (!asked.ok) return asked as Result<never>;
         const id = String((asked.value as { id: unknown }).id);
-        /* KEPT AS THIS TOOL'S OWN QUESTION, with the bytes it asked, so his yes installs the page it wrote (`askedHere`). */
-        kernel.setPref(PAGES_ASKED, id, { page: slug, sum: await digest(jcs(decl.body as unknown as Json)) });
         return tail(ok({ page: slug, version: liveAt(slug)?.version ?? 0, url, blocks: blocks.length, waits: 0, proposed: id }));
       }
-      /* STAMPED: THE ONE INSTALL A PAGE'S `by` AND `made` ARRIVE BY, which this tool wrote itself just above (`signedPage`). */
-      const installed = await kernel.install([decl], undefined, { actor, stamped: true });
+      const installed = await kernel.install([decl], undefined, { actor });
       if (!installed.ok) return installed as Result<never>;
       const version = installed.value.find((d) => d.id === decl.id)?.version ?? liveAt(slug)?.version ?? 1;
       return tail(ok({ page: slug, version, url, blocks: blocks.length, waits: waitsOn(ctx, slug) }));
     },
 
-    async docPages(args: Raw | undefined, ctx: CallContext): Promise<Result<{ pages: DocPage[]; next?: string }>> {
+    async docPages(args: Raw | undefined, ctx: CallContext): Promise<Result<{ pages: DocPage[] }>> {
       const stop = guard(ctx, 'read');
       if (stop) return { ok: false, refusal: stop };
-      const stray = Object.keys(isObject(args) ? args : {}).find((k) => k !== 'cursor');
-      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something docPages takes. It takes cursor:, the next a list ended with, or nothing.`, { at: stray });
-      const given = isObject(args) ? args.cursor : undefined;
-      const from = given === undefined ? null : typeof given === 'string' ? CURSOR.exec(given) : null;
-      if (given !== undefined && from === null) return no('VALUE_MALFORMED', 'cursor: is the next a docPages list ended with, as it gave it.', { at: 'cursor' });
+      const a = (isObject(args) ? args : {}) as Raw;
+      const stray = Object.keys(a).find((k) => k !== 'project');
+      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something docPages takes. It takes project, a project by its handle or its name.`, { at: stray, allowed: ['project'] });
+      const asked = a.project === undefined || a.project === null ? null : a.project;
+      if (asked !== null && !isText(asked, 80)) return no('VALUE_MALFORMED', 'project is a project by its handle, projects#3, or its name.', { at: 'project' });
+      /* ONE PROJECT'S PAGES: those naming it by its handle or its name. One the caller cannot see has none. */
+      const want = asked === null ? null : projectOf(ctx, asked);
+      if (typeof want === 'string') return ok({ pages: [] });
       const seen = new Set(kernel.pages().filter((p) => opens(ctx, p)).map((p) => p.slug));
-      /* THE RUN THAT WROTE EACH, BY ITS NAME, IS THE OWNER'S TO READ (`page-made.ts`). */
-      const owner = ownerCalls(ctx);
       const rows = sql.all<{ version: number; body: string; created_at: string }>(
         "SELECT version, body, created_at FROM declaration WHERE kind = 'page' AND superseded_at IS NULL AND retired = 0 AND json_extract(body, '$.doc') IS NOT NULL",
       );
-      const named = new Map<string, Set<string>>();
       const pages: DocPage[] = rows.flatMap((r) => {
         const body = JSON.parse(r.body) as Raw;
         const doc = body.doc;
@@ -525,7 +474,6 @@ export function methods(deps: RecordDeps) {
         const lede = Array.isArray(body.blocks) ? body.blocks.find((b) => isObject(b) && b.kind === 'lede') : undefined;
         const said = Array.isArray(body.blocks) ? [...body.blocks].reverse().find((b) => isObject(b) && b.kind === 'provenance') : undefined;
         const made = isObject(doc.made) ? doc.made : null;
-        named.set(slug, questionsIn(body.blocks, new Set()));
         return [
           {
             slug,
@@ -534,7 +482,7 @@ export function methods(deps: RecordDeps) {
             project: project === null ? null : String(project.name),
             project_ref: project !== null && typeof project.ref === 'string' ? project.ref : null,
             by: typeof doc.by === 'string' && RUN.test(doc.by) ? doc.by : null,
-            who: madeName(made, owner),
+            who: made !== null && typeof made.name === 'string' ? made.name : null,
             version: r.version,
             written: typeof doc.written === 'string' ? doc.written : r.created_at,
             period,
@@ -544,28 +492,11 @@ export function methods(deps: RecordDeps) {
           },
         ];
       });
-      pages.sort((x, y) => (y.written ?? '').localeCompare(x.written ?? '') || x.slug.localeCompare(y.slug));
-      const after = from === null ? pages : pages.filter((p) => (p.written ?? '') < from[1]! || ((p.written ?? '') === from[1] && p.slug > from[2]!));
-      /* WHAT WAITS IS READ ONLY WHERE SOMETHING CAN: a question waits on a page only if the page names it and it is still
-         open, so a page naming none still open waits on nothing, whoever reads it, and is not read. The rest are read as
-         their reader reads them, at most `DOC_PAGES_READ` a call. */
-      const asked = [...new Set([...named.values()].flatMap((q) => [...q]))];
-      const open = new Set(
-        asked.length === 0 ? [] : sql.all<{ id: string }>("SELECT id FROM suggestion WHERE status = 'open' AND id IN (SELECT value FROM json_each(?))", JSON.stringify(asked)).map((r) => r.id),
-      );
-      const listed: DocPage[] = [];
-      let read = 0;
-      for (const p of after) {
-        if (listed.length >= DOC_PAGES_MOST) break;
-        if ([...(named.get(p.slug) ?? [])].some((q) => open.has(q))) {
-          if (read >= DOC_PAGES_READ) break;
-          read += 1;
-          p.waits = waitsOn(ctx, p.slug);
-        }
-        listed.push(p);
-      }
-      const last = listed.at(-1);
-      return ok({ pages: listed, ...(listed.length < after.length && last !== undefined ? { next: `${last.written ?? ''}|${last.slug}` } : {}) });
+      const theirs = want === null ? pages : pages.filter((p) => (want.ref !== undefined && p.project_ref === want.ref) || p.project === want.name);
+      theirs.sort((x, y) => (y.written ?? '').localeCompare(x.written ?? '') || x.slug.localeCompare(y.slug));
+      const listed = theirs.slice(0, DOC_PAGES_MOST);
+      for (const p of listed) p.waits = waitsOn(ctx, p.slug);
+      return ok({ pages: listed });
     },
   };
 }
