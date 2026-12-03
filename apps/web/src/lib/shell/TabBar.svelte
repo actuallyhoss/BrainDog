@@ -96,8 +96,6 @@
     z-index: var(--z-sheet);
     display: flex;
     gap: 8px;
-    /* HELD STILL IN A PAGE CHANGE: the page's pictures pass under it (`app.css` gives this name no animation). */
-    view-transition-name: tabbar;
     /* A HELD THUMB ON A TAB IS NOT A LINK TO PREVIEW OR WORDS TO SELECT, as an app's own tab bar is not. */
     -webkit-touch-callout: none;
     user-select: none;
@@ -108,7 +106,10 @@
     display: none;
   }
 
-  /* GLASS OVER THE WORK: the tile at two thirds, the chrome's film behind it, its edge and its tier. */
+  /* GLASS OVER THE WORK: the tile at two thirds, the chrome's film behind it, its edge and its tier. HELD STILL IN A PAGE
+     CHANGE, each by its own name (`transitions.css` plays them nothing), and NAMED HERE AND NOT ON THE BAR AROUND THEM: a
+     named element is a backdrop root, so named on `.tabbar` the glass blurred only the empty bar and the page's words
+     showed through the labels sharp. */
   .tabs,
   .tabsearch {
     background: color-mix(in oklab, var(--tile) 66%, transparent);
@@ -118,6 +119,7 @@
   }
 
   .tabs {
+    view-transition-name: tabbar;
     display: flex;
     flex: 1;
     align-items: center;
@@ -193,6 +195,7 @@
 
   /* SEARCH AND ASK: a circle as tall as the capsule, its glyph in the second ink. */
   .tabsearch {
+    view-transition-name: tabsearch;
     display: grid;
     flex: none;
     place-items: center;

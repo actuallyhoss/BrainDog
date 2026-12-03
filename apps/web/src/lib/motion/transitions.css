@@ -61,6 +61,9 @@
   ::view-transition-group(tabbar),
   ::view-transition-old(tabbar),
   ::view-transition-new(tabbar),
+  ::view-transition-group(tabsearch),
+  ::view-transition-old(tabsearch),
+  ::view-transition-new(tabsearch),
   ::view-transition-group(toasts),
   ::view-transition-old(toasts),
   ::view-transition-new(toasts) {
