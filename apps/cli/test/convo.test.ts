@@ -105,6 +105,13 @@ test('a step says what it was, and the card it left', () => {
   assert.equal(commandWords('FOO=bar pnpm --filter web test'), 'pnpm');
   assert.equal(commandWords('git commit -m "Fix it"'), 'git commit');
   assert.equal(commandWords('export TOKEN=abc && node scripts/run.mjs --fast'), 'node run.mjs');
+  /* THE LINE BEFORE A COMMAND IS CUT like every other: a bare key as its second or third word never reaches the spool. */
+  for (const key of ['sk_live_abcdefghijklmnop1234', 'ghp_abcdefghijklmnopqrstuvwxyz0123456789', 'AKIAABCDEFGHIJKLMNOP']) {
+    const [line] = linesOf({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `made-up-cli login ${key}` } });
+    assert.equal(String(line!.label).includes(key), false, String(line!.label));
+    assert.match(String(line!.label), /^Running made-up-cli login /u);
+  }
+  assert.equal(linesOf({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: '"$(cat x)"' } })[0]!.label, 'Running a command');
 });
 
 test('a hook writes its line cut, never the answer, never the transcript', () => {

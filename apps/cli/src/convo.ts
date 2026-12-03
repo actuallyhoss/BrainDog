@@ -358,7 +358,8 @@ export function linesOf(event: Obj): Obj[] {
         return [{ k: 'doing', tool, label: 'Asking you', q: said(first.question, 300) ?? 'A question for you', ...(opts.length > 0 ? { opts } : {}), ...a }];
       }
       if (tool === 'ExitPlanMode') return [{ k: 'doing', tool, label: 'Showing you the plan', q: 'Approve the plan?', ...a }];
-      if (tool === 'Bash' || tool === 'PowerShell') return [{ k: 'doing', tool, label: `Running ${commandWords(String(input.command ?? '')) || 'a command'}`, ...a }];
+      /* CUT LIKE EVERY OTHER LINE: a key can be a command's second or third word. */
+      if (tool === 'Bash' || tool === 'PowerShell') return [{ k: 'doing', tool, label: `Running ${said(commandWords(String(input.command ?? '')), 80) ?? 'a command'}`, ...a }];
       return [];
     }
     case 'PostToolUse':
