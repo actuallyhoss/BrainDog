@@ -35,7 +35,7 @@
 <script lang="ts">
   import { BASE, apiBase, at, here, slugOf } from '$lib/at.ts';
   import { nameAskDue } from '$lib/sharing/name-ask.ts';
-  import { appPath, inIosApp, isApp, macNotifications, notify, onShell, setBadge, shellPlaces, shellSettled, shellTitle, shellVisit, windowFocused } from '$lib/shell.ts';
+  import { appPath, inIosApp, isApp, macNotifications, notify, onShell, setBadge, shellPlaces, shellSettled, shellTitle, shellVisit, windowFocused, type ShellPlace } from '$lib/shell.ts';
   import { handoffAlert, instructionAlert, openedMerged, questionAlert, ring, type Alert } from '$lib/shell/alerts.ts';
   /* THE STYLESHEETS AND `applyInset()` ARE THE ROOT LAYOUT'S (`routes/+layout.svelte`), in the order they always had,
      so the light frame and this one draw on the same skin. */
@@ -57,6 +57,7 @@
 
   import { named } from '$lib/env.ts';
   import TabBar from '$lib/shell/TabBar.svelte';
+  import { placeGlyph } from '$lib/shell/place-glyph.ts';
   import Toasts from '$lib/ui/Toasts.svelte';
   import StepUp from '$lib/reauth/StepUp.svelte';
   import { toasts } from '$lib/ui/toast.svelte.ts';
@@ -135,6 +136,8 @@
       onShell('unsaved', (name) => toasts.push(copy.notSaved(name ?? ''), { intent: 'warn' })),
       /* THE NATIVE PULL TO REFRESH: every screen reads again, through the same mark a pull in the page moves. */
       onShell('refresh', () => void reread().then(waitSettled).then(shellSettled)),
+      /* THE MAC'S VIEW › TOGGLE SIDEBAR: what the sidebar's own button and `[` do. */
+      onShell('side', () => void toggleSide()),
     ];
     return () => stops.forEach((stop) => stop());
   });
@@ -155,7 +158,9 @@
       const a = (e.target as Element | null)?.closest?.('a[href]');
       if (!(a instanceof HTMLAnchorElement) || a.hasAttribute('download') || (a.target !== '' && a.target !== '_self')) return;
       const to = new URL(a.href, location.href);
-      if (to.origin !== location.origin || to.pathname === location.pathname) return;
+      /* THE SAME PLACE STAYS IN PLACE, TOLD BY ITS PLACE AND NOT ITS PATH: Work and More are Today's address with a word
+         (`placeOf`), so "Needs you ›" on Today is native's Work, not Today's page turned into Work. */
+      if (to.origin !== location.origin || placeOf(here(to.pathname), to.searchParams) === placeOf(here(location.pathname), new URLSearchParams(location.search))) return;
       if (appPath(to.pathname) === null) return;
       if (shellVisit(`${to.pathname}${to.search}${to.hash}`)) e.preventDefault();
     };
@@ -821,11 +826,23 @@
       return near.length > t.near.length ? { ...t, near } : t;
     }),
   );
-  /* THE NATIVE TAB BAR IS THE WEB'S FOUR (`shellPlaces`), said as the shell opens and again only when they change, so
-     "his five win" holds in the app as on the phone's web bar. Nothing in a browser. */
+  /* THE NATIVE TAB BAR IS THE WEB'S FOUR AND MORE (`shellPlaces`), said as the shell opens and again only when they
+     change, so "his five win" holds in the app as on the phone's web bar: each with the glyph `TabBar` draws and what it
+     wears there, and every place the sidebar lists in its order, for the Mac's Go menu. Nothing in a browser. */
+  const shellPlace = (t: FlatItem): ShellPlace => {
+    const named = t.key.replace(/^section:/u, '').trim().toLowerCase();
+    const wears = t.href === WORK ? { tone: 'needs' as const, count: open } : named === 'agents' ? { tone: 'live' as const, count: workingNow().length } : {};
+    return { key: t.key, href: t.href, label: t.label, icon: placeGlyph(t), near: t.near, ...wears };
+  };
+  const sideAll = $derived(
+    [...rail.places, ...rail.rest].filter(
+      (i) => i.key !== 'activity' && (rail.places.includes(i) || i.key === placed.at.agents || (i === projectsPlace && !keepsNoProject)),
+    ),
+  );
   $effect(() => {
     /* ONLY FROM A LIVE RECORD'S PAGE: a not-found or refused page would say Today alone and the tab bar would lose its places. */
-    if (isApp && !bare && !stray && page.error === null && data.live === true && !data.refused && data.index.slug !== '') shellPlaces(phoneTabs);
+    if (isApp && !bare && !stray && page.error === null && data.live === true && !data.refused && data.index.slug !== '')
+      shellPlaces([...phoneTabs.map(shellPlace), { key: 'menu', href: MENU, label: 'More', icon: 'more' }], sideAll.map(shellPlace));
   });
   /* THE ONE LIT ROW, and the crumb the bar says it in. */
   /* AN ADDRESS WHOSE FIRST WORD NAMES NO RECORD THAT ANSWERED is a page that is not here (`routes/+page.svelte`), not this

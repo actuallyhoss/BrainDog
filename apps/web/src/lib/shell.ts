@@ -13,9 +13,10 @@ import { fromLegacy, pathOnly, split } from './at.ts';
 /**
  * What the Mac app says: `slash` opens Ask (⌥Space, ⌘J), `search` opens the search (⌘K), `goto` moves the window, and
  * `saved` / `unsaved` name a download that did or did not land in Downloads. `refresh` is the native pull to refresh:
- * the screen reads again (`reread` in `data/live.svelte.ts`).
+ * the screen reads again (`reread` in `data/live.svelte.ts`). `side` is the Mac's View › Toggle Sidebar: the sidebar
+ * folds to its rail or opens again, as its own button and `[` do.
  */
-export type ShellEvent = 'slash' | 'search' | 'goto' | 'saved' | 'unsaved' | 'refresh' | 'action';
+export type ShellEvent = 'slash' | 'search' | 'goto' | 'saved' | 'unsaved' | 'refresh' | 'action' | 'side';
 
 /** One of the head's buttons as the native bar takes it (`handOver` in `shell/head-actions.ts`). */
 export type ShellAction = { id: string; label: string; icon: string | null; primary: boolean };
@@ -26,8 +27,21 @@ export type ShellKind = 'web' | 'desktop' | 'mac' | 'ios';
 /** What a press is felt as on an iPhone. */
 export type Haptic = 'press' | 'success' | 'warning' | 'select';
 
-/** One of the web's tabs as the native tab bar takes it (`tabsOf` in `lib/nav.ts`): plain JSON, an address in the record. */
-export type ShellPlace = { key: string; href: string; label: string; icon: string };
+/**
+ * One of the web's places as native takes it (`tabsOf` in `lib/nav.ts`): plain JSON, an address in the record (Work and
+ * More are Today's with a word, `/?work`, `/?menu`), the glyph the web draws it with (`placeGlyph`), the addresses it is
+ * lit on (`near`, so an address from outside opens in the tab the web would light), and what its tab wears as
+ * `TabBar.svelte` draws it: what needs you on Work in the red, who is at work on Agents in the green.
+ */
+export type ShellPlace = {
+  key: string;
+  href: string;
+  label: string;
+  icon: string;
+  near?: readonly string[];
+  count?: number;
+  tone?: 'needs' | 'live';
+};
 
 /** How native shows a screen the web asks for (M2): pushed, in place, as a sheet, or as a tab. */
 export type VisitMode = 'push' | 'replace' | 'sheet' | 'tab';
@@ -57,8 +71,8 @@ interface Shell {
   signedOut?(): void;
   /** The page's name for the native nav bar. */
   title?(name: string, sub?: string): void;
-  /** The tabs the web would draw, for the native tab bar. */
-  places?(tabs: readonly ShellPlace[]): void;
+  /** The tabs the web would draw, More last, for the native tab bar; and every place the sidebar lists, for the Mac's Go menu. */
+  places?(tabs: readonly ShellPlace[], all?: readonly ShellPlace[]): void;
   /** The head's buttons for the native bar, at most four, or none to clear. */
   actions?(list: readonly ShellAction[]): void;
   /** Native pushes a screen for this address instead of the page moving in place (the iPhone's stacks). */
@@ -138,7 +152,16 @@ export function openOutside(url: string, opts: { here?: boolean } = {}): void {
 }
 
 /** Hear things locally where there is no shell (a browser notification's click), so `goto` works in both. */
-const local: Record<ShellEvent, Set<(arg?: string) => void>> = { slash: new Set(), search: new Set(), goto: new Set(), saved: new Set(), unsaved: new Set(), refresh: new Set(), action: new Set() };
+const local: Record<ShellEvent, Set<(arg?: string) => void>> = {
+  slash: new Set(),
+  search: new Set(),
+  goto: new Set(),
+  saved: new Set(),
+  unsaved: new Set(),
+  refresh: new Set(),
+  action: new Set(),
+  side: new Set(),
+};
 
 /**
  * A notification: the shell's, else a web one only if already granted (never asks here). `goto` is the app's address a
@@ -358,15 +381,29 @@ export function shellTell(prefill = ''): boolean {
 
 let placed = '';
 
-/** The tabs the web would draw (`tabsOf`), as plain JSON for the native tab bar; said again only when they change. */
-export function shellPlaces(tabs: readonly { key: string; href: string; label: string; icon: string }[]): void {
+/** Only what native reads, so nothing else of the web's row rides along. */
+const plainPlace = (p: ShellPlace): ShellPlace => ({
+  key: p.key,
+  href: p.href,
+  label: p.label,
+  icon: p.icon,
+  ...(p.near === undefined ? {} : { near: p.near.filter((h) => typeof h === 'string' && h.startsWith('/')).slice(0, 64) }),
+  ...(p.tone === undefined ? {} : { tone: p.tone, count: Math.max(0, Math.floor(p.count ?? 0)) }),
+});
+
+/**
+ * The tabs the web would draw (`tabsOf`, then More), as plain JSON for the native tab bar, and every place the sidebar
+ * lists in its order, for the Mac's Go menu; said again only when they change, a tab's count included.
+ */
+export function shellPlaces(tabs: readonly ShellPlace[], all: readonly ShellPlace[] = []): void {
   const s = shell();
   if (!s?.places) return;
-  const places: ShellPlace[] = tabs.map((t) => ({ key: t.key, href: t.href, label: t.label, icon: t.icon }));
-  const said = JSON.stringify(places);
+  const places = tabs.map(plainPlace);
+  const every = all.map(plainPlace);
+  const said = JSON.stringify([places, every]);
   if (said === placed) return;
   placed = said;
-  s.places(places);
+  s.places(places, every);
 }
 
 /**
