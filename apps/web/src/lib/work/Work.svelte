@@ -67,7 +67,24 @@
   let { data }: { data: Shell } = $props();
 
   const KEPT = WORK_KEPT;
-  const today = dayOf(Date.now());
+  /* THE RECORD'S DAY, KEPT TRUE WHILE THE SCREEN STAYS OPEN: past midnight a new task, Tomorrow and Monday, and every
+     section count from the new day. Looked at each minute and when the tab comes back, since a sleeping machine's
+     timers stop; a new day reads the list again, so the week's done count moves with it. */
+  let today = $state(dayOf(Date.now()));
+  $effect(() => {
+    const look = (): void => {
+      const now = dayOf(Date.now());
+      if (now === today) return;
+      today = now;
+      void load();
+    };
+    const every = setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      clearInterval(every);
+      document.removeEventListener('visibilitychange', look);
+    };
+  });
   const writer = rowWriter(apiBase());
   const phone = $derived(rowsAsCards());
 
