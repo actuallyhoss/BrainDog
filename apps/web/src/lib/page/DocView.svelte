@@ -257,6 +257,9 @@
     if (!place) return;
     const el = document.getElementById(place);
     if (!el) return;
+    /* A PLACE INSIDE A FOLD IS OPENED FIRST, every fold around it and the place itself where it folds (a decision past
+       the first few, a stage card): a closed fold draws nothing to scroll to. */
+    for (let at: HTMLElement | null = el; at; at = at.parentElement) if (at instanceof HTMLDetailsElement) at.open = true;
     on = place;
     el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
@@ -275,6 +278,26 @@
       /* The reader closed the share sheet: nothing to say. */
     }
   }
+
+  /* ON PAPER THE PAGE PRINTS WHOLE: every fold, decision and stage card closed on the screen is opened for the print and
+     closed again after it, as he left them. The skin's print rules draw the groups a switch hides (`recap.css`). */
+  $effect(() => {
+    let opened: HTMLDetailsElement[] = [];
+    const before = (): void => {
+      opened = [...(main?.querySelectorAll<HTMLDetailsElement>('details:not([open])') ?? [])];
+      for (const d of opened) d.open = true;
+    };
+    const after = (): void => {
+      for (const d of opened) d.open = false;
+      opened = [];
+    };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  });
 
   /* EXPORT IS THE PAGE ON PAPER OR AS A PDF: the browser's print, with the rail and the app's frame left off. */
   const exportPage = (): void => {

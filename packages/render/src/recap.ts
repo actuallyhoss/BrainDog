@@ -951,7 +951,7 @@ function nextHTML(r: Raw, k: HtmlKit, o: RecapOptions): string {
   const groups = p.groups
     .map(
       (g) =>
-        `<div class="pg-grp" data-who="${g.who}"${g.who === p.first ? '' : ' hidden=""'}><p class="pg-grph"><span>${k.escape(g.title)}</span><span class="n">${g.steps.length}</span></p>${g.steps
+        `<div class="pg-grp" data-who="${g.who}"${((w) => (w ? ` data-whose="${k.escape(w.label)}"` : ''))(p.whos.find((w) => w.who === g.who))}${g.who === p.first ? '' : ' hidden=""'}><p class="pg-grph"><span>${k.escape(g.title)}</span><span class="n">${g.steps.length}</span></p>${g.steps
           .map((s) => stepHTML(s, g.who, k))
           .join('')}</div>`,
     )

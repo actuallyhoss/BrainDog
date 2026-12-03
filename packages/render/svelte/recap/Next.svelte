@@ -73,7 +73,7 @@
   >{#if plan.head}<Head head={plan.head} {opts} />{/if}<section class="pg-tile pg-next"
     >{#if plan.whos.length > 1}<div class="pg-seg pg-who" role="group" aria-label={RECAP_WORDS.who}
         >{#each plan.whos as w}<button type="button" aria-pressed={w.who === who} onclick={() => (chosen = w.who)}>{w.label}<span class="n">{counts[w.who]}</span></button>{/each}</div
-      >{/if}{#each plan.groups as g}<div class="pg-grp" data-who={g.who} hidden={g.who !== who}
+      >{/if}{#each plan.groups as g}<div class="pg-grp" data-who={g.who} data-whose={plan.whos.find((w) => w.who === g.who)?.label} hidden={g.who !== who}
         ><p class="pg-grph"><span>{g.title}</span><span class="n">{g.steps.length}</span></p>{#each g.steps as s}{@render step(s, g.who)}{/each}</div
       >{/each}{#if plan.missing}<p class="pg-none">{RECAP_WORDS.missing}</p>{/if}</section
   ></div

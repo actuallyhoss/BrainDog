@@ -1887,4 +1887,27 @@
       transition: none;
     }
   }
+
+  /* ON PAPER THE PAGE PRINTS WHOLE: every fold, decision and stage card open (the page opens them for a real print as
+     well, `DocView.svelte`), the line that says how many more left off, and every group a switch shows one at a time
+     drawn, each under whose it is. */
+  @media print {
+    details::details-content {
+      content-visibility: visible;
+    }
+
+    .pg-fold > summary.pg-more {
+      display: none;
+    }
+
+    .pg-grp[hidden],
+    .pg-cvg[hidden] {
+      display: block;
+    }
+
+    .pg-seg.pg-who ~ .pg-grp[data-whose] .pg-grph::before {
+      content: attr(data-whose) ' \00B7  ';
+      color: var(--ink-2);
+    }
+  }
 }
