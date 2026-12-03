@@ -1,6 +1,7 @@
 /**
  * WHAT WAITS AND WHO IS WORKING, AS THE NEWEST `boot` SAID IT, for every screen that says either: the rail's badge and
- * its working row, Today's header and Decide's sentence.
+ * its working row, Today's header and Decide's sentence. WHO IS WORKING IS THE AGENTS BOARD'S where it was read for this
+ * reader (`board-working.ts`), so the rail never says a number beside a page that says another.
  *
  * ONE ANSWER, HELD FOR THE TAB. The root layout writes it from the shell it was handed, and again from the poll's
  * re-read of `boot` whenever the record's version moves (`rereadBoot`), so no screen counts what waits a second way.
@@ -17,6 +18,8 @@ import type { Waits, Working } from '../record/boot-live.ts';
 import { apiBase } from '../at.ts';
 import { outWaiting } from '../record/answers-out.ts';
 import { heard, lessPending, pressed, takenBack, written, type Pending } from './answers-pending.ts';
+import { BOARD_WORKING_KEY, keptWorking, workingEntry, workingFrom, type BoardWorking } from './board-working.ts';
+import { keptPerson } from '../shell/side-copy.ts';
 
 const state = $state<{ waits: Waits | null; working: readonly Working[] }>({ waits: null, working: [] });
 /* WHAT THE LAST PAGE PRESSED AND NEVER HEARD BACK ABOUT (`answers-out.ts`). The `boot` this page opened with may or may not
@@ -30,8 +33,73 @@ let pending = $state.raw<Pending>(new Map(left.map((o) => [o.id, null] as const)
 /* THE TICKET OF THE NEWEST WRITE, counted up once a write lands. Plain, since nothing draws it. */
 let tickets = 0;
 
+/* ── who is working, as the Agents board says it (`board-working.ts`) ── */
+
+const store = (): Storage | null => {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+};
+
+/** The board's Working sessions, by record: as this tab heard them, or as this device kept them. Not by the reader's
+    word alone: `null` where the board was never read here, and the record then is `boot`'s list. */
+const board = $state<Record<string, readonly BoardWorking[] | null>>({});
+/** When the board was last heard in this tab, by record: not drawn. */
+const boardAt = new Map<string, number>();
+/** The records that do not show this reader the board: `boot` says who is working there. */
+const noBoard = new Set<string>();
+
+/** The record this tab is on; none where there is no page to be on. */
+const here = (): string | null => (typeof location === 'undefined' ? null : apiBase());
+
+/** What this device kept, by record, read once a tab: plain, since a read of it must not write a rune. */
+const keptBy = new Map<string, { rows: BoardWorking[]; at: number } | null>();
+function keptFor(base: string): { rows: BoardWorking[]; at: number } | null {
+  if (!keptBy.has(base)) keptBy.set(base, keptWorking(store()?.getItem(BOARD_WORKING_KEY) ?? null, base, keptPerson(base)));
+  return keptBy.get(base) ?? null;
+}
+
+function boardRows(base: string | null): readonly BoardWorking[] | null {
+  if (base === null || noBoard.has(base)) return null;
+  if (board[base] !== undefined) return board[base];
+  return keptFor(base)?.rows ?? null;
+}
+
+/** Whether the board was heard for `base` within `ms` of `now`, in this tab or as kept on this device. */
+export function boardFresh(base: string, ms: number, now: number = Date.now()): boolean {
+  const at = boardAt.get(base) ?? keptFor(base)?.at ?? null;
+  return at !== null && now >= at && now - at < ms;
+}
+
+/** The board's Working sessions, told by whatever read the board: the Agents page, Today's Agents now, the quiet read. */
+export function heardWorking(base: string, rows: readonly BoardWorking[], now: number = Date.now()): void {
+  boardAt.set(base, now);
+  noBoard.delete(base);
+  if (JSON.stringify(board[base]) !== JSON.stringify(rows)) board[base] = rows;
+  const s = store();
+  const person = keptPerson(base);
+  if (!s || person === null) return;
+  try {
+    s.setItem(BOARD_WORKING_KEY, workingEntry(base, person, rows, now));
+  } catch {
+    /* A full or refused store keeps nothing; the board is read again next time. */
+  }
+}
+
+/** The record will not show this reader the board: who is working there is `boot`'s to say. */
+export function heardNoBoard(base: string): void {
+  noBoard.add(base);
+  board[base] = null;
+}
+
 /** What waits on the reader now, less what was just pressed, or `null` where no record said. Reactive where it is read. */
-export const waitsNow = (): Waits | null => (state.waits === null ? null : { ...state.waits, questions: carriedCount(state.waits.questions) ?? lessPending(state.waits.questions, pending) });
+export const waitsNow = (): Waits | null => {
+  if (state.waits === null) return null;
+  const rows = boardRows(here());
+  return { ...state.waits, questions: carriedCount(state.waits.questions) ?? lessPending(state.waits.questions, pending), working: rows === null ? state.waits.working : rows.length };
+};
 
 /** The count while something the last page pressed is still outstanding (`carried`), or `null` when nothing is. */
 function carriedCount(said: number): number | null {
@@ -43,8 +111,14 @@ function carriedCount(said: number): number | null {
 /** How many `boot` last said wait, with nothing taken off: what a press writes down beside itself. */
 export const waitsSaid = (): number | undefined => state.waits?.questions;
 
-/** The agents working now, as the newest `boot` said it. Reactive where it is read. */
-export const workingNow = (): readonly Working[] => state.working;
+/** The agents working now: the Agents board's Working sessions where the board was read, else as the newest `boot` said it. */
+export const workingNow = (): readonly Working[] => {
+  const rows = boardRows(here());
+  return rows === null ? state.working : workingFrom(rows, state.working);
+};
+
+/** The runs `boot` says are heard from now, whatever the board says: what tells the quiet read to look at the board again. */
+export const bootWorking = (): readonly Working[] => state.working;
 
 /** The ticket a `boot` read takes before it asks, so what it hears lets go only the writes that landed before it. */
 export const waitsTicket = (): number => tickets;

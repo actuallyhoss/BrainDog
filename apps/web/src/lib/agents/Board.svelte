@@ -76,6 +76,8 @@
     type MadePage,
   } from './board.ts';
   import { heardBoard } from './board-names.ts';
+  import { boardWorking } from './working.ts';
+  import { heardWorking } from '$lib/home/waits.svelte.ts';
   import { hostName, restartSaid, type Board, type Session } from './convo-shape.ts';
   import { sendNowInstead, startOf, tellNew, tellSession, type Start } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
@@ -125,7 +127,11 @@
     () => `agents-board:${apiBase()}`,
     async () => {
       const out = await readBoard(apiBase(), recordNow());
-      if (out.ok) heardBoard(out.value);
+      if (out.ok) {
+        heardBoard(out.value);
+        /* THE RAIL'S COUNT AND THE PROJECTS' DOTS ARE THIS PAGE'S WORKING GROUP (`home/board-working.ts`). */
+        heardWorking(apiBase(), boardWorking(out.value.sessions));
+      }
       return out.ok ? out : { ok: false, refusal: { code: out.code ?? 'UNREACHABLE', fix: out.fix } };
     },
   );

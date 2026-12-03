@@ -47,6 +47,7 @@
   import { copy } from '$lib/copy.ts';
   import { listen } from '$lib/page/listen.svelte.ts';
   import { ownerRead } from './owner-read.svelte.ts';
+  import { heardWorking } from './waits.svelte.ts';
   import { learnBoard, offerSaid } from './today-set-read.ts';
   import { isNew } from '$lib/page/doc-seen.ts';
   import { storeOf } from '$lib/page/byline.ts';
@@ -209,6 +210,10 @@
   const agentsWait = $derived((owner || drewOwner) && board === null && !agents.asked && agentsKept === null && was?.agents !== null && keptH('agents') > 0);
   $effect(() => {
     if (owner && board) keepTiles({ agents: sessions.length > 0 ? { rows: sessions, sent } : null }, apiBase());
+  });
+  /* THE RAIL'S COUNT AND THE PROJECTS' DOTS ARE THE BOARD'S WORKING GROUP (`board-working.ts`), told as it lands here. */
+  $effect(() => {
+    if (board) void import('$lib/agents/working.ts').then((m) => heardWorking(apiBase(), m.boardWorking(board.sessions)));
   });
 
   /* ── new to read ── */

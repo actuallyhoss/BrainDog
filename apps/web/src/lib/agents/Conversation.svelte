@@ -36,6 +36,8 @@
   import { FOLLOW_FIRST_MS, clock, dur, followAfter, hm, hostSaid, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
   import { restartSaid, type Conversation } from './convo-shape.ts';
   import { boardHeard, boardName, heardBoard, namedAs } from './board-names.ts';
+  import { boardWorking } from './working.ts';
+  import { heardWorking } from '$lib/home/waits.svelte.ts';
   import { sendNowInstead, tellNew, tellSession } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
   import { LEVELS, beforeOf, introOf, outcomeOf, positionSaid, stepTo, type Level } from './talk.ts';
@@ -313,6 +315,7 @@
         .then((out) => {
           if (!out.ok) return;
           heardBoard(out.value);
+          heardWorking(apiBase(), boardWorking(out.value.sessions));
           namesRead += 1;
         })
         .catch(() => {});

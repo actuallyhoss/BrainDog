@@ -87,7 +87,7 @@
   import { TASKS } from '$lib/work/list.ts';
   import { needYouCount, toldReadable } from '$lib/home/need-you.ts';
   import { countWait, heardNeeds, needsDrawn, needsHeard } from '$lib/work/needs-heard.svelte.ts';
-  import { answerTakenBack, answerWritten, heardWaits, waitsNow, waitsTicket, workingNow } from '$lib/home/waits.svelte.ts';
+  import { answerTakenBack, answerWritten, bootWorking, heardWaits, waitsNow, waitsTicket, workingNow } from '$lib/home/waits.svelte.ts';
   import { outWaiting } from '$lib/record/answers-out.ts';
   import { heardTold, toldNow } from '$lib/home/told-now.svelte.ts';
   import type { Shell } from '$lib/record/boot-live.ts';
@@ -515,6 +515,28 @@
     );
     return () => {
       gone = true;
+    };
+  });
+  /* WHO IS WORKING IS THE AGENTS BOARD'S (`home/board-working.ts`), read quietly for the owner once the screen has rested,
+     again when `boot`'s runs move, and every half minute while the tab is seen (`working-read.ts`), so the rail's count
+     and the projects' dots say the Agents page's number on every screen. */
+  const runsSaid = $derived(bootWorking().map((w) => `${String(w.seq)} ${w.project ?? ''}`).join(','));
+  const boardReader = $derived(!bare && data.live === true && !data.refused && data.me.owner === true);
+  const boardBase = $derived(apiBase(page.url));
+  $effect(() => {
+    if (!boardReader) return;
+    const base = boardBase;
+    void runsSaid;
+    let gone = false;
+    const look = (held: number): void => {
+      if (!gone && !document.hidden) void import('$lib/shell/working-read.ts').then((m) => m.refreshWorking(base, held)).catch(() => undefined);
+    };
+    /* `boot`'S RUNS MOVED, OR THE SCREEN IS NEW: read unless the board was read a moment ago. */
+    later(() => look(5_000));
+    const every = setInterval(() => look(20_000), 30_000);
+    return () => {
+      gone = true;
+      clearInterval(every);
     };
   });
   /* WHAT THE SHELL ALREADY SAYS OF EACH LIST, ITS ADD-ON, taken for its facts until the declarations are read, so a list
