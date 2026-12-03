@@ -1130,6 +1130,13 @@
     background: var(--board);
   }
 
+  /* IN THE IPHONE APP THE SHELL HAS PAID THE TOP ALREADY (`AppFrame`, `.body`): the bar stands under native's and sticks
+     there, rather than a second inset's height below it. */
+  :global(html[data-shell='ios']) .ptop {
+    inset-block-start: calc(env(safe-area-inset-top, 0px) / var(--shell-zoom, 1));
+    padding-block-start: 8px;
+  }
+
   .pbar {
     display: flex;
     align-items: center;
