@@ -25,13 +25,14 @@ test('the states kept for later are read off the declaration: the live ones list
   assert.deepEqual(laterOf({ state: 'state', fields: [{ id: 'state', values: ['a', 'b'] }] }), [], 'no starting state, nothing kept for later');
 });
 
-test('the sidebar’s places carry what the rewrite of 2 Dec gives them: Work what needs you in the red, Agents who is at work, Pages what is new, Projects what is in play', () => {
+test('the sidebar’s places carry what the rewrite of 2 Dec gives them: Work what needs you in the red, Agents who is at work, Pages what is new, Projects how many are live', () => {
   const bar = readFileSync(new URL('./SideBar.svelte', import.meta.url), 'utf8');
   const frame = readFileSync(new URL('./AppFrame.svelte', import.meta.url), 'utf8');
   /* BY ITS ADDRESS, NOT ITS KEY: a section that holds the Work page under its own name (a team's Tickets) is still Work. */
-  assert.match(frame, /i\.href === WORK \? \{ \.\.\.i, needs: open, near: \[\.\.\.i\.near, '\/decide'\] \}/u, 'Work says Needs you’s count and lights on /decide');
+  assert.match(frame, /i\.href === WORK \? \{ \.\.\.i, needs: badge, near: \[\.\.\.i\.near, '\/decide'\] \}/u, 'Work says Needs you’s own count, once counted, and lights on /decide');
+  assert.match(frame, /const badge = \$derived\(counted \?\? 0\);/u, 'and nothing before it is counted');
   assert.match(bar, /if \(r\.needs !== undefined\) return r\.needs > 0 \? \{ needs: r\.needs \} : \{\};/u);
   assert.match(bar, /const n = pagesNew\(\);/u);
-  assert.match(bar, /if \(r\.projects\) return inPlay > 0/u);
+  assert.match(bar, /if \(r\.projects\) return live !== null && live > 0/u, 'Projects says the Projects page’s live count, and nothing before it is counted');
   assert.doesNotMatch(bar, /readOpenWork|readFolk/u, 'no place reads a count of its own list');
 });
