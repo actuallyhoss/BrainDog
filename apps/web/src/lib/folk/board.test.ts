@@ -99,6 +99,11 @@ test('a task names a person by their whole name or a first name long enough to b
   assert.ok(names('Send Jo Okonkwo the draft', said));
   assert.ok(!names('Join the call', namesFor({ name: 'Jo' })), 'a name inside a word is not the name');
   assert.ok(names('Ask Cyril about it', namesFor({ name: 'Cyril Moss' })));
+  /* A FIRST NAME THAT IS AN EVERYDAY WORD is not taken alone: "will" and "may" name nobody, the whole name still does. */
+  assert.deepEqual(namesFor({ name: 'Will Archer' }), ['Will Archer']);
+  assert.ok(!names('Will check the lease', namesFor({ name: 'Will Archer' })));
+  assert.ok(!names('Pay rent in May', namesFor({ name: 'May Lindqvist' })));
+  assert.ok(names('Send Will Archer the deck', namesFor({ name: 'Will Archer' })));
 });
 
 test('what is open between you: theirs is what they hold or what waits on them, yours is what you hold that names them', () => {

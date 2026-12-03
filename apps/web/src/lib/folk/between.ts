@@ -41,12 +41,30 @@ export type Between = { seq: number; from: 'you' | 'them'; title: string; when: 
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
-/** The words a task names a person by: their name, and their first name where it is long enough to be theirs. */
+/**
+ * FIRST NAMES THAT ARE ALSO EVERYDAY WORDS, so a task that says "will", "may" or "mark" is not taken to name Will, May
+ * or Mark: their whole name still does. Lower case, compared without case.
+ */
+const COMMON_WORDS: ReadonlySet<string> = new Set(
+  (
+    'will may mark bill art grace hope joy faith june april august rose dawn jack frank rich ray gene carol wade dean drew ' +
+    'chase hunter miles penny ruby amber iris ivy lily holly summer autumn guy don ken max sky pat sue rob bob page lane ' +
+    'grant cash price stone reed glen jay kit eve sandy rusty sterling basil clay olive pearl ginger hazel heather sage ' +
+    'violet willow duke earl prince royal major star storm sunny crystal honey candy destiny harmony melody patience ' +
+    'liberty justice ocean rain cliff dale brook bay heath moss forest robin wren lark dove jade opal coral marina river ' +
+    'skip chip buck rod nick hank victor lance mason gray grey brown green white black young king hall bell'
+  ).split(' '),
+);
+
+/**
+ * The words a task names a person by: their name, and their first name where it is long enough to be theirs and is not
+ * an everyday word too (`COMMON_WORDS`).
+ */
 export function namesFor(p: { name: string }, aliases: readonly string[] = []): string[] {
   const whole = plainName(p.name);
   const first = whole.split(' ')[0] ?? '';
   const out = new Set<string>([whole]);
-  if (first.length >= 3) out.add(first);
+  if (first.length >= 3 && !COMMON_WORDS.has(first.toLowerCase())) out.add(first);
   for (const a of aliases) if (!a.includes('@') && a.trim().length >= 3) out.add(plainName(a));
   return [...out].filter((n) => n.length >= 2);
 }
