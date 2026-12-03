@@ -95,16 +95,32 @@ case "$which" in
         [ "$after" = "$raw" ] && tool=''
         case "$tool" in mcp__braindog__* | mcp__plugin_*_braindog__* | ToolSearch) exit 0 ;; '') ready='' ;; esac
       fi
-      # WHAT IS SAID ONCE HAS ITS STATE BESIDE IT, put in place after; a stopped run's denial has none, and repeats.
-      # The other hooks' answers were made from the state before, so they go, and Node makes them again when asked.
+      # WHAT IS SAID ONCE HAS ITS STATE BESIDE IT, and is claimed before it is printed: Claude Code runs the tool hooks of
+      # a batch side by side, and each printed it. The session's claim is the folder inbox-file.ts takes (claim), made
+      # with one mkdir that only one hook wins; the file and its state are moved aside first, so a hook that looks after
+      # finds neither, then printed, the state put in place and the claim let go. A hook that does not win, or finds
+      # something else, lets Node decide, which waits for the claim and reads the state after it. The other hooks'
+      # answers were made from the state before, so they go, and Node makes them again when asked.
       if [ -n "$ready" ]; then
-        cat "$ready"
-        if [ -f "$ready.state" ]; then
-          mv -f "$ready.state" "${ready%.inbox.*}.hooks.json" 2>/dev/null
-          mv -f "$ready.flags" "$flags" 2>/dev/null
-          rm -f "$ready" "${ready%.inbox.*}".inbox.*.ready "${ready%.inbox.*}".inbox.*.ready.state "${ready%.inbox.*}".inbox.*.ready.flags 2>/dev/null
+        base="${ready%.inbox.*}"
+        if [ -f "$ready.state" ] && mkdir "$base.inbox.lock" 2>/dev/null; then
+          mine="$ready.$$"
+          if mv "$ready" "$mine" 2>/dev/null && mv "$ready.state" "$mine.state" 2>/dev/null; then
+            cat "$mine"
+            mv -f "$mine.state" "$base.hooks.json" 2>/dev/null
+            mv -f "$ready.flags" "$flags" 2>/dev/null
+            rm -f "$base".inbox.*.ready "$base".inbox.*.ready.state "$base".inbox.*.ready.flags 2>/dev/null
+            rm -f "$mine" 2>/dev/null
+            rmdir "$base.inbox.lock" 2>/dev/null
+            exit 0
+          fi
+          rm -f "$mine" "$mine.state" 2>/dev/null
+          rmdir "$base.inbox.lock" 2>/dev/null
+        elif [ ! -f "$ready.state" ]; then
+          # A STOPPED RUN'S DENIAL HAS NO STATE AND REPEATS, to every call at once; only a denial is printed so.
+          said=$(cat "$ready" 2>/dev/null)
+          case "$said" in *'"permissionDecision":"deny"'*) printf '%s\n' "$said"; exit 0 ;; esac
         fi
-        exit 0
       fi
     fi
     printf '%s' "$raw" | node "$dir/../src/inbox-file.ts" "$which" 2>/dev/null

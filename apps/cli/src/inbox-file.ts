@@ -59,7 +59,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +100,12 @@ export const flagsPath = (env: Env, id: string): string => join(sessionsDir(env)
 export const statePath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.hooks.json`);
 /** What a hook with work prints, made ready before it runs: `.ready`, and beside it `.ready.state` and `.ready.flags`. */
 export const readyPath = (env: Env, id: string, which: 'prompt' | 'tool' | 'stop' | 'wake'): string => join(sessionsDir(env), `${fileId(id)}.inbox.${which}.ready`);
+
+/**
+ * THE SESSION'S CLAIM (`claim`), a folder made with one `mkdir`, which only one process can make: whoever holds it reads
+ * the hooks' state, says what is due and writes the state after, so two hooks running at once never both say it.
+ */
+export const lockPath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.inbox.lock`);
 
 /** Which watcher holds the session (`watch` in the hook script): the newest one's, so an older one ends. */
 export const watchPath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.watch`);
@@ -263,6 +269,45 @@ function writeWhole(file: string, body: string): void {
   writeFileSync(tmp, body, { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, file);
+}
+
+/** How long a hook waits for another to finish saying what is due; past it, it says nothing and the call goes on. */
+export const CLAIM_WAIT_MS = 1_500;
+/** A claim older than this was left by a hook that was stopped while it held it, and is taken away. */
+export const CLAIM_STALE_MS = 10_000;
+
+/**
+ * THE SESSION'S CLAIM, for saying once what is due (`lockPath`): a release, or `null` when another process held it past
+ * `CLAIM_WAIT_MS` or the folder cannot be written. The shell's path takes the same folder (`hooks/braindog-hook.sh`).
+ * Never throws.
+ */
+export function claim(env: Env, id: string): (() => void) | null {
+  const lock = lockPath(env, id);
+  const until = Date.now() + CLAIM_WAIT_MS;
+  for (;;) {
+    try {
+      mkdirSync(lock, { mode: 0o700 });
+      return () => {
+        try {
+          rmdirSync(lock);
+        } catch {
+          /* Gone already: a claim taken away as stale. */
+        }
+      };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') return null;
+    }
+    try {
+      if (Date.now() - statSync(lock).mtimeMs > CLAIM_STALE_MS) {
+        rmdirSync(lock);
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    if (Date.now() >= until) return null;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
 }
 
 export const writeInbox = (file: string, inbox: Inbox): void => writeWhole(file, `${JSON.stringify(inbox)}\n`);
@@ -451,8 +496,23 @@ export function flagsOf(inbox: Inbox | null, state: HookState, now: number): str
   return out;
 }
 
-/** The flags file written from both files as they are now. Never throws: a flags file not written leaves Node to decide. */
-export function writeFlags(env: Env, id: string, now: number = Date.now(), inbox: Inbox | null = readInbox(inboxPath(env, id)), state: HookState = readState(statePath(env, id))): void {
+/**
+ * The flags file and the answers made ready, from the inbox given and the hooks' state as it is now, read under the
+ * session's claim: a state read before (the bridge's, before its pulse went out) would make ready again what a hook said
+ * meanwhile. Never throws: a flags file not written leaves Node to decide.
+ */
+export function writeFlags(env: Env, id: string, now: number = Date.now(), inbox: Inbox | null = readInbox(inboxPath(env, id))): void {
+  const release = claim(env, id);
+  if (release === null) return;
+  try {
+    flagsHeld(env, id, now, inbox, readState(statePath(env, id)));
+  } finally {
+    release();
+  }
+}
+
+/** `writeFlags` for a caller that holds the claim and the state it just wrote. */
+function flagsHeld(env: Env, id: string, now: number, inbox: Inbox | null, state: HookState): void {
   try {
     writeWhole(flagsPath(env, id), `${flagsOf(inbox, state, now).join(' ')}\n`);
   } catch {
@@ -537,7 +597,8 @@ export function pruneInboxes(env: Env, now: number = Date.now()): void {
     const dir = sessionsDir(env);
     for (const name of readdirSync(dir)) {
       const turn = name.endsWith('.turn');
-      if (!turn && !/\.(?:inbox\.json|inbox\.flags|hooks\.json|watch|inbox\.(?:prompt|tool|stop|wake)\.ready(?:\.state|\.flags)?)$/u.test(name)) continue;
+      /* A READY FILE A SHELL HOOK MOVED ASIDE (`.ready.<pid>`) and was stopped before it put back goes with the rest. */
+      if (!turn && !/\.(?:inbox\.json|inbox\.flags|hooks\.json|watch|inbox\.(?:prompt|tool|stop|wake)\.ready(?:\.\d+)?(?:\.state|\.flags)?)$/u.test(name)) continue;
       const file = join(dir, name);
       if (now - statSync(file).mtimeMs > (turn ? TURN_KEEP_MS : KEEP_MS)) unlinkSync(file);
     }
@@ -586,16 +647,22 @@ export function seedInbox(env: Env, id: string, host: string, run: string, conte
       reported: before !== null && before.run === run && before.host === host ? before.reported : [],
     };
     writeInbox(inboxPath(env, id), inbox);
-    const state = readState(statePath(env, id));
-    const shown = { ...state.shown };
-    for (const sid of printed) shown[sid] ??= 'start';
-    /* THE MESSAGE A RUNNER RESUMED THE SESSION WITH IS ITS PROMPT (`BRAINDOG_STARTED_WITH`): read as one, and never handed
-       again beside itself by the prompt hook. */
-    if (prompted !== null) shown[prompted] ??= 'prompt';
-    const said_stop = at.stop !== null && printed.includes(at.stop.id || at.stop.kind) ? at.stop.id || at.stop.kind : state.said_stop;
-    const next = { ...state, shown, said_stop };
-    writeState(statePath(env, id), next);
-    writeFlags(env, id, now, inbox, next);
+    const release = claim(env, id);
+    if (release === null) return;
+    try {
+      const state = readState(statePath(env, id));
+      const shown = { ...state.shown };
+      for (const sid of printed) shown[sid] ??= 'start';
+      /* THE MESSAGE A RUNNER RESUMED THE SESSION WITH IS ITS PROMPT (`BRAINDOG_STARTED_WITH`): read as one, and never
+         handed again beside itself by the prompt hook. */
+      if (prompted !== null) shown[prompted] ??= 'prompt';
+      const said_stop = at.stop !== null && printed.includes(at.stop.id || at.stop.kind) ? at.stop.id || at.stop.kind : state.said_stop;
+      const next = { ...state, shown, said_stop };
+      writeState(statePath(env, id), next);
+      flagsHeld(env, id, now, inbox, next);
+    } finally {
+      release();
+    }
   } catch {
     /* The bridge's pulse writes it soon enough. */
   }
@@ -644,34 +711,59 @@ export function runHook(which: Which, stdin: string, env: Env, now: number = Dat
   return said;
 }
 
-/** What one hook prints, as `runHook` says it. Never throws. */
+/**
+ * What one hook prints, as `runHook` says it. Never throws.
+ *
+ * SAID ONCE UNDER THE SESSION'S CLAIM (`claim`). Claude Code runs the tool hooks of a batch of calls side by side, and
+ * each read the state before any wrote it, so all of them said what was sent now. A hook with something to say once
+ * takes the claim, reads both files again, says what is still due and writes the state before it lets go; one that
+ * cannot have it in time says nothing, and what it would have said waits for the next hook. A stop's denial changes no
+ * state and is said by every call, with no claim.
+ */
 function answer(which: Which, stdin: string, env: Env, now: number): string {
   try {
     const event = eventOf(stdin);
     if (event.session === null) return '';
-    const inbox = readInbox(inboxPath(env, event.session));
-    const state = readState(statePath(env, event.session));
-    if (inbox === null || stale(inbox, now)) {
-      /* A FLAGS FILE THAT STILL SAYS WORK while the bridge is gone would start Node on every call: it is emptied. */
-      if (existsSync(flagsPath(env, event.session))) writeFlags(env, event.session, now, inbox, state);
+    const id = event.session;
+    const first = decide(which, event, env, now);
+    if (first.out === null) {
+      /* NOTHING TO SAY: the flags written again from the files, and emptied for a bridge gone, which would otherwise
+         start Node on every call. */
+      if (first.inbox !== null || existsSync(flagsPath(env, id))) writeFlags(env, id, now, first.inbox);
       return '';
     }
-    const out =
-      which === 'prompt' ? promptFor(inbox, state) : which === 'tool' ? toolFor(inbox, state, event) : stopFor(inbox, state, event);
-    if (out === null) {
-      writeFlags(env, event.session, now, inbox, state);
-      return '';
-    }
+    if (first.out.state === first.state) return printed(which, first.out);
+    const release = claim(env, id);
+    if (release === null) return '';
     try {
-      writeState(statePath(env, event.session), out.state);
-    } catch {
-      /* A state not kept says the same thing again next time, which is the safe side. */
+      const { inbox, state, out } = decide(which, event, env, now);
+      if (out === null) {
+        flagsHeld(env, id, now, inbox, state);
+        return '';
+      }
+      try {
+        writeState(statePath(env, id), out.state);
+      } catch {
+        /* A state not kept says the same thing again next time, which is the safe side. */
+      }
+      flagsHeld(env, id, now, inbox, out.state);
+      return printed(which, out);
+    } finally {
+      release();
     }
-    writeFlags(env, event.session, now, inbox, out.state);
-    return printed(which, out);
   } catch {
     return '';
   }
+}
+
+/** What a hook would say from the two files as they are, and what it read: nothing for no inbox or a stale one. */
+function decide(which: Which, event: HookEvent, env: Env, now: number): { inbox: Inbox | null; state: HookState; out: ({ state: HookState } & ({ context: string } | { reason: string })) | null } {
+  const id = event.session!;
+  const inbox = readInbox(inboxPath(env, id));
+  const state = readState(statePath(env, id));
+  if (inbox === null || stale(inbox, now)) return { inbox, state, out: null };
+  const out = which === 'prompt' ? promptFor(inbox, state) : which === 'tool' ? toolFor(inbox, state, event) : stopFor(inbox, state, event);
+  return { inbox, state, out };
 }
 
 /* ── the watcher, which wakes an idle session ──────────────────────────── */
@@ -710,13 +802,20 @@ export async function watchHook(stdin: string, env: Env, until: number = Date.no
     try {
       const inbox = readInbox(inboxPath(env, id));
       /* NEVER WHILE THE TURN FILE SAYS WORK: a turn a Stop hook kept going is not idle, and its hooks say it there. */
-      if (inbox !== null && !stale(inbox, Date.now()) && (turnOf(env, id) ?? 'rest') === 'rest') {
-        const out = wakeFor(inbox, readState(statePath(env, id)));
-        if (out !== null) {
-          writeState(statePath(env, id), out.state);
-          writeFlags(env, id, Date.now(), inbox, out.state);
-          return out.context;
-        }
+      if (inbox !== null && !stale(inbox, Date.now()) && (turnOf(env, id) ?? 'rest') === 'rest' && wakeFor(inbox, readState(statePath(env, id))) !== null) {
+        /* SAID ONCE, under the session's claim and from the state as it is then, as `answer` says a hook's. */
+        const release = claim(env, id);
+        if (release !== null)
+          try {
+            const out = wakeFor(inbox, readState(statePath(env, id)));
+            if (out !== null) {
+              writeState(statePath(env, id), out.state);
+              flagsHeld(env, id, Date.now(), inbox, out.state);
+              return out.context;
+            }
+          } finally {
+            release();
+          }
       }
     } catch {
       /* A file half written is read again in a second. */

@@ -167,13 +167,16 @@ test('FILES OF SESSIONS QUIET FOR TWELVE HOURS ARE REMOVED, and nothing else in 
   const env = envFor();
   writeInbox(inboxPath(env, 'old'), inbox());
   writeInbox(inboxPath(env, 'new'), inbox());
-  writeFlags(env, 'old', NOW, inbox(), NO_STATE);
+  writeFlags(env, 'old', NOW, inbox());
   const theirs = join(sessionsDir(env), 'abc.json');
   writeFileSync(theirs, '{}');
+  /* A READY FILE A SHELL HOOK MOVED ASIDE and was stopped before it put back. */
+  const aside = join(sessionsDir(env), 'old.inbox.tool.ready.4242.state');
+  writeFileSync(aside, '{}');
   const long = new Date(Date.now() - 13 * 3_600_000);
-  for (const f of [inboxPath(env, 'old'), flagsPath(env, 'old'), theirs]) utimesSync(f, long, long);
+  for (const f of [inboxPath(env, 'old'), flagsPath(env, 'old'), theirs, aside]) utimesSync(f, long, long);
   pruneInboxes(env);
-  assert.deepEqual([existsSync(inboxPath(env, 'old')), existsSync(flagsPath(env, 'old')), existsSync(inboxPath(env, 'new')), existsSync(theirs)], [false, false, true, true]);
+  assert.deepEqual([existsSync(inboxPath(env, 'old')), existsSync(flagsPath(env, 'old')), existsSync(inboxPath(env, 'new')), existsSync(theirs), existsSync(aside)], [false, false, true, true, false]);
 });
 
 /* ── the script, which starts no Node when a hook has nothing to do ───── */
@@ -195,7 +198,7 @@ test('THE SCRIPT ENDS IN THE SHELL WITHOUT ITS WORD, and with it runs this modul
   writeInbox(inboxPath(env, 'sess:9'), stopped);
   /* THE FILE WITHOUT ITS FLAGS is a hook with no word, which the script takes as nothing to do. */
   assert.equal(runScript('tool', env, event).stdout, '');
-  writeFlags(env, 'sess:9', Date.now(), stopped, NO_STATE);
+  writeFlags(env, 'sess:9', Date.now(), stopped);
   const denied = runScript('tool', env, event);
   assert.equal(denied.code, 0);
   const said = JSON.parse(denied.stdout) as { hookSpecificOutput: { hookEventName: string; permissionDecision: string; permissionDecisionReason: string } };
@@ -224,7 +227,7 @@ test('TIMINGS: the shell path with no word, and the Node path with one, each und
   const loud = best(1_000, () => {
     writeInbox(inboxPath(env, 'timed'), busy);
     rmSync(statePath(env, 'timed'), { force: true });
-    writeFlags(env, 'timed', Date.now(), busy, NO_STATE);
+    writeFlags(env, 'timed', Date.now(), busy);
     const got = runScript('prompt', env, event);
     assert.match(got.stdout, /"additionalContext":"Mara said in BrainDog \(IN4\)/u);
     return got.ms;
@@ -245,7 +248,7 @@ test('A HOOK WITH SOMETHING TO SAY IS ANSWERED BY THE SHELL, with no Node on the
   const event = JSON.stringify({ session_id: 'ready-1', cwd: scratch, hook_event_name: 'UserPromptSubmit', prompt: 'go on' });
   const busy = inbox({ at: new Date().toISOString(), pending: [toldOf(told('IN5'))!] });
   writeInbox(inboxPath(env, 'ready-1'), busy);
-  writeFlags(env, 'ready-1', Date.now(), busy, NO_STATE);
+  writeFlags(env, 'ready-1', Date.now(), busy);
   assert.ok(existsSync(readyPath(env, 'ready-1', 'prompt')), 'no answer was made ready');
   const got = runScript('prompt', bare, event);
   assert.match(got.stdout, /"additionalContext":"Mara said in BrainDog \(IN5\)/u);
@@ -256,7 +259,7 @@ test('A HOOK WITH SOMETHING TO SAY IS ANSWERED BY THE SHELL, with no Node on the
   /* A STOPPED RUN: every tool but BrainDog's own is denied by the shell, each time. */
   const stopped = inbox({ at: new Date().toISOString(), stop: { kind: 'stop', id: 'IN8', said: 'wait' }, stop_line: 'Mara stopped this run in BrainDog (IN8): "wait". Reply with instructions, then end.' });
   writeInbox(inboxPath(env, 'ready-2'), stopped);
-  writeFlags(env, 'ready-2', Date.now(), stopped, NO_STATE);
+  writeFlags(env, 'ready-2', Date.now(), stopped);
   const tool = JSON.stringify({ session_id: 'ready-2', cwd: scratch, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } });
   const times: number[] = [];
   for (let i = 0; i < 5; i++) {
@@ -273,12 +276,12 @@ test('A HOOK WITH SOMETHING TO SAY IS ANSWERED BY THE SHELL, with no Node on the
 test('NOTHING IS MADE READY THAT AN EVENT WOULD CHANGE, and a stale inbox leaves no answer behind', () => {
   const env = envFor();
   const redirect = inbox({ at: new Date().toISOString(), pending: [toldOf(told('IN9', 'redirect'))!] });
-  writeFlags(env, 'ready-3', Date.now(), redirect, NO_STATE);
+  writeFlags(env, 'ready-3', Date.now(), redirect);
   /* A REDIRECT IS SAID TO THE LEAD ALONE, which only the event says: Node's to judge. */
   assert.equal(existsSync(readyPath(env, 'ready-3', 'tool')), false);
   const busy = inbox({ at: new Date(Date.now() - STALE_MS - 1000).toISOString(), pending: [toldOf(told('IN6'))!] });
-  writeFlags(env, 'ready-4', Date.now() - STALE_MS, inbox({ ...busy, at: new Date(Date.now() - STALE_MS).toISOString() }), NO_STATE);
-  writeFlags(env, 'ready-4', Date.now(), busy, NO_STATE);
+  writeFlags(env, 'ready-4', Date.now() - STALE_MS, inbox({ ...busy, at: new Date(Date.now() - STALE_MS).toISOString() }));
+  writeFlags(env, 'ready-4', Date.now(), busy);
   assert.equal(existsSync(readyPath(env, 'ready-4', 'prompt')), false);
 });
 
@@ -287,7 +290,7 @@ test('A WORD SENT NOW IS HANDED BY THE SHELL AT THE NEXT TOOL CALL, once, with n
   const bare = { ...env, PATH: '/usr/bin:/bin' };
   const busy = inbox({ at: new Date().toISOString(), pending: [toldOf(told('IN5'))!] });
   writeInbox(inboxPath(env, 'now-1'), busy);
-  writeFlags(env, 'now-1', Date.now(), busy, NO_STATE);
+  writeFlags(env, 'now-1', Date.now(), busy);
   assert.ok(existsSync(readyPath(env, 'now-1', 'tool')), 'no answer was made ready');
   const call = JSON.stringify({ session_id: 'now-1', cwd: scratch, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } });
   /* A HELPER'S CALL IS NODE'S TO JUDGE, and Node is not on this path, so nothing is said to it. */
@@ -310,7 +313,7 @@ test('THE WATCHER WAITS IN THE SHELL AND WAKES THE SESSION WITH EXIT 2 once the 
   /* SENT THIS RUN: exit 2 with the line on stderr, which is how Claude Code wakes an idle session. */
   const busy = inbox({ at: new Date().toISOString(), pending: [toldOf(told('IN6'))!] });
   writeInbox(inboxPath(env, id), busy);
-  writeFlags(env, id, Date.now(), busy, NO_STATE);
+  writeFlags(env, id, Date.now(), busy);
   assert.ok(existsSync(readyPath(env, id, 'wake')));
   const woke = spawnSync('sh', [SCRIPT, 'watch'], { input: stdin, env: { ...process.env, ...env, BRAINDOG_WATCH_S: '5' }, encoding: 'utf8' });
   assert.equal(woke.status, 2, woke.stderr);

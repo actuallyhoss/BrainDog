@@ -719,7 +719,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     };
     try {
       writeInbox(file, inbox);
-      writeFlags(env, id, Date.now(), inbox, state);
+      writeFlags(env, id, Date.now(), inbox);
     } catch {
       /* A folder that cannot be written leaves the hooks with no file, and every hook lets the call go on. */
     }
