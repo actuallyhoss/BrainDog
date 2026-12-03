@@ -70,6 +70,11 @@ const main = (b: Block): boolean => b.area !== 'rail';
 const isPlan = (b: Block): boolean =>
   b.kind !== 'section' && !!b.register && handFor(REGISTERS[b.register]) !== null && isKind(b.kind) && (KINDS[b.kind] as { checkbox?: unknown }).checkbox !== true;
 
+/* WHAT HIS PAGE DECLARES OVER ITS FOLD BESIDE THE SHEET (review of 3 Dec: an embed of an error tracker and its errors
+   stood as tiles under the sheet, which the mockup has none of): folded in with the rest, so nothing is lost. The
+   project's own block, the sections and the questions stay where they are. */
+const lifts = (b: Block): boolean => b.drawn !== false && main(b) && b.kind !== 'project' && b.kind !== 'section' && b.kind !== 'queue';
+
 /** Where each part of More about goes, first to last. */
 const rank = (b: Block): number => (b.kind === 'table' || b.kind === 'cards' || b.kind === 'list' ? 0 : isPlan(b) ? 3 : b.kind === 'feed' ? 2 : 1);
 
@@ -88,6 +93,8 @@ export function onProject<T extends Block>(blocks: readonly T[], register: strin
   while (end < kept.length && !(kept[end]!.kind === 'section' && main(kept[end]!))) end++;
   const plan = kept.findIndex((b, n) => isPlan(b) && main(b) && n < at && b.drawn !== false);
   const run = kept.slice(at + 1, end);
+  const over = kept.flatMap((b, n) => (n < at && n !== plan && lifts(b) ? [n] : []));
+  run.push(...over.map((n) => kept[n]!));
   /* A KEY OF ITS OWN, so a look that lifts the plan to the top of the page (`look.ts` `lookOrder`) no longer finds it. */
   if (plan !== -1) run.push({ ...kept[plan]!, heading: PLAN_BY_DATE, span: 12, key: `${String(kept[plan]!.key ?? 'plan')}:by-date` });
   const ordered = run
@@ -97,7 +104,8 @@ export function onProject<T extends Block>(blocks: readonly T[], register: strin
   const section = { ...kept[at]!, fold: true } as T;
   /* THE PLAN LEAVES ITS OLD PLACE, so one block is drawn once and keyed once; the page is laid out from this list, and
      its writes find each block where this list puts it. */
-  return [...kept.slice(0, at), section, ...ordered, ...kept.slice(end)].filter((_, n) => n !== plan);
+  const gone = new Set([plan, ...over]);
+  return [...kept.slice(0, at).filter((_, n) => !gone.has(n)), section, ...ordered, ...kept.slice(end)];
 }
 
 /** "Bills and invoices 9 · Services 2 · Notes · Plan by date": what a folded More about holds, as its labels. */

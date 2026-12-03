@@ -48,7 +48,6 @@
   import Button from '$lib/ui/Button.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import { AskRow, PROJECT_WORK_KEPT, SECTIONS, TASKS, WORK_KEPT, agentOf, dayOf, dueOf, needsOf, ownerOf, projectOfTask, readProjectWork, sessionOf, shortOf, sortWork, waitSaid, waitingOnOf, type Section, type TaskRow, type WhoseContext, type WorkRead } from '../work/for-project.ts';
-  import VisualStrip from '../visual/VisualStrip.svelte';
   import { knownRow } from './known-project.ts';
   import { listen } from './listen.svelte.ts';
   import { pageButtons, take } from './page-buttons.svelte.ts';
@@ -75,7 +74,9 @@
     needs: 'Needs you here',
     money: 'Money',
     people: 'People and partners',
+    noPeople: 'No one is named on it yet.',
     decided: 'Decided',
+    noDecided: 'Nothing has been decided on it yet.',
     files: 'Files and feeds',
     fewer: 'Show fewer',
     all: (n: number) => `All ${n}`,
@@ -477,9 +478,11 @@
           </div>
         {/if}
 
-        {#if people.length > 0}
-          <div class="at" style:order="6">
-            <Tile icon="users" title={words.people} id="part-people">
+        <!-- PEOPLE AND PARTNERS AND DECIDED STAND ON EVERY PROJECT, as the mockup lays them, and say so when empty. -->
+        <div class="at" style:order="6">
+          <Tile icon="users" title={words.people} id="part-people">
+            {#if people.length === 0}<p class="none">{words.noPeople}</p>
+            {:else}
               <ul class="ent">
                 {#each people as p (p.key)}
                   {@const said = p.detail ? `${p.title}, ${p.detail}` : p.title}
@@ -489,13 +492,14 @@
                   </li>
                 {/each}
               </ul>
-            </Tile>
-          </div>
-        {/if}
+            {/if}
+          </Tile>
+        </div>
 
-        {#if decided.length > 0}
-          <div class="at" style:order="8">
-            <Tile icon="check" title={words.decided} id="part-decided">
+        <div class="at" style:order="8">
+          <Tile icon="check" title={words.decided} id="part-decided">
+            {#if decided.length === 0}<p class="none">{words.noDecided}</p>
+            {:else}
               <ol class="tl">
                 {#each decided as d, i (i)}
                   <li class="tl-row">
@@ -505,9 +509,9 @@
                   </li>
                 {/each}
               </ol>
-            </Tile>
-          </div>
-        {/if}
+            {/if}
+          </Tile>
+        </div>
 
         {#if files.length > 0}
           <div class="at" style:order="9">
@@ -531,11 +535,9 @@
     </div>
 
     {#if ref}
-      <!-- WHAT WAS SENT FROM THE PROJECT AND WHAT CAME BACK, ITS VISUALS, AND THE FILES PUT ON IT, under the sheet: each
-           draws nothing where it holds nothing, but the files' drop zone. -->
+      <!-- WHAT WAS SENT FROM THE PROJECT AND WHAT CAME BACK, under the sheet, drawn only where something was. No visuals
+           or attachments tiles: the mockup has none (review of 3 Dec); its row's own page keeps them. -->
       {#await import('../send/SendStrip.svelte') then { default: SendStrip }}<SendStrip {ref} kind={hold.register} label={name} />{/await}
-      <VisualStrip on={ref} tile />
-      {#await import('../attach/Attachments.svelte') then { default: Attachments }}<Attachments on={ref} tile />{/await}
     {/if}
   </div>
 {:else if !hold.shape && hold.holds}
@@ -1201,6 +1203,12 @@
   }
 
   /* ── people and partners ── */
+  .none {
+    margin: 0;
+    color: var(--ink-3);
+    font-size: var(--fs-meta);
+  }
+
   .ent {
     display: flex;
     flex-wrap: wrap;

@@ -39,3 +39,16 @@ test('MORE ABOUT IS FOLDED, AND THE PLAN IS INSIDE IT AS PLAN BY DATE, keyed ane
   assert.ok(got.indexOf(plan[0]!) > got.indexOf(more));
   assert.equal(moreSaid(got), 'Bills and invoices 9 · Services 7 · Notes · What changed · Plan by date');
 });
+
+test('WHAT HIS PAGE DECLARES OVER THE FOLD BESIDE THE SHEET IS FOLDED IN, never drawn as tiles under it (review of 3 Dec)', () => {
+  const page: B[] = [
+    { kind: 'project', heading: 'Kiln', drawn: true },
+    { kind: 'embed', heading: 'Open on a tracker', drawn: true },
+    { kind: 'table', heading: 'Errors', register: 'errors', total: 3, drawn: true },
+    ...PAGE.slice(1),
+  ];
+  const got = onProject(page, 'things');
+  const drawn = got.filter((b) => b.drawn !== false).map((b) => b.heading ?? b.kind);
+  assert.deepEqual(drawn, ['Kiln', 'Waiting on you', 'More about Kiln', 'Bills and invoices', 'Services', 'Errors', 'Notes', 'Open on a tracker', 'What changed', PLAN_BY_DATE, 'Runs on']);
+  assert.equal(got.filter((b) => b.heading === 'Errors').length, 1, 'each is drawn once');
+});
