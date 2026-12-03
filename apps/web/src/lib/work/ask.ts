@@ -147,7 +147,9 @@ export function askOfTask(t: TaskRow, s: Shape, held: string | null, project: nu
   if (answers.length === 0) return null;
   return {
     kind: 'task',
-    q: blocked ? `Unblock: ${title}` : `Check: ${title}`,
+    /* A PLAIN QUESTION, as the mockup asks one ("Do these look like your blobs?"), never a "Check:" or "Unblock:"
+       label: the task's own words, then what is asked of them. */
+    q: `${title.replace(/[.!?:;,]+$/u, '')}: ${blocked ? 'can it go ahead?' : 'is it done?'}`,
     effect: s.note ? firstLine(t.fields[s.note]) : null,
     from: agent !== '' ? { name: `${agent.charAt(0).toUpperCase()}${agent.slice(1)}`, run: null } : null,
     at: t.updated ?? t.created ?? null,

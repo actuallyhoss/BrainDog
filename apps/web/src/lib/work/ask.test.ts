@@ -63,7 +63,7 @@ test('a message offers its quick answers and a line to say more', () => {
 
 test('a task handed back to check is done or sent back to the agent that had it', () => {
   const item = askOfTask({ seq: 12, fields: { what: 'Tidy the footer', state: 'review', agent: 'claude' }, version: 3 }, shape, null, 2)!;
-  assert.equal(item.q, 'Check: Tidy the footer');
+  assert.equal(item.q, 'Tidy the footer: is it done?');
   assert.deepEqual(
     item.answers.map((a) => [a.label, a.patch]),
     [
@@ -76,7 +76,7 @@ test('a task handed back to check is done or sent back to the agent that had it'
 
 test('a blocked task is unblocked or dropped', () => {
   const item = askOfTask({ seq: 13, fields: { what: 'Pay the deposit', state: 'blocked' } }, shape, null, null)!;
-  assert.equal(item.q, 'Unblock: Pay the deposit');
+  assert.equal(item.q, 'Pay the deposit: can it go ahead?');
   assert.deepEqual(
     item.answers.map((a) => [a.label, a.patch]),
     [
