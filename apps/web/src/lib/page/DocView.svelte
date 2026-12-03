@@ -340,7 +340,8 @@
         <span class="pg-rmk"><AgentMark kind={agent} size="s" /></span>
         <span><b>{who.replace(/^./u, (c) => c.toUpperCase())}</b>{#if madeLine}<i>{madeLine}</i>{/if}</span>
       </div>
-      <a class="lnk" href={inApp('/p/agents')}>{W.openTurn}</a>
+      <!-- THE TURN THAT WROTE IT IS ITS RUN'S CONVERSATION, the owner's to open; anybody else reads the kind of agent. -->
+      {#if owner && head?.by}<a class="lnk" href={inApp(`/agents/${head.by}`)}>{W.openTurn}</a>{/if}
     </div>
   {/if}
   {#if head?.kind === 'recap' && read.next_at}
