@@ -89,18 +89,8 @@ struct Shell: View {
                 StackView(stack: stack)
                     /* THE PAGE KEEPS THE APP'S INK, whatever the iPad's sidebar is tinted (`SideOnPad`). */
                     .tint(Palette.ink)
-                    /* BESIDE THE IPAD'S SIDEBAR, as the web's page is beside its own, never under it: UIKit lays the
-                       sidebar over the page (the TabView takes no other layout), and its glass showed the page's colours
-                       through its ground and hid the page's left edge. Under it now is the plain board. */
-                    .padding(.leading, app.sideWidth)
                     .background {
-                        if AppModel.wide {
-                            Palette.board.ignoresSafeArea()
-                            SideWatch { shown, width in
-                                if app.sideShown != shown { app.sideShown = shown }
-                                if app.sideWidth != width { app.sideWidth = width }
-                            }
-                        }
+                        if AppModel.wide { SideWatch { shown in if app.sideShown != shown { app.sideShown = shown } } }
                     }
             }
         } label: {
@@ -148,20 +138,24 @@ struct SideOnPad: ViewModifier {
     #endif
 }
 
-/// Whether the iPad's sidebar is out, and how much of the page it covers while it is, read off UIKit's own controller
-/// (`UITabBarController.sidebar`), as the TabView gives no binding for it: watched, and read again whenever the page's size
-/// or insets move.
+/// Whether the iPad's sidebar is out, read off UIKit's own controller (`UITabBarController.sidebar`), as the TabView gives
+/// no binding for it: watched, and read again whenever the page's size or insets move.
+///
+/// AND ITS GROUND MADE SOLID. UIKit lays the sidebar over the page and dims the page (the TabView takes no other layout),
+/// and its glass showed the page's colours through it: Today's red read as a blur under the pins. The web's own sidebar,
+/// when it floats over the work as a panel, is solid for the same reason (`.s-side[data-panel]`, `--tile`), so this one is
+/// too, the same colour.
 struct SideWatch: UIViewRepresentable {
-    let shown: (Bool, CGFloat) -> Void
+    let shown: (Bool) -> Void
 
     func makeUIView(context: Context) -> Watch { Watch(shown: shown) }
     func updateUIView(_ view: Watch, context: Context) { view.shown = shown }
 
     final class Watch: UIView {
-        var shown: (Bool, CGFloat) -> Void
+        var shown: (Bool) -> Void
         private var watching: NSKeyValueObservation?
 
-        init(shown: @escaping (Bool, CGFloat) -> Void) {
+        init(shown: @escaping (Bool) -> Void) {
             self.shown = shown
             super.init(frame: .zero)
             isUserInteractionEnabled = false
@@ -192,20 +186,21 @@ struct SideWatch: UIViewRepresentable {
 
         private func read() {
             guard let tabs = controller else { return }
-            let out = !tabs.sidebar.isHidden
-            /* HOW MUCH OF THE PAGE IT COVERS, not its width: laid beside the page, it would cover none. */
-            if out, let list = Self.sideList(in: tabs), let page = tabs.selectedViewController?.view {
-                let covered = list.convert(list.bounds, to: nil).intersection(page.convert(page.bounds, to: nil)).width
-                if covered > 0 { kept = covered }
-            }
-            shown(out, out ? kept : 0)
+            if let list = Self.sideList(in: tabs) { Self.ground(list) }
+            shown(!tabs.sidebar.isHidden)
         }
 
-        /// What the sidebar covered when last measured out: told again as it slides back, before it has moved.
-        private var kept: CGFloat = 0
+        /// The sidebar's glass under its list, given the web panel's solid ground: told again on every read, as UIKit
+        /// may draw its sidebar afresh when it opens or the appearance changes.
+        private static func ground(_ list: UICollectionView) {
+            var at = list.superview
+            while let view = at, !(view is UIVisualEffectView) { at = view.superview }
+            guard let glass = (at as? UIVisualEffectView)?.contentView, glass.backgroundColor != PlatformPalette.tile else { return }
+            glass.backgroundColor = PlatformPalette.tile
+        }
 
         /// The sidebar's own list: the one collection view the controller holds outside its tabs' screens, the height
-        /// of the window. UIKit names no width for its sidebar.
+        /// of the window. UIKit names its sidebar's views nothing public.
         private static func sideList(in tabs: UITabBarController) -> UICollectionView? {
             let screens = Set(([tabs.selectedViewController] + (tabs.viewControllers ?? [])).compactMap { $0?.viewIfLoaded }.map(ObjectIdentifier.init))
             let tall = tabs.view.bounds.height / 2

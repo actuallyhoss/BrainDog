@@ -128,10 +128,8 @@ final class AppModel {
     static let shared = AppModel()
     /// An iPad: the tabs are a sidebar of every place and his pins (`Place.side`).
     static let wide = UIDevice.current.userInterfaceIdiom == .pad
-    /// On an iPad, whether the sidebar is out rather than folded to the bar, and how much of the page it covers while it
-    /// is (`SideWatch`).
+    /// On an iPad, whether the sidebar is out rather than folded to the bar (`SideWatch`).
     var sideShown = false
-    var sideWidth: CGFloat = 0
 
     private(set) var places: [Place]
     private(set) var stacks: [String: Stack] = [:]

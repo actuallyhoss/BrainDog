@@ -49,8 +49,8 @@ screen's own control calls; a Release build has none of it.
   arguments; each pin named by `pinPlaces` from what the sidebar read, with the glyph, letter and colour slot the web
   draws it with, drawn by `ProjectMark` from the icon set `tools/icons.mjs` writes). Tell and Search stay on the line at
   the page's foot. A pin made or taken off shows at once; any other change in the places waits for the next launch, as
-  the phone's tabs do. The page sits beside the sidebar, not under it (`SideWatch` measures what it covers), so its
-  ground is plain. Its rows wear Work's and Agents' counts as the bar does (`SideCounts`). In dark, while the sidebar is
+  the phone's tabs do. The sidebar lies over the page, as iOS lays it, on the solid ground the web's own sidebar takes
+  when it floats over the work (`--tile`, `SideWatch`), so nothing on the page shows through it. Its rows wear Work's and Agents' counts as the bar does (`SideCounts`). In dark, while the sidebar is
   out, the place in front sits on grey, since the ink is near white and the system writes its name in white. Each is a
   native stack of web screens. Work wears the web's count in
   red, Agents who is at work in green, both as the web sends them (`count`, `tone`). An address is matched on its place,
