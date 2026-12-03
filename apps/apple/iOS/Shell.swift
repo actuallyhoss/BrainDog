@@ -86,8 +86,18 @@ struct Shell: View {
                 StackView(stack: stack)
                     /* THE PAGE KEEPS THE APP'S INK, whatever the iPad's sidebar is tinted (`SideOnPad`). */
                     .tint(Palette.ink)
+                    /* BESIDE THE IPAD'S SIDEBAR, as the web's page is beside its own, never under it: UIKit lays the
+                       sidebar over the page (the TabView takes no other layout), and its glass showed the page's colours
+                       through its ground and hid the page's left edge. Under it now is the plain board. */
+                    .padding(.leading, app.sideWidth)
                     .background {
-                        if AppModel.wide { SideWatch { shown in if app.sideShown != shown { app.sideShown = shown } } }
+                        if AppModel.wide {
+                            Palette.board.ignoresSafeArea()
+                            SideWatch { shown, width in
+                                if app.sideShown != shown { app.sideShown = shown }
+                                if app.sideWidth != width { app.sideWidth = width }
+                            }
+                        }
                     }
             }
         } label: {
@@ -133,19 +143,20 @@ struct SideOnPad: ViewModifier {
     #endif
 }
 
-/// Whether the iPad's sidebar is out, read off UIKit's own controller (`UITabBarController.sidebar`), as the TabView gives
-/// no binding for it: watched, and read again whenever the page's size or insets move, as they do when it opens or folds.
+/// Whether the iPad's sidebar is out, and how much of the page it covers while it is, read off UIKit's own controller
+/// (`UITabBarController.sidebar`), as the TabView gives no binding for it: watched, and read again whenever the page's size
+/// or insets move.
 struct SideWatch: UIViewRepresentable {
-    let shown: (Bool) -> Void
+    let shown: (Bool, CGFloat) -> Void
 
     func makeUIView(context: Context) -> Watch { Watch(shown: shown) }
     func updateUIView(_ view: Watch, context: Context) { view.shown = shown }
 
     final class Watch: UIView {
-        var shown: (Bool) -> Void
+        var shown: (Bool, CGFloat) -> Void
         private var watching: NSKeyValueObservation?
 
-        init(shown: @escaping (Bool) -> Void) {
+        init(shown: @escaping (Bool, CGFloat) -> Void) {
             self.shown = shown
             super.init(frame: .zero)
             isUserInteractionEnabled = false
@@ -175,8 +186,31 @@ struct SideWatch: UIViewRepresentable {
         }
 
         private func read() {
-            guard let sidebar = controller?.sidebar else { return }
-            shown(!sidebar.isHidden)
+            guard let tabs = controller else { return }
+            let out = !tabs.sidebar.isHidden
+            /* HOW MUCH OF THE PAGE IT COVERS, not its width: laid beside the page, it would cover none. */
+            if out, let list = Self.sideList(in: tabs), let page = tabs.selectedViewController?.view {
+                let covered = list.convert(list.bounds, to: nil).intersection(page.convert(page.bounds, to: nil)).width
+                if covered > 0 { kept = covered }
+            }
+            shown(out, out ? kept : 0)
+        }
+
+        /// What the sidebar covered when last measured out: told again as it slides back, before it has moved.
+        private var kept: CGFloat = 0
+
+        /// The sidebar's own list: the one collection view the controller holds outside its tabs' screens, the height
+        /// of the window. UIKit names no width for its sidebar.
+        private static func sideList(in tabs: UITabBarController) -> UICollectionView? {
+            let screens = Set(([tabs.selectedViewController] + (tabs.viewControllers ?? [])).compactMap { $0?.viewIfLoaded }.map(ObjectIdentifier.init))
+            let tall = tabs.view.bounds.height / 2
+            func find(_ view: UIView) -> UICollectionView? {
+                if screens.contains(ObjectIdentifier(view)) { return nil }
+                if let list = view as? UICollectionView, list.bounds.height > tall { return list }
+                for sub in view.subviews { if let list = find(sub) { return list } }
+                return nil
+            }
+            return find(tabs.view)
         }
     }
 }
