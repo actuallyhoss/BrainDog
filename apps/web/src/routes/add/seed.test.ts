@@ -1,6 +1,6 @@
 /**
  * Capture from the phone in one press: the manifest offers "Add a task" and "Ask" on a long press of the Home
- * Screen icon and takes a share, and what a share hands becomes the palette's first words.
+ * Screen icon, then Work and Agents, and takes a share, and what a share hands becomes the palette's first words.
  */
 
 import { test } from 'node:test';
@@ -16,12 +16,14 @@ type Manifest = {
 };
 const manifest = JSON.parse(readFileSync(new URL('../../../static/manifest.webmanifest', import.meta.url), 'utf8')) as Manifest;
 
-test('A LONG PRESS OFFERS "Add a task" AND "Ask", each inside the app and opening its add sheet or the palette', () => {
-  assert.deepEqual(manifest.shortcuts?.map((s) => s.name), ['Add a task', 'Ask']);
+test('A LONG PRESS OFFERS "Add a task" AND "Ask", each inside the app and opening its add sheet or the palette, then Work and Agents', () => {
+  assert.deepEqual(manifest.shortcuts?.map((s) => s.name), ['Add a task', 'Ask', 'Work', 'Agents']);
   for (const s of manifest.shortcuts ?? []) assert.ok(s.url.startsWith(manifest.scope), `${s.name} opens outside the app`);
   /* NO RECORD'S NAME IN THE ADDRESS: a page word at the root is the record the session is on (`appPath`). */
   assert.equal(manifest.shortcuts?.[0]?.url, '/r/tasks?new=1');
   assert.equal(manifest.shortcuts?.[1]?.url, '/add');
+  assert.equal(manifest.shortcuts?.[2]?.url, '/?work');
+  assert.equal(manifest.shortcuts?.[3]?.url, '/p/agents');
 });
 
 test('A SHARE FROM ANOTHER APP OPENS /add WITH WHAT IT SHARED, a photo too', () => {
