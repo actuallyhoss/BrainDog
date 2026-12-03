@@ -64,10 +64,24 @@ export function weekOf(ms: number, tz: string): string {
   return addDays(here.date, 1 - here.weekday);
 }
 
-/** The instant a local date begins in `tz`. Noon UTC of that date falls on it in every zone within twelve hours. */
+/** How far `tz`'s clock is ahead of UTC at an instant, in ms: west of Greenwich it is behind, and this is below nought. */
+function offsetAt(ms: number, tz: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms));
+  const n = (t: string): number => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - Math.floor(ms / 1000) * 1000;
+}
+
+/**
+ * The instant a local date begins in `tz`: its first moment, midnight, or the first hour there is where a clock skips
+ * midnight (Cairo's spring). FROM THE DATE'S OWN NOON IN THAT ZONE, which is inside the date in every zone, and back to
+ * where the date began (`dayStart`). Noon UTC was taken for it once, and from UTC+13 east that is already the next day:
+ * Auckland's week ran Tuesday to Tuesday.
+ */
 export function startOf(date: string, tz: string): number {
+  const zone = zoneOf(tz);
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
-  return Date.parse(dayStart(Date.UTC(y, m - 1, d, 12), zoneOf(tz)));
+  const noon = Date.UTC(y, m - 1, d, 12);
+  return Date.parse(dayStart(noon - offsetAt(noon, zone), zone));
 }
 
 /**

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { recapFaults } from '@braindog/kernel';
 
 import { createRecordApi, type CallContext } from '../src/index.ts';
-import { composeRecap, nextWeekly, recapSlug, unreadRun, weekOf, weekTitle, weeklyDue, type RecapFacts } from '../src/methods/recap-compose.ts';
+import { addDays, composeRecap, nextWeekly, recapSlug, startOf, unreadRun, weekOf, weekTitle, weeklyDue, type RecapFacts } from '../src/methods/recap-compose.ts';
 import { RECAPS_OFF_PREF, WRITE_RECAPS_PREF } from '../src/methods/recaps.ts';
 import { RECORD_WRITER } from '../src/methods/page-write.ts';
 import { tickBudget, type TickBudget } from '../src/tick-budget.ts';
@@ -40,6 +40,33 @@ test('THE WEEKLY RECAP IS DUE FROM MONDAY 08:00 IN THE RECORD’S ZONE, for the 
   assert.equal(nextWeekly(at('2026-09-07T06:00:00Z'), LONDON), '2026-09-07', 'on Monday before eight, today');
   assert.equal(weekTitle('2026-08-31'), 'Week of 31 Aug');
   assert.equal(recapSlug('Marlow & Co', '2', '2026-08-31'), 'recap-marlow-co-2-week-2026-08-31');
+});
+
+test('A WEEK BEGINS MONDAY 00:00 IN THE RECORD\'S OWN ZONE, from UTC+14 to UTC-12, across a change of the clocks', () => {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  for (const [zone, monday, begins] of [
+    ['Pacific/Kiritimati', '2026-12-07', '2026-12-06T10:00:00.000Z'],
+    ['Pacific/Auckland', '2026-12-07', '2026-12-06T11:00:00.000Z'],
+    ['Pacific/Auckland', '2026-06-08', '2026-06-07T12:00:00.000Z'],
+    ['Africa/Cairo', '2026-12-07', '2026-12-06T22:00:00.000Z'],
+    ['Africa/Cairo', '2026-06-08', '2026-06-07T21:00:00.000Z'],
+    ['UTC', '2026-12-07', '2026-12-07T00:00:00.000Z'],
+    ['America/Los_Angeles', '2026-03-02', '2026-03-02T08:00:00.000Z'],
+    ['America/Los_Angeles', '2026-03-09', '2026-03-09T07:00:00.000Z'],
+    ['Pacific/Pago_Pago', '2026-12-07', '2026-12-07T11:00:00.000Z'],
+    ['Etc/GMT+12', '2026-12-07', '2026-12-07T12:00:00.000Z'],
+  ] as const) {
+    assert.equal(iso(startOf(monday, zone)), begins, `${zone} ${monday}`);
+    assert.equal(weekOf(startOf(monday, zone), zone), monday, `${zone}: its first moment is in its own week`);
+    assert.equal(weekOf(startOf(monday, zone) - 1, zone), addDays(monday, -7), `${zone}: the moment before is the week before`);
+  }
+  /* A WEEK ACROSS A CHANGE OF THE CLOCKS IS AN HOUR SHORT OR LONG, and still Monday to Monday. */
+  const hours = (monday: string, zone: string) => (startOf(addDays(monday, 7), zone) - startOf(monday, zone)) / 3_600_000;
+  assert.equal(hours('2026-03-02', 'America/Los_Angeles'), 167);
+  assert.equal(hours('2026-10-26', 'America/Los_Angeles'), 169);
+  assert.equal(hours('2026-09-21', 'Pacific/Auckland'), 167);
+  /* A DAY WHOSE MIDNIGHT THE CLOCK SKIPS BEGINS AT ITS FIRST HOUR: Cairo's last Friday of April. */
+  assert.equal(iso(startOf('2026-04-24', 'Africa/Cairo')), '2026-04-23T22:00:00.000Z');
 });
 
 test('A RECAP ADDRESS IS ITS PROJECT, NOT ITS NAME: names alike, cut alike or in another script are pages apart', () => {
