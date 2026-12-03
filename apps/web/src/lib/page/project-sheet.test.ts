@@ -68,6 +68,27 @@ test('ITS FEEDS ARE WHERE ITS KEY NUMBERS SAY THEY COME FROM, the newest first, 
   ]);
 });
 
+test('A FEED IS QUIET BY ITS OWN CADENCE, as its number cells are: a weekly one heard five days ago is fine', () => {
+  const feeds = feedsOf(
+    [
+      { measures: 'Sales, from shop.example.com', source: 'feed', every: '1w', latest: { at: '2026-03-15', value: 4 }, points: [] },
+      { measures: 'Visits, sent by script kite-visits', source: 'feed', every: null, latest: null, points: [{ at: '2026-01-01', value: 9 }, { at: '2026-02-01', value: 9 }, { at: '2026-03-01', value: 9 }] },
+      { measures: 'Orders, sent by script till-sync', source: 'feed', every: '1d', latest: { at: '2026-03-16', value: 2 }, points: [] },
+    ],
+    TODAY,
+  );
+  assert.deepEqual(
+    feeds.map((f) => [f.source, f.quiet]),
+    [
+      ['till-sync', true],
+      ['shop.example.com', false],
+      ['kite-visits', false],
+    ],
+  );
+  /* THE HERO NAMES THE FEED THAT STOPPED, never the newest one heard. */
+  assert.equal(healthLineOf('Feed down', 'x.', { feeds, asks: 0, lead: null, today: TODAY }), 'till-sync has sent nothing since 16 Mar. x.');
+});
+
 test('ITS MONEY: the month\'s lines, what repeats, then what it runs on that costs, a service a repeat names said once', () => {
   const rows = moneyRowsOf(
     {

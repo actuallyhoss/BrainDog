@@ -18,6 +18,7 @@
 import { ago, daysBetween } from '../home/projects-board.ts';
 import { MOVED_WORDS, causeOf, idless, type HealthIn } from '../home/projects-rows.ts';
 import { whereFrom } from '../kpis/where-from.ts';
+import { cadenceOf, measureStale, type FeedMeasure } from './feed-age.ts';
 import type { FactDecided, FactRecurring, FactRun, FactService, FactTask, FactsIn, KpiAt, Numbers, SessionLine } from './project-facts.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -66,16 +67,20 @@ export function placesOf(fields: Readonly<Record<string, unknown>>): { domain: s
 /** One place its numbers come from: the site or script, how often it reports, when it last did, and whether it went quiet. */
 export type Feed = { source: string; every: string | null; at: string; quiet: boolean };
 
-/** QUIET AFTER TWO DAYS without a reading. */
-const QUIET_DAYS = 2;
 const EVERY_SAID: Readonly<Record<string, string>> = { '1h': 'hourly', '1d': 'daily', '1w': 'weekly', '1m': 'monthly' };
+/** The days between readings a declared cadence means, as its number cells read it (`project-facts.ts`). */
+const EVERY_DAYS: Readonly<Record<string, number>> = { '1h': 1, '1d': 1, '1w': 7, '1m': 31 };
 
 /**
  * ITS FEEDS, BY WHERE ITS KEY NUMBERS SAY THEY COME FROM (`whereFrom`): the site a number is read from or the script that
  * sends it, the most recently heard first. A number typed in, or from nowhere it names, is no feed.
+ *
+ * A FEED IS QUIET BY ITS OWN CADENCE, the rule its number cells read (`measureStale`): once every number it sends is past
+ * twice how often it arrives. Two days flat called a weekly feed quiet most of every week while its cells said fine.
  */
 export function feedsOf(kpis: readonly { measures?: string | null | undefined; source?: string | null | undefined; every: string | null; latest: KpiAt | null; points: readonly KpiAt[] }[], today: string): Feed[] {
   const by = new Map<string, Feed>();
+  const measures = new Map<string, FeedMeasure[]>();
   for (const k of kpis) {
     const where = whereFrom(k);
     const source = where.feed ?? where.site;
@@ -85,8 +90,12 @@ export function feedsOf(kpis: readonly { measures?: string | null | undefined; s
     const every = (k.every && EVERY_SAID[k.every]) ?? null;
     if (!was) by.set(source, { source, every, at, quiet: false });
     else by.set(source, { ...was, every: was.every ?? every, at: at > was.at ? at : was.at });
+    const days = (k.every ? EVERY_DAYS[k.every] : undefined) ?? cadenceOf(k.points.map((p) => p.at));
+    measures.set(source, [...(measures.get(source) ?? []), { newest: at, every: days }]);
   }
-  return [...by.values()].map((f) => ({ ...f, quiet: daysBetween(day10(f.at) ?? today, today) > QUIET_DAYS })).sort((a, b) => b.at.localeCompare(a.at));
+  return [...by.values()]
+    .map((f) => ({ ...f, quiet: (measures.get(f.source) ?? []).every((m) => day10(m.newest) !== null && measureStale(m, today)) }))
+    .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** When a feed was last heard, as the hero and the files say it: "32 min ago", "yesterday", "3 days ago". */
