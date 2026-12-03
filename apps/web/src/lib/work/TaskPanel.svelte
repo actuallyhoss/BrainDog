@@ -111,7 +111,7 @@
   }
 </script>
 
-<Panel open={open && task !== null} title="Task" {onclose}>
+<Panel open={open && task !== null} title="Task" over {onclose}>
   {#if task}
     <div class="body" data-kind={kind}>
       <div class="head">

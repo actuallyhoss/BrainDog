@@ -65,6 +65,7 @@
     shows,
     onclose,
     verbs,
+    over = false,
     children,
   }: {
     open?: boolean | undefined;
@@ -78,6 +79,11 @@
     onclose?: (() => void) | undefined;
     /** The panel's verbs, drawn at the head's end: buttons, a menu. */
     verbs?: Snippet | undefined;
+    /**
+     * OVER THE PAGE AT EVERY WIDTH (Work's task, the mockup of 2 Dec): the sheet form, a rounded card at the end edge
+     * over the scrim, so the list keeps its width; its close at the head's end, after the title.
+     */
+    over?: boolean;
     children: Snippet;
   } = $props();
 
@@ -121,7 +127,7 @@
 
   $effect(() => {
     if (!el) return;
-    const form = formOf(narrow);
+    const form = formOf(narrow || over);
     const todo = step({ open, form }, { open: el.open, modal: el.open && el.matches(':modal') });
     if (todo === null) return;
     if (todo === 'close' || todo === 'reopen') {
@@ -259,6 +265,7 @@
 <dialog
   bind:this={el}
   class="dock"
+  data-over={over ? '' : undefined}
   aria-labelledby="{uid}-title"
   onclick={onbackdrop}
   {onkeydown}
@@ -479,6 +486,17 @@
   /* THE SHEET FORM FROM 900 TO 1,280 IS THE DOCKED PANEL'S SHAPE over a scrim, which is its separation: no edge. */
   .dock:global([data-form='sheet']) {
     border: 0;
+  }
+
+  /* OVER THE PAGE: the title first and the close at the end, on the card with no hairline under them. */
+  .dock[data-over] .dock-head {
+    padding: var(--sp-4) var(--sp-4) var(--sp-2) var(--sp-5);
+    border-block-end: 0;
+  }
+
+  .dock[data-over] .dock-close {
+    order: 2;
+    margin-inline-start: auto;
   }
 
   /* ON A PHONE (`PHONE` in `panel.ts`), THE BOTTOM SHEET: against the bottom of the screen, above the keyboard, as tall
