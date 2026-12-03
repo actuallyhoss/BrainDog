@@ -101,7 +101,8 @@ export function placesOf(fields: Readonly<Record<string, unknown>>): { domain: s
 }
 
 /** One place its numbers come from: the site or script, how often it reports, when it last did, and whether it went quiet. */
-export type Feed = { source: string; every: string | null; at: string; quiet: boolean };
+/** A feed: `source` its id (the script, else the site), `label` what a person knows it by. */
+export type Feed = { source: string; label: string; every: string | null; at: string; quiet: boolean };
 
 const EVERY_SAID: Readonly<Record<string, string>> = { '1h': 'hourly', '1d': 'daily', '1w': 'weekly', '1m': 'monthly' };
 /** The days between readings a declared cadence means, as its number cells read it (`project-facts.ts`). */
@@ -113,8 +114,11 @@ const EVERY_DAYS: Readonly<Record<string, number>> = { '1h': 1, '1d': 1, '1w': 7
  *
  * A FEED IS QUIET BY ITS OWN CADENCE, the rule its number cells read (`measureStale`): once every number it sends is past
  * twice how often it arrives. Two days flat called a weekly feed quiet most of every week while its cells said fine.
+ *
+ * NAMED AS ITS NUMBERS NAME WHERE THEY COME FROM (review of 3 Dec): the site it reads, as each number's tile says it,
+ * else the number it sends; a script's id ("kite-visits") only where nothing else names it.
  */
-export function feedsOf(kpis: readonly { measures?: string | null | undefined; source?: string | null | undefined; every: string | null; latest: KpiAt | null; points: readonly KpiAt[] }[], today: string): Feed[] {
+export function feedsOf(kpis: readonly { name?: string | undefined; measures?: string | null | undefined; source?: string | null | undefined; every: string | null; latest: KpiAt | null; points: readonly KpiAt[] }[], today: string): Feed[] {
   const by = new Map<string, Feed>();
   const measures = new Map<string, FeedMeasure[]>();
   for (const k of kpis) {
@@ -124,7 +128,7 @@ export function feedsOf(kpis: readonly { measures?: string | null | undefined; s
     if (!source || at === '') continue;
     const was = by.get(source);
     const every = (k.every && EVERY_SAID[k.every]) ?? null;
-    if (!was) by.set(source, { source, every, at, quiet: false });
+    if (!was) by.set(source, { source, label: where.site ?? (k.name?.trim() || source), every, at, quiet: false });
     else by.set(source, { ...was, every: was.every ?? every, at: at > was.at ? at : was.at });
     const days = (k.every ? EVERY_DAYS[k.every] : undefined) ?? cadenceOf(k.points.map((p) => p.at));
     measures.set(source, [...(measures.get(source) ?? []), { newest: at, every: days }]);
@@ -188,7 +192,7 @@ export function healthLineOf(
   const day = quiet ? day10(quiet.at) : null;
   const why =
     word === 'Feed down' && quiet && day && !/\bnumbers\b/iu.test(headline)
-      ? `${quiet.source} has sent nothing since ${daySaid(day, f.today)}.`
+      ? `${quiet.label} has sent nothing since ${daySaid(day, f.today)}.`
       : word === 'Waits on you' && f.asks > 0
         ? `${plural(f.asks, 'question waits', 'questions wait')} on you here.`
         : MOVED_WORDS.has(word) && f.lead && f.lead.sub !== ''
@@ -223,10 +227,11 @@ const DATED = /\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a
 const BULLET = /^\s*(?:[-*•]|\d+[.)])\s+/u;
 
 /** A line of the note as words: no list mark, no bold, no code ticks, a link as its words. */
+/* A LINE AS ITS WORDS: its bullet, bold and links taken off. Its code marks stay, for `standsParts` to draw. */
 const plain = (line: string): string =>
   line
     .replace(BULLET, '')
-    .replace(/\*\*|__|`/gu, '')
+    .replace(/\*\*|__/gu, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
     .trim();
 
@@ -274,17 +279,75 @@ export function noteStands(note: string, today: string): { text: string; day: st
     const t = s.replace(/[\s,;:–-]+$/u, '');
     return /[.!?…]$/u.test(t) ? t : `${t}.`;
   });
-  const words = idless(sentences.join(' '));
-  return words === '' ? null : { text: cut(words, STANDS_MOST), day: namedDay(colon < 0 ? m[1]! : m[1]!.slice(0, colon), today) };
+  const words = keptLines(sentences.join('\n'));
+  return words === '' ? null : { text: cutLines(words, STANDS_MOST), day: namedDay(colon < 0 ? m[1]! : m[1]!.slice(0, colon), today) };
+}
+
+/** Each line without the record's ids, its own line still (review of 3 Dec: his status is drawn as written). */
+const keptLines = (s: string): string =>
+  s
+    .split('\n')
+    .map((l) => idless(l))
+    .filter((l) => l !== '')
+    .join('\n');
+
+/** `cut`, keeping its line breaks: cut at a sentence's end, else at a word, under `most`. */
+function cutLines(s: string, most: number): string {
+  if (s.length <= most) return s;
+  const head = s.slice(0, most);
+  const flat = head.replace(/\n/gu, ' ');
+  const stop = Math.max(flat.lastIndexOf('. '), flat.lastIndexOf('? '), flat.lastIndexOf('! '));
+  if (stop >= most / 2) return head.slice(0, stop + 1);
+  return `${head.slice(0, Math.max(flat.lastIndexOf(' '), most / 2)).replace(/[\s,;:–-]+$/u, '')}…`;
+}
+
+/** A piece of what Where it stands says: its words, or a commit, a path, a repo or a file, drawn as code. */
+export type StandsPart = { text: string; code: boolean };
+
+/* WHAT READS AS CODE IN HIS WORDS: a span he marked with backticks; a link (kept whole, as words); a path or a repo
+   (`~/Developer/kite`, `kite-org/site`, `apps/web/src`); a file by its kind (`README.md`); a commit (seven to forty
+   hex characters, with a digit and a letter in them). */
+const CODE_LIKE = /`([^`\n]+)`|(https?:\/\/\S+)|((?:~?\/)?(?:[\w@.-]+\/)+[\w@.-]*[\w@-])|(\b[\w-]+\.(?:md|mdx|ts|tsx|js|mjs|cjs|json|svelte|py|sh|toml|ya?ml|html|css|sql|txt)\b)|(\b[0-9a-f]{7,40}\b)/gu;
+
+/** A path that is code, not prose: from home or the root, three parts or more, or two where one is not a plain word ("and/or" is prose). */
+function pathLike(m: string): boolean {
+  const parts = m.replace(/^~?\//u, '').split('/').filter((x) => x !== '');
+  if (!parts.some((x) => /\p{L}/u.test(x))) return false;
+  return /^~?\//u.test(m) || parts.length >= 3 || parts.some((x) => /[^a-z]/u.test(x));
+}
+
+/**
+ * WHERE IT STANDS, DRAWN WELL (review of 3 Dec): his words as written, with the commits, paths, repos and files in them
+ * in code style. Nothing is said that he did not write.
+ */
+export function standsParts(text: string): StandsPart[] {
+  const out: StandsPart[] = [];
+  const say = (t: string, code: boolean): void => {
+    if (t === '') return;
+    const last = out.at(-1);
+    if (last && last.code === code && !code) last.text += t;
+    else out.push({ text: t, code });
+  };
+  let at = 0;
+  for (const m of text.matchAll(CODE_LIKE)) {
+    const [whole, ticked, link, path, file, hash] = m;
+    const code = ticked !== undefined || file !== undefined || (path !== undefined && pathLike(path)) || (hash !== undefined && /\d/u.test(hash) && /[a-f]/u.test(hash));
+    if (!code && link === undefined) continue;
+    say(text.slice(at, m.index).replace(/`/gu, ''), false);
+    say(ticked ?? whole, code);
+    at = m.index + whole.length;
+  }
+  say(text.slice(at).replace(/`/gu, ''), false);
+  return out;
 }
 
 /** Where it stands: its note's own status, else the model's line, else its next step. `null` where none says anything. */
 export function standsOf(note: unknown, model: string | null, next: string, today: string): Stands | null {
   const own = typeof note === 'string' ? noteStands(note, today) : null;
   if (own) return { ...own, from: 'note' };
-  if (model && model.trim() !== '') return { text: cut(idless(model), STANDS_MOST), day: null, from: 'model' };
-  const step = idless(next);
-  return step === '' ? null : { text: cut(step, STANDS_MOST), day: null, from: 'next' };
+  if (model && model.trim() !== '') return { text: cutLines(keptLines(model), STANDS_MOST), day: null, from: 'model' };
+  const step = keptLines(next);
+  return step === '' ? null : { text: cutLines(step, STANDS_MOST), day: null, from: 'next' };
 }
 
 /** Who last wrote a field and when, off its history. */
@@ -415,7 +478,7 @@ export function filesOf(
   const pages: FileLine[] = [...docs]
     .sort((a, b) => (b.written ?? '').localeCompare(a.written ?? ''))
     .map((d) => ({ icon: 'file', name: d.title, href: `/p/${d.slug}`, right: d.written && day10(d.written) ? daySaid(day10(d.written)!, at.today) : '', dot: null }));
-  const heard: FileLine[] = feeds.map((x) => ({ icon: 'plug', name: x.every ? `${x.source}, ${x.every}` : x.source, href: null, right: heardSaid(x.at, at.now, at.today), dot: x.quiet ? 'warn' : 'good' }));
+  const heard: FileLine[] = feeds.map((x) => ({ icon: 'plug', name: x.every ? `${x.label}, ${x.every}` : x.label, href: null, right: heardSaid(x.at, at.now, at.today), dot: x.quiet ? 'warn' : 'good' }));
   const runs: FileLine[] = services
     .filter((s) => live(s) && !s.renews && !(s.cost && s.cost.minor > 0))
     .map((s) => ({ icon: 'server', name: s.name, href: s.href || null, right: s.provider && s.provider.toLowerCase() !== s.name.toLowerCase() ? s.provider : '', dot: null }));

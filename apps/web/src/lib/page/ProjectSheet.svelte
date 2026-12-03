@@ -55,7 +55,7 @@
   import { numbersOf, sessionsOf } from './project-facts.ts';
   import ProjectWaiting from './ProjectWaiting.svelte';
   import PresencePanel from './panels/PresencePanel.svelte';
-  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, needsHere, numberIcon, placesOf, standsOf, subOf, type DocLine } from './project-sheet.ts';
+  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, needsHere, numberIcon, placesOf, standsOf, standsParts, subOf, type DocLine } from './project-sheet.ts';
   import type { ShapeHold } from './shape-hold.svelte.ts';
 
   let { hold }: { hold: ShapeHold } = $props();
@@ -183,7 +183,7 @@
   const places = $derived(read ? placesOf(read.fields) : { domain: null, folder: null, repos: 0 });
   const feeds = $derived(facts ? feedsOf(facts.kpis, today) : []);
   const healthLine = $derived(health && hold.heroFacts ? healthLineOf(health.word, hold.heroFacts.headline, { feeds, asks: needs.length, lead: nums?.cells[0] ?? null, today }) : '');
-  const heard = $derived(feeds[0] ? { said: `${feeds[0].source} read ${heardSaid(feeds[0].at, read?.now ?? Date.now(), today)}`, quiet: feeds[0].quiet } : null);
+  const heard = $derived(feeds[0] ? { said: `${feeds[0].label} read ${heardSaid(feeds[0].at, read?.now ?? Date.now(), today)}`, quiet: feeds[0].quiet } : null);
   const askHref = $derived(ref ? askAboutHref([ref]) : null);
   /* A NEW TASK FILED UNDER IT: its work list narrowed to it, which the new-row form starts the task under (`add-start.ts`),
      and only for a reader who may add to that list. */
@@ -322,7 +322,7 @@
         {#if stands}
           <div class="at" style:order="2">
             <Tile icon="file" title={words.stands} id="part-stands">
-              <p class="st-text own-dir" data-old={byline?.old ? '' : undefined}>{stands.text}</p>
+              <p class="st-text own-dir" data-old={byline?.old ? '' : undefined}>{#each standsParts(stands.text) as part, n (n)}{#if part.code}<code class="st-code">{part.text}</code>{:else}{part.text}{/if}{/each}</p>
               {#if byline || freshHref}
                 <p class="st-by">
                   <Icon name="clock" size="m" />
@@ -762,8 +762,10 @@
   }
 
   /* ── where it stands ── */
+  /* HIS LINES KEPT AS HE WROTE THEM, and a commit, a path or a repo in code style (review of 3 Dec). */
   .st-text {
     margin: 0;
+    white-space: pre-line;
     overflow-wrap: anywhere;
     color: var(--ink);
     font-size: var(--fs-body);
@@ -772,6 +774,14 @@
 
   .st-text[data-old] {
     color: var(--ink-2);
+  }
+
+  .st-code {
+    padding: 1px 4px;
+    border-radius: var(--r-xs);
+    background: var(--soft-fill);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.88em;
   }
 
   .st-by {

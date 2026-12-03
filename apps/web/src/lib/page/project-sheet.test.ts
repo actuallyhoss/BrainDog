@@ -8,25 +8,46 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { sheeted } from './project-parts.ts';
-import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, moneyRowsOf, needsHere, noteStands, numberIcon, questionsWhere, standsOf, subOf, workHrefOf } from './project-sheet.ts';
+import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, moneyRowsOf, needsHere, noteStands, numberIcon, questionsWhere, standsOf, standsParts, subOf, workHrefOf } from './project-sheet.ts';
 import type { FactService, SessionLine } from './project-facts.ts';
 
 const TODAY = '2026-03-20';
 const format = (minor: number, currency: string): string => `${currency === 'USD' ? '$' : `${currency} `}${(minor / 100).toFixed(2)}`;
 const service = (over: Partial<FactService>): FactService => ({ seq: 1, name: 'web', provider: '', kind: 'host', renews: null, cost: null, cycle: '', state: 'live', note: '', href: '', ...over });
 
-test('THE STATUS IS THE PARAGRAPH UNDER ITS NOTE\'S HEADING, with the day the heading names', () => {
+test('THE STATUS IS THE PARAGRAPH UNDER ITS NOTE\'S HEADING, its lines kept, with the day the heading names', () => {
   const note = 'A kite shop.\n\n## Where it stands, 12 Mar\nThe new checkout is live.\nRefunds wait on the bank.\n\n## People\n- Ada';
-  assert.deepEqual(noteStands(note, TODAY), { text: 'The new checkout is live. Refunds wait on the bank.', day: '2026-03-12' });
+  assert.deepEqual(noteStands(note, TODAY), { text: 'The new checkout is live.\nRefunds wait on the bank.', day: '2026-03-12' });
 });
 
 test('A HEADING\'S OWN WORDS AFTER ITS COLON ARE THE FIRST OF IT, and a list goes on past a blank line', () => {
   const note = 'Where it stands (2 Mar): nothing built yet\n- the name is picked\n\n- the domain is bought\n\nLater notes.';
-  assert.deepEqual(noteStands(note, TODAY), { text: 'nothing built yet. the name is picked. the domain is bought.', day: '2026-03-02' });
+  assert.deepEqual(noteStands(note, TODAY), { text: 'nothing built yet.\nthe name is picked.\nthe domain is bought.', day: '2026-03-02' });
 });
 
 test('A LINE LEFT ON A COMMA IS CLOSED WITH A STOP', () => {
-  assert.equal(noteStands('## Status\nThe release is Tuesday (else Friday),\nthen the fair:', TODAY)?.text, 'The release is Tuesday (else Friday). then the fair.');
+  assert.equal(noteStands('## Status\nThe release is Tuesday (else Friday),\nthen the fair:', TODAY)?.text, 'The release is Tuesday (else Friday).\nthen the fair.');
+});
+
+test('WHERE IT STANDS DRAWS HIS COMMITS, PATHS, REPOS AND FILES AS CODE, and nothing else', () => {
+  const text = 'Site kite-org/site: main 3fa9c1e (2 Mar), live.\nNotes in `_plans/next` and ~/Developer/kite/README.md; and/or 1/2 of it, decaf.';
+  assert.deepEqual(standsParts(text), [
+    { text: 'Site ', code: false },
+    { text: 'kite-org/site', code: true },
+    { text: ': main ', code: false },
+    { text: '3fa9c1e', code: true },
+    { text: ' (2 Mar), live.\nNotes in ', code: false },
+    { text: '_plans/next', code: true },
+    { text: ' and ', code: false },
+    { text: '~/Developer/kite/README.md', code: true },
+    { text: '; and/or 1/2 of it, decaf.', code: false },
+  ]);
+  assert.deepEqual(standsParts('See https://kite.example/a/b for it.'), [{ text: 'See https://kite.example/a/b for it.', code: false }]);
+  assert.deepEqual(standsParts('A stray ` mark, and README.md.'), [
+    { text: 'A stray  mark, and ', code: false },
+    { text: 'README.md', code: true },
+    { text: '.', code: false },
+  ]);
 });
 
 test('A DAY LATER IN THE YEAR THAN TODAY IS LAST YEAR\'S', () => {
@@ -63,9 +84,24 @@ test('ITS FEEDS ARE WHERE ITS KEY NUMBERS SAY THEY COME FROM, the newest first, 
     TODAY,
   );
   assert.deepEqual(feeds, [
-    { source: 'shop.example.com', every: 'daily', at: '2026-03-20T09:00:00Z', quiet: false },
-    { source: 'kite-visits', every: 'hourly', at: '2026-03-10', quiet: true },
+    { source: 'shop.example.com', label: 'shop.example.com', every: 'daily', at: '2026-03-20T09:00:00Z', quiet: false },
+    { source: 'kite-visits', label: 'kite-visits', every: 'hourly', at: '2026-03-10', quiet: true },
   ]);
+  /* A FEED IS NAMED BY THE SITE IT READS, else by the number it sends; its script's id only where nothing else names it. */
+  const named = feedsOf(
+    [
+      { name: 'Orders', measures: 'Fed every day by the script kite-orders from api.kite.example.', source: 'numbers', every: '1d', latest: { at: '2026-03-20', value: 4 }, points: [] },
+      { name: 'Visits', measures: 'Sent by script kite-visits', source: 'feed', every: '1d', latest: { at: '2026-03-19', value: 9 }, points: [] },
+    ],
+    TODAY,
+  );
+  assert.deepEqual(
+    named.map((f) => [f.source, f.label]),
+    [
+      ['kite-orders', 'api.kite.example'],
+      ['kite-visits', 'Visits'],
+    ],
+  );
 });
 
 test('A FEED IS QUIET BY ITS OWN CADENCE, as its number cells are: a weekly one heard five days ago is fine', () => {
@@ -115,7 +151,7 @@ test('ITS FILES AND FEEDS: pages newest first, feeds with a dot, what it runs on
       { slug: 'plan', title: 'The plan', written: '2026-03-01' },
       { slug: 'brief', title: 'Brief', written: '2026-03-15' },
     ],
-    [{ source: 'shop.example.com', every: 'daily', at: '2026-03-19', quiet: false }],
+    [{ source: 'shop.example.com', label: 'shop.example.com', every: 'daily', at: '2026-03-19', quiet: false }],
     [service({ name: 'web', provider: 'Fly' }), service({ name: 'Mail', cost: { minor: 300, currency: 'USD' } })],
     [
       { title: 'Deploy key', kind: 'keys', href: null },
@@ -205,7 +241,7 @@ test('ITS LEAD NUMBER GONE STALE IS ITS FEED DOWN, though the others still arriv
 });
 
 test('THE SENTENCE AFTER THE WORD SAYS WHY: the feed and since when, the questions, the number', () => {
-  const feeds = [{ source: 'kite-visits', every: 'daily', at: '2026-03-02', quiet: true }];
+  const feeds = [{ source: 'kite-visits', label: 'kite-visits', every: 'daily', at: '2026-03-02', quiet: true }];
   const lead = { label: 'Orders', figure: '310', sub: 'up 4%' };
   assert.equal(healthLineOf('Feed down', 'An agent worked on it today.', { feeds, asks: 0, lead, today: TODAY }), 'kite-visits has sent nothing since 2 Mar. An agent worked on it today.');
   assert.equal(healthLineOf('Feed down', 'No numbers have come from Kites since 2 Mar.', { feeds, asks: 0, lead, today: TODAY }), 'No numbers have come from Kites since 2 Mar.');
