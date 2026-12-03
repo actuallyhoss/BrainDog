@@ -64,16 +64,21 @@ let epoch = 0;
 
 /** A call started. What it returns is handed back to `closed`. */
 export function opened(): number {
-  s.pending++;
-  s.calls++;
+  /* UNTRACKED, as `drew` is: a read started in an effect would otherwise run again each time any call came back. */
+  untrack(() => {
+    s.pending++;
+    s.calls++;
+  });
   return epoch;
 }
 
 /** A call answered. A refusal is a value in this codebase, so this is where one is recorded. */
 export function closed(ok: boolean, at: number): void {
   if (at !== epoch) return;
-  s.pending--;
-  if (!ok) s.refused = true;
+  untrack(() => {
+    s.pending--;
+    if (!ok) s.refused = true;
+  });
 }
 
 /**
@@ -105,16 +110,22 @@ export function closedAfter(ok: boolean, at: number): void {
  * `empty` and `empty` over `ready` because of what is present, not because of who spoke last.
  */
 export function drew(what: Settled): void {
-  if (what === 'ready') s.ready = true;
-  else if (what === 'empty') s.empties++;
-  else s.refusals++;
+  /* UNTRACKED: it is called from effects, and `++` reads the count it writes, so the effect depended on its own write
+     and ran again without end (`effect_update_depth_exceeded` on an empty Pages). */
+  untrack(() => {
+    if (what === 'ready') s.ready = true;
+    else if (what === 'empty') s.empties++;
+    else s.refusals++;
+  });
 }
 
 /** The other half of `drew`, for a component that is going away. `ready` is not retractable: a
     route that drew once has drawn, and it is the claim the counts are measured against. */
 export function undrew(what: Settled): void {
-  if (what === 'empty') s.empties = Math.max(0, s.empties - 1);
-  else if (what === 'refused') s.refusals = Math.max(0, s.refusals - 1);
+  untrack(() => {
+    if (what === 'empty') s.empties = Math.max(0, s.empties - 1);
+    else if (what === 'refused') s.refusals = Math.max(0, s.refusals - 1);
+  });
 }
 
 /**

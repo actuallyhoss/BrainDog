@@ -8,6 +8,8 @@
  * before the count held now is dropped, so a slow read never sets an older number, and the shell never undoes what Work or
  * Today said as an answer was given there (they tell it with the moment they tell it, so it is the newest).
  */
+import { untrack } from 'svelte';
+
 const heard = $state<{ n: number | null; drawing: number }>({ n: null, drawing: 0 });
 /* WHEN THE COUNT HELD NOW WAS ASKED. Plain: nothing draws it, and an effect that tells a count must not hear itself. */
 let heardAt = Number.NEGATIVE_INFINITY;
@@ -29,12 +31,14 @@ export function heardNeeds(n: number, asked: number = performance.now()): boolea
 /** Whether a screen that counts it itself is drawn now, so the shell does not read Work twice. */
 export const needsDrawn = (): boolean => heard.drawing > 0;
 
-/** Today's tile and Work hold this while drawn: `$effect(() => drawingNeeds())`. */
+/**
+ * Today's tile and Work hold this while drawn: `$effect(() => drawingNeeds())`. UNTRACKED: `+=` reads the count it
+ * writes, so the effect that holds it depended on its own write and ran again without end (`effect_update_depth_exceeded`
+ * on Today and Work).
+ */
 export function drawingNeeds(): () => void {
-  heard.drawing += 1;
-  return () => {
-    heard.drawing -= 1;
-  };
+  untrack(() => (heard.drawing += 1));
+  return () => untrack(() => (heard.drawing -= 1));
 }
 
 /** The shell counts at most once a minute on its own: Work's whole read is too much to ask on every move of a busy record. */
