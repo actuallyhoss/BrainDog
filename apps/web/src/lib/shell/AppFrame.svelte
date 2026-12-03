@@ -818,7 +818,9 @@
   const phoneTabs = $derived(
     tabs.map((t) => {
       const own = model.places.find((p) => p.key === t.key)?.kids ?? (projectsPlace?.key === t.key ? (model.projects?.kids ?? []) : []);
-      return own.length > 0 ? { ...t, near: [...t.near, ...own.map((k) => k.href)] } : t;
+      /* WORK'S ADDRESSES ARE THE SIDEBAR'S: `/decide` lights the Work tab as it lights Work's row, not More. */
+      const near = [...t.near, ...(t.href === WORK ? ['/decide'] : []), ...own.map((k) => k.href)];
+      return near.length > t.near.length ? { ...t, near } : t;
     }),
   );
   /* THE NATIVE TAB BAR IS THE WEB'S FOUR (`shellPlaces`), said as the shell opens and again only when they change, so

@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { railOf } from './nav/rail.ts';
+import { readFileSync } from 'node:fs';
 import { WORK, arrange, flatNav, isHere, orderLists, placeOf, tabsOf, withOrder } from './nav.ts';
 
 type Entry = { section: string; href: string; order: number };
@@ -194,4 +195,19 @@ test('HIS PHONE BAR WINS: Today, then the pages he put on it in his order, and a
   const projects = main.find((i) => i.label === 'Projects')!;
   assert.deepEqual(tabsOf(main, 5, [money.href, '/p/gone', projects.href]).map((i) => i.label), ['Today', 'Money', 'Projects']);
   assert.deepEqual(tabsOf(main, 4, ['/p/gone']).map((i) => i.label), ['Today', 'Work', 'Agents', 'Pages']);
+});
+
+test('A DECIDE HE PUT ON HIS BAR IS WORK NOW, where Needs you is, and once only', () => {
+  const main = railOf(flatNav(FOUNDER, 2, WORDS, { work: WORK })).places;
+  const money = main.find((i) => i.label === 'Money')!;
+  assert.deepEqual(tabsOf(main, 5, ['/decide', money.href]).map((i) => i.href), ['/', WORK, money.href]);
+  assert.deepEqual(tabsOf(main, 5, ['/decide', WORK]).map((i) => i.href), ['/', WORK]);
+});
+
+test('THE PHONE LIGHTS WORK ON A QUESTION, as the sidebar does, not More', () => {
+  const frame = readFileSync(new URL('./shell/AppFrame.svelte', import.meta.url), 'utf8');
+  assert.match(frame, /const near = \[\.\.\.t\.near, \.\.\.\(t\.href === WORK \? \['\/decide'\] : \[\]\)/u);
+  const work = { near: [WORK, '/decide'] };
+  assert.equal(isHere(work, '/decide'), true);
+  assert.equal(isHere(work, '/decide/q1'), true);
 });

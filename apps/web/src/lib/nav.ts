@@ -347,8 +347,8 @@ export const TABS = ['today', 'work', 'agents', 'pages'];
  */
 export function tabsOf(main: readonly FlatItem[], most = 4, chosen: readonly string[] = []): FlatItem[] {
   /* HIS PICK WINS: Today first, then the pages he put on the bar in his order. A pick that is gone from the rail is
-     skipped, and none left at all is the default below. */
-  const picked = chosen.flatMap((href) => main.filter((i) => i.href === href && i !== main[0]));
+     skipped, and none left at all is the default below. A `/decide` he picked is Work now, where Needs you is. */
+  const picked = [...new Set(chosen.map((href) => (href === '/decide' ? WORK : href)))].flatMap((href) => main.filter((i) => i.href === href && i !== main[0]));
   if (picked.length > 0 && main[0]) return [main[0], ...picked].slice(0, most);
   const rest = main.filter((i) => i.key !== 'activity' && i.key !== 'decide');
   /* A MISSING ONE'S SLOT GOES TO THE NEXT PLACE THAT IS NONE OF THE FOUR: a shop's Orders stands where Work would. */
