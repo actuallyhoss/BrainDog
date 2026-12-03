@@ -531,10 +531,13 @@
      the record does hold tasks that could not be read, the screen says so. */
   const holdsTasks = $derived(workOf(data.index.registers) !== null);
   const tasksless = $derived(read !== null && (read.tasks === false || !holdsTasks));
+  /* YOURS AS THE YOURS SEGMENT COUNTS IT with no project picked: every thing that needs you, questions too, and Today
+     and This week. The line said 24 over a segment of 25, the line leaving the questions out. */
+  const yoursAll = $derived(needs.length + needsUnread + (sorted ? notTicked(sorted.today) + notTicked(sorted.week) : 0));
   /* A PART AT NOUGHT IS NOT SAID ("0 waiting on others"): only what holds something. */
   const line = $derived(
     counts && !tasksless
-      ? [`${counts.yours} yours`, counts.agents > 0 ? `${counts.agents} with agents` : '', counts.waiting > 0 ? `${counts.waiting} waiting on others` : ''].filter((p) => p !== '').join(' · ')
+      ? [`${yoursAll} yours`, counts.agents > 0 ? `${counts.agents} with agents` : '', counts.waiting > 0 ? `${counts.waiting} waiting on others` : ''].filter((p) => p !== '').join(' · ')
       : '',
   );
 
