@@ -8,9 +8,9 @@ plan is `loop/plans/apps-2026-11-02/PLAN.md`; what each milestone did is beside 
 |---|---|---|
 | `BrainDog` | `dog.brain.app` | the iPhone (and iPad) app |
 | `BrainDogMac` | `dog.brain.desktop` | the Mac app (the id the Tauri shell held, kept) |
-| `WidgetsiOS`, `WidgetsMac` | `….widgets` | WidgetKit: Needs you, Key numbers, Due next, Today number (picked), Tell, and Tell in Control Center (M5) |
+| `WidgetsiOS`, `WidgetsMac` | `….widgets` | WidgetKit: Needs you, Key numbers, Coming up, Today number (picked), Agents now, New to read, Tell; in Control Center, Tell and Tell an agent |
 | `ShareiOS`, `ShareMac` | `….share` | the share extension: words, a link, a photo or a PDF into Tell (M5) |
-| `Shared/` | | App Intents and App Shortcuts, compiled into both apps: Tell BrainDog, What needs me, Open Needs you (opens Work) |
+| `Shared/` | | App Intents and App Shortcuts, compiled into both apps: Tell BrainDog, What needs me, What are my agents doing, Tell an agent, Open Needs you (opens Work) |
 | `NotifyService` | `dog.brain.app.notify` | the notification service extension: a push's real words, read on the phone (M4) |
 | `Packages/BrainDogKit` | | everything they share: client, session, sign-in, the bridge, the web screen, Look B, Tell |
 
@@ -32,9 +32,11 @@ generated project in Xcode to work in it; change targets and settings in `projec
 `https://app.brain.dog`. For the seed, run `node apps/apple/tools/dev.mjs` (the Worker over a real Directory with a
 person on the seed, on 8787, printing each sign-in letter's link and code) and `pnpm --filter @braindog/web dev`.
 
-**One iOS simulator booted at a time, ever.** `build.mjs sim` refuses when more than one is.
+**One iOS simulator booted at a time, ever.** `build.mjs sim` refuses when more than one is. A lane working beside
+another names its own simulator instead (`--device "N2 iPad"`, to `build.mjs sim` and `shots.mjs`), made once with
+`xcrun simctl create`, and touches no other; `BRAINDOG_DEV_PORT` and `BRAINDOG_API` move the seed off 8787 the same way.
 
-The screenshot walk: `node apps/apple/tools/shots.mjs all --out <folder>` (or `m2`, `m3`, `m5`) relaunches the signed-in app on the booted
+The screenshot walk: `node apps/apple/tools/shots.mjs all --out <folder>` (or `m2`, `m3`, `m5`, `n2`, and `pad` on an iPad, its last shot folded to the bar by `go:bar`) relaunches the signed-in app on the booted
 simulator once per screen, light and dark, and saves each to `~/Developer/braindog/.notes/shots/apps/<milestone>/`.
 `node apps/apple/tools/launch.mjs --server <url>` measures a cold launch from the Debug marks. Each screen is reached by a Debug launch press (`-braindogPress go:…`, `BrainDogApp.swift`), which calls what the
 screen's own control calls; a Release build has none of it.
@@ -42,7 +44,12 @@ screen's own control calls; a Release build has none of it.
 ## The iPhone app
 
 - **Tabs**, as the design draws them: Today, Work, Agents and Pages (the web's four, `places` from `tabsOf`), then More
-  (the web's `/?menu`), kept for the next launch. Each is a native stack of web screens. Work wears the web's count in
+  (the web's `/?menu`), kept for the next launch. **On an iPad they are a sidebar** (`.sidebarAdaptable`): every place
+  the web's sidebar lists, in its order, then his pinned projects under Pinned (`shellPlaces`' second and third
+  arguments; each pin named by `pinPlaces` from what the sidebar read). Tell and Search stay on the line at the page's
+  foot. A pin made or taken off shows at once; any other change in the places waits for the next launch, as the
+  phone's tabs do. In dark, while the sidebar is out (`SideWatch`), the place in front sits on grey, since the ink is
+  near white and the system writes its name in white. Each is a native stack of web screens. Work wears the web's count in
   red, Agents who is at work in green, both as the web sends them (`count`, `tone`). An address is matched on its place,
   `?work` and `?menu` included (`Address.swift`, tested by `apps/desktop/test/apple-address.test.mjs`).
 - **Search or go to** is the magnifier at the end of the line over the tab bar, the web's round search beside its bar.
@@ -60,19 +67,31 @@ screen's own control calls; a Release build has none of it.
 
 ## Outside the app (M5)
 
-- **The glance**: one `previewPage` over Needs you's queue and the Home figures (`figures.home`, Today's key numbers),
-  writing nothing (`Glance/Glance.swift`). The app reads it at launch, after Tell or an answer, and going to the
+- **The glance** (`Glance/GlanceRead.swift`), writing nothing: one `previewPage` over Needs you's queue, Today's key
+  numbers (`kpis` for today) and Coming up (`deadlines`, the next 30 days); the permissions sessions wait on and what
+  agents asked back (`permitsOpen`, `instructionList`), for Needs you; the agents board; and the document pages, for New
+  to read. Each is worked out as Today's own tile works it out, in pure code tested on the Mac
+  (`Glance/Glance.swift`, `apps/desktop/test/apple-glance.test.mjs`): a key number says its age ("Counted 3 days ago",
+  in amber when old), Needs you's count is the badge's, "new" is against the read marks the web keeps in the page
+  (`Seen`, read off it by the app). The app reads it at launch, after Tell or an answer, and going to the
   background, keeps it in the App Group and asks the widgets to draw again; each widget also reads it itself every 15
   minutes with the session from the shared Keychain group.
-- **Widgets**: Needs you (small, medium, Lock Screen circular and rectangular), Key numbers (small, medium), Tell
-  (small, Lock Screen circular). Plain: the tile, a Plus Jakarta Sans figure, red only for the count and a figure under its target. Due next is what Today's Coming up reads (dates on the money in two weeks), after any reminder.
-  `braindog://open?path=` and `braindog://tell` are what they open.
+- **Widgets**: Needs you (small, medium, Lock Screen circular and rectangular: questions, permissions, what agents
+  asked back), Key numbers (small, medium, each with its age), Coming up (the next 30 days), a Today number, Agents now
+  (small, medium, Lock Screen rectangular and inline: name, state word, minutes; a row opens `/agents/S<n>`), New to
+  read (small, medium, Lock Screen rectangular; a press opens the page), Tell (small, Lock Screen circular). Plain: the
+  tile, a Plus Jakarta Sans figure, red only for what waits on him. The kinds never change (`needs`, `numbers`, `due`,
+  `today-number`, `agents`, `read`, `tell`). `braindog://open?path=`, `braindog://tell` and `braindog://agent?run=` are
+  what they open.
 - **Siri and Shortcuts** (`Shared/Intents.swift`): "Tell BrainDog" reads the words with the same `tell-core.js` and adds
   what is placed whole in one `capture`; anything it cannot place opens the app in Tell with the words in it. "What
-  needs me" says the count and the first question.
-- **Share**: the share sheet's Tell, with the shared words and the first photo or file; the file goes into the first
+  needs me" says the count and the first thing in Work. "What are my agents doing" says each open session, the one that
+  needs him first. "Tell an agent" sends words to a session picked by name (`Shared/Agents.swift`, the board's), as the
+  web's Agents does (`instruct`, `when: now|next`, held only while it works). All four only on an unlocked phone.
+- **Share**: the share sheet's Attach, Tell and To an agent (the words to a session open now); the file goes into the first
   file field of the list the first entry goes to (`PUT /api/files`), and the receipt says when no list keeps one.
-- A Debug build draws the widgets and the share sheet over the app for the walk (`go:widgets`, `go:share:…`,
+- A Debug build draws the widgets and the share sheet over the app for the walk (`go:widgets`, `go:widgets3`,
+  `go:widgets3:sample`, `go:share:…`, `go:share-agent:…`, `go:agent:S1`,
   `iOS/Gallery.swift`): nobody can add a widget or press Share on a simulator without a finger.
 
 ## Push (M4)
@@ -96,7 +115,8 @@ screen's own control calls; a Release build has none of it.
 ## Outside the app, second pass (M5)
 
 - **Home Screen press-and-hold**: Tell BrainDog, Needs you (opens Work), Search. **Control Center**: Tell BrainDog (also for the
-  Action button), running the app's own Open Tell intent (`Shared/Open.swift`, compiled into the widgets too).
+  Action button), running the app's own Open Tell intent (`Shared/Open.swift`, compiled into the widgets too), and Tell
+  an agent, set up with the session it aims at, which opens the app's Tell an agent there (`Shared/Agents.swift`).
 - **Handoff**: the page in front is the current `dog.brain.page` activity on both apps, with its address as
   `webpageURL`, so it continues on the other app or in Safari. **Spotlight**: pages and lists by name, gone on sign-out.
 - **Lock with Face ID**: off by default, in Settings › On this iPhone; asks at open and after five minutes away, and
