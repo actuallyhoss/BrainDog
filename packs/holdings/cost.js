@@ -30,8 +30,14 @@
  * still out of date.
  *
  * THE GOLD RATE. One row a karat is current: the newest by its day, and by when it was written on a tie. A rate written
- * with no day is dated today. A new rate marks itself current, the one before it not, and every gold holding is worked
- * out again against it.
+ * with no day is dated today. A new rate is current, the one before it not, and every gold holding is worked out again
+ * against it.
+ *
+ * IN USE (`live`), SINCE 3.8.4, is a current rate that prices something: the current 24k rate, which the night's net
+ * worth in grams of gold is read by, and the current rate of each other karat some gold is valued by, a holding or a
+ * buy, its own karat's or the one it is turned from. A 21k rate kept after the last 21k gold became 24k is current for
+ * 21k and in use for nothing, so the page no longer says the gold rate is a week old while the rate the gold is valued
+ * by is today's. Marked after the holdings are worked out, from what they were valued by.
  *
  * STARTED BY A RULE with the row that moved: a holding is worked out; a buy is priced and its holding worked out (a buy
  * deleted, or moved to another holding, works out every holding, since which holding it left is not said); a gold rate is marked and
@@ -76,31 +82,55 @@ function currentOf(rates) {
   return best;
 }
 
+/**
+ * The rate a karat is valued by, as `[karat, rate]`, or `null`: its own current rate, else the 24k rate, else the newest
+ * of any other karat, each turned to this karat by their purities in `rateFor`.
+ */
+function sourceOf(current, karat) {
+  if (typeof karat !== 'string' || PURITY[karat] === undefined) return null;
+  if (current[karat]) return [karat, current[karat]];
+  if (current['24k']) return ['24k', current['24k']];
+  const others = Object.entries(current).filter(([k]) => PURITY[k] !== undefined);
+  return others.sort(([, a], [, b]) => (b.day > a.day ? 1 : b.day < a.day ? -1 : b.seq - a.seq))[0] ?? null;
+}
+
 /** What a gram of this karat is worth by the rates, or `null`. Not rounded, so the holding's worth is rounded once. */
 function rateFor(current, karat) {
-  if (typeof karat !== 'string' || PURITY[karat] === undefined) return null;
-  if (current[karat]) return current[karat].per_gram;
-  /* THE 24K RATE FIRST, then the newest of any other karat, each turned to this karat by their purities. */
-  const others = Object.entries(current).filter(([k]) => PURITY[k] !== undefined);
-  const pure = current['24k'];
-  const from = pure ? ['24k', pure] : others.sort(([, a], [, b]) => (b.day > a.day ? 1 : b.day < a.day ? -1 : b.seq - a.seq))[0];
+  const from = sourceOf(current, karat);
   if (!from) return null;
   const [k, rate] = from;
+  if (k === karat) return rate.per_gram;
   return { amount: (rate.per_gram.amount * PURITY[karat]) / PURITY[k], currency: rate.per_gram.currency };
 }
 
-/** Dates a rate nobody dated, and marks the newest a karat current and the rest not. */
-function markRates(ctx, rates, today, room) {
-  const undated = (r) => amount(r.fields.per_gram) && !(typeof r.fields.on === 'string' && r.fields.on !== '');
-  const current = currentOf(rates.map((r) => (undated(r) ? { ...r, fields: { ...r.fields, on: today } } : r)));
-  const ids = new Set(Object.values(current).map((c) => c.id));
+/** A rate with a price and no day, which is dated today. */
+const undated = (r) => amount(r.fields.per_gram) && !(typeof r.fields.on === 'string' && r.fields.on !== '');
+
+/** The current rate a karat, with a rate nobody dated read as today's, so it can be the current one. */
+function ratesNow(rates, today) {
+  return currentOf(rates.map((r) => (undated(r) ? { ...r, fields: { ...r.fields, on: today } } : r)));
+}
+
+/** Notes that some gold of this karat, and more than none of it, is valued by the rates. */
+function use(room, current, karat) {
+  const from = sourceOf(current, karat);
+  if (from) room.used.add(from[1].id);
+}
+
+/**
+ * Dates a rate nobody dated, and marks in use the current 24k rate and the current rate each gold the run worked out
+ * was valued by (`room.used`), and every other rate not. When the gold was more than a run could read (`room.short`), a
+ * current rate already in use stays in use, as gold the run did not reach may be valued by it.
+ */
+function markRates(ctx, rates, current, today, room) {
+  const was = new Set(rates.filter((r) => r.fields.live === true).map((r) => r.id));
+  const ids = new Set(Object.entries(current).filter(([k, c]) => k === '24k' || room.used.has(c.id) || (room.short && was.has(c.id))).map(([, c]) => c.id));
   for (const r of rates) {
     const next = undated(r) ? { on: today } : {};
     const now = ids.has(r.id);
     if ((r.fields.live === true) !== now) next.live = now;
     if (Object.keys(next).length > 0) put(ctx, room, 'gold_rates#' + r.seq, next, r.version);
   }
-  return current;
 }
 
 /**
@@ -152,6 +182,8 @@ async function work(ctx, row, current, today, repriced, room) {
   if (!row) return;
   const f = row.fields;
   const buys = await every(ctx, 'holding_buys', { field: 'item', is: row.id });
+  if (f.kind === 'gold' && !amount(f.price))
+    for (const b of buys) if (number(b.fields.qty) && b.fields.qty > 0) use(room, current, typeof b.fields.karat === 'string' ? b.fields.karat : f.karat);
   priceBuys(ctx, buys, row, current, room);
   const next = {};
 
@@ -190,6 +222,7 @@ async function work(ctx, row, current, today, repriced, room) {
     value = { amount: Math.round(qty * gram.amount), currency: gram.currency };
     by = 'gold_rate';
   }
+  if (by === 'gold_rate' && qty > 0) use(room, current, f.karat);
   const gained = cost !== null && by !== 'cost' && value.currency === cost.currency;
   const gain = gained ? { amount: value.amount - cost.amount, currency: cost.currency } : null;
   const pct = gained && cost.amount > 0 ? Math.round(((value.amount - cost.amount) / cost.amount) * 1000) / 10 : null;
@@ -256,7 +289,9 @@ export default async function run(ctx) {
   const repriced = moved.includes('price') && !moved.includes('priced_on');
   const rates = await every(ctx, 'gold_rates');
   const id = typeof input.id === 'string' ? input.id : null;
-  const room = { wrote: 0 };
+  /* `used`: the ids of the rates the gold this run works out is valued by, which `markRates` marks in use; `short`: the
+     gold was more than the run could read. */
+  const room = { wrote: 0, used: new Set(), short: false };
 
   if (id !== null && input.register === 'holding_buys') {
     const buy = await ctx.record.get(id);
@@ -275,24 +310,32 @@ export default async function run(ctx) {
     return;
   }
   if (id !== null && input.register === 'gold_rates') {
-    const current = markRates(ctx, rates, today, room);
-    for (const row of await every(ctx, 'holdings', { field: 'kind', is: 'gold' })) await work(ctx, row, current, today, false, room);
+    const current = ratesNow(rates, today);
+    const gold = await every(ctx, 'holdings', { field: 'kind', is: 'gold' });
+    room.short = gold.short === true;
+    for (const row of gold) await work(ctx, row, current, today, false, room);
+    markRates(ctx, rates, current, today, room);
     return;
   }
   if (id !== null) {
     await work(ctx, await ctx.record.get(id), currentOf(rates), today, repriced, room);
     return;
   }
-  /* THE CLOCK: the rates, every holding nothing has worked out yet, the gold, and the first page of the rest, which
-     catches a holding whose buy a rule could not start a run for on a busy day. */
-  const current = markRates(ctx, rates, today, room);
+  /* THE CLOCK: every holding nothing has worked out yet, the gold, and the first page of the rest, which catches a
+     holding whose buy a rule could not start a run for on a busy day; then the rates, by what the gold was valued by. */
+  const current = ratesNow(rates, today);
   const done = new Set();
   const lists = [{ field: 'valued_by', empty: true }, { field: 'kind', is: 'gold' }, null];
   const rows = [];
-  for (const where of lists) rows.push(...(await (where === null ? ctx.record.list('holdings') : every(ctx, 'holdings', where))));
+  for (const where of lists) {
+    const got = await (where === null ? ctx.record.list('holdings') : every(ctx, 'holdings', where));
+    if (where?.field === 'kind' && got.short) room.short = true;
+    rows.push(...got);
+  }
   for (const row of rows) {
     if (done.has(row.id)) continue;
     done.add(row.id);
     await work(ctx, row, current, today, false, room);
   }
+  markRates(ctx, rates, current, today, room);
 }

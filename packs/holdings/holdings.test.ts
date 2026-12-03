@@ -142,7 +142,7 @@ const SPREAD_MS = 15 * 60_000;
 test('THE FILE IS 2.0.0, Investments and gold, and every field and kind 1.4.2 held is still there as it was', () => {
   const doc = file();
   const old = v142();
-  assert.deepEqual([doc.pack, doc.version, doc.title], ['holdings', '3.8.3', 'Investments and gold']);
+  assert.deepEqual([doc.pack, doc.version, doc.title], ['holdings', '3.8.4', 'Investments and gold']);
   assert.equal(old.version, '1.4.2', 'the frozen 1.4.2 moved');
   assert.equal(v100().version, '1.0.0', 'the frozen 1.0.0 moved');
   assert.deepEqual(doc.requires, old.requires);
@@ -233,13 +233,13 @@ test('INSTALLED FROM THE FILE: three lists, five rules, three scripts, twenty-tw
   assert.deepEqual(diff.conflicts, []);
   assert.deepEqual(diff.adds.map((a) => a.id).sort(), ADDS);
   said(await put(api, file()));
-  assert.equal(api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.3');
+  assert.equal(api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.4');
   close();
 });
 
 test('THE SAME FILE PASSES AS AN ADD-ON SOMEBODY OPENS FROM DISK', async () => {
   const opened = said<{ pack: { manifest: { pack: string; version: string } } }>(await readPackFile(readFileSync(PACK_FILE, 'utf8')));
-  assert.deepEqual([opened.pack.manifest.pack, opened.pack.manifest.version], ['holdings', '3.8.3']);
+  assert.deepEqual([opened.pack.manifest.pack, opened.pack.manifest.version], ['holdings', '3.8.4']);
 });
 
 test('NO FILE OF THIS ADD-ON NAMES A CURRENCY IN A FORMAT, so every amount reads in the money somebody chose', () => {
@@ -498,6 +498,33 @@ test('A NEWER RATE TAKES OVER FROM THE OLD ONE, which stays in the history and i
   said(api.kernel.update('gold_rates', fresh, { deleted_at: true } as never, { actor: 'p_1' }));
   await settle(api);
   assert.deepEqual([fields(api, gold).value, fields(api, old).live], [egp(5_000_000), true]);
+  close();
+});
+
+test('A RATE IS IN USE WHILE IT PRICES SOMETHING: the 24k rate always, another karat while some gold is valued by it', async () => {
+  const { api, clock, close } = await inPounds();
+  const bar = hold(api, { label: 'Gold bar 24k', kind: 'gold', karat: '24k' });
+  buy(api, { item: bar, bought_on: '2026-01-10', qty: 10, price: egp(480_000) });
+  const old21 = rate(api, { karat: '21k', per_gram: egp(450_000), on: '2026-09-10', live: true });
+  const pure = rate(api, { karat: '24k', per_gram: egp(520_000), on: '2026-09-24' });
+  await settle(api);
+  /* THE NEWEST 21k RATE, WITH NO GOLD IN 21k, prices nothing: it stays in the history, in use for nothing, so the page
+     does not say the gold rate is a fortnight old while the gold is valued by yesterday's 24k. */
+  assert.deepEqual([fields(api, old21).live, fields(api, pure).live], [false, true]);
+  assert.deepEqual(fields(api, bar).value, egp(5_200_000));
+
+  /* 21k GOLD BOUGHT: by the next night the 21k rate prices it, and is in use again. */
+  const ring = hold(api, { label: 'Ring 21k', kind: 'gold', karat: '21k' });
+  buy(api, { item: ring, bought_on: '2026-02-10', qty: 4, price: egp(400_000) });
+  clock.advance(25 * 3_600_000);
+  await settle(api, 4, clock.now);
+  assert.deepEqual([fields(api, ring).value, fields(api, old21).live, fields(api, pure).live], [egp(1_800_000), true, true]);
+
+  /* AN 18k BUY IN A 24k HOLDING IS VALUED FROM THE 24k RATE, which was in use already; the ring sold, 21k prices nothing. */
+  edit(api, 'holdings', ring, { kind: 'commodity' });
+  rate(api, { karat: '24k', per_gram: egp(530_000), on: '2026-09-26' });
+  await settle(api, 4, clock.now);
+  assert.equal(fields(api, old21).live, false);
   close();
 });
 
@@ -763,7 +790,7 @@ async function upgraded(doc: Doc, rows: readonly Body[] = HELD): Promise<Awaited
   const diff = await planOf(made.api, file());
   assert.deepEqual(diff.conflicts, [], 'the update met a conflict');
   said(await put(made.api, file()));
-  assert.equal(made.api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.3');
+  assert.equal(made.api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.4');
   return { ...made, ids, before };
 }
 
