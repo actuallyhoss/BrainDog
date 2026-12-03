@@ -108,13 +108,15 @@ public enum SessionLive {
         }
         let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let attributes = SessionActivity(run: run, instruction: instruction, name: label.isEmpty ? run : String(label.prefix(80)), record: record)
-        let steps = SessionActivity.Steps(run: run, state: .sent, sent: sent.timeIntervalSince1970.rounded(.down))
-        do {
-            let activity = try Activity.request(attributes: attributes, content: .init(state: steps, staleDate: nil), pushType: .token)
+        let content = ActivityContent(state: SessionActivity.Steps(run: run, state: .sent, sent: sent.timeIntervalSince1970.rounded(.down)), staleDate: nil)
+        if let activity = try? Activity.request(attributes: attributes, content: content, pushType: .token) {
             follow(activity)
-        } catch {
-            /* Turned off in Settings, or too many at once: the message is on its way whether or not this shows it. */
+        } else if let activity = try? Activity.request(attributes: attributes, content: content, pushType: nil) {
+            /* A BUILD APPLE PUSHES NOTHING TO (no push environment, as a simulator's): it shows all the same, and moves
+               when the app reads its steps as it comes forward. */
+            follow(activity)
         }
+        /* Neither: turned off in Settings, or too many at once. The message is on its way whether or not this shows it. */
     }
 
     /// At launch: every activity still running is followed again, its token handed over again, and any past Apple's
