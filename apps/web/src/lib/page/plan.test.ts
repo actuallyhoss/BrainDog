@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readingOrder } from './doc.ts';
-import { answeredNow, compareRows, decisionsTally, planStateOf, sinceOf, versionLine, withAnswers, type PlanState } from './plan.ts';
+import { answerSlot, answeredNow, stillHost, compareRows, decisionsTally, planStateOf, sinceOf, versionLine, withAnswers, type PlanState } from './plan.ts';
 
 const O = { now: Date.parse('2026-12-03T12:00:00Z'), zone: 'UTC' };
 const when = (iso: string): string => iso.slice(0, 10);
@@ -134,4 +134,22 @@ test('TWO BLOCKS KEPT UNDER ONE KEY ARE TWO ROWS side by side, each with its own
   const v2 = [{ kind: 'prose', key: 'notes', parts: ['One.'] }, { kind: 'prose', key: 'notes', parts: ['Three.'] }];
   const ids = compareRows(v1, v2).map((r) => r.id);
   assert.equal(new Set(ids).size, ids.length, ids.join(' '));
+});
+
+test('TWO DECISIONS BLOCKS THAT NUMBER ONE THE SAME ARE ANSWERED APART, each by the record\'s slot for it', () => {
+  const more = { kind: 'decisions', key: 'more', heading: 'More', parts: [decision(1, 'Night mode')] };
+  const live = [{ kind: 'lede', answer: { kind: 'lede', body: 'x' } }, { kind: 'decisions', answer: decisions() }, { kind: 'decisions', answer: more }];
+  assert.deepEqual([answerSlot(live, 1, 1), answerSlot(live, 2, 1), answerSlot(live, 1, 3)], ['1', '2:1', '3']);
+  const laid = withAnswers(live, { '2:1': { word: 'agree', said: null } });
+  const replies = laid.map((b) => (b as { answer: { replies?: Record<string, unknown> } }).answer.replies);
+  assert.deepEqual(replies[1], {}, 'the first block does not take the second block\'s answer');
+  assert.deepEqual(replies[2], { 1: { word: 'agree', said: null } });
+});
+
+test('THE COMPARE VIEW KEEPS WHAT DRAWS AND DROPS WHAT ACTS: pictures stay, no button answers', () => {
+  const act = async () => true;
+  const held = stillHost({ ...O, recap: { picture: (sha: string) => `/api/files/${sha}`, work: '/work', answer: act, tick: act, decide: act } });
+  assert.equal(held.recap?.picture?.('abc'), '/api/files/abc');
+  assert.equal(held.recap?.work, '/work');
+  assert.deepEqual(Object.keys(held.recap ?? {}).sort(), ['picture', 'work']);
 });

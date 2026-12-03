@@ -55,9 +55,10 @@ export type RecapHost = {
   tick?: (ref: string, row: RecapRow, done: boolean) => Promise<boolean>;
   /**
    * Answers one decision of a plan (`src/plan.ts`): agree, change with his words, or `null` to take the answer back.
-   * `ask` is the question the decision is, with the way his answer picks, where it is one. Resolves true when kept.
+   * `ask` is the question the decision is, with the way his answer picks, where it is one; `block` the decisions block's
+   * own place on the page, since two blocks may number a decision the same. Resolves true when kept.
    */
-  decide?: (n: number, word: 'agree' | 'change' | null, said: string | null, ask: { ref: string; key: string } | null) => Promise<boolean>;
+  decide?: (n: number, word: 'agree' | 'change' | null, said: string | null, ask: { ref: string; key: string } | null, block: string | null) => Promise<boolean>;
 };
 
 export type RecapOptions = InlineOptions & { recap?: RecapHost; href?: (path: string) => string };

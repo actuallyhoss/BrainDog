@@ -615,9 +615,8 @@ const word = (k: HtmlKit, w: { word: string; tone: string | null } | null): stri
 export function decisionHTML(d: Decision, k: HtmlKit): string {
   const w = decisionWord(d);
   const done = decisionDone(d);
-  const tail = done
-    ? `<p class="pg-done"${toneAttr(done.tone)}>${gl(k, done.glyph)}<span>${k.escape(done.text)}</span></p>`
-    : `<p class="pg-ca"><span class="pg-cap" data-pri="">${k.escape(PLAN_WORDS.agree)}</span><span class="pg-cap">${k.escape(PLAN_WORDS.change)}</span></p>`;
+  /* NO WAY TO ANSWER IS DRAWN HERE: this twin answers nothing, and a reader who may not answer is offered nothing. */
+  const tail = done ? `<p class="pg-done"${toneAttr(done.tone)}>${gl(k, done.glyph)}<span>${k.escape(done.text)}</span></p>` : '';
   return `<details class="pg-dec" id="${k.escape(d.anchor)}"${d.state ? ` data-state="${d.state}"` : ''}${d.open ? ' open=""' : ''}><summary class="pg-dech"><span class="pg-n">${d.n}</span><span class="pg-dect"><b>${k.escape(d.call)}</b><span>${k.words(d.says)}</span>${
     d.replaces !== null ? `<i>${k.escape(PLAN_WORDS.replaces(d.replaces))}</i>` : ''
   }</span>${w ? `<span class="pg-kw"${toneAttr(w.tone)}>${k.escape(w.word)}</span>` : ''}${gl(k, PLAN_GLYPHS.chev, 'pg-gl pg-chev')}</summary><div class="pg-decb"><div class="pg-dw"><span class="k">${k.escape(PLAN_WORDS.why)}</span><span>${k.words(d.why)}</span></div><div class="pg-dw"><span class="k">${k.escape(

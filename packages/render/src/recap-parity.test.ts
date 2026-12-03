@@ -383,11 +383,20 @@ test('A HOST THAT CAN DECIDE GETS BUTTONS for Agree, Change and Undo, and the re
   assert.match(app, /<button class="pg-cap" data-pri type="button">Agree<\/button>/u);
   assert.match(app, /<button class="pg-cap pg-hc" data-sm type="button">Agree to the other 1<\/button>/u);
   assert.equal((app.match(/class="pg-undo"/gu) ?? []).length, 2, 'his own two answers can be taken back, and the one decided in Work cannot');
-  const asSpans = app
+  /* THE MIRROR OFFERS NO WAY TO ANSWER, so the buttons and the line that holds them go, and the rest is the same. */
+  const withoutWays = app
     .replace(/<button class="pg-cap pg-hc"[^>]*>[^<]*<\/button>/gu, '')
     .replace(/<button class="pg-undo" type="button">[^<]*<\/button>/gu, '')
-    .replace(/<button class="pg-cap"( data-pri)? type="button">([^<]*)<\/button>/gu, (_, pri: string | undefined, label: string) => `<span class="pg-cap"${pri ? ' data-pri' : ''}>${label}</span>`);
-  assert.equal(asSpans, mirror);
+    .replace(/<p class="pg-ca">(?:<button class="pg-cap"[^>]*>[^<]*<\/button>)+<\/p>/gu, '');
+  assert.equal(withoutWays, mirror);
+});
+
+test('A READER WHO MAY NOT ANSWER IS OFFERED NO AGREE OR CHANGE, in either renderer', () => {
+  const block = seg(CASES['decisions agreed, changed, replaced and decided in Work, past the fold']!);
+  for (const drawn of [render(Block, { props: { block, opts: BASE } }).body, toHTML([block], BASE)]) {
+    assert.doesNotMatch(drawn, /pg-ca|pg-undo|pg-hc/u);
+    assert.doesNotMatch(drawn, />(?:Agree|Change)</u);
+  }
 });
 
 test('DECISIONS COUNT WHAT IS LIVE: a replaced one is neither agreed nor left, and one decided in Work is agreed', () => {

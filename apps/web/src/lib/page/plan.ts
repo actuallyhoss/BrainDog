@@ -77,25 +77,65 @@ export async function markRead(base: string, page: string, version: number, done
   return out?.ok === true;
 }
 
-/** His answer to one decision, or `null` to take it back. Resolves to the fix where the record refused it. */
-export async function answerDecision(base: string, page: string, n: number, word: 'agree' | 'change' | null, said: string | null, io?: typeof fetch): Promise<{ ok: true } | { ok: false; fix: string }> {
-  const args = word === null ? { page, n, undo: true } : { page, n, word, ...(said ? { said } : {}) };
+/**
+ * His answer to one decision, or `null` to take it back. Resolves to the fix where the record refused it.
+ *
+ * `block` is the decisions block's place among the page's blocks, from 0; `decided` the decision Work wrote where the
+ * page answered the question too; `dry`, with `null`, asks whether it may be taken back and changes nothing. A take-back
+ * answers the decision Work wrote with it (`decided`), which the caller takes back in Work too.
+ */
+export async function answerDecision(
+  base: string,
+  page: string,
+  n: number,
+  word: 'agree' | 'change' | null,
+  said: string | null,
+  how: { block?: number | undefined; decided?: string | null | undefined; dry?: boolean } = {},
+  io?: typeof fetch,
+): Promise<{ ok: true; decided: string | null } | { ok: false; fix: string }> {
+  const where = { page, n, ...(how.block === undefined ? {} : { block: how.block }) };
+  const args = word === null ? { ...where, undo: true, ...(how.dry ? { dry: true } : {}) } : { ...where, word, ...(said ? { said } : {}), ...(how.decided ? { decided: how.decided } : {}) };
   const out = await client(base, io)
     .call<unknown>('planAnswer', args)
     .catch(() => null);
-  if (out?.ok) return { ok: true };
+  if (out?.ok) return { ok: true, decided: isObject(out.value) ? str(out.value.decided) : null };
   return { ok: false, fix: out && 'refusal' in out ? out.refusal.fix : 'BrainDog could not be reached, so the answer was not kept.' };
 }
 
 /* ── the page with his answers on it ───────────────────────────────────── */
 
-/** Each decisions block with his answers laid on it (`replies`), as the renderer reads them. */
+/** The numbers a decisions block holds, as written (its answer where the record answered it, else the block). */
+const numbersOf = (b: { kind: string }): number[] => {
+  if (b.kind !== 'decisions') return [];
+  const answer = (b as { answer?: unknown }).answer;
+  const said = isObject(answer) ? answer : (b as Raw);
+  return list(said.parts).flatMap((d) => (isObject(d) && whole(d.n) !== null ? [d.n as number] : []));
+};
+
+/**
+ * WHERE ONE DECISION'S ANSWER IS KEPT, by the record's rule (`page-read.ts` `answerSlot`): its number, for the first
+ * decisions block on the page that holds it; for a later block that numbers one the same, its place and the number.
+ */
+export function answerSlot(blocks: readonly { kind: string }[], at: number, n: number): string {
+  const first = blocks.findIndex((b) => numbersOf(b).includes(n));
+  return first === -1 || first === at ? String(n) : `${at}:${n}`;
+}
+
+/**
+ * Each decisions block with his answers laid on it (`replies`), as the renderer reads them: each block its own, so two
+ * blocks that number a decision the same are answered apart.
+ */
 export function withAnswers<B extends { kind: string }>(blocks: readonly B[], answers: Readonly<Record<string, Answer>>): B[] {
   if (Object.keys(answers).length === 0) return [...blocks];
-  return blocks.map((b) => {
+  return blocks.map((b, at) => {
     if (b.kind !== 'decisions') return b;
     const answer = (b as { answer?: unknown }).answer;
-    return isObject(answer) ? { ...b, answer: { ...answer, replies: answers } } : b;
+    const replies: Record<string, Answer> = {};
+    for (const n of numbersOf(b)) {
+      const a = answers[answerSlot(blocks, at, n)];
+      if (a) replies[String(n)] = a;
+    }
+    return isObject(answer) ? { ...b, answer: { ...answer, replies } } : b;
   });
 }
 
@@ -266,6 +306,16 @@ export function compareRows(before: readonly Raw[], after: readonly Raw[]): Comp
 }
 
 /**
+ * THE HOST AS THE COMPARE VIEW LENDS IT: what draws (a stored picture, the links to a task and to Work) and nothing that
+ * acts, so no ask is answered, no step ticked and no decision answered from an older version.
+ */
+export function stillHost<O extends RecapOptions>(o: O): O {
+  if (!o.recap) return o;
+  const { answer: _answer, tick: _tick, decide: _decide, ...draws } = o.recap;
+  return { ...o, recap: draws };
+}
+
+/**
  * A block of an older version, drawn as the live page draws it: with what the record answers today for what it names,
  * and his answers on its decisions. With no place of its own, so the two sides lend the page no second set of anchors.
  */
@@ -274,7 +324,8 @@ export function asOfToday(block: Raw, live: readonly Raw[]): Raw {
   let replies: unknown;
   for (const b of live) {
     if (isObject(b.resolved)) Object.assign(resolved, b.resolved);
-    if (b.kind === 'decisions' && isObject(b.replies)) replies = b.replies;
+    /* HIS ANSWERS FROM THE LIVE BLOCK THAT IS THIS ONE: the one under its key, else the first. */
+    if (b.kind === 'decisions' && isObject(b.replies) && (replies === undefined || (typeof block.key === 'string' && b.key === block.key))) replies = b.replies;
   }
   const { anchor: _anchor, ...rest } = block;
   return { ...rest, resolved, ...(block.kind === 'decisions' && replies !== undefined ? { replies } : {}) };

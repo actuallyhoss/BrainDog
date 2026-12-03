@@ -25,6 +25,7 @@
   import { draw } from '$lib/record/blocks.ts';
   import type { LivePage } from '$lib/record/page-live.ts';
   import { answerQuestion } from '$lib/record/decide-write.ts';
+  import { undoDecision } from '$lib/record/undo-write.ts';
   import { tickPatch } from '$lib/record/page-write.ts';
   import { rowHref } from '$lib/record/row-href.ts';
   import { namedResolverOf } from '$lib/record/page-live.ts';
@@ -62,7 +63,9 @@
     writtenWords,
   } from './doc.ts';
 
-  let { page, now, slug, reread }: { page: LivePage; now: number; slug: string; reread?: (() => void) | undefined } = $props();
+  /* `owner`: the reader may answer the plan's decisions, which only the record's owner may (`planAnswer`); anybody else
+     is offered no Agree or Change. `reread` reads the page again, and says when it has. */
+  let { page, now, slug, reread, owner = false }: { page: LivePage; now: number; slug: string; reread?: (() => unknown) | undefined; owner?: boolean } = $props();
 
   const head = $derived(docOf(page.page));
   /* A PLAN AS THIS READER STANDS WITH IT (`plan.ts`): his answers, the version he read, every version kept. */
@@ -118,7 +121,7 @@
       return false;
     },
   };
-  const opts = $derived({ now, zone, href: inApp, link: rowHref, icon, iconSet: glyphSet, recap: host });
+  const opts = $derived({ now, zone, href: inApp, link: rowHref, icon, iconSet: glyphSet, recap: owner ? { ...host, decide } : host });
   /* EACH BLOCK READS ITS OWN FIGURES: a `{{path}}` it names is answered from what the record read for it. */
   const optsOf = (b: { values?: Record<string, unknown>; unnamed?: string[] | undefined }) => ({ ...opts, resolve: namedResolverOf(b.values, b.unnamed) });
 
@@ -137,41 +140,74 @@
     return got;
   }
 
+  /* MARKED READ ONCE SEEN: a page opened in a tab behind another is not read until that tab is in front of him. */
+  function whenSeen(go: () => void): void {
+    if (document.visibilityState === 'visible') return go();
+    const look = (): void => {
+      if (document.visibilityState !== 'visible') return;
+      document.removeEventListener('visibilitychange', look);
+      go();
+    };
+    document.addEventListener('visibilitychange', look);
+  }
+
+  /* WHAT CHANGED IS WORKED OUT AGAINST THE VERSION DRAWN. A plan reopened in this tab is drawn first from the tab's kept
+     copy, which can be a version older than the live one: then nothing is said and nothing is marked until the live read
+     lands, so the since block is never worked out for a version he is not looking at, nor swallowed by the live version
+     being marked read under the older one. Once said, it stays until he opens another version. */
   $effect(() => {
     if (!isPlan) return;
-    const key = `${slug}@${version ?? 0}`;
+    const drawn = version;
+    const key = `${slug}@${drawn ?? 0}`;
     untrack(() => {
       if (sinceFor === key) return;
       sinceFor = key;
       void loadPlan().then((got) => {
-        if (!got) return;
+        if (!got || sinceFor !== key || (drawn !== null && drawn !== got.version)) return;
         const laid = saidOf(withAnswers(laidOut(page.blocks), got.answers));
         since = sinceOf(got, laid, opts, when);
-        void markRead(apiBase(), slug, got.version, answeredNow(laid, opts));
+        whenSeen(() => void markRead(apiBase(), slug, got.version, answeredNow(laid, opts)));
       });
     });
   });
 
-  /* HIS ANSWER TO A DECISION: the question it is answered in Work where it is one, then kept on the page; a change
-     goes to the session that wrote the plan. The page is read again with it, and marked read with it answered. */
-  host.decide = async (n, word, said, ask) => {
-    if (ask && word !== null) {
-      const out = await answerQuestion(apiBase(), ask.ref, ask.key, word === 'change' && said ? said : undefined).catch(() => null);
-      if (out?.from !== 'written') {
-        toasts.push(out ? out.fix : 'BrainDog could not be reached, so the answer was not kept.', { intent: 'warn' });
-        return false;
-      }
-    }
-    const kept = await answerDecision(apiBase(), slug, n, word, said);
-    if (!kept.ok) {
-      toasts.push(kept.fix, { intent: 'warn' });
-      return false;
-    }
-    const got = await loadPlan();
-    if (got) void markRead(apiBase(), slug, got.version, answeredNow(saidOf(withAnswers(laidOut(page.blocks), got.answers)), opts));
-    reread?.();
-    return true;
+  /* WHERE A DECISION IS: the place among the page's blocks of the block the renderer names by its anchor. */
+  const blockAt = (anchor: string | null): number | undefined => {
+    const at = anchor === null ? -1 : raw.findIndex((b) => placeOf(b) === anchor);
+    return at === -1 ? undefined : at;
   };
+  const warn = (fix: string): false => (toasts.push(fix, { intent: 'warn' }), false);
+  const UNREACHED = 'BrainDog could not be reached, so the answer was not kept.';
+
+  /* HIS ANSWER TO A DECISION: the question it is answered in Work where it is one, then kept on the page with the
+     decision Work wrote; a change goes to the session that wrote the plan. The page is read again with it, and marked
+     read with it answered.
+
+     UNDO ASKS THE RECORD FIRST (`dry`): a change a run is already making is not taken back, and the answer in Work is
+     left too. Then the answer in Work goes back where the page gave it, then the page's own. */
+  async function decide(n: number, word: 'agree' | 'change' | null, said: string | null, ask: { ref: string; key: string } | null, anchor: string | null): Promise<boolean> {
+    const block = blockAt(anchor);
+    let decided: string | null = null;
+    if (word === null) {
+      const may = await answerDecision(apiBase(), slug, n, null, null, { block, dry: true });
+      if (!may.ok) return warn(may.fix);
+      if (may.decided) {
+        const back = await undoDecision(apiBase(), may.decided).catch(() => null);
+        if (back?.from !== 'undone') return warn(back ? back.fix : UNREACHED);
+      }
+    } else if (ask) {
+      const out = await answerQuestion(apiBase(), ask.ref, ask.key, word === 'change' && said ? said : undefined).catch(() => null);
+      if (out?.from !== 'written') return warn(out ? out.fix : UNREACHED);
+      decided = out.decision;
+    }
+    const kept = await answerDecision(apiBase(), slug, n, word, said, { block, decided });
+    if (!kept.ok) return warn(kept.fix);
+    const got = await loadPlan();
+    if (got && (version === null || version === got.version)) void markRead(apiBase(), slug, got.version, answeredNow(saidOf(withAnswers(laidOut(page.blocks), got.answers)), opts));
+    /* THE PAGE IS READ AGAIN BEFORE THE DECISION SAYS WHAT HAPPENED, so a question taken back in Work reads open. */
+    await reread?.();
+    return true;
+  }
 
   /* ── reading it ── */
   let showing = $state(false);

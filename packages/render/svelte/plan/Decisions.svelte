@@ -4,8 +4,8 @@
   what would change it, then his answer.
 
   HE ANSWERS IN PLACE where the host can keep it (`opts.recap.decide`): Agree, or Change with his words, which go to the
-  session that wrote the plan; Undo takes either back. Where the host cannot, the two ways are drawn as words, as a
-  printed page shows them. A decision that a later one replaces says so and is never answered again.
+  session that wrote the plan; Undo takes either back. Where the host cannot, as for a reader who may not answer, no
+  way to answer is drawn at all. A decision that a later one replaces says so and is never answered again.
 -->
 <script lang="ts">
   import { inline } from '../../src/inline.ts';
@@ -45,7 +45,7 @@
     busy = true;
     try {
       const key = word === 'agree' ? d.ask?.agree : word === 'change' ? d.ask?.change : null;
-      const ok = await decide(d.n, word, words, d.ask && key ? { ref: d.ask.ref, key } : null);
+      const ok = await decide(d.n, word, words, d.ask && key ? { ref: d.ask.ref, key } : null, id ?? null);
       if (ok) {
         mine = { ...mine, [d.n]: word === null ? null : { word, said: words } };
         touched = { ...touched, [d.n]: true };
@@ -131,7 +131,7 @@
               editing = d.n;
             }}>{PLAN_WORDS.change}</button
           ></p
-        >{:else}<p class="pg-ca"><span class="pg-cap" data-pri="">{PLAN_WORDS.agree}</span><span class="pg-cap">{PLAN_WORDS.change}</span></p>{/if}</div
+        >{/if}</div
     ></details
   >{/snippet}
 
