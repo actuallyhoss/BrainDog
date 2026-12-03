@@ -34,6 +34,9 @@ export type Need = { key: string; id: string; item: AskItem; project: number | n
  */
 export type NeedsView = { reading: boolean; failed: 'all' | 'list' | null; total: number; drawn: number; more: number; rows: import('svelte').Snippet };
 
+/** YOUR DAY, as Today's top draws it: Work's own Today rows (`whose.ts`), the first few, ticked where they stand. */
+export type DayView = { n: number; drawn: number; rows: import('svelte').Snippet };
+
 /**
  * HOW MANY NEED YOU, as Work's header says it: every ask and task `needsOf` lists, and the questions the queue holds past
  * the ones it sent. The one number the sidebar's Work badge, the phone's tab, the dock and Today say (`needs-heard`).

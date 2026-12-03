@@ -5,6 +5,9 @@
   IT DRAWS ONLY THE ROWS (`AskRow`), the first `most` answered where they stand; the tile round them, its heading and
   its foot are Today's, handed the view through `children`. What an agent asked back is left to the foot Today hands
   in, so nothing is said twice.
+
+  YOUR DAY FROM THE SAME READ (`day`): Work's Today rows, yours for today and what slipped past its day, the first five,
+  each ticked done where it stands with its Undo, or opened in Work.
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
@@ -17,7 +20,16 @@
   import type { Entry } from '$lib/record/schema.ts';
   import AskRow from './AskRow.svelte';
   import { dayOf } from './board.ts';
-  import { WORK_KEPT, needsOf, needsTotal, type NeedsView } from './needs.ts';
+  import { WORK_KEPT, needsOf, needsTotal, type DayView, type NeedsView } from './needs.ts';
+  import { run, type Change } from '$lib/data/optimistic.svelte.ts';
+  import { at as inApp } from '$lib/at.ts';
+  import { rowWriter } from '$lib/record/rows-write.ts';
+  import { WORK } from '$lib/nav.ts';
+  import Icon from '$lib/ui/Icon.svelte';
+  import { TASKS } from './list.ts';
+  import Proj from './Proj.svelte';
+  import { projectOfTask, shortOf, whenSaid } from './view.ts';
+  import { OUT } from './held.ts';
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
   import { markNow, marksHeld } from './held.ts';
   import { toldHeard, toldNow } from '$lib/home/told-now.svelte.ts';
@@ -26,7 +38,9 @@
   import { workOf } from '$lib/nav.ts';
   import { sortWork, type WhoseContext } from './whose.ts';
 
-  let { now, most = 3, children }: { now: number; most?: number; children: Snippet<[NeedsView]> } = $props();
+  let { now, most = 3, children, day }: { now: number; most?: number; children: Snippet<[NeedsView]>; day?: Snippet<[DayView]> } = $props();
+  const DAY_MOST = 5;
+  const writer = rowWriter(apiBase());
 
   const today = $derived(dayOf(now));
   let read = $state.raw<WorkRead | null>(null);
@@ -51,11 +65,49 @@
   }
 
   const ctx = $derived<WhoseContext>({ today, me: read?.me ?? new Set(), sessions: read?.sessions ?? [] });
+  const sorted = $derived(read ? sortWork(read.open, read.shape, ctx) : null);
   const needs = $derived.by(() => {
-    if (!read) return [];
-    const sorted = sortWork(read.open, read.shape, ctx);
+    if (!read || !sorted) return [];
     return needsOf(read, read.open, sorted, ctx, (key) => answered[key] !== undefined);
   });
+  /* YOUR DAY: Work's Today, less what was ticked here and is not read back yet. */
+  const dayAll = $derived(read && read.tasks !== false && sorted ? sorted.today.filter((t) => answered[`day:${t.seq}`] === undefined) : []);
+  const dayDrawn = $derived(dayAll.slice(0, DAY_MOST));
+  const dueOf = (t: Entry): string => (read?.shape.due ? String(t.fields[read.shape.due] ?? '').slice(0, 10) : '');
+  const titleOf = (t: Entry): string => (read ? String(t.fields[read.shape.title] ?? '').trim() : '');
+
+  /* TICKED HERE, AS WORK TICKS: held out of the list while it is written and until a read shows it, with its Undo. */
+  function tick(t: Entry): void {
+    const s = read?.shape;
+    if (!s?.state || !s.tickTo) return;
+    const state = s.state;
+    const to = s.tickTo;
+    const key = `day:${t.seq}`;
+    const before = String(t.fields[state] ?? s.fresh ?? '');
+    void run<Entry>({
+      apply: () => (answered[key] = OUT),
+      revert: () => delete answered[key],
+      send: async () => {
+        const w = await writer.update(TASKS, t.seq, { [state]: to }, t.version);
+        return w.ok ? { ok: true, value: w.entry } : { ok: false, fix: w.fix };
+      },
+      settle: (e) => {
+        land(e);
+        if (answered[key] !== undefined) answered[key] = markNow();
+      },
+      said: `Done: ${shortOf(titleOf(t), 60).short}`,
+      undo: (e) =>
+        ({
+          apply: () => delete answered[key],
+          revert: () => (answered[key] = markNow()),
+          send: async () => {
+            const w = await writer.update(TASKS, t.seq, { [state]: before }, e.version);
+            return w.ok ? { ok: true, value: w.entry } : { ok: false, fix: w.fix };
+          },
+          settle: land,
+        }) as Change<unknown>,
+    });
+  }
   /* WHAT AN AGENT ASKED BACK IS THE FOOT'S, answered there; the rest are drawn here. */
   const mine = $derived(needs.filter((n) => !n.key.startsWith('m:')));
   const drawn = $derived(mine.slice(0, most));
@@ -108,7 +160,25 @@
   const holds = $derived(workOf((page.data as { index?: { registers?: { id: string; count: number }[] } } | undefined)?.index?.registers ?? []) !== null);
   const failed = $derived(!asked ? null : read === null ? 'all' : read.tasks === false && holds ? 'list' : null);
   const view = $derived<NeedsView>({ reading: read === null && !asked, failed, total, drawn: drawn.length, more: mine.length - drawn.length, rows });
+  const dayView = $derived<DayView>({ n: dayAll.length, drawn: dayDrawn.length, rows: dayRows });
 </script>
+
+{#snippet dayRows()}
+  <div class="day-list">
+    {#each dayDrawn as t (t.seq)}
+      {@const due = dueOf(t)}
+      {@const p = read ? proj(projectOfTask(t, read.shape)) : null}
+      <div class="day">
+        <button type="button" class="chk tap" aria-label="Done: {titleOf(t)}" onclick={() => tick(t)}><Icon name="check" size="s" /></button>
+        <a class="day-main" href={inApp(`${WORK}&task=${t.seq}`)}>
+          <span class="day-t">{titleOf(t)}</span>
+          {#if p}<span class="day-p"><Proj name={p.name} identity={p.identity} /></span>{/if}
+        </a>
+        <span class="day-when" data-late={due !== '' && due < today ? '' : undefined}>{whenSaid(due || today, today)}</span>
+      </div>
+    {/each}
+  </div>
+{/snippet}
 
 {#snippet rows()}
   <div class="needs-list">
@@ -131,6 +201,7 @@
 {/snippet}
 
 {@render children(view)}
+{#if day && read && read.tasks !== false}{@render day(dayView)}{/if}
 
 <style>
   .needs-list {
@@ -152,6 +223,78 @@
 
   .need > :global(.ask) {
     flex: 1;
+  }
+
+  .day-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .day {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 52px;
+    border-block-start: 1px solid var(--sep);
+  }
+
+  .day:first-child {
+    border-block-start: 0;
+  }
+
+  /* THE TICK, Work's own round box: a press marks it done. */
+  .chk {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 22px;
+    block-size: 22px;
+    padding: 0;
+    border: 1.5px solid var(--rule-strong);
+    border-radius: 50%;
+    background: none;
+    color: transparent;
+    cursor: pointer;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chk:hover {
+      border-color: var(--good);
+      color: var(--good);
+    }
+  }
+
+  .day-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+    padding-block: 8px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .day-t {
+    overflow: hidden;
+    font-size: var(--fs-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .day-p {
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
+  .day-when {
+    flex: none;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
+  .day-when[data-late] {
+    color: var(--red);
   }
 
   /* THE ROW CURSOR'S RING, as the page draws it on the board's rows. */

@@ -12,7 +12,7 @@ import type { WeekDay, WeekItem } from '../viz/weekstrip.ts';
 import { addDays, daySaid, daysBetween, weekdayOf } from '../work/board.ts';
 /** WHAT NEEDS YOU ON TODAY'S TOP IS WORK'S OWN READ (`TodayNeeds.svelte`), loaded with the top and never in the first load. */
 export const todayNeeds = () => import('../work/TodayNeeds.svelte');
-export type { NeedsView } from '../work/needs.ts';
+export type { DayView, NeedsView } from '../work/needs.ts';
 import { exponentOf, slotOf, writeAmount } from 'braindog-render';
 
 import { homeCurrency } from '../record/api.ts';

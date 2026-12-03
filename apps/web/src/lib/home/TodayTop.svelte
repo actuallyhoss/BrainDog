@@ -1,6 +1,6 @@
 <!--
   THE TOP OF TODAY (the rewrite of 2 Dec), over the board he laid out: his numbers as tiles, what needs him, the sessions
-  open now, and the pages new to read. Loaded beside Today's first read, never in front of it (`Home.svelte`).
+  open now, the pages new to read, and his day: Work's Today rows, ticked where they stand. Loaded beside Today's first read, never in front of it (`Home.svelte`).
 
   A NUMBER NEVER STANDS ALONE: each tile says the figure, how it moved over the stretch its small chart draws, where it
   came from and the day of its last reading (`today-top.ts`). A feed gone quiet dims the figure, dashes its chart to
@@ -45,7 +45,7 @@
   import SessionMark from '$lib/agents/SessionMark.svelte';
   import StateWord from '$lib/agents/StateWord.svelte';
   import type { Board } from '$lib/agents/convo-shape.ts';
-  import { todayNeeds, type NeedsView } from './today-tiles.ts';
+  import { todayNeeds, type DayView, type NeedsView } from './today-tiles.ts';
   import { agentRows, dayLine, readRows, tilesOf, todayKpiOf, type NumberTile, type TodayKpi } from './today-top.ts';
 
   let {
@@ -234,7 +234,18 @@
   <div class="cols">
     <div class="stack">
       {#if TodayNeeds}
-        <TodayNeeds {now} most={NEEDS}>{#snippet children(v: NeedsView)}{@render needsTile(v)}{/snippet}</TodayNeeds>
+        <TodayNeeds {now} most={NEEDS}>
+          {#snippet children(v: NeedsView)}{@render needsTile(v)}{/snippet}
+          {#snippet day(d: DayView)}
+            {#if d.drawn > 0}
+              <section class="tile" aria-label="Your day">
+                {@render head('today', 'Your day', d.n, { said: 'Work', href: WORK })}
+                {@render d.rows()}
+                {#if d.n > d.drawn}<a class="morel" href={inApp(WORK)}>{d.n - d.drawn} more in Work<Icon name="chevron" size="s" /></a>{/if}
+              </section>
+            {/if}
+          {/snippet}
+        </TodayNeeds>
       {:else}
         {@render needsTile({ reading: true, failed: null, total: 0, drawn: 0, more: 0, rows: workSaid })}
       {/if}
