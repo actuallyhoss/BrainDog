@@ -51,12 +51,35 @@
     if (!(await send(WRITE_RECAPS_PREF, !was))) kept = was;
   }
 
+  type Off = Record<string, { at: string; name: string }>;
+  const without = (from: Off, ref: string): Off => Object.fromEntries(Object.entries(from).filter(([k]) => k !== ref));
+
+  /** The projects whose recaps are off as the record holds them now, or `null` where it could not be read. */
+  async function offNow(): Promise<Off | null> {
+    const out = await createClient({ base: apiBase() })
+      .boot()
+      .catch(() => null);
+    return out?.ok ? offOf(out.value.me?.prefs as Record<string, unknown> | undefined) : null;
+  }
+
+  /* ONE PROJECT BACK ON, WRITTEN OVER THE RECORD'S LIST AS IT STANDS NOW: the list loaded with the page can be older than
+     a project the record stopped since, and writing it back whole would turn that one on again unasked. */
   async function back(ref: string): Promise<void> {
     if (busy) return;
     const was = off ?? offOf(prefs);
-    const rest = Object.fromEntries(Object.entries(was).filter(([k]) => k !== ref));
+    off = without(was, ref);
+    busy = true;
+    refusal = '';
+    const now = await offNow();
+    busy = false;
+    if (now === null) {
+      off = was;
+      refusal = copy.recordNotReached;
+      return;
+    }
+    const rest = without(now, ref);
     off = rest;
-    if (!(await send(RECAPS_OFF_PREF, Object.keys(rest).length === 0 ? null : rest))) off = was;
+    if (!(await send(RECAPS_OFF_PREF, Object.keys(rest).length === 0 ? null : rest))) off = now;
   }
 </script>
 
