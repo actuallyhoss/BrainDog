@@ -12,11 +12,16 @@ import type { Thread } from '../record/instruct.ts';
 export type Told = { needs: readonly Thread[]; done: readonly Thread[]; agents: Readonly<Record<string, string>> };
 
 let heard = $state.raw<Told>({ needs: [], done: [], agents: {} });
+let once = $state(false);
 
 /** What waits on him and what was finished, as the newest read said. Reactive where it is read. */
 export const toldNow = (): Told => heard;
 
-/** Hear the shell's read. */
+/** Whether the shell has heard it at all: before, an empty list says nothing. Reactive where it is read. */
+export const toldHeard = (): boolean => once;
+
+/** Hear the shell's read, or a list a press just changed (an answer takes its question off at once). */
 export function heardTold(back: { needs: readonly Thread[]; done: readonly Thread[]; agents?: Readonly<Record<string, string>> }): void {
   heard = { needs: back.needs, done: back.done, agents: back.agents ?? {} };
+  once = true;
 }

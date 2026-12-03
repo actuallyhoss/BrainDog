@@ -20,6 +20,7 @@
   import { WORK_KEPT, needsOf, needsTotal, type NeedsView } from './needs.ts';
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
   import { markNow, marksHeld } from './held.ts';
+  import { toldHeard, toldNow } from '$lib/home/told-now.svelte.ts';
   import { readWork, type WorkRead } from './read.ts';
   import { sortWork, type WhoseContext } from './whose.ts';
 
@@ -92,12 +93,16 @@
     () => busy > 0,
   );
 
+  /* WHAT AN AGENT ASKED BACK IS COUNTED AS THE FOOT DRAWS IT, from the shell's list (`told-now`): answered there it leaves
+     that list at once, and the count with it. Before the shell has heard it, this read's own. */
+  const toldN = $derived(toldHeard() ? toldNow().needs.length : needs.length - mine.length);
+  const total = $derived(read ? needsTotal(read, mine) + toldN : 0);
   /* THE SHELL'S BADGE SAYS THIS NUMBER (`needs-heard`), and does not read Work again while this tile is drawn. */
   $effect(() => drawingNeeds());
   $effect(() => {
-    if (read) heardNeeds(needsTotal(read, needs));
+    if (read) heardNeeds(total);
   });
-  const view = $derived<NeedsView>({ reading: read === null && !asked, total: read ? needsTotal(read, needs) : 0, drawn: drawn.length, more: mine.length - drawn.length, rows });
+  const view = $derived<NeedsView>({ reading: read === null && !asked, total, drawn: drawn.length, more: mine.length - drawn.length, rows });
 </script>
 
 {#snippet rows()}
