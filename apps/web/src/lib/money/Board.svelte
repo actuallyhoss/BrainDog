@@ -8,8 +8,8 @@
       lines. Two currencies are never added here. An account in no book is listed too, and with no books every account.
     - EACH BOOK BY MONTH: in and out as its own page draws them, one chart a currency.
     - CASH NOW AND AHEAD: the record's figure, its walk ahead, the lowest day ahead, and what it counts and converts at.
-    - INVESTMENTS AND GOLD, where the record holds that page: what it is worth now, what was paid and the gain on it, the
-      gold price's line, and where it sits, opening the page (the owner, 3 Dec).
+    - INVESTMENTS, where a page he keeps under Money reads as one (`placesUnder`, `holdingsOf`): what it is worth now,
+      what was paid and the gain on it, its price line, and where it sits, opening the page (the owner, 3 Dec).
     - COMING UP: the next six weeks of what is due in and out, each a link to the row it comes from.
     - WHAT YOU OWN: the figure drawn over time, what is held beyond cash, and each plan paid in parts.
 
@@ -28,6 +28,7 @@
   import { bypassOn } from '../agents/bypass.ts';
   import QueueAnswer from '../page/QueueAnswer.svelte';
   import type { Shell } from '../record/boot-live.ts';
+  import { navPrefs } from '../nav-prefs.svelte.ts';
   import { may } from '../record/may.ts';
   import { moneyInText } from '../record/money.ts';
   import type { LivePage } from '../record/page-live.ts';
@@ -46,13 +47,13 @@
     cashOf,
     comingOf,
     daySaid,
-    HOLDINGS_PAGE,
     holdingsOf,
     ladderOf,
     ladderSaid,
     monthSaid,
     monthsOf,
     overTimeOf,
+    placesUnder,
     plansOf,
     rateSaid,
     shareSaid,
@@ -123,11 +124,12 @@
   const mayAdd = $derived(may(shell, 'append', ledger.list));
   const bypass = $derived(bypassOn(shell.me?.prefs as Record<string, unknown> | undefined));
 
-  /* THE INVESTMENTS PAGE IS READ BESIDE MONEY'S ONLY WHERE THE RECORD HOLDS IT. */
-  const investments = $derived(shell.pages?.includes(HOLDINGS_PAGE) ? HOLDINGS_PAGE : null);
+  /* THE PAGES HE KEEPS UNDER MONEY ARE READ BESIDE IT (`placesUnder`), and one that reads as investments gets its tile. */
+  const moneySlug = $derived(home.slice(home.lastIndexOf('/') + 1));
+  const under = $derived(placesUnder(shell.nav ?? [], navPrefs.places, moneySlug));
   const board = read<MoneyRead>(
-    () => `money-board:${apiBase()}:${ledger.list}:${investments ?? ''}`,
-    async () => readMoney(ledger, home.slice(home.lastIndexOf('/') + 1), got.page.requires, investments),
+    () => `money-board:${apiBase()}:${ledger.list}:${under.join(',')}`,
+    async () => readMoney(ledger, moneySlug, got.page.requires, under),
   );
   const data = $derived(board.value);
   const today = $derived(data?.today ?? '');

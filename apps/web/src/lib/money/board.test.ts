@@ -14,6 +14,7 @@ import {
   listsOf,
   monthsOf,
   overTimeOf,
+  placesUnder,
   plansOf,
   rateSaid,
   shareSaid,
@@ -344,4 +345,18 @@ test('a share is said short, with its sign where it moved', () => {
   assert.equal(shareSaid(0.032, true), '+3.2%');
   assert.equal(shareSaid(-0.1234, true), '−12%');
   assert.equal(shareSaid(0), '0%');
+});
+
+test('the pages kept under Money are his places whose page sits in Money’s section, in his order', () => {
+  const nav = [
+    { id: 'cash', href: '/p/cash', section: 'Cash' },
+    { id: 'cash-ledger', href: '/p/cash-ledger', section: 'Cash' },
+    { id: 'savings', href: '/p/savings', section: 'Cash' },
+    { id: 'savings-row', href: '/p/pots%233', section: 'Cash', row: true as const },
+    { id: 'garden', href: '/p/garden', section: 'Home' },
+  ];
+  const places = ['/p/garden', '/p/savings', '/p/cash', '/p/pots%233', '/p/cash-ledger', '/p/gone'];
+  assert.deepEqual(placesUnder(nav, places, 'cash'), ['savings', 'cash-ledger'], 'its own page, a row’s page, another section’s and one gone are not');
+  assert.deepEqual(placesUnder(nav, [], 'cash'), []);
+  assert.deepEqual(placesUnder(nav, places, 'nowhere'), [], 'a page the nav does not hold has nothing under it');
 });

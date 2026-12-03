@@ -381,16 +381,27 @@ export function besideOf(blocks: readonly BlockLike[], metric: string): Held[] {
 /* ── investments and gold ──────────────────────────────────────────────── */
 
 /**
- * THE INVESTMENTS PAGE'S OWN ADDRESS, the holdings add-on's (as the money seed's `TO_HOLDINGS` names it): Money reads it
- * beside its own only where the record holds that page (`board-read.ts`), and its tile opens it.
+ * THE PAGES OF HIS OWN PLACES THAT SIT UNDER A PLACE: each of his places (`nav.places`) whose page is in the section the
+ * place's page is in, by their slugs in his order. The sidebar draws those under the place (`nestOf`), and Money reads
+ * them beside its own, so a page of his kept under Money is on Money too. Its own page, and a page about one row, are not.
  */
-export const HOLDINGS_PAGE = 'holdings';
+export function placesUnder(nav: readonly { id: string; href: string; section: string; row?: true | undefined }[], places: readonly string[], slug: string): string[] {
+  const section = nav.find((n) => n.id === slug)?.section;
+  if (section === undefined || section === '') return [];
+  return places.flatMap((href) => {
+    const n = nav.find((e) => e.href === href);
+    return n && n.section === section && n.id !== slug && !n.row ? [n.id] : [];
+  });
+}
 
 /** A figure the investments page leads with: an amount, or a share of one (`pct`), under the page's own label. */
 export type HeldFigure = { label: string; amount: Amount | null; share: number | null };
 
 /** A day of a price line and the price on it. */
 export type PricePoint = { day: string; amount: Amount };
+
+/** A price over days: its label, each day's price oldest first, the first and last, and the move against some days back. */
+export type PriceLine = { label: string; trend: number[]; first: PricePoint; last: PricePoint; change: number | null; against: string | null };
 
 /**
  * What the investments page worked out, as Money's tile draws it: what it is all worth now and the figures beside it, the
@@ -402,7 +413,7 @@ export type Holdings = {
   lead: { label: string; amount: Amount } | null;
   beside: HeldFigure[];
   /** The price line (a gold price a gram), its days' prices oldest first, and how it moved against some days back. */
-  price: { label: string; trend: number[]; first: PricePoint; last: PricePoint; change: number | null; against: string | null } | null;
+  price: PriceLine | null;
   /** Where it sits: each part's amount and share of the whole, in one currency. */
   split: { label: string; parts: { key: string; label: string; amount: Amount; share: number }[] } | null;
 };
@@ -442,7 +453,7 @@ export function holdingsOf(title: string, blocks: readonly BlockLike[]): Holding
 
   const lines = blocks.find((b) => b.kind === 'lines' && drawn(b) && arr(b.measures).some(isObj));
   const m = lines ? (arr(lines.measures).find(isObj) as (Obj & Measure) | undefined) : undefined;
-  let price: Holdings['price'] = null;
+  let price: PriceLine | null = null;
   if (lines && m && Array.isArray(m.keys) && Array.isArray(m.now) && typeof m.unit === 'string') {
     const points = m.now.flatMap((v, i): { day: string; value: number }[] => (num(v) !== null && typeof m.keys[i] === 'string' ? [{ day: m.keys[i] as string, value: v as number }] : []));
     const at = (p: { day: string; value: number } | undefined): PricePoint | null => {

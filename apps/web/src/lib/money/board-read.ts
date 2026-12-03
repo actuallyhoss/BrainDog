@@ -17,7 +17,7 @@ import { readTrust } from '../record/trust.ts';
 import { recordToday } from '../record/zone.ts';
 import { readBooks } from './books.ts';
 import type { Ledger } from './ledger.ts';
-import { aboutMoney, aheadOf, listsOf, type BlockLike } from './board.ts';
+import { aboutMoney, aheadOf, holdingsOf, listsOf, type BlockLike } from './board.ts';
 
 /** One book, and its own page's blocks as the record answered them, `null` where it could not be read. */
 export type BookRead = { seq: number; name: string; blocks: BlockLike[] | null };
@@ -40,8 +40,8 @@ export type MoneyRead = {
   /** The kinds of change any agent does without asking first, in the record's words. */
   lifted: string[];
   /**
-   * THE INVESTMENTS PAGE beside it, its name and blocks as the record answered them, where the record holds that page
-   * (`HOLDINGS_PAGE`); `null` where it holds none or it could not be read.
+   * THE INVESTMENTS PAGE beside it, its name and blocks as the record answered them: the first of the pages kept under
+   * Money (`placesUnder`) that reads as one (`holdingsOf`); `null` where none does or none could be read.
    */
   investments: { slug: string; title: string; blocks: BlockLike[] } | null;
   today: string;
@@ -119,11 +119,14 @@ export function looseCard(ledger: Ledger, card: BlockLike | undefined, inBooks: 
   };
 }
 
+/** The most pages kept under Money that are read beside it, looking for the investments page. */
+const UNDER_MOST = 3;
+
 /**
- * Money, read beside its page: `slug` is Money's own, `requires` what its page says it reads, and `investments` the
- * investments page's slug where the record holds one, read beside it for its tile.
+ * Money, read beside its page: `slug` is Money's own, `requires` what its page says it reads, and `under` the slugs of the
+ * pages kept under it (`placesUnder`), read beside it for the investments tile.
  */
-export async function readMoney(ledger: Ledger, slug: string, requires: readonly string[] | undefined, investments: string | null = null): Promise<Out> {
+export async function readMoney(ledger: Ledger, slug: string, requires: readonly string[] | undefined, under: readonly string[] = []): Promise<Out> {
   const base = apiBase();
   const today = recordToday(Date.now());
   const book = ledger.book ?? null;
@@ -133,7 +136,7 @@ export async function readMoney(ledger: Ledger, slug: string, requires: readonly
     book ? readBooks(base, book).catch(() => null) : Promise.resolve(null),
     questionsOf(listsOf(requires ?? [])).catch(() => null),
     readTrust(createClient({ base })).catch(() => null),
-    investments === null ? Promise.resolve(null) : pageOf(investments).catch(() => null),
+    Promise.all(under.slice(0, UNDER_MOST).map((s) => pageOf(s).then((p) => (p ? { slug: s, ...p } : null)).catch(() => null))),
   ]);
   if (home === null) return { ok: false, refusal: { code: 'SCHEMA_MISMATCH', fix: NOT_READ } };
 
@@ -160,7 +163,7 @@ export async function readMoney(ledger: Ledger, slug: string, requires: readonly
 
   const lifted = (trust?.agents ?? []).flatMap((a) => a.kinds.filter((k) => k.rung !== 'ask').map((k) => k.kind));
   const coming = further?.find((b) => b.kind === 'timeline') ?? null;
-  return { ok: true, value: { home, books, booksRead, loose, questions, coming, lifted, investments: held && investments ? { slug: investments, ...held } : null, today } };
+  return { ok: true, value: { home, books, booksRead, loose, questions, coming, lifted, investments: held.find((p) => p !== null && holdingsOf(p.title, p.blocks) !== null) ?? null, today } };
 }
 
 /** What the board says where Money's own page could not be read. */
