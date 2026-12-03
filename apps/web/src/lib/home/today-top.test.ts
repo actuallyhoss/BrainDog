@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { learnZone } from '../record/zone.ts';
-import { agentRows, dayLine, iconOf, labelOf, readRows, sparklineOf, tileOf, todayKpiOf, whereFrom, windowOf } from './today-top.ts';
+import { ageOf, agentRows, comingRows, dayLine, footSaid, iconOf, labelOf, readRows, sparklineOf, tileOf, todayKpiOf, whereFrom, windowOf } from './today-top.ts';
 
 /* THE RECORD SAYS ITS ZONE (`zone.ts`); these say Greenwich's, so they read the same on any machine. */
 learnZone('UTC');
@@ -144,4 +144,49 @@ test("a tile's days are the record's: its last reading and how long it has been 
   /* A READING KEPT AS A DAY IS THAT DAY, west of Greenwich too. */
   const dayOnly = todayKpiOf({ name: 'Players', unit: 'players', points: [{ at: '2026-03-17', value: 5 }, { at: '2026-03-18', value: 6 }, { at: '2026-03-19', value: 7 }] })!;
   assert.match(tileOf(dayOnly, night, null, 'America/New_York').from, /19 Mar$/u);
+});
+
+test('Coming up is the next 30 days of what falls due, soonest first, with its money and the way it goes', () => {
+  const due = (id: string, day: string, title: string, amount: number | null, direction: string, row: string | null) => ({
+    id,
+    fields: { list: row ? row.split('#')[0] : 'bills', ...(row ? { row } : {}), title, day, ...(amount === null ? {} : { amount: { amount, currency: 'GBP' } }), direction },
+  });
+  const rows = comingRows(
+    [
+      due('a', '2026-03-24', 'Studio rent', 120000, 'out', 'bills#4'),
+      due('b', '2026-03-20', 'Invoice paid', 50000, 'in', 'invoices#2'),
+      due('c', '2026-03-19', 'Gone by', 100, 'out', null),
+      due('d', '2026-05-01', 'Too far', 100, 'out', null),
+      due('e', '2026-04-19', 'Just inside', null, 'out', 'plans#1'),
+    ],
+    '2026-03-20',
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.day, r.title, r.amount?.minor ?? null, r.out, r.href, r.list]),
+    [
+      ['Today', 'Invoice paid', 50000, false, '/r/invoices/2', 'invoices'],
+      ['24 Mar', 'Studio rent', 120000, true, '/r/bills/4', 'bills'],
+      ['19 Apr', 'Just inside', null, true, '/r/plans/1', 'plans'],
+    ],
+  );
+  assert.equal(comingRows([due('a', '2026-03-21', 'One', 1, 'out', null), due('b', '2026-03-22', 'Two', 1, 'out', null)], '2026-03-20', 1).length, 1, 'the most it draws');
+  assert.deepEqual(comingRows([{ fields: { day: 'soon', title: 'No day' } }, null, 'x'], '2026-03-20'), [], 'a row with no day is not drawn');
+});
+
+test('the foot says only what the record says: the sessions read, and the last thing that landed', () => {
+  assert.equal(footSaid(null, null), null, 'nothing to say, no line');
+  assert.equal(footSaid(0, null), null);
+  assert.equal(footSaid(1, null), 'Built from your record and 1 open session.');
+  assert.equal(footSaid(4, { at: '12 min ago', who: 'Claude', n: 6, to: 'Tasks' }), 'Built from your record and 4 open sessions. Claude added 6 to Tasks 12 min ago.');
+  assert.equal(footSaid(null, { at: '2h ago', who: 'Priya', n: 1, to: 'Notes' }), 'Built from your record. Priya added one to Notes 2h ago.');
+});
+
+test("Money's cash says how old it is, and from a week on it reads as old", () => {
+  assert.deepEqual(ageOf('2026-03-20', '2026-03-20'), { said: 'today', old: false });
+  assert.deepEqual(ageOf('2026-03-19', '2026-03-20'), { said: 'yesterday', old: false });
+  assert.deepEqual(ageOf('2026-03-15', '2026-03-20'), { said: '5 days ago', old: false });
+  assert.deepEqual(ageOf('2026-03-01', '2026-03-20'), { said: '1 Mar', old: true });
+  assert.deepEqual(ageOf('2025-12-30', '2026-03-20'), { said: '30 Dec 2025', old: true });
+  assert.equal(ageOf(null, '2026-03-20'), null);
+  assert.equal(ageOf('March', '2026-03-20'), null);
 });

@@ -255,3 +255,84 @@ export function readRows<P extends { slug: string; title: string; kind: string; 
     return { slug: p.slug, title: titled, kind: p.kind, sub: [kind(p.kind), when(p), waits].filter(Boolean).join(' · '), fresh: f };
   });
 }
+
+/* ── coming up ──────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/** How far ahead Coming up looks, and the most rows it draws (the mockup's six). */
+export const COMING_DAYS = 30;
+export const COMING_MOST = 6;
+
+/** A day ahead as Coming up draws it: when, what, how much and which way, the row it is, and the list it is in. */
+export type ComingRow = { key: string; day: string; title: string; amount: { minor: number; currency: string } | null; out: boolean; href: string | null; list: string | null };
+
+const isBag = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const said = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
+
+/**
+ * WHAT FALLS DUE IN THE NEXT 30 DAYS, from the rows Today's own Coming up already read (`source: deadlines`), by the
+ * fields that source answers with (`default-home.ts` declares the same): the day, what it is, the amount and the way it
+ * goes, and the row it comes from (`list#seq`). Today first, soonest first, the most `most`; a day gone is not ahead.
+ */
+export function comingRows(entries: readonly unknown[], today: string, most = COMING_MOST, days = COMING_DAYS): ComingRow[] {
+  const last = new Date(Date.parse(`${today}T12:00:00Z`) + days * DAY).toISOString().slice(0, 10);
+  return entries
+    .flatMap((e, i): (ComingRow & { on: string })[] => {
+      const fields = isBag(e) && isBag(e.fields) ? e.fields : {};
+      const on = said(fields.day);
+      const title = said(fields.title);
+      if (on === null || title === null || !DAY_ONLY.test(on) || on < today || on > last) return [];
+      const money = isBag(fields.amount) ? fields.amount : null;
+      const minor = typeof money?.amount === 'number' && Number.isFinite(money.amount) ? money.amount : null;
+      const currency = said(money?.currency);
+      const row = said(fields.row);
+      const from = row !== null && /^[a-z][a-z0-9_]*#\d+$/u.test(row) ? row : null;
+      return [
+        {
+          key: isBag(e) && typeof e.id === 'string' ? e.id : `${on}:${i}`,
+          on,
+          day: on === today ? 'Today' : daySaid(on, today),
+          title,
+          amount: minor !== null && currency !== null ? { minor: Math.abs(minor), currency } : null,
+          out: fields.direction === 'out',
+          href: from ? `/r/${from.replace('#', '/')}` : null,
+          list: from ? from.slice(0, from.indexOf('#')) : said(fields.list),
+        },
+      ];
+    })
+    .sort((a, b) => a.on.localeCompare(b.on))
+    .slice(0, most)
+    .map(({ on: _on, ...r }) => r);
+}
+
+/* ── the foot ───────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/** The newest thing that landed: when, who brought it, how many, and into which list. */
+export type LastChange = { at: string; who: string; n: number; to: string };
+
+/**
+ * "Built from your record and 4 open sessions. Claude added 6 to Tasks 12 min ago." Only what the record says: the
+ * sessions where they were read, and the newest thing that landed since he last looked, where something did; with
+ * neither, no line.
+ */
+export function footSaid(sessions: number | null, last: LastChange | null): string | null {
+  if ((sessions === null || sessions === 0) && last === null) return null;
+  const open = sessions !== null && sessions > 0 ? ` and ${sessions === 1 ? '1 open session' : `${String(sessions)} open sessions`}` : '';
+  const landed = last ? ` ${last.who} added ${last.n === 1 ? 'one' : last.n.toLocaleString('en-GB')} to ${last.to} ${last.at}.` : '';
+  return `Built from your record${open}.${landed}`;
+}
+
+/** A month's short name, `2026-11` as `Nov`. */
+export const monthSaid = (key: string): string => MONTHS[Number(key.slice(5, 7)) - 1] ?? key;
+
+/**
+ * HOW OLD A FIGURE IS, said short: `today`, `yesterday`, `3 days ago`, and from a week on its day, which then reads as old.
+ * Money's cash, from the oldest balance it counts (`asOf`).
+ */
+export function ageOf(asOf: string | null, today: string): { said: string; old: boolean } | null {
+  if (asOf === null || !DAY_ONLY.test(asOf) || !DAY_ONLY.test(today)) return null;
+  const days = daysFrom(asOf, today);
+  if (days <= 0) return { said: 'today', old: false };
+  if (days === 1) return { said: 'yesterday', old: false };
+  if (days < 7) return { said: `${String(days)} days ago`, old: false };
+  return { said: daySaid(asOf, today), old: true };
+}
