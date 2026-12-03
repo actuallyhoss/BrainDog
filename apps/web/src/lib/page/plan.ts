@@ -10,7 +10,7 @@
 
 import { createClient } from '@braindog/client';
 import { pairBlocks } from '@braindog/kernel/page-pairs';
-import { decisionsCount, decisionsPlan, type RecapOptions } from 'braindog-render';
+import { decisionPlace, decisionsCount, decisionsPlan, stagePlaces, type RecapOptions } from 'braindog-render';
 
 import { DOC_WORDS, placeOf } from './doc.ts';
 
@@ -156,12 +156,12 @@ export type Since = { title: string; read: string; counts: { n: number; word: st
 /** The place a change jumps to on the live page: the decision, the stage, or the part. */
 function placeFor(c: Change, raw: readonly Raw[]): string | null {
   const block = raw.find((b) => (typeof b.key === 'string' && b.key === c.key) || `${String(b.kind)}:${typeof b.heading === 'string' ? b.heading.trim().toLowerCase() : ''}` === c.key) ?? null;
-  if (c.on === 'decision' && whole(c.n) !== null) return `pg-d-${c.n}`;
+  /* AS THE RENDERER PLACES THEM (`decisionPlace`, `stagePlaces`), under the block's own place on the page. */
+  if (c.on === 'decision' && whole(c.n) !== null) return decisionPlace(block ?? {}, c.n!);
   if (c.on === 'stage' && block) {
-    const parts = list(block.parts);
-    const i = parts.findIndex((s) => isObject(s) && typeof s.name === 'string' && s.name.trim().toLowerCase() === c.label.trim().toLowerCase());
-    const s = parts[i];
-    if (i >= 0 && isObject(s)) return typeof s.key === 'string' ? `pg-${s.key}` : `pg-st-${i + 1}`;
+    const parts = list(block.parts).filter(isObject);
+    const i = parts.findIndex((s) => typeof s.name === 'string' && s.name.trim().toLowerCase() === c.label.trim().toLowerCase());
+    if (i >= 0) return stagePlaces(block)[i] ?? null;
   }
   return block && c.how !== 'dropped' ? placeOf(block) : null;
 }

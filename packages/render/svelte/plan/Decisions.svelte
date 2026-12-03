@@ -141,6 +141,6 @@
       ><span class="pg-dbar" aria-hidden="true"><i data-tone="good" style="flex:{p.agreed}"></i><i data-tone="info" style="flex:{p.change}"></i><i style="flex:{p.left}"></i></span><span
         ><b>{p.agreed}</b> {PLAN_WORDS.nAgreed}</span
       ><span><b>{p.change}</b> {PLAN_WORDS.nChange}</span><span><b>{p.left}</b> {PLAN_WORDS.nLeft}</span></div
-    >{#each p.shown as d (d.n)}{@render row(d)}{/each}{#if p.rest.length}<Fold label={p.more} {opts}>{#each p.rest as d (d.n)}{@render row(d)}{/each}</Fold>{/if}</section
+    >{#each p.shown as d (d.anchor)}{@render row(d)}{/each}{#if p.rest.length}<Fold label={p.more} {opts}>{#each p.rest as d (d.anchor)}{@render row(d)}{/each}</Fold>{/if}</section
   ></div
 >

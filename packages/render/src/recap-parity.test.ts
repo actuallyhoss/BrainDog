@@ -200,6 +200,27 @@ const CASES: Record<string, Record<string, unknown>> = {
   },
   'risks past the fold': { kind: 'risks', heading: 'Risks', parts: ['a', 'b', 'c', 'd', 'e', 'f'].map((t) => ({ text: t, sign: `${t} shows`, then: `stop ${t}` })) },
   'open questions, one waiting on you': { kind: 'unknowns', heading: 'Open', parts: ['Which host?', { text: 'Which price?', ask: 'plan#1', why: 'Two quotes are in.' }, { text: 'Who signs?', by: '2026-12-09' }], resolved: { 'plan#1': QUESTION('Which price?') } },
+  'stages kept with one key twice, and a key that names another stage\'s place': {
+    kind: 'stages',
+    key: 'road',
+    heading: 'The road',
+    parts: [
+      { name: 'Alpha', on: '2026-12-20', key: 'beta', marks: [{ text: 'Testers', pass: 6, of: 10 }] },
+      { name: 'Beta', on: '2027-01-20', key: 'beta', marks: [{ text: 'Testers', pass: 8, of: 10 }] },
+      { name: 'Gamma', on: '2027-02-20', key: 'road-st-4', marks: [{ text: 'Testers', pass: 9, of: 10 }] },
+      { name: 'Delta', on: '2027-03-20', marks: [{ text: 'Testers', pass: 10, of: 10 }] },
+      { name: 'Road', on: '2027-04-20', key: 'road', state: 'constructor', marks: [{ text: 'Testers', pass: 10, of: 10 }] },
+    ],
+  },
+  'decisions kept with one number twice': {
+    kind: 'decisions',
+    key: 'calls',
+    heading: 'Decisions',
+    parts: [
+      { n: 1, call: 'Web first', says: 'Build the web page.', why: 'It is cheaper.', unless: 'Phones win.' },
+      { n: 1, call: 'Web first, again', says: 'Build it twice.', why: 'It was said twice.', unless: 'Never.' },
+    ],
+  },
   'an area whose links try other hosts': {
     kind: 'shipped',
     heading: 'Links',
@@ -278,6 +299,26 @@ test('A BLOCK LINK KEEPS THE RULE A LINK IN A SENTENCE KEEPS, in both renderers:
   assert.ok(!tree(toHTML([seg(CASES['an area whose links try other hosts']!)], { ...BASE, links: 'away' })).includes('/r/tasks/1'), 'a shared page draws no path into the record');
   const read = tree(toHTML([seg(CASES['read lines with links, some hostile']!)], host()));
   assert.match(read, /<a href="https:\/\/board\.example\.com\/x" rel="noreferrer">The board<\/a> \(board\.example\.com\)/u);
+});
+
+test('A PLACE SAID TWICE IN A KEPT PAGE IS MADE ITS OWN, so no keyed each meets one key twice and no id is said twice', () => {
+  const stages = stagesPlan(CASES["stages kept with one key twice, and a key that names another stage's place"]!, BASE);
+  assert.deepEqual(
+    stages.stages.map((s) => s.anchor),
+    ['pg-beta', 'pg-beta-2', 'pg-road-st-4', 'pg-road-st-4-2', 'pg-road-2'],
+  );
+  assert.equal(stages.stages[4]!.state, 'planned', 'a state that is a word of Object is no state');
+  assert.deepEqual(stages.road?.segs.map((g) => g.href), ['#pg-beta', '#pg-beta-2', '#pg-road-st-4', '#pg-road-st-4-2', '#pg-road-2']);
+  const calls = decisionsPlan(CASES['decisions kept with one number twice']!, BASE);
+  assert.deepEqual([...calls.shown, ...calls.rest].map((d) => d.anchor), ['pg-calls-d-1', 'pg-calls-d-1-2']);
+  /* TWO DECISIONS BLOCKS THAT BOTH NUMBER FROM 1 are at two places, each under its own block. */
+  const other = decisionsPlan({ ...CASES['decisions kept with one number twice']!, key: 'later' }, BASE);
+  assert.equal(other.shown[0]!.anchor, 'pg-later-d-1');
+  for (const name of ["stages kept with one key twice, and a key that names another stage's place", 'decisions kept with one number twice'])
+    for (const html of [render(Block, { props: { block: seg(CASES[name]!), opts: host({ decide: async () => true }) } }).body, toHTML([seg(CASES[name]!)], BASE)]) {
+      const ids = [...html.matchAll(/ id="([^"]*)"/gu)].map((m) => m[1]!);
+      assert.equal(new Set(ids).size, ids.length, `${name}: ${ids.join(' ')}`);
+    }
 });
 
 test('the comparison is not vacuous: every kind draws something past its frame', () => {

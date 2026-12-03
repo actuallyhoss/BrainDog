@@ -52,10 +52,10 @@ test('SINCE YOU LAST READ says each change in its word, jumps to it, and adds wh
   assert.deepEqual(
     since.shown.map((r) => [r.word, r.text, r.place]),
     [
-      ['New', 'Decision 3, Two prices, in place of decision 2', 'pg-d-3'],
+      ['New', 'Decision 3, Two prices, in place of decision 2', 'pg-calls-d-3'],
       ['Moved', 'Beta moved from 30 Jan to 14 Feb.', 'pg-beta'],
       ['Dropped', 'How it could fail', null],
-      ['Decided', 'Decision 1, Web first: you agreed', 'pg-d-1'],
+      ['Decided', 'Decision 1, Web first: you agreed', 'pg-calls-d-1'],
     ],
   );
   assert.deepEqual(

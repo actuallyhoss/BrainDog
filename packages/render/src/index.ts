@@ -324,7 +324,7 @@ export {
 } from './recap.ts';
 export { RECAP_SENT } from './recap-examples.ts';
 /* A plan's own kinds: what the frame counts and says of them (the rail's decisions answered, what waits). */
-export { PLAN_DRAWN, PLAN_GLYPHS, PLAN_WORDS, decisionsCount, decisionsPlan, isPlanKind, planOpenAsks, type Decision, type DecisionsPlan, type PlanDrawn } from './plan.ts';
+export { PLAN_DRAWN, PLAN_GLYPHS, PLAN_WORDS, decisionPlace, decisionsCount, decisionsPlan, isPlanKind, ownPlaces, planOpenAsks, stagePlaces, type Decision, type DecisionsPlan, type PlanDrawn } from './plan.ts';
 /* The design book: every kind, the tokens and the layout rules, generated from the tables and the skin. */
 export { designBook, LOOK_B, type BookKind, type BookStep, type BookToken, type DesignBook } from './design-book.ts';
 /* Compose's shape rules (Compose): the columns each shape reads over a list, and the one block it makes there. */

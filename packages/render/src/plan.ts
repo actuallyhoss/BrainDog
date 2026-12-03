@@ -20,6 +20,7 @@ import {
   foldHTML,
   headHTML,
   headOf,
+  jumpTo,
   shotOf,
   valueNumber,
   valueText,
@@ -151,6 +152,38 @@ export function planOpenAsks(r: Raw): string[] {
   return [...new Set(refs.filter((x): x is string => typeof x === 'string'))].filter((ref) => resolved[ref]?.kind === 'ask' && resolved[ref]?.open !== false);
 }
 
+/* ── places on the page ────────────────────────────────────────────────── */
+
+/**
+ * EACH PART'S PLACE IN A BLOCK MADE ITS OWN: the first keeps its name and a repeat is `-2`, `-3`, never one the block
+ * itself holds. The kernel refuses a key or a number used twice when a page is written, and a page kept from before it did
+ * is still drawn: a place said twice was an element id twice and a keyed each that threw, so the page drew nothing.
+ */
+export function ownPlaces(names: readonly string[], taken: readonly (string | null)[] = []): string[] {
+  const seen = new Set<string>(taken.filter((t): t is string => t !== null));
+  return names.map((name) => {
+    let id = name;
+    for (let k = 2; seen.has(id); k++) id = `${name}-${k}`;
+    seen.add(id);
+    return id;
+  });
+}
+
+/**
+ * Where a decision of this block is on the page: under the block's own place, so two decisions blocks that both number
+ * from 1 never share one (`pg-calls-d-1`), and `pg-d-1` for a block drawn without a place of its own.
+ */
+export const decisionPlace = (r: Raw, n: number): string => `${anchorOf(r) ?? 'pg'}-d-${n}`;
+
+/** Where each stage of this block is on the page: its own key (`pg-beta`), else its place under the block's. */
+export const stagePlaces = (r: Raw): string[] =>
+  ownPlaces(
+    list(r.parts)
+      .filter(isObject)
+      .map((s, i) => (str(s.key) !== null ? jumpTo(String(s.key)).slice(1) : `${anchorOf(r) ?? 'pg'}-st-${i + 1}`)),
+    [anchorOf(r)],
+  );
+
 /* ── decisions ─────────────────────────────────────────────────────────── */
 
 export type DecisionState = 'agreed' | 'change' | 'decided' | 'replaced' | null;
@@ -197,7 +230,9 @@ export function decisionsPlan(r: Raw, o: RecapOptions): DecisionsPlan {
     const was = whole(d.replaces);
     if (by !== null && was !== null) replacedBy.set(was, by);
   }
-  const all: Decision[] = rows.flatMap((d) => {
+  const numbered = rows.flatMap((d) => (whole(d.n) === null ? [] : [d]));
+  const places = ownPlaces(numbered.map((d) => decisionPlace(r, whole(d.n)!)), [anchorOf(r)]);
+  const all: Decision[] = numbered.flatMap((d, i) => {
     const n = whole(d.n);
     if (n === null) return [];
     const ask = askNamed(r, d.ask, o);
@@ -211,7 +246,7 @@ export function decisionsPlan(r: Raw, o: RecapOptions): DecisionsPlan {
     return [
       {
         n,
-        anchor: `pg-d-${n}`,
+        anchor: places[i]!,
         call: String(d.call ?? ''),
         says: String(d.says ?? ''),
         why: String(d.why ?? ''),
@@ -373,7 +408,8 @@ export function stagesPlan(r: Raw, o: RecapOptions): StagesPlan {
   const rows = list(r.parts).filter(isObject);
   const today = todayOf(o);
   /* THE ONE OPEN STAGE: the one under way, else the first not begun. */
-  const states = rows.map((s) => (typeof s.state === 'string' && s.state in STAGE_TONE ? s.state : 'planned'));
+  const states = rows.map((s) => (typeof s.state === 'string' && Object.hasOwn(STAGE_TONE, s.state) ? s.state : 'planned'));
+  const places = stagePlaces(r);
   const running = states.indexOf('running');
   const openAt = running >= 0 ? running : states.indexOf('planned');
   const stages: Stage[] = rows.map((s, i) => {
@@ -381,7 +417,7 @@ export function stagesPlan(r: Raw, o: RecapOptions): StagesPlan {
     const read = marks.some((m) => m.type === 'num' && m.reading !== null);
     return {
       n: i + 1,
-      anchor: str(s.key) !== null ? `pg-${String(s.key)}` : `pg-st-${i + 1}`,
+      anchor: places[i]!,
       name: String(s.name ?? ''),
       /* A DAY THAT DOES NOT READ IS NEVER PLACED: the stage is drawn, with no day and off the road. */
       day: typeof s.on === 'string' && DAY.test(s.on) ? dayWords(s.on, o, true) : '',
