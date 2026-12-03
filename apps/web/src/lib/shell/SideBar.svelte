@@ -1,16 +1,17 @@
 <!--
   The sidebar, the rail and the More page: every place, as the rewrite of 2 Dec draws them. One sidebar, on the left.
 
-  THE SIDEBAR (`full`), a floating glass card the window's full height. At its head BrainDog's mark and name, and the
-  bell. Then "Search or ask", which opens the palette. Then the places in the rail's order (`railOf`): Today, Work with
+  THE SIDEBAR (`full`), a floating glass card the window's full height. At its head BrainDog's mark and name, and no
+  bell: what happened is Activity's, found by search, and what asks is Needs you's. Then "Search or ask", which opens the
+  palette. Then the places in the rail's order (`railOf`): Today, Work with
   what needs you in the red, Agents with who is at work and the live dot, Pages with what is new for you, Projects with
   what is in play, People, Money, then the pages he made places of his own. Under a rule the projects he pinned
-  (`nav.pins`), each with its mark and the live dot while an agent works on it. At its foot More, Settings, and the
-  person, whose row opens the You menu.
+  (`nav.pins`), each with its mark and the live dot while an agent works on it. At its foot Settings and the person,
+  whose row opens the You menu: no More row (the mockup of 2 Dec).
 
-  NOTHING UNFOLDS UNDER A PLACE ANY MORE. Every list, view, add-on page and tool that is no place is on the More page
-  (`more`), at `MENU`, which the More row opens on a desk and the More tab on a phone: the places the tab bar does not
-  carry, the pinned projects, each place's own rows under its name, the lists with no place, and the record's tools.
+  NOTHING UNFOLDS UNDER A PLACE ANY MORE. Every list, view, add-on page and tool that is no place is found by search, which
+  reaches each by its name; suggested changes are reviewed in Settings › Navigation. THE MORE PAGE (`more`, at `MENU`,
+  the phone's More tab) is the places the tab bar does not carry and the pinned projects, as the mockup draws it.
 
   EXACTLY ONE PLACE IS LIT ON EVERY PAGE (`litOf`): the place the page is in, its own address or a row of its. On a
   project's page Projects is lit and the project's row is washed. THE RAIL (`rail`), 56 wide, is the same rows as their
@@ -25,7 +26,7 @@
   import { page } from '$app/state';
   import { at, here as inside } from '../at.ts';
   import Icon from '../ui/Icon.svelte';
-  import { isGlyph, type IconName } from '../ui/icons.ts';
+  import type { IconName } from '../ui/icons.ts';
   import PageHead from '../ui/PageHead.svelte';
   import ProjectWell from '../ui/ProjectWell.svelte';
   import Kbd from '../ui/Kbd.svelte';
@@ -37,14 +38,12 @@
   import { isPinnedAt } from './pin-project.ts';
   import { frame } from './frame.svelte.ts';
   import Brand from './Brand.svelte';
-  import Bell from './Bell.svelte';
   import YouMenu from './YouMenu.svelte';
   import { pagesNew } from './pages-new.ts';
   import { placeGlyph } from './place-glyph.ts';
   import { openPalette } from '../palette/open.svelte.ts';
-  import { MENU } from '../nav.ts';
   import { glide, placeIn } from '$lib/motion/index.ts';
-  import { SIDE_MAX, SIDE_MIN, byWeek, shownName, splitOf, widthOf, type SideLink, type SideModel, type SidePlace, type SideProject } from './side.ts';
+  import { SIDE_MAX, SIDE_MIN, byWeek, shownName, splitOf, widthOf, type SideModel, type SidePlace, type SideProject } from './side.ts';
   import { keptRead, readSide, type SideRead, type SideRow } from './side-read.ts';
   import { settle } from '../ui/same.ts';
   import { ownMenu } from '../ui/context-menu.ts';
@@ -62,8 +61,6 @@
     width = 244,
     mode = 'full',
     shown = true,
-    pen = null,
-    placed = true,
     onwidth,
     tabbed = [],
     ontoggle,
@@ -86,10 +83,6 @@
     mode?: 'full' | 'rail' | 'more';
     /** Whether the full column is shown (the hide button's state); the rail is the hidden column. */
     shown?: boolean;
-    /** Suggested changes waiting, said as one line, and where they are reviewed: a tool on the More page. */
-    pen?: { label: string; href: string } | null;
-    /** Whether every list is in its home yet. Until then the More page holds its lists back, so none moves. */
-    placed?: boolean;
     /** Told of a width dragged, and whether the drag is over (then it is kept). */
     onwidth?: ((n: number, done: boolean) => void) | undefined;
     /** Hide or show the full column (`[` does the same). */
@@ -217,7 +210,6 @@
   );
   const onRow = (r: Row): boolean => (r.projects ? projectsLit : isLit(r.href) || r.kids.some((k) => isLit(k.href)));
   /* THE MORE PAGE IS LIT ON ITSELF, and Settings on any of its own pages. */
-  const onMore = $derived(path === '/' && page.url.searchParams.has('menu'));
   const onSettings = $derived(path === '/settings' || path.startsWith('/settings/'));
 
   /* WHAT A ROW CARRIES AT ITS END: Work what needs you in the red, Agents who is at work and the live dot, Pages what is
@@ -281,11 +273,8 @@
     void tick().then(go);
   });
 
-  /* THE MORE PAGE: the places the tab bar does not carry, each with what it holds; each place's own rows under its name;
-     the lists with no place; the record's tools, Settings last. */
+  /* THE MORE PAGE: the places the tab bar does not carry, each with what it holds, then the pinned projects. */
   const morePlaces = $derived(rows.filter((r) => r.key !== 'today' && !tabbed.includes(r.href)));
-  const kidTiles = $derived(rows.filter((r) => r.kids.length > 0));
-  const tools = $derived<SideLink[]>([...model.foot.filter((l) => l.href !== '/settings'), ...(pen ? [{ href: pen.href, label: pen.label, icon: 'alert' }] : [])]);
   const settings = $derived(model.foot.find((l) => l.href === '/settings') ?? { href: '/settings', label: 'Settings', icon: 'settings' });
   const subOf = (r: Row): string | null => {
     if (r.projects) return inPlay > 0 ? words.inPlay(inPlay) : null;
@@ -293,7 +282,6 @@
     if (r.live !== undefined) return r.count ? words.atWork(r.count) : null;
     return r.count ? `${r.count.toLocaleString('en-GB')} ${r.label.toLowerCase()}` : null;
   };
-  const glyphOfLink = (l: SideLink): IconName => (isGlyph(l.icon) ? l.icon : ('doc' as IconName));
 </script>
 
 <!-- THE SIDEBAR'S EMPTY SPACE: its own arrangement, a right-click away. Its rows are links, each with its thing's menu. -->
@@ -376,29 +364,6 @@
         </ul>
       </section>
     {/if}
-    {#each kidTiles as r (r.key)}
-      <section class="m-tile" aria-labelledby="m-{r.key}">
-        {@render tileHead(glyphOf(r), r.label, `m-${r.key}`)}
-        <ul class="m-rows">
-          {#each r.kids as k (k.href)}{@render moreRow(k.href, glyphOfLink(k), k.label, null, k.count ?? null)}{/each}
-        </ul>
-      </section>
-    {/each}
-    {#if placed && model.more.length > 0}
-      <section class="m-tile" aria-labelledby="m-lists">
-        {@render tileHead('rows' as IconName, words.lists, 'm-lists')}
-        <ul class="m-rows">
-          {#each model.more as l (l.href)}{@render moreRow(l.href, glyphOfLink(l), l.label, null, l.count ?? null)}{/each}
-        </ul>
-      </section>
-    {/if}
-    <section class="m-tile" aria-labelledby="m-tools">
-      {@render tileHead('settings' as IconName, words.tools, 'm-tools')}
-      <ul class="m-rows">
-        {#each tools as l (l.href)}{@render moreRow(l.href, glyphOfLink(l), l.label, null, l.count ?? null)}{/each}
-        {@render moreRow(settings.href, glyphOfLink(settings), settings.label, null)}
-      </ul>
-    </section>
   </div>
 {:else if mode === 'rail'}
   <!-- THE NARROW RAIL: the same rows as their glyphs, each named on hover and to a screen reader, never nothing. -->
@@ -435,21 +400,17 @@
           <Icon name="panel-left" size="m" />
         </button>
       </li>
-      <li><Bell side /></li>
-      <li><a class="s-ricon tap" href={at(MENU)} aria-current={onMore ? 'page' : undefined} aria-label={words.more} title={words.more}><Icon name="more" size="m" /></a></li>
       <li><a class="s-ricon tap" href={at(settings.href)} aria-current={onSettings ? 'page' : undefined} aria-label={settings.label} title={settings.label}><Icon name="settings" size="m" /></a></li>
       <li><YouMenu rail /></li>
     </ul>
   </nav>
 {:else}
   <aside class="s-side" data-panel={panel ? '' : undefined} aria-label={panel ? words.more : words.side} {@attach ownMenu((a) => (sideMenu = a))}>
-    <!-- THE HEAD: the product's mark and name, and the bell; the one-button shape's panel closes here. -->
+    <!-- THE HEAD: the product's mark and name; the one-button shape's panel closes here. -->
     <div class="s-logo">
       <Brand size={26} />
       {#if panel}
         <button type="button" class="s-close tap" aria-keyshortcuts="[ Escape" aria-label={words.close} title={words.close} onclick={() => ontoggle?.()}><Icon name="close" size="m" /></button>
-      {:else}
-        <Bell side />
       {/if}
     </div>
     <!-- SEARCH OR ASK: the palette, as ⌘K opens it. -->
@@ -470,7 +431,6 @@
     <div class="s-foot">
       <div class="s-sep" aria-hidden="true"></div>
       <ul class="s-list">
-        <li><a class="s-row tap" href={at(MENU)} aria-current={onMore ? 'page' : undefined}><Icon name="more" size="m" /><span class="s-name">{words.more}</span></a></li>
         <li><a class="s-row tap" href={at(settings.href)} aria-current={onSettings ? 'page' : undefined}><Icon name="settings" size="m" /><span class="s-name">{settings.label}</span></a></li>
         <li><YouMenu side /></li>
       </ul>

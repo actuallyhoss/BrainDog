@@ -91,7 +91,6 @@
   import { heardTold, toldNow } from '$lib/home/told-now.svelte.ts';
   import type { Shell } from '$lib/record/boot-live.ts';
   import { navPrefs } from '$lib/nav-prefs.svelte.ts';
-  import { penCount, suggested } from '$lib/design/pen.ts';
   import { spineOf } from '$lib/spine.ts';
   import { said } from '$lib/voice.svelte.ts';
   import Sheet from '$lib/ui/Sheet.svelte';
@@ -478,12 +477,8 @@
   /* WHAT EACH LIST DECLARES, READ ONCE THE FIRST SCREEN HAS RESTED (`later`), on the desk and the phone alike, and kept on
      this device so the next draw places each list at once. Its reader is the sidebar's own chunk, asked for here, never
      in the entry, and never in the first screen's way: it carries the projects' cards' readers, about 20 KB. */
-  /* WHETHER THAT READ HAS ANSWERED, either way. A FIRST VISIT KEEPS NO FACTS, so every list stood under More lists ("More
-     lists 18") until the read placed them and the row said "1": the sidebar holds More lists until the lists are placed
-     (`listsPlaced`), so the row is drawn once with its true count. */
-  let factsSettled = $state(false);
   $effect(() => {
-    if (bare || data.live !== true || data.refused) return void (factsSettled = true);
+    if (bare || data.live !== true || data.refused) return;
     const base = apiBase(page.url);
     const lists = data.lists;
     let gone = false;
@@ -491,9 +486,7 @@
       void import('$lib/shell/side-read.ts')
         .then((m) => m.readFacts(base, lists))
         .then((facts) => {
-          if (gone) return;
-          factsSettled = true;
-          if (Object.keys(facts).length === 0) return;
+          if (gone || Object.keys(facts).length === 0) return;
           frame.facts = facts;
           try {
             const all = JSON.parse(localStorage.getItem(FACTS_KEY) ?? '{}') as Record<string, unknown>;
@@ -503,7 +496,7 @@
             /* Kept for this tab only. */
           }
         })
-        .catch(() => void (factsSettled = true)),
+        .catch(() => undefined),
     );
     return () => {
       gone = true;
@@ -514,8 +507,6 @@
      its More about a second after the page, and pushed Projects and everything under it down (0.03 to 0.06 at 1512).
      The rest is said by the read when it lands, as before. */
   const packFacts = $derived(new Map(data.lists.flatMap((l) => (l.pack ? [[l.id, { pack: l.pack, money: false, folk: false, projects: false, ofProjects: false }] as const] : []))));
-  /** Every list is in its home: the read has answered, or this device kept where each one belongs. */
-  const listsPlaced = $derived(factsSettled || Object.keys(keptFacts).length > 0);
   const sideLists = $derived<SideList[]>(
     /* ONE ENTRY FOR THE KEYS (Q28 of 29 October): the Keychain below is where keys are, so the list of them is not a
        second row ("Keys 176" over "Keychain"). The list still opens from the Keychain. */
@@ -853,9 +844,6 @@
     const name = frame.here || frame.title;
     if (name !== '') shellTitle(name);
   });
-  /* SUGGESTED CHANGES, AT THE SIDEBAR'S FOOT WHEN ANY WAIT: an update that adds a page lands hidden. */
-  const penWaits = $derived(penCount(data.stale ? (data.drewPen ?? data.pen) : data.pen, (id) => navPrefs.isDismissed(id)));
-  const sidePen = $derived(penWaits > 0 ? { label: suggested(penWaits), href: '/settings/navigation#suggestions' } : null);
 
   /* WHERE THE PALETTE'S "GO TO" LEADS WITH NOTHING TYPED: the sidebar's places, the projects, and Settings. */
   const sidePlaces = $derived<FlatItem[]>([...rail.places, ...(projectsPlace && !rail.places.includes(projectsPlace) ? [projectsPlace] : [])].filter((p) => p.key !== 'activity'));
@@ -1830,8 +1818,6 @@
               version={live.version}
               mode={sideOn ? 'full' : 'rail'}
               shown={sideOn}
-              pen={sidePen}
-              placed={listsPlaced}
               width={sideWidth}
               onwidth={(n, done) => {
                 sideWidth = n;
@@ -1843,8 +1829,8 @@
         </div>
       {/if}
       {#if !ios && shape === 'menu'}
-      <!-- NO TOP BAR BESIDE THE SIDEBAR (the rewrite of 2 Dec): each page's head says its name, the sidebar holds search,
-           the bell and the face. THE ONE-BUTTON SHAPE KEEPS ITS BAR, with no sidebar: where you are, search, the bell and
+      <!-- NO TOP BAR BESIDE THE SIDEBAR (the rewrite of 2 Dec): each page's head says its name, the sidebar holds search
+           and the face. THE ONE-BUTTON SHAPE KEEPS ITS BAR, with no sidebar: where you are, search, the bell and
            the face, and the button opens every place as a panel. -->
       <div class="bar-slot" inert={overOn}>
         <TopBar {crumb} onfind={openPalette} onmenu={() => void toggleSide()} menuOpen={overOn} waiting={open} />
@@ -1865,8 +1851,6 @@
               working={workingOn}
               version={live.version}
               shown={true}
-              pen={sidePen}
-              placed={listsPlaced}
               width={sideWidth}
               panel={shape === 'menu'}
               ontoggle={() => (sideOver = false)}
@@ -1908,7 +1892,7 @@
       {#if morePage}
         <!-- THE MORE PAGE: the places the tab bar does not carry, the pinned projects, every list, add-on page and tool,
              and Settings. -->
-        {#if SideBar}<SideBar mode="more" base={apiBase(page.url)} lists={data.lists} {model} lit={sideLit} working={workingOn} version={live.version} pen={sidePen} placed={listsPlaced} tabbed={phoneTabs.map((t) => t.href)} />{/if}
+        {#if SideBar}<SideBar mode="more" base={apiBase(page.url)} lists={data.lists} {model} lit={sideLit} working={workingOn} version={live.version} tabbed={phoneTabs.map((t) => t.href)} />{/if}
       {:else if appendOnly}
         <!-- SOMEBODY WHO MAY ONLY ADD IS REFUSED `boot`, and every page under it then asked the record for what she cannot
              read (collab pass 3: Today, each project, Activity, Search, People; a 403 each). The record's sentence and
