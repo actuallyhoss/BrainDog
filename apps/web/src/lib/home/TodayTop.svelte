@@ -21,16 +21,13 @@
   import { todayNeeds } from './today-tiles.ts';
   export const NeedsFoot = NeedsFootPart;
 
-  /* NEEDS YOU'S CODE IS ASKED WITH THE TOP'S, long before the top is drawn, and never in the first load: asked only as the
-     top mounted, its read went a request after the top's own. */
+  /* NEEDS YOU'S CODE, ONCE A TAB: a fetch that failed is not kept, so the next top asks again. */
   let needsCode: ReturnType<typeof todayNeeds> | null = null;
-  /* A FETCH THAT FAILED IS NOT KEPT, so the next top asks again. */
   const needsCodeOf = (): ReturnType<typeof todayNeeds> =>
     (needsCode ??= todayNeeds().catch((e: unknown) => {
       needsCode = null;
       throw e;
     }));
-  void needsCodeOf().catch(() => null);
 </script>
 
 <script lang="ts">
