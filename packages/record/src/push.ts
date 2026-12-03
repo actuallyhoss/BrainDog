@@ -18,7 +18,7 @@
  * trim that keeps one person's list short.
  */
 
-import { inQuietHours, ownersPushSubs, quietOf, type Instr, type Profile, type QuietWindow } from '@braindog/kernel';
+import { SESSION_PREFIX, inQuietHours, ownersPushSubs, quietOf, type Instr, type Profile, type ProfileWho, type QuietWindow } from '@braindog/kernel';
 import type { Result, Sql } from '@braindog/ports';
 import { no, ok } from '@braindog/ports';
 
@@ -149,7 +149,10 @@ export const FINISH_STATES = ['done', 'needs_you'] as const;
 
 export type FinishPush = 'sent' | 'off' | 'not_pushed' | 'not_this_state' | 'short' | 'quiet' | 'told' | 'no_phone';
 
-/** What `tellFinished` reads, so the rule is testable without a worker. */
+/** What `tellPermit` answers: `tellFinished`'s words, less the two only a finished instruction can be. */
+export type PermitPush = Exclude<FinishPush, 'not_this_state' | 'short'>;
+
+/** What `tellFinished` and `tellPermit` read, so the rule is testable without a worker. */
 export type FinishDeps = {
   sql: Sql;
   /** The kernel's queue (`kernel.outbox`): one `notify.push` row per phone. */
@@ -158,6 +161,12 @@ export type FinishDeps = {
   /** The record's zone. */
   tz: string;
 };
+
+/** Who a run is, as `profileFor` matches the settings row it works under: the run row's own fields. */
+export function runWho(fields: Record<string, unknown>): ProfileWho {
+  const str = (k: string): string | null => (typeof fields[k] === 'string' && fields[k] !== '' ? (fields[k] as string) : null);
+  return { kind: str('agent'), token: str('token_id'), host: str('host'), seat: str('seat') };
+}
 
 /** The window the push is held by: the agent's own quiet hours when its row has them, else the record's. */
 function windowOf(sql: Sql, profile: Profile): { window: QuietWindow; tz: string | null } {
@@ -169,22 +178,58 @@ function windowOf(sql: Sql, profile: Profile): { window: QuietWindow; tz: string
 export const finishCause = (i: Pick<Instr, 'row' | 'state'>): string => `instruction.${i.row}.${i.state}`;
 
 /**
+ * The handle a tool permission's push is told once under: the card's own name, the id of its run's first open ask with
+ * that key (`permitsOpen`'s `key`, which `permitDecide` takes back). One card rings once, however often its session asks
+ * the same thing while it is open; an ask after the card was answered or let go is a new card, and rings.
+ */
+export const permitCause = (card: string): string => `permit.${card}`;
+
+/** A run as the conversation's address names it (`apps/web/src/routes/agents/[run]`): `S12`, and nothing else. */
+const RUN_HANDLE = new RegExp(`^${SESSION_PREFIX}[1-9][0-9]{0,8}$`, 'u');
+
+/**
+ * WHERE A SESSION'S PUSH OPENS: its conversation, `/agents/S12`, where what it said, what it asks and what waits on his OK
+ * are all read and answered. A run that has no handle of that shape (none does today) opens Agents instead, never a
+ * path the app would answer "not found" for. A path, never a word.
+ */
+export const sessionOpen = (run: string): string => (RUN_HANDLE.test(run) ? `/agents/${run}` : '/p/agents');
+
+/**
+ * THE ONE RULE EVERY SESSION'S PUSH IS HELD TO, after its own reason to ring (`tellFinished`, `tellPermit`):
+ *
+ *   - `by` IS THE CHANNEL. Only `push` rings; `needs_you` leaves it to the Needs you list in the app.
+ *   - QUIET HOURS HOLD IT, the row's own or else the record's, as every notice is held. Nothing is queued to go later.
+ *   - IT IS `agents`, so an owner who turned that kind off on their phones (`push.off`) is not rung, and a record nobody
+ *     subscribed a phone on queues nothing.
+ *   - ONCE PER CAUSE. The cause rides the queued row, a handle as `asked.<cause>` is, and a row already carrying it, sent
+ *     or not, answers `told`.
+ *   - CONTENT-FREE. The payload is `{ sub: { id }, cause, open, kind }` and nothing else: no instruction text, reply,
+ *     tool, label, project or name reaches the outbox, which travels in every backup.
+ */
+function ringAgents(deps: FinishDeps, profile: Profile, cause: string, open: string): PermitPush {
+  if (profile.notify.by !== 'push') return 'not_pushed';
+  const { window, tz } = windowOf(deps.sql, profile);
+  if (inQuietHours(deps.nowMs, tz ?? deps.tz, window)) return 'quiet';
+  const subs = ownersPushSubs(deps.sql, 'agents');
+  if (subs.length === 0) return 'no_phone';
+  const told = deps.sql.one<{ n: number }>("SELECT count(*) AS n FROM outbox WHERE kind = 'notify.push' AND json_extract(payload, '$.cause') = ?", cause)?.n ?? 0;
+  if (Number(told) > 0) return 'told';
+  for (const id of subs) deps.outbox('notify.push', { sub: { id }, cause, open, kind: 'agents' });
+  return 'sent';
+}
+
+/**
  * An instruction reached Done or Needs you: ring his phones once, if the agent's settings row says so.
  *
  *   - ON FINISH. `off` rings nothing. `told` rings for any instruction he gave. `long` rings for Done only after the
  *     run held it `notify.minutes` or more, and always for Needs you, which waits on him however short it was.
- *   - `by` IS THE CHANNEL. Only `push` rings; `needs_you` leaves it to the Needs you list in the app.
- *   - QUIET HOURS HOLD IT, the row's own or else the record's, as every notice is held. Nothing is queued to go later.
- *   - ONCE PER INSTRUCTION STATE. The cause rides the queued row, a handle as `asked.<cause>` is, and a row already
- *     carrying it, sent or not, answers `told`.
- *   - CONTENT-FREE. The payload is `{ sub: { id }, cause, open }` and nothing else, `open` being a path in the record:
- *     no instruction text, reply, project or name reaches the outbox, which travels in every backup. The Worker
- *     encrypts only that path to the phone, so a tap opens Decide or Agents.
- *   - A RECORD NOBODY SUBSCRIBED A PHONE ON queues nothing.
+ *   - THEN `ringAgents`: the channel, quiet hours, the `agents` kind, once per instruction state, content-free.
+ *   - IT OPENS THE SESSION'S CONVERSATION (`sessionOpen`), where its answer is read and where he answers back: `run` is
+ *     the run that answered, as it is spoken (`S12`). The phone tells Done from Needs you by the cause, never by a word.
  *
  * It never fails the reply: the caller keeps the instruction's answer whatever this says.
  */
-export function tellFinished(deps: FinishDeps, i: Pick<Instr, 'row' | 'state' | 'taken_at'>, profile: Profile): FinishPush {
+export function tellFinished(deps: FinishDeps, i: Pick<Instr, 'row' | 'state' | 'taken_at'>, profile: Profile, run: string): FinishPush {
   if (!(FINISH_STATES as readonly string[]).includes(i.state)) return 'not_this_state';
   if (profile.notify.on === 'off') return 'off';
   if (profile.notify.by !== 'push') return 'not_pushed';
@@ -192,16 +237,22 @@ export function tellFinished(deps: FinishDeps, i: Pick<Instr, 'row' | 'state' | 
     const took = i.taken_at === null ? 0 : deps.nowMs - Date.parse(i.taken_at);
     if (!(took >= (profile.notify.minutes ?? 0) * 60_000)) return 'short';
   }
-  const { window, tz } = windowOf(deps.sql, profile);
-  if (inQuietHours(deps.nowMs, tz ?? deps.tz, window)) return 'quiet';
-  /* AN AGENT'S PUSH IS `agents`, so an owner who turned that kind off on their phones is not rung (`push.off`). */
-  const subs = ownersPushSubs(deps.sql, 'agents');
-  if (subs.length === 0) return 'no_phone';
-  const cause = finishCause(i);
-  const told = deps.sql.one<{ n: number }>("SELECT count(*) AS n FROM outbox WHERE kind = 'notify.push' AND json_extract(payload, '$.cause') = ?", cause)?.n ?? 0;
-  if (Number(told) > 0) return 'told';
-  /* AND WHERE IT OPENS: Needs you is answered in Decide, and Done is read on Agents. A path, never a word. */
-  const open = i.state === 'needs_you' ? '/decide' : '/p/agents';
-  for (const id of subs) deps.outbox('notify.push', { sub: { id }, cause, open, kind: 'agents' });
-  return 'sent';
+  return ringAgents(deps, profile, finishCause(i), sessionOpen(run));
+}
+
+/**
+ * A session waits on his OK for a tool (`permitAsk`): ring his phones once per card, as Needs you rings.
+ *
+ *   - ON FINISH IS THE SWITCH, as for Needs you: `off` rings nothing; `told` and `long` both ring, because a session held
+ *     on a tool waits on him however short its run, and its hook stops waiting in minutes.
+ *   - THEN `ringAgents`, under `permitCause(card)`: so the same ask twice from one session while the card is open is one
+ *     ring, and so is a card his quiet hours held (nothing is queued to go later).
+ *   - IT OPENS THE SESSION'S CONVERSATION, `/agents/<run>`, where the card waits. The tool and its label stay in the
+ *     record; the phone reads them itself with his own session.
+ *
+ * It never fails the ask: the hook gets its id whatever this says.
+ */
+export function tellPermit(deps: FinishDeps, ask: { card: string; run: string }, profile: Profile): PermitPush {
+  if (profile.notify.on === 'off') return 'off';
+  return ringAgents(deps, profile, permitCause(ask.card), sessionOpen(ask.run));
 }

@@ -44,22 +44,25 @@ async function record() {
   return { api, sql, clock, pushes };
 }
 
-/** Tells run `ctx` something, takes it, and answers it in `state`. */
-async function finish(r: Awaited<ReturnType<typeof record>>, ctx: CallContext, state: 'done' | 'needs_you'): Promise<void> {
+/** Tells run `ctx` something, takes it, and answers it in `state`; the run, as it is spoken. */
+async function finish(r: Awaited<ReturnType<typeof record>>, ctx: CallContext, state: 'done' | 'needs_you'): Promise<string> {
   const run = value<{ spoken: string }>(await r.api.attach({ source: 'startup', doing: 'Working' }, ctx)).spoken;
   const told = value<{ id: string }>(await r.api.instruct({ said: 'Merge wave 1, then stop', to_run: run }, owner));
   value(await r.api.instructionsMine({ take: told.id }, ctx));
   value(await r.api.instructionsMine({ reply: told.id, said: 'Merged W1-A..E, three commits', state }, ctx));
+  return run;
 }
 
 test('DONE RINGS ONCE, content-free: a phone id and a handle, none of the words anybody said', async () => {
   const r = await record();
-  await finish(r, agent('c-one'), 'done');
+  const run = await finish(r, agent('c-one'), 'done');
   const out = r.pushes();
   assert.equal(out.length, 1);
-  /* AND WHERE A TAP OPENS, a path and never a word: Done is read on Agents. */
+  /* AND WHERE A TAP OPENS, a path and never a word: Done is read in the session's own conversation. */
   assert.deepEqual(Object.keys(out[0]!).sort(), ['cause', 'kind', 'open', 'sub']);
-  assert.equal(out[0]!.open, '/p/agents');
+  assert.match(run, /^S[1-9][0-9]*$/u);
+  assert.equal(out[0]!.open, `/agents/${run}`);
+  assert.equal(out[0]!.kind, 'agents');
   assert.deepEqual(out[0]!.sub, { id: 'ps_1' });
   assert.match(String(out[0]!.cause), /^instruction\.[^.]+\.done$/u);
   const all = JSON.stringify(r.sql.all("SELECT payload FROM outbox WHERE kind = 'notify.push'"));
@@ -67,10 +70,24 @@ test('DONE RINGS ONCE, content-free: a phone id and a handle, none of the words 
   r.sql.close();
 });
 
-test('NEEDS YOU RINGS TOO', async () => {
+test('NEEDS YOU RINGS TOO, and opens the same conversation, where he answers it', async () => {
   const r = await record();
-  await finish(r, agent('c-two'), 'needs_you');
-  assert.match(String(r.pushes()[0]?.cause), /\.needs_you$/u);
+  const run = await finish(r, agent('c-two'), 'needs_you');
+  const out = r.pushes();
+  assert.equal(out.length, 1);
+  assert.match(String(out[0]?.cause), /\.needs_you$/u);
+  assert.equal(out[0]?.open, `/agents/${run}`);
+  r.sql.close();
+});
+
+test('HIS AGENTS SWITCH HOLDS IT: an owner who turned agents off is not rung, and another kind off changes nothing', async () => {
+  const r = await record();
+  value(await r.api.setPref({ key: 'push.off', value: ['needs', 'money'] }, owner));
+  await finish(r, agent('c-kinds'), 'done');
+  assert.equal(r.pushes().length, 1, 'turning other kinds off held an agent\'s push');
+  value(await r.api.setPref({ key: 'push.off', value: ['agents'] }, owner));
+  await finish(r, agent('c-kinds-off'), 'needs_you');
+  assert.equal(r.pushes().length, 1, 'a push rang with the agents kind off');
   r.sql.close();
 });
 
@@ -117,20 +134,21 @@ function fake(subs: string[]) {
 
 const quietless: Profile = { ...DEFAULT_PROFILE, quiet: null };
 const row = (state: string, taken_at: string | null = null, id = 'e1') => ({ row: id, state, taken_at }) as Pick<Instr, 'row' | 'state' | 'taken_at'>;
+const RUN = 'S7';
 
 test('AT MOST ONE PER INSTRUCTION STATE: the same state again rings nothing, another state does', () => {
   const { deps, queued } = fake(['ps_1']);
   assert.equal(finishCause(row('done')), 'instruction.e1.done');
-  assert.equal(tellFinished(deps, row('done'), quietless), 'sent');
-  assert.equal(tellFinished(deps, row('done'), quietless), 'told');
-  assert.equal(tellFinished(deps, row('needs_you'), quietless), 'sent');
-  assert.equal(tellFinished(deps, row('working'), quietless), 'not_this_state');
+  assert.equal(tellFinished(deps, row('done'), quietless, RUN), 'sent');
+  assert.equal(tellFinished(deps, row('done'), quietless, RUN), 'told');
+  assert.equal(tellFinished(deps, row('needs_you'), quietless, RUN), 'sent');
+  assert.equal(tellFinished(deps, row('working'), quietless, RUN), 'not_this_state');
   assert.equal(queued.length, 2);
 });
 
 test('A RECORD NOBODY SUBSCRIBED A PHONE ON QUEUES NOTHING', () => {
   const { deps, queued } = fake([]);
-  assert.equal(tellFinished(deps, row('done'), quietless), 'no_phone');
+  assert.equal(tellFinished(deps, row('done'), quietless, RUN), 'no_phone');
   assert.equal(queued.length, 0);
 });
 
@@ -138,7 +156,24 @@ test('LONG RINGS FOR A DONE ONLY AFTER N MINUTES, and always for Needs you', () 
   const { deps } = fake(['ps_1']);
   const long: Profile = { ...quietless, notify: { on: 'long', minutes: 10, by: 'push' } };
   const ago = (min: number) => new Date(deps.nowMs - min * MIN).toISOString();
-  assert.equal(tellFinished(deps, row('done', ago(3), 'a'), long), 'short');
-  assert.equal(tellFinished(deps, row('done', ago(12), 'b'), long), 'sent');
-  assert.equal(tellFinished(deps, row('needs_you', ago(1), 'c'), long), 'sent');
+  assert.equal(tellFinished(deps, row('done', ago(3), 'a'), long, RUN), 'short');
+  assert.equal(tellFinished(deps, row('done', ago(12), 'b'), long, RUN), 'sent');
+  assert.equal(tellFinished(deps, row('needs_you', ago(1), 'c'), long, RUN), 'sent');
+});
+
+test('A RUN WITH NO HANDLE OF THE CONVERSATION\'S SHAPE OPENS AGENTS, never an address the app would not find', () => {
+  const { deps, queued } = fake(['ps_1']);
+  assert.equal(tellFinished(deps, row('done', null, 'f'), quietless, 'e_01JRUNWITHNOSEQ'), 'sent');
+  assert.equal(tellFinished(deps, row('done', null, 'g'), quietless, 'S0'), 'sent');
+  assert.deepEqual(
+    queued.map((p) => (p as { open?: string }).open),
+    ['/p/agents', '/p/agents'],
+  );
+});
+
+test('ON FINISH OFF AND THE NEEDS YOU LIST ONLY RING NOTHING, before anything is read', () => {
+  const { deps, queued } = fake(['ps_1']);
+  assert.equal(tellFinished(deps, row('needs_you'), { ...quietless, notify: { on: 'off', by: 'push' } }, RUN), 'off');
+  assert.equal(tellFinished(deps, row('needs_you'), { ...quietless, notify: { on: 'told', by: 'needs_you' } }, RUN), 'not_pushed');
+  assert.equal(queued.length, 0);
 });

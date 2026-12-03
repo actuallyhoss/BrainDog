@@ -58,7 +58,7 @@ import {
 import type { CallContext } from '../index.ts';
 import { readSight } from '../sight.ts';
 import { PRESSABLE, answersSaid, answersTaken, questionVersion } from './chat-answer.ts';
-import { tellFinished } from '../push.ts';
+import { runWho, tellFinished } from '../push.ts';
 import type { RecordDeps } from './index.ts';
 import { relayAnswer, sentBySession } from './relay.ts';
 import { restarts, type Restart } from './restart.ts';
@@ -397,13 +397,16 @@ export function methods(deps: RecordDeps) {
   const nowIso = (): string => new Date(clock.now()).toISOString();
   const sight = readSight(kernel);
 
-  /** Done and Needs you ring his phones per the run's settings row, once per state (`tellFinished`); never fails the reply. */
+  /**
+   * Done and Needs you ring his phones per the run's settings row, once per state (`tellFinished`), opening the run's
+   * conversation by its spoken handle; never fails the reply.
+   */
   const tellDone = (i: Instr, runId: string): void => {
     try {
-      const f = (kernel.get(runId, { includeDeleted: true })?.fields ?? {}) as Record<string, unknown>;
-      const str = (k: string): string | null => (typeof f[k] === 'string' && f[k] !== '' ? (f[k] as string) : null);
-      const profile = kernel.profileFor({ kind: str('agent'), token: str('token_id'), host: str('host'), seat: str('seat') });
-      tellFinished({ sql, outbox: (kind, payload) => void kernel.outbox(kind, payload), nowMs: clock.now(), tz: kernel.identity()?.tz ?? 'UTC' }, i, profile);
+      const run = kernel.get(runId, { includeDeleted: true });
+      const profile = kernel.profileFor(runWho((run?.fields ?? {}) as Record<string, unknown>));
+      const deps = { sql, outbox: (kind: 'notify.push', payload: unknown) => void kernel.outbox(kind, payload), nowMs: clock.now(), tz: kernel.identity()?.tz ?? 'UTC' };
+      tellFinished(deps, i, profile, run ? kernel.nameOf(run.id) : runId);
     } catch {
       /* A PUSH IS NEVER WORTH AN ANSWER: the reply is written either way. */
     }
