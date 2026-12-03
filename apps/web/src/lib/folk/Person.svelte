@@ -75,16 +75,25 @@
   let draft = $state('');
   let copied = $state(false);
   let allMet = $state(false);
+  /* THE PERSON BY NUMBER, which changes only when another person is shown: every quiet re-read hands a new `person`
+     object for the same one, and that must never close a draft he is writing. */
+  const seq = $derived(person.seq);
   /* A NEW PERSON CLOSES THE DRAFT OF THE LAST ONE, and folds their lines again. */
   $effect(() => {
-    void person.seq;
+    void seq;
     drafting = false;
     copied = false;
     allMet = false;
   });
 
+  /* WHAT BRAINDOG WROTE, AND FOR WHOM: opened again for the same person, his edits stay; left as written, it is
+     written again from what is open now. */
+  let wrote = $state<{ seq: number; text: string } | null>(null);
   function openDraft() {
-    draft = draftOf(person.first, between);
+    if (wrote === null || wrote.seq !== person.seq || draft === wrote.text) {
+      draft = draftOf(person.first, between);
+      wrote = { seq: person.seq, text: draft };
+    }
     copied = false;
     drafting = !drafting;
   }

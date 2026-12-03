@@ -21,6 +21,7 @@ import {
   namesFor,
   peopleOf,
   personOf,
+  shownOf,
   standSaid,
   touchSaid,
 } from './board.ts';
@@ -169,4 +170,20 @@ test('the page the board draws is known by what it draws: its first list, drawn 
   assert.equal(peopleHomeOf({ page: { requires: [list], param: { register: 'things', seq: 3 } }, blocks: [cards] }), null, "a row's page is the row's");
   assert.equal(peopleHomeOf({ page: { requires: ['register.things', list] }, blocks: [cards] }), null, 'a page that is about another list first');
   assert.equal(peopleHomeOf({ page: { requires: [list] }, blocks: [{ ...cards, columns: [{ field: 'name', as: 'title' }] }] }), null, 'cards with no faces');
+});
+
+test('who is shown stays the same person when a re-read sorts the list again', () => {
+  const a = { seq: 1 };
+  const b = { seq: 2 };
+  const c = { seq: 3 };
+  /* THE ONE ASKED FOR, whatever the order. */
+  assert.equal(shownOf([a, b, c], 2, null, true), b);
+  /* NONE ASKED, ON A LAPTOP: the first, then the same one after the list is sorted again, while still listed. */
+  assert.equal(shownOf([a, b, c], null, null, true), a);
+  assert.equal(shownOf([c, b, a], null, 1, true), a);
+  /* GONE FROM THE LIST: the first of it now. */
+  assert.equal(shownOf([c, b], null, 1, true), c);
+  /* A PHONE ASKS FOR NOBODY AND SHOWS THE LIST. */
+  assert.equal(shownOf([a, b], null, 1, false), null);
+  assert.equal(shownOf([], null, null, true), null);
 });

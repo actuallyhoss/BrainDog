@@ -29,7 +29,7 @@
   import PageHead from '../ui/PageHead.svelte';
   import ReadState from '../ui/ReadState.svelte';
   import Person from './Person.svelte';
-  import { betweenOf, companiesOf, countSaid, namesFor, peopleOf, type Between, type Company, type Person as Someone } from './board.ts';
+  import { betweenOf, companiesOf, countSaid, namesFor, peopleOf, shownOf, type Between, type Company, type Person as Someone } from './board.ts';
   import { NOT_PEOPLE, readPeople, type PeopleRead } from './read.ts';
 
   let {
@@ -91,13 +91,18 @@
   const seg = $derived<Seg>(asked.get('seg') === COMPANIES ? COMPANIES : PERSONS);
   const askedPerson = $derived(Number(asked.get('person') ?? '') || null);
   const askedCompany = $derived(Number(asked.get('company') ?? '') || null);
-  /* ON A LAPTOP SOMEBODY IS ALWAYS CHOSEN: the one asked for, else the first of the list. */
-  const chosen = $derived<Someone | null>(
-    people.find((p) => p.seq === askedPerson) ?? (wide.current && seg === PERSONS && askedCompany === null ? (people[0] ?? null) : null),
-  );
-  const company = $derived<Company | null>(
-    comp.companies.find((c) => c.seq === askedCompany) ?? (wide.current && seg === COMPANIES && askedPerson === null ? (comp.companies[0] ?? null) : null),
-  );
+  /* ON A LAPTOP SOMEBODY IS ALWAYS CHOSEN: the one asked for, else the one shown last while still listed, else the first
+     (`shownOf`), so a re-read that sorts the list again never switches who is shown. */
+  let lastPerson = $state<number | null>(null);
+  let lastCompany = $state<number | null>(null);
+  const chosen = $derived<Someone | null>(shownOf(people, askedPerson, lastPerson, wide.current && seg === PERSONS && askedCompany === null));
+  const company = $derived<Company | null>(shownOf(comp.companies, askedCompany, lastCompany, wide.current && seg === COMPANIES && askedPerson === null));
+  $effect(() => {
+    if (askedPerson === null && chosen !== null) lastPerson = chosen.seq;
+  });
+  $effect(() => {
+    if (askedCompany === null && company !== null) lastCompany = company.seq;
+  });
 
   const ctx = $derived<Parameters<typeof betweenOf>[2] | null>(data?.work ? { today: data.today, me: data.work.me, sessions: data.work.sessions } : null);
   function betweenFor(p: Someone): Between[] {

@@ -219,6 +219,18 @@ export function peopleOf(entries: readonly Entry[], folk: Folk, names: Names): P
 }
 
 /**
+ * WHO THE BOARD SHOWS: the one the address asks for; else, where somebody is always shown (`always`, a laptop), the one
+ * shown last while they are still listed, so a re-read that sorts the list again never switches who is shown under
+ * him; else the first.
+ */
+export function shownOf<T extends { seq: number }>(list: readonly T[], asked: number | null, last: number | null, always: boolean): T | null {
+  const named = asked === null ? undefined : list.find((x) => x.seq === asked);
+  if (named !== undefined) return named;
+  if (!always) return null;
+  return (last === null ? undefined : list.find((x) => x.seq === last)) ?? list[0] ?? null;
+}
+
+/**
  * A DRAFT HE SENDS HIMSELF (BrainDog never sends as him): a greeting, what is his to give them, and what he is waiting on
  * from them, each by its title. He edits it before it goes anywhere.
  */
