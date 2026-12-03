@@ -667,14 +667,16 @@ test('NOTHING IN packages/ OR apps/ NAMES THE DESK: not the page this was modell
   /* WORD BY WORD, because a short word searched without `-w` matches inside longer ones, "estimate" and
      "verbatim" among them, none of them about the desk. `git grep` exits 1 when it finds nothing, which is the pass. Untracked files count, so a file written
      today and not yet committed is searched too.
-     TWO PLACES ARE LEFT OUT, and neither is the shell knowing the desk. The catalogue the app ships is this pack copied
+     THREE PLACES ARE LEFT OUT, and none is the shell knowing the desk. The icon library's search words are every
+     icon's tags as its makers wrote them, so ordinary words land there for icons that have nothing to do with the desk.
+     The catalogue the app ships is this pack copied
      by `tools/catalogue/from-packs.mjs` (measured: the first run of this test after publishing found `launch-desk` in
      `apps/web/static/catalogue/index.json`). And a test is allowed to read the file from `packs/`, as the agent
      test does (`packages/mcp/test/compose-page.test.ts` names this file's path), because installing the pack is how a
      test proves the shell can say it. */
   const grep = (words: readonly string[]): string => {
     try {
-      const where = ['packages', 'apps', ':!apps/web/static/catalogue', ':!**/test/**', ':!**/*.test.ts'];
+      const where = ['packages', 'apps', ':!apps/web/static/catalogue', ':!packages/render/src/glyphs/library/**', ':!**/test/**', ':!**/*.test.ts'];
       return execFileSync('git', ['grep', '--untracked', '-n', '-i', '-w', ...words.flatMap((w) => ['-e', w]), '--', ...where], { cwd: fileURLToPath(ROOT), encoding: 'utf8' });
     } catch (e) {
       if ((e as { status?: number }).status === 1) return '';

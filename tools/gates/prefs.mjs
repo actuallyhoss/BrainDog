@@ -710,8 +710,13 @@ export default async function prefs(root = join(import.meta.dirname, '..', '..')
    * record writes each project's recap itself, the second which projects stopped after two went unread
    * (`methods/recaps.ts`); two loads that differ only in them draw the same page until a Monday passes or a session ends,
    * which a fixture loading a URL does not stage. The record tests both in `packages/record/test/recaps.test.ts`.
+   *
+   * `agents.keep_conversations` IS EXCUSED BECAUSE THE RECORD APPLIES IT. It says whether what an owner and their agents
+   * say in a session is kept for the session's page (`methods/conversation.ts`); two loads that differ only in it draw the
+   * same page until a session sends, which a fixture loading a URL does not stage. The record tests both ways in
+   * `packages/record/test/conversation.test.ts`.
    */
-  const RECORD_EXCUSED = new Set(['nav.order', 'nav.hidden', 'nav.pins', 'notify.muted', 'look.shot', 'push.off', 'name.asked', 'packs.known_keys', 'agents.answer_on_word', 'agents.bypass', 'widgets.held', 'bell.opened', 'agents.write_pages', 'agents.write_recaps', 'agents.recaps_off']);
+  const RECORD_EXCUSED = new Set(['nav.order', 'nav.hidden', 'nav.pins', 'notify.muted', 'look.shot', 'push.off', 'name.asked', 'packs.known_keys', 'agents.answer_on_word', 'agents.bypass', 'widgets.held', 'bell.opened', 'agents.write_pages', 'agents.write_recaps', 'agents.recaps_off', 'agents.keep_conversations']);
   const recordSrc = await readFile(join(root, 'packages', 'record', 'src', 'index.ts'), 'utf8').catch(() => '');
   const keysSaid = /export const PREF_KEYS = \[([^\]]*)\]/u.exec(recordSrc)?.[1];
   const RECORD_KEYS = keysSaid === undefined ? [] : [...keysSaid.matchAll(/'([^']+)'/gu)].map((m) => m[1]);
