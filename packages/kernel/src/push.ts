@@ -74,11 +74,24 @@ export type PushSettled = { sent?: readonly string[]; gone?: readonly string[] }
 
 const marks = (n: number): string => Array.from({ length: n }, () => '?').join(', ');
 
+/**
+ * A LIVE ACTIVITY'S TOKEN IS KEPT HERE TOO, AND NEVER RINGS (the iPhone's Live Activity for a session he told something,
+ * 3 Dec): the app registers the token Apple gave one activity as `apnslive://<production|sandbox>/<bundle>/<run>/<IN>/<hex>`
+ * through `subscribePush` (`packages/record/src/push.ts`), so it lives and dies with the person's other rows, and a push to
+ * it moves one activity's steps and nothing else. So every picker of whom a notice rings below leaves those rows out: an
+ * alert sent to an activity's token is one Apple refuses, and a refusal would drop the row.
+ */
+export const LIVE_SCHEME = 'apnslive://';
+export const isLiveEndpoint = (endpoint: string): boolean => endpoint.startsWith(LIVE_SCHEME);
+/** The SQL that keeps a picker to the rows that ring: a phone's or a browser's, never an activity's. */
+const RINGS = `substr(endpoint, 1, ${String(LIVE_SCHEME.length)}) <> '${LIVE_SCHEME}'`;
+const RINGS_S = `substr(s.endpoint, 1, ${String(LIVE_SCHEME.length)}) <> '${LIVE_SCHEME}'`;
+
 /** Every subscription these people made, by id, oldest first. A person with none is an empty list, never another's. */
 export function pushSubsOf(sql: Sql, persons: readonly string[]): string[] {
   if (persons.length === 0) return [];
   return sql
-    .all<{ id: string }>(`SELECT id FROM push_sub WHERE person_id IN (${marks(persons.length)}) ORDER BY id`, ...persons)
+    .all<{ id: string }>(`SELECT id FROM push_sub WHERE person_id IN (${marks(persons.length)}) AND ${RINGS} ORDER BY id`, ...persons)
     .map((r) => r.id);
 }
 
@@ -101,7 +114,7 @@ export function ownersPushSubs(sql: Sql, kind?: PushKind): string[] {
       `SELECT DISTINCT s.id FROM push_sub s
          JOIN member m ON m.person_id = s.person_id AND m.register = '*' AND m.level = 'owner'
          JOIN person p ON p.id = s.person_id AND p.suspended_at IS NULL
-       WHERE 1 = 1 ${off}
+       WHERE ${RINGS_S} ${off}
        ORDER BY s.id`,
       ...(kind === undefined ? [] : [kind]),
     )
@@ -117,7 +130,7 @@ export function personPushSubs(sql: Sql, person: string, kind: PushKind): string
   return sql
     .all<{ id: string }>(
       `SELECT s.id FROM push_sub s JOIN person p ON p.id = s.person_id AND p.suspended_at IS NULL
-        WHERE s.person_id = ?
+        WHERE s.person_id = ? AND ${RINGS_S}
           AND NOT EXISTS (SELECT 1 FROM pref f, json_each(f.value) j WHERE f.person_id = s.person_id AND f.key = '${PUSH_OFF}' AND j.value = ?)
         ORDER BY s.id`,
       person,

@@ -18,7 +18,18 @@
  * trim that keeps one person's list short.
  */
 
-import { SESSION_PREFIX, inQuietHours, ownersPushSubs, quietOf, type Instr, type Profile, type ProfileWho, type QuietWindow } from '@braindog/kernel';
+import {
+  INSTRUCTION_PREFIX,
+  LIVE_SCHEME,
+  SESSION_PREFIX,
+  inQuietHours,
+  ownersPushSubs,
+  quietOf,
+  type Instr,
+  type Profile,
+  type ProfileWho,
+  type QuietWindow,
+} from '@braindog/kernel';
 import type { Result, Sql } from '@braindog/ports';
 import { no, ok } from '@braindog/ports';
 
@@ -59,9 +70,31 @@ function bytesOf(text: string): Uint8Array | null {
  */
 export const APNS_ENDPOINT = /^apns:\/\/(production|sandbox)\/[A-Za-z0-9.-]{1,155}\/[0-9a-f]{64,200}$/u;
 
+/**
+ * A LIVE ACTIVITY'S TOKEN (the iPhone's Live Activity for a session he told something, 3 Dec): Apple gives each activity a
+ * token of its own, and the app registers it through this same call as
+ * `apnslive://<production|sandbox>/<bundle id>/<run>/<instruction>/<hex token>`: the session it follows (`S12`) and the
+ * message he sent it (`IN34`), both handles, so the record knows which message's steps to send it and nothing else.
+ * It never rings (`LIVE_SCHEME` in the kernel keeps it out of every picker of whom a notice rings); `followLive` below sends
+ * it the message's steps, Sent, Delivered, Read and Answered, with their times, and nothing a person wrote.
+ */
+export const LIVE_ENDPOINT = new RegExp(
+  `^${LIVE_SCHEME}(production|sandbox)/[A-Za-z0-9.-]{1,155}/(${SESSION_PREFIX}[1-9][0-9]{0,8})/(${INSTRUCTION_PREFIX}[1-9][0-9]{0,8})/([0-9a-f]{64,256})$`,
+  'u',
+);
+
+/** What a Live Activity's address names: the session, the message it follows, and the activity's token. */
+export type LiveAddress = { run: string; instruction: string; token: string };
+
+/** A Live Activity's address, read, or `null` for any other endpoint. */
+export function liveOf(endpoint: string): LiveAddress | null {
+  const m = LIVE_ENDPOINT.exec(endpoint);
+  return m ? { run: m[2]!, instruction: m[3]!, token: m[4]! } : null;
+}
+
 /** An endpoint as the record keeps it, or `null`. */
 function endpointOf(value: unknown): string | null {
-  if (typeof value === 'string' && APNS_ENDPOINT.test(value)) return value;
+  if (typeof value === 'string' && (APNS_ENDPOINT.test(value) || LIVE_ENDPOINT.test(value))) return value;
   if (typeof value !== 'string' || value.length > ENDPOINT_MOST) return null;
   let url: URL;
   try {
@@ -91,11 +124,11 @@ export function readPushSub(args: unknown): Result<PushSub> {
   if (given.endpoint === undefined) return no('REQUIRED_MISSING', "endpoint is the push service's address the browser gave.", { at: 'endpoint' });
   const endpoint = endpointOf(given.endpoint);
   if (endpoint === null)
-    return no('VALUE_MALFORMED', `endpoint is an https address of at most ${ENDPOINT_MOST} characters, with no user or password in it, or an app's apns:// device token.`, { at: 'endpoint' });
+    return no('VALUE_MALFORMED', `endpoint is an https address of at most ${ENDPOINT_MOST} characters, with no user or password in it, or an app's apns:// device token, or its apnslive:// activity token.`, { at: 'endpoint' });
   const keys = given.keys;
   /* A PHONE'S TOKEN HAS NO KEYS, and one sent with keys is a browser's subscription pasted into the wrong shape. */
-  if (APNS_ENDPOINT.test(endpoint)) {
-    if (keys !== undefined && keys !== null) return no('FIELD_UNKNOWN', 'An apns:// endpoint is an Apple device token and takes no keys.', { at: 'keys' });
+  if (APNS_ENDPOINT.test(endpoint) || LIVE_ENDPOINT.test(endpoint)) {
+    if (keys !== undefined && keys !== null) return no('FIELD_UNKNOWN', 'An apns:// or apnslive:// endpoint is an Apple token and takes no keys.', { at: 'keys' });
     return ok({ endpoint, p256dh: '', auth: '' });
   }
   if (keys === undefined || keys === null) return no('REQUIRED_MISSING', 'keys is { p256dh, auth }, as the browser gave them.', { at: 'keys' });
@@ -112,11 +145,46 @@ export function readPushSub(args: unknown): Result<PushSub> {
   return ok({ endpoint, p256dh: p256dh as string, auth: auth as string });
 }
 
+/** The most Live Activity tokens one person keeps, apart from their phones and browsers: iOS shows a few at once. */
+export const LIVE_SUBS_MOST = 8;
+
+/** The SQL that picks one kind of row: an activity's token, or anything that rings. */
+const kindSql = (live: boolean): string => `substr(endpoint, 1, ${String(LIVE_SCHEME.length)}) ${live ? '=' : '<>'} '${LIVE_SCHEME}'`;
+
 /**
  * Keep one, for one person. The same endpoint again is the same row with the keys it sent this time, and its time
  * moved to now, so the trim below counts it as the newest: it is the browser saying it is still there.
+ *
+ * A LIVE ACTIVITY'S TOKEN IS TRIMMED APART FROM THE PHONES, so eight activities never push his phone's own token out, and
+ * kept as it was when sent again: its time is when the activity began (`LIVE_KEPT_MS`), and `auth` holds the step last
+ * sent to it (`followLive`). One activity follows one message: its token sent with a newer message takes the older away.
  */
 export function savePushSub(sql: Sql, mint: () => string, person: string, sub: PushSub, at: string): { endpoint: string; at: string } {
+  const live = liveOf(sub.endpoint);
+  if (live !== null) {
+    sql.exec(
+      `DELETE FROM push_sub WHERE person_id = ? AND endpoint <> ? AND ${kindSql(true)} AND substr(endpoint, -?) = ?`,
+      person,
+      sub.endpoint,
+      live.token.length + 1,
+      `/${live.token}`,
+    );
+    sql.exec(
+      `INSERT INTO push_sub (id, person_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, '', '', ?) ON CONFLICT (person_id, endpoint) DO NOTHING`,
+      mint(),
+      person,
+      sub.endpoint,
+      at,
+    );
+    sql.exec(
+      `DELETE FROM push_sub WHERE person_id = ? AND ${kindSql(true)} AND id NOT IN
+         (SELECT id FROM push_sub WHERE person_id = ? AND ${kindSql(true)} ORDER BY created_at DESC, id DESC LIMIT ?)`,
+      person,
+      person,
+      LIVE_SUBS_MOST,
+    );
+    return { endpoint: sub.endpoint, at };
+  }
   sql.exec(
     `INSERT INTO push_sub (id, person_id, endpoint, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (person_id, endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at`,
@@ -128,8 +196,8 @@ export function savePushSub(sql: Sql, mint: () => string, person: string, sub: P
     at,
   );
   sql.exec(
-    `DELETE FROM push_sub WHERE person_id = ? AND id NOT IN
-       (SELECT id FROM push_sub WHERE person_id = ? ORDER BY created_at DESC, id DESC LIMIT ?)`,
+    `DELETE FROM push_sub WHERE person_id = ? AND ${kindSql(false)} AND id NOT IN
+       (SELECT id FROM push_sub WHERE person_id = ? AND ${kindSql(false)} ORDER BY created_at DESC, id DESC LIMIT ?)`,
     person,
     person,
     PUSH_SUBS_MOST,
@@ -255,4 +323,107 @@ export function tellFinished(deps: FinishDeps, i: Pick<Instr, 'row' | 'state' | 
 export function tellPermit(deps: FinishDeps, ask: { card: string; run: string }, profile: Profile): PermitPush {
   if (profile.notify.on === 'off') return 'off';
   return ringAgents(deps, profile, permitCause(ask.card), sessionOpen(ask.run));
+}
+
+/* ── a Live Activity for a message he sent a session ─────────────────────── */
+
+/**
+ * THE STEPS A MESSAGE MOVES THROUGH, as the Agents screens say them (`sent.svelte.ts` in the web) and the iPhone's Live
+ * Activity draws them: Sent, Delivered (the session's bridge took it), Read (the session saw or took it), Answered.
+ */
+export const LIVE_STEPS = ['sent', 'delivered', 'read', 'answered'] as const;
+export type LiveStep = (typeof LIVE_STEPS)[number];
+
+/**
+ * WHAT ONE PUSH TO AN ACTIVITY SAYS, AND ALL IT SAYS: the session's handle, the step, each step's time in seconds since
+ * 1970 (`null` before it happened), and whether the activity ends with it. Never the message, the answer, the session's
+ * name or its project: the activity shows the name the app kept when he sent it (decided 3 Dec).
+ */
+export type LiveMove = {
+  run: string;
+  state: LiveStep;
+  sent: number;
+  delivered: number | null;
+  read: number | null;
+  answered: number | null;
+  end: boolean;
+};
+
+/**
+ * HOW LONG A TOKEN IS KEPT: Apple ends an activity eight hours after it began and takes it off the Lock Screen at most
+ * four hours after that, so a row past twelve hours follows nothing anybody can see, and goes.
+ */
+export const LIVE_KEPT_MS = 12 * 3_600_000;
+
+/** The states a message is over in without an answer: taken back, or never taken in time. */
+const OVER_UNANSWERED: ReadonlySet<string> = new Set(['withdrawn', 'expired']);
+
+const seconds = (iso: string | null): number | null => {
+  if (iso === null) return null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+};
+
+/**
+ * Where a message is, as one move: read off the instruction exactly as the web's `threadTrack` reads it. Answered is the
+ * run's last answer; Read is when a run saw or took it; Delivered is when its bridge took it, or, for one read or answered
+ * with no delivery of its own on the record, the time it was read or answered.
+ */
+export function liveMoveOf(i: Pick<Instr, 'at' | 'state' | 'delivered_at' | 'seen_at' | 'taken_at' | 'replied_at'>, run: string): LiveMove {
+  const answered = seconds(i.replied_at);
+  const read = seconds(i.seen_at ?? i.taken_at);
+  const delivered = seconds(i.delivered_at) ?? read ?? answered;
+  const sent = seconds(i.at) ?? 0;
+  const state: LiveStep = answered !== null ? 'answered' : read !== null ? 'read' : delivered !== null ? 'delivered' : 'sent';
+  return { run, state, sent, delivered, read, answered, end: state === 'answered' || OVER_UNANSWERED.has(i.state) };
+}
+
+/** What a row keeps of the move last sent to it, so a step is sent once (`auth`, which an Apple token has no use for). */
+const moveKey = (m: LiveMove): string => [m.state, m.delivered ?? '', m.read ?? '', m.answered ?? '', m.end ? 'end' : ''].join(':');
+
+/** What `followLive` reads and writes through, so the rule is testable without a worker. */
+export type LiveDeps = {
+  sql: Sql;
+  /** The kernel's queue: one `notify.push` per activity per step. */
+  outbox: (kind: 'notify.push', payload: unknown) => void;
+  nowMs: number;
+  /** One instruction by its spoken name (`IN34`), or `null`. */
+  instruction: (ref: string) => Pick<Instr, 'at' | 'state' | 'delivered_at' | 'seen_at' | 'taken_at' | 'replied_at' | 'to_run'> | null;
+};
+
+/**
+ * FOLLOW EVERY LIVE ACTIVITY: for each token kept, where its message is now, and a push when that moved since the last
+ * one. Called after every write (the record's `tail`) and when a token is registered, so the steps go out as the bridge
+ * takes a message, a session reads it and answers it, whichever door wrote that. Answers how many moves it queued.
+ *
+ *   - ONCE PER STEP. The row keeps the move last queued for it, and the same move is never queued twice.
+ *   - NOTHING FOR SENT ALONE. The activity starts at Sent on the phone, so the first move it hears is Delivered or later.
+ *   - IT ENDS WITH THE ANSWER, and with a message taken back or never taken; after that the row stays quiet until it goes.
+ *   - IT GOES AFTER TWELVE HOURS (`LIVE_KEPT_MS`), or when its message is gone or went to another session.
+ *   - CONTENT-FREE, as every push: `{ sub: { id }, live }`, the move and nothing else.
+ *
+ * It never fails the write it follows: a row it cannot read is passed over.
+ */
+export function followLive(deps: LiveDeps): number {
+  const rows = deps.sql.all<{ id: string; endpoint: string; auth: string; created_at: string }>(
+    `SELECT id, endpoint, auth, created_at FROM push_sub WHERE ${kindSql(true)} ORDER BY id`,
+  );
+  let queued = 0;
+  for (const row of rows) {
+    const at = liveOf(row.endpoint);
+    const i = at === null ? null : deps.instruction(at.instruction);
+    const born = Date.parse(row.created_at);
+    if (at === null || i === null || i.to_run !== at.run || !(deps.nowMs - born < LIVE_KEPT_MS)) {
+      deps.sql.exec('DELETE FROM push_sub WHERE id = ?', row.id);
+      continue;
+    }
+    const move = liveMoveOf(i, at.run);
+    const key = moveKey(move);
+    if (key === row.auth) continue;
+    deps.sql.exec('UPDATE push_sub SET auth = ? WHERE id = ?', key, row.id);
+    if (row.auth === '' && move.state === 'sent' && !move.end) continue;
+    deps.outbox('notify.push', { sub: { id: row.id }, live: move });
+    queued++;
+  }
+  return queued;
 }

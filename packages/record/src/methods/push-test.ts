@@ -19,6 +19,7 @@
  * the caller's subscriptions is the last press. A press inside the minute is `RATE_LIMITED` with the seconds left.
  */
 
+import { LIVE_SCHEME } from '@braindog/kernel';
 import type { Result } from '@braindog/ports';
 
 import type { CallContext } from '../index.ts';
@@ -53,7 +54,10 @@ export function methods(deps: RecordDeps) {
       if (args !== undefined && args !== null && (typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length > 0))
         return no('FIELD_UNKNOWN', 'pushTest takes nothing: it rings every device you turned notifications on for.', { at: Object.keys(args as object)[0] ?? 'args', allowed: [] });
       const person = ctx.principal.id;
-      const subs = sql.all<{ id: string }>('SELECT id FROM push_sub WHERE person_id = ? ORDER BY id', person).map((r) => r.id);
+      /* EVERY DEVICE THAT RINGS, and never a Live Activity's token (`LIVE_SCHEME`), which follows one message and has no line to say. */
+      const subs = sql
+        .all<{ id: string }>(`SELECT id FROM push_sub WHERE person_id = ? AND substr(endpoint, 1, ${String(LIVE_SCHEME.length)}) <> '${LIVE_SCHEME}' ORDER BY id`, person)
+        .map((r) => r.id);
       if (subs.length === 0) return { ok: true, value: { devices: 0, line: testLine(0) } };
 
       const now = clock.now();

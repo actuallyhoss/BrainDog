@@ -247,7 +247,7 @@ import { RUNS_PAGE_MOST } from './automations.ts';
 import { historyCursors, type HistoryCursors } from './history-cursor.ts';
 import { handleOf, isHandle, spokenOf } from './question-handles.ts';
 import { withSettling } from './settling.ts';
-import { dropPushSub, readPushSub, savePushSub } from './push.ts';
+import { dropPushSub, followLive, liveOf, readPushSub, savePushSub } from './push.ts';
 import { shelfFault, shelfKept, type ShelfItem } from './shelf.ts';
 import { JOB_PREFIX, REPORT_BYTES_MOST, REPORT_FIXED_MOST, REPORT_NAME_MOST, REPORT_PREFIX, REPORT_ROWS_MOST, REPORT_ROWS_PER_MINUTE, REPORT_WINDOW_MS, reportBindingOf, reportedFields, reportedRows, reportLabel, type ReportBinding } from './report.ts';
 import type { Directory } from './directory.ts';
@@ -2991,8 +2991,28 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
    */
   const tail = async <T>(out: T): Promise<T> => {
     moveOn();
+    followLiveNow();
     if (scheduler) await kernel.tail(scheduler);
     return out;
+  };
+
+  /**
+   * THE iPHONE'S LIVE ACTIVITIES MOVE WITH THEIR MESSAGES (`followLive` in `push.ts`): after every write, each activity he
+   * keeps hears the step its message reached, once. Before the alarm is armed, so a step queued here rings the doorbell
+   * with the write that moved it. No activity kept, and this is one read of a table of a few rows.
+   */
+  const followLiveNow = (): void => {
+    if (kernel.refused()) return;
+    try {
+      followLive({
+        sql,
+        outbox: (kind, payload) => void kernel.outbox(kind, payload),
+        nowMs: clock.now(),
+        instruction: (ref) => kernel.instruction(ref),
+      });
+    } catch {
+      /* A STEP IS NEVER WORTH THE WRITE: the activity says what it last heard, and the next write tries again. */
+    }
   };
 
   /**
@@ -16056,7 +16076,18 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const sub = readPushSub(args);
       if (!sub.ok) return sub;
       const person = ctx.principal.id;
-      return ok(kernel.transaction(() => savePushSub(sql, mintPush, person, sub.value, new Date(clock.now()).toISOString())));
+      /* A LIVE ACTIVITY FOLLOWS A MESSAGE THIS PERSON SENT THAT SESSION, and no other: its steps are his to see, and a
+         token that names somebody else's message, or another session, is refused as a message that is not there. */
+      const live = liveOf(sub.value.endpoint);
+      if (live !== null) {
+        const i = kernel.instruction(live.instruction);
+        if (i === null || i.to !== 'run' || i.to_run !== live.run || i.by !== person)
+          return no('ROW_UNKNOWN', `There is no message of yours to ${live.run} called ${live.instruction}.`, { at: 'endpoint' });
+      }
+      const kept = kernel.transaction(() => savePushSub(sql, mintPush, person, sub.value, new Date(clock.now()).toISOString()));
+      /* AND WHERE THAT MESSAGE IS NOW goes to it at once: a session can read it before the phone hands its token over. */
+      if (live !== null) followLiveNow();
+      return ok(kept);
     },
 
     /**

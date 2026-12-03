@@ -661,7 +661,7 @@ export { OUTBOX_KINDS, backoffMs, retryDead, summary } from './outbox.ts';
 export type { Ack, OutboxKind, OutboxRow } from './outbox.ts';
 export { ERASED, subjectsOf } from './erase.ts';
 export type { EraseReport, EraseRequest } from './erase.ts';
-export { PUSH_KINDS, PUSH_OFF, PUSH_OPEN, ownersPushSubs, personPushSubs, pushKindOf, pushOpenOf } from './push.ts';
+export { LIVE_SCHEME, PUSH_KINDS, PUSH_OFF, PUSH_OPEN, isLiveEndpoint, ownersPushSubs, personPushSubs, pushKindOf, pushOpenOf } from './push.ts';
 export type { PushJob, PushKind, PushSettled, PushTarget } from './push.ts';
 export type { QuietWindow } from './digest.ts';
 export { SCHEDULE_KINDS, drainSchedule, retryFailed, retryHandler } from './schedule.ts';
