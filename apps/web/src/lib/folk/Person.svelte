@@ -222,6 +222,12 @@
     padding-block-start: 2px;
   }
 
+  /* A PERSON'S FACE IS A GREY DISC HERE, as the People board draws them: their letter, not their hue. */
+  .pn-face :global(.face[data-kind='person']:not([data-picture])) {
+    background: var(--tile-2);
+    color: var(--ink-2);
+  }
+
   .pn-t {
     flex: 1;
     min-inline-size: 0;

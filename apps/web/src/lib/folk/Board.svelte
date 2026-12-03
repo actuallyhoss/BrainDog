@@ -268,6 +268,12 @@
 </div>
 
 <style>
+  /* A PERSON'S FACE IS A GREY DISC ON THE PEOPLE BOARD: their letter, not their hue, so the list reads as names. */
+  .row :global(.face[data-kind='person']:not([data-picture])) {
+    background: var(--tile-2);
+    color: var(--ink-2);
+  }
+
   .pboard {
     padding: var(--page-head-gap) var(--gutter) var(--page-bottom);
     min-inline-size: 0;
