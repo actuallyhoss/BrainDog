@@ -11,7 +11,7 @@
   import { Block } from 'braindog-render/svelte';
   import { RECAP_DRAWERS } from './kinds/recap.ts';
   import Icon from '$lib/ui/Icon.svelte';
-  import { COMPARE_WORDS as W, asOfToday, compareRows, type PlanVersion } from './plan.ts';
+  import { COMPARE_WORDS as W, asOfToday, compareRows, stillHost, type PlanVersion } from './plan.ts';
   import type { RenderOptions } from 'braindog-render';
 
   type Raw = Readonly<Record<string, unknown>>;
@@ -32,11 +32,9 @@
   const left = $derived(versions.find((v) => v.version === a) ?? null);
   const right = $derived(versions.find((v) => v.version === b) ?? null);
   let changedOnly = $state(true);
-  /* NOTHING IS ANSWERED FROM HERE: the two sides are what each version said, so no button acts. */
-  const still: RenderOptions = $derived.by(() => {
-    const { recap: _host, ...rest } = opts;
-    return rest;
-  });
+  /* NOTHING IS ANSWERED FROM HERE: the two sides are what each version said, so no button acts. What the host draws
+     stays (`stillHost`): the pictures, and the links to a task and to Work. */
+  const still: RenderOptions = $derived(stillHost(opts));
 
   const rows = $derived(left && right ? compareRows(left.blocks, right.blocks) : []);
   const shown = $derived(changedOnly ? rows.filter((r) => !r.same) : rows);
