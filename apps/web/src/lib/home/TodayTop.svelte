@@ -585,7 +585,7 @@
 
   .lab {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 7px;
     min-inline-size: 0;
     font-size: var(--fs-meta);
@@ -593,10 +593,19 @@
     color: var(--ink-2);
   }
 
+  .lab :global(.icon) {
+    flex: none;
+    margin-block-start: 0.15em;
+  }
+
+  /* A NAME IS NEVER CUT IN A HALF-WIDTH TILE ON A PHONE ("Shop daily active u…"): it takes a second line where it needs one. */
   .lab span {
+    display: -webkit-box;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
   }
 
   .fig {
