@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { sheeted } from './project-parts.ts';
-import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, moneyRowsOf, noteStands, numberIcon, standsOf, subOf, workHrefOf } from './project-sheet.ts';
+import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, moneyRowsOf, needsHere, noteStands, numberIcon, questionsWhere, standsOf, subOf, workHrefOf } from './project-sheet.ts';
 import type { FactService, SessionLine } from './project-facts.ts';
 
 const TODAY = '2026-03-20';
@@ -218,4 +218,16 @@ test('ITS WORK OPENS NARROWED BY ITS NUMBER, so a name with a comma never opens 
   assert.equal(workHrefOf('tasks', 'project', 12), '/r/tasks?f=project:is:12');
   const chip = new URLSearchParams(workHrefOf('tasks', 'project', 12).split('?')[1]).getAll('f')[0]!;
   assert.deepEqual(chip.split(':'), ['project', 'is', '12']);
+});
+
+test('A QUESTION ABOUT THE PROJECT ITSELF NEEDS YOU ON ITS PAGE, as its tasks\' and runs\' do; another\'s never', () => {
+  const need = (key: string, project: number | null) => ({ key, project, item: { project, q: key } });
+  const got = needsHere([need('q:SG1', null), need('q:SG2', null), need('t:4', 3), need('t:5', 7)], [{ id: 'SG1', about: 'things#3' }, { id: 'SG2', about: 'things#7' }], { seq: 3, spoken: 'things#3' });
+  assert.deepEqual(got, [need('q:SG1', 3), need('t:4', 3)]);
+});
+
+test('ITS PAGE ASKS THE QUEUE ONLY FOR ITS OWN: about it or its tasks, and what its runs asked', () => {
+  const at = { register: 'things', seq: 3, spoken: 'things#3' };
+  assert.deepEqual(questionsWhere(at, 'tasks', [4, 9], ['S12']), ['about is things#3 or tasks#4 or tasks#9', 'who is S12']);
+  assert.deepEqual(questionsWhere(at, 'tasks', [], []), ['about is things#3']);
 });

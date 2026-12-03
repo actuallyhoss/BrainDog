@@ -41,14 +41,14 @@
   import Tile from '$lib/ui/Tile.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
-  import { AskRow, SECTIONS, TASKS, WORK_KEPT, agentOf, dayOf, dueOf, needsOf, ownerOf, projectOfTask, readWork, sessionOf, shortOf, sortWork, waitSaid, waitingOnOf, type Section, type TaskRow, type WhoseContext, type WorkRead } from '../work/for-project.ts';
+  import { AskRow, PROJECT_WORK_KEPT, SECTIONS, TASKS, WORK_KEPT, agentOf, dayOf, dueOf, needsOf, ownerOf, projectOfTask, readProjectWork, sessionOf, shortOf, sortWork, waitSaid, waitingOnOf, type Section, type TaskRow, type WhoseContext, type WorkRead } from '../work/for-project.ts';
   import VisualStrip from '../visual/VisualStrip.svelte';
   import { knownRow } from './known-project.ts';
   import { listen } from './listen.svelte.ts';
   import { pageButtons, take } from './page-buttons.svelte.ts';
   import { numbersOf, sessionsOf } from './project-facts.ts';
   import ProjectWaiting from './ProjectWaiting.svelte';
-  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, numberIcon, placesOf, standsOf, subOf, type DocLine } from './project-sheet.ts';
+  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, needsHere, numberIcon, placesOf, standsOf, subOf, type DocLine } from './project-sheet.ts';
   import type { ShapeHold } from './shape-hold.svelte.ts';
 
   let { hold }: { hold: ShapeHold } = $props();
@@ -107,23 +107,30 @@
     return { register: hold.register, seq: hold.seq, ...(typeof hold.version === 'number' ? { version: hold.version } : {}), name, round: false, picture: hold.picture, mark: hold.mark, hue: hold.hue, about: ((a) => (typeof a === 'string' ? a : undefined))(read.fields.about) };
   });
 
-  /* ── Work's read, narrowed to this project ── */
+  /* ── its work, read for this project alone (`readProjectWork`), kept for the tab under its own name ── */
   let work = $state.raw<WorkRead | null>(null);
   let answered = $state<Record<string, true>>({});
   const workDay = dayOf(Date.now());
+  const keptKey = (spoken: string): string => `${apiBase()} ${spoken}`;
 
   async function load(): Promise<void> {
+    const spoken = ref;
+    if (spoken === null) return;
     const version = live.version;
-    const got = await readWork(workDay).catch(() => null);
-    if (got === null) return;
+    const got = await readProjectWork({ register: hold.register, seq: hold.seq, spoken }).catch(() => null);
+    if (got === null || spoken !== ref) return;
     work = got;
-    keep(WORK_KEPT, apiBase(), version, { ok: true, value: got });
+    keep(PROJECT_WORK_KEPT, keptKey(spoken), version, { ok: true, value: got });
   }
+  /* ITS OWN KEPT READ DRAWS AT ONCE, else Work's whole one where the tab holds it, while its own is read. */
   $effect(() => {
+    const spoken = ref;
+    if (spoken === null) return;
     untrack(() => {
-      const was = keptAnswer<WorkRead>(WORK_KEPT, apiBase(), live.version);
-      if (was !== null && was.got.ok) work = was.got.value;
-      if (was === null || !was.fresh) void load();
+      const own = keptAnswer<WorkRead>(PROJECT_WORK_KEPT, keptKey(spoken), live.version);
+      const was = own ?? keptAnswer<WorkRead>(WORK_KEPT, apiBase(), live.version);
+      work = was !== null && was.got.ok ? was.got.value : null;
+      if (own === null || !own.fresh) void load();
     });
   });
   let busy = 0;
@@ -147,7 +154,7 @@
   const needs = $derived.by(() => {
     if (!ours || !work) return [];
     const all = sortWork(work.open, work.shape, ctx);
-    return needsOf(work, work.open, all, ctx, (key) => answered[key] === true).filter((n) => n.project === hold.seq);
+    return needsHere(needsOf(work, work.open, all, ctx, (key) => answered[key] === true), work.questions, { seq: hold.seq, spoken: ref ?? '' });
   });
   function land(e: Entry): void {
     if (!work) return;
@@ -226,12 +233,23 @@
   /* ── its files and feeds ── */
   type Doc = DocLine & { kind: string; project: string | null; project_ref: string | null };
   let docs = $state.raw<Doc[]>([]);
+  /* ITS OWN PAGES, ASKED ONCE FOR THIS PROJECT (`docPages` by its handle): not every page of the record, and not again on
+     every move of the record, only when the page is another project's. */
+  const docsOf = $derived(read?.key ?? null);
   $effect(() => {
-    if (!read?.key) return;
+    const project = docsOf;
+    if (project === null) return;
     untrack(() => {
       void import('@braindog/client')
-        .then(({ createClient }) => createClient({ base: apiBase() }).docPages())
-        .then((out) => (docs = out.ok ? (out.value.pages as Doc[]) : []))
+        .then(async ({ createClient }) => {
+          const client = createClient({ base: apiBase() });
+          const out = await client.docPages({ project });
+          /* A RECORD FROM BEFORE IT TOOK `project` LISTS THEM ALL, and `ownDocs` below keeps this project's. */
+          return !out.ok && 'refusal' in out && out.refusal.code === 'FIELD_UNKNOWN' ? client.docPages() : out;
+        })
+        .then((out) => {
+          if (project === docsOf) docs = out.ok ? (out.value.pages as Doc[]) : [];
+        })
         .catch(() => (docs = []));
     });
   });

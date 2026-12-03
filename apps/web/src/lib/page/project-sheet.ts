@@ -64,6 +64,36 @@ export function subOf(about: string, lane: string): string {
  */
 export const workHrefOf = (work: string, field: string, seq: number): string => `/r/${work}?f=${field}:is:${seq}`;
 
+/* ── what needs you here ─────────────────────────────────────────────── */
+
+/** The project a page is about: its list, its number and its spoken id (`things#3`). */
+export type ProjectAt = { register: string; seq: number; spoken: string };
+
+/** The most of its tasks one question to the queue names. */
+const ABOUT_MOST = 100;
+
+/**
+ * THE QUESTIONS ITS PAGE ASKS THE QUEUE FOR, as `where:` sentences the record narrows before its cut of twenty: those about
+ * the project or one of its tasks, and those its runs open now asked (`who`, the run that filed it).
+ */
+export function questionsWhere(at: ProjectAt, tasks: string, open: readonly number[], runs: readonly string[]): string[] {
+  const about = [at.spoken, ...open.slice(0, ABOUT_MOST).map((n) => `${tasks}#${n}`)];
+  return [`about is ${about.join(' or ')}`, ...(runs.length > 0 ? [`who is ${runs.join(' or ')}`] : [])];
+}
+
+/**
+ * WHAT NEEDS YOU HERE: Work's asks tied to it through a task or a run, and the questions whose subject is the project
+ * itself, which Work ties to no project (review of 3 Dec), each said under its name as the rest are.
+ */
+export function needsHere<N extends { key: string; project: number | null; item: { project: number | null } }>(
+  needs: readonly N[],
+  questions: readonly { id: string; about?: string | null | undefined }[],
+  at: Pick<ProjectAt, 'seq' | 'spoken'>,
+): N[] {
+  const about = new Set(questions.filter((q) => typeof q.about === 'string' && q.about.trim() === at.spoken).map((q) => `q:${q.id}`));
+  return needs.flatMap((n) => (n.project === at.seq ? [n] : about.has(n.key) ? [{ ...n, project: at.seq, item: { ...n.item, project: at.seq } }] : []));
+}
+
 /** Where it lives: its first domain, its first folder, and how many repos. */
 export function placesOf(fields: Readonly<Record<string, unknown>>): { domain: string | null; folder: string | null; repos: number } {
   const list = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.map(text).filter((x) => x !== ''))] : text(v) === '' ? [] : [text(v)]);
