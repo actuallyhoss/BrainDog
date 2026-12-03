@@ -222,6 +222,25 @@ export function convoRuns(sql: Sql, since: string): { run: string; n: number; fi
 /** Whether `run` kept any line at all, at any time. */
 export const hasConvo = (sql: Sql, run: string): boolean => sql.one<{ n: number }>('SELECT count(*) AS n FROM (SELECT 1 FROM convo_line WHERE run = ? LIMIT 1)', run)?.n === 1;
 
+/**
+ * How long a conversation's line is kept, in days, and the most lines one sweep lets go. A finished automation run is
+ * kept ninety days (`flow.ts` `pruneRuns`), and a session's lines are the same kind of thing: what an agent did, read
+ * on its page while it matters. Without a rule the table only grew, a line a step of every session, for good.
+ */
+export const CONVO_KEPT_DAYS = 90;
+export const CONVO_PRUNE_MOST = 5_000;
+
+/**
+ * The lines older than `CONVO_KEPT_DAYS`, at most `CONVO_PRUNE_MOST` of them, the oldest first, let go: the hourly sweep
+ * takes the next. By `convo_line_at`, so a sweep with nothing old reads one step of the index. Answers how many went.
+ */
+export function pruneConvo(sql: Sql, nowMs: number): number {
+  const before = new Date(nowMs - CONVO_KEPT_DAYS * 86_400_000).toISOString();
+  const old = sql.all<{ seq: number }>('SELECT seq FROM convo_line WHERE at < ? ORDER BY at LIMIT ?', before, CONVO_PRUNE_MOST);
+  if (old.length > 0) sql.exec('DELETE FROM convo_line WHERE seq IN (SELECT value FROM json_each(?))', JSON.stringify(old.map((r) => r.seq)));
+  return old.length;
+}
+
 /** Every line of `run` taken away: "Forget this conversation". Answers how many went. */
 export function forgetConvo(sql: Sql, run: string): number {
   const n = sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line WHERE run = ?', run)?.n ?? 0;

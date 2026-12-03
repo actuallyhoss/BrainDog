@@ -200,6 +200,7 @@ import { HeldSigns, heldOn, noticeSign, signTraceOf, tablesWritten, wroteNothing
 import { localDays, readableZone } from './measures.ts';
 import { evaluateMetric, predicateOf, readDeclaredSigns, scorePrediction, snapshot, unaggregatableIn, type EvalContext, type MetricDecl, type ReadMemo, type Reading } from './metrics.ts';
 import { signedPage } from './kinds/recap.ts';
+import { pruneConvo } from './conversation.ts';
 import { ROWS_SAID_MOVES, ROWS_SAID_NAMES, claimRank, fill, readBlock, readPage, registersOf, registersOfBlock, resolvePages, runByOf, staleAt, type ActivityEvent, type BlockResult, type ListsBeside, type PageBlock, type PageDecl, type PageDeps, type PageSees, type LastChange, type PageResult, type QueueCandidate, type QueueOption, type QueueQuestion, type QuestionFacts, type RunBy } from './pages.ts';
 import { doesOf } from './does.ts';
 import { additionsOf } from './page-adds.ts';
@@ -532,7 +533,7 @@ export {
 } from './presence.ts';
 /* LIVE PRESENCE: the finer words for a session open now, read with the bridge's pulse. */
 export { CALL_MS, GONE_MS, PULSE_MIN_MS, THINKING_MS, isPresent, liveStateOf, placesHeard, presentRuns, type LiveState } from './presence.ts';
-export { CARD_KINDS, CONVO_KINDS, CONVO_READ_MOST, CONVO_SEND_MOST, STEP_GROUPS, convoLineOf, convoOf, convoRuns, forgetConvo, hasConvo, keepConvo, keyless, type ConvoKind, type ConvoLine, type KeptLine, type StepGroup } from './conversation.ts';
+export { CARD_KINDS, CONVO_KEPT_DAYS, CONVO_KINDS, CONVO_PRUNE_MOST, CONVO_READ_MOST, CONVO_SEND_MOST, STEP_GROUPS, convoLineOf, convoOf, convoRuns, forgetConvo, hasConvo, keepConvo, keyless, pruneConvo, type ConvoKind, type ConvoLine, type KeptLine, type StepGroup } from './conversation.ts';
 export { EMAIL as CUT_EMAIL, HIDDEN as CUT_HIDDEN, PHONE as CUT_PHONE, clipText, cutText } from './conversation-clean.ts';
 /* INSTRUCTIONS AND SETTINGS ROWS (agents and MCP plan §8.3), the kernel's half of what wave 2 builds on. The functions
    take the record's `Sql` first; the kernel's own methods of the same names (`instructionFor`, `takeInstruction`, …)
@@ -10494,6 +10495,8 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
     transaction(() => pruneRuns(sql, clock.now()));
     /* AND AN INLINE RULE'S COUNTED FIRINGS once a day old, which no `runs_per_day` reads any more (`rules.ts`). */
     transaction(() => pruneFirings(sql, clock.now()));
+    /* AND A CONVERSATION'S LINES ONCE NINETY DAYS OLD, a few thousand an hour (`pruneConvo`), as a finished run's. */
+    transaction(() => pruneConvo(sql, clock.now()));
     /* AND THE ROWS WHOSE WORDS CHANGED ARE QUEUED FOR THEIR VECTORS, a hundred at most in one `infer.embed` job, and
        only while no other is out (`embed.ts`). Last, so a row the purge above deleted is never sent to a model. */
     transaction(() => {

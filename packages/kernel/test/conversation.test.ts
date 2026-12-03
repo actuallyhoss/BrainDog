@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 import { applyMigrations } from '../src/migrate.ts';
 import { clipText, cutText } from '../src/conversation-clean.ts';
-import { convoLineOf, convoOf, convoRuns, forgetConvo, hasConvo, keepConvo } from '../src/conversation.ts';
+import { CONVO_KEPT_DAYS, CONVO_PRUNE_MOST, convoLineOf, convoOf, convoRuns, forgetConvo, hasConvo, keepConvo, pruneConvo } from '../src/conversation.ts';
 import { deliveredInstructions } from '../src/instruction.ts';
 import { fixedClock, openSqlite } from './sqlite.ts';
 
@@ -90,5 +90,21 @@ test('A BRIDGE TAKING AN INSTRUCTION ON A PULSE IS KEPT ONCE A RUN', async () =>
   assert.equal(deliveredInstructions(sql, ['row_1', 'row_2'], 'S7', NOW), 2);
   assert.equal(deliveredInstructions(sql, ['row_1'], 'S7', NOW + 60_000), 0);
   assert.equal(sql.one<{ at: string }>("SELECT at FROM instruction_delivered WHERE instruction = 'row_1'")?.at, new Date(NOW).toISOString());
+  sql.close();
+});
+
+test('A LINE IS KEPT NINETY DAYS: an hourly sweep lets the older go, the oldest first and a few thousand at a time', async () => {
+  const sql = openSqlite();
+  await applyMigrations(sql, fixedClock(NOW));
+  const day = 86_400_000;
+  const old = NOW - (CONVO_KEPT_DAYS + 1) * day;
+  for (let i = 0; i < CONVO_PRUNE_MOST + 3; i++)
+    sql.exec("INSERT INTO convo_line (run, lid, at, kind, body) VALUES ('run_old', ?, ?, 'step', '{}')", `l_${String(i).padStart(6, '0')}`, new Date(old + i).toISOString());
+  sql.exec("INSERT INTO convo_line (run, lid, at, kind, body) VALUES ('run_new', 'l_000001', ?, 'ask', '{}')", new Date(NOW - (CONVO_KEPT_DAYS - 1) * day).toISOString());
+  assert.equal(pruneConvo(sql, NOW), CONVO_PRUNE_MOST, 'no more than its most in one sweep');
+  assert.equal(pruneConvo(sql, NOW), 3, 'the next sweep takes the rest');
+  assert.equal(pruneConvo(sql, NOW), 0);
+  assert.equal(hasConvo(sql, 'run_old'), false);
+  assert.deepEqual(convoOf(sql, 'run_new').map((l) => l.kind), ['ask'], 'a line inside the ninety days stays');
   sql.close();
 });
