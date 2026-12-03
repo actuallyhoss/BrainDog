@@ -24,7 +24,7 @@
   <div class="lns">
     {#each rows as l (l.run)}
       <a class="ln" href={at(`/agents/${l.run}`)} aria-label={words.open(l.name)}>
-        <span class="lnn">{l.name}</span>
+        <span class="lnn" title={l.name}>{l.name}</span>
         <span class="lnt" aria-hidden="true">
           {#each l.bars as b, i (i)}<i class="bar" style="inset-inline-start:{pc(b.from)};inline-size:max(2px,{pc(b.width)})"></i>{/each}
           {#each l.sums as x, i (i)}<i class="sum" style="inset-inline-start:{pc(x)}"></i>{/each}
@@ -33,10 +33,10 @@
         </span>
       </a>
     {/each}
-  </div>
-  <div class="ax" aria-hidden="true">
-    <span class="lnn"></span>
-    <span class="axt">{#each axis as a (a.label)}<span style="inset-inline-start:{pc(a.at)}">{a.label}</span>{/each}</span>
+    <div class="ax" aria-hidden="true">
+      <span class="lnn"></span>
+      <span class="axt">{#each axis as a (a.label)}<span style="inset-inline-start:{pc(a.at)}">{a.label}</span>{/each}</span>
+    </div>
   </div>
   <div class="key" aria-hidden="true">
     <span><i class="bar"></i>{words.working}</span>
@@ -47,14 +47,18 @@
 </div>
 
 <style>
+  /* THE NAMES' COLUMN IS AS WIDE AS THE LONGEST NAME, up to two fifths of the chart, so two sessions of one project
+     read whole ("Kiln (kiln-type)", "Kiln (kiln-site)") instead of both cut to "Kiln (kiln-…"; every lane and the hours
+     share it. */
   .lns {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
   }
 
   .ln {
     display: grid;
-    grid-template-columns: 70px minmax(0, 1fr);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: center;
     block-size: 24px;
     border-radius: var(--r-xs);
@@ -141,7 +145,8 @@
 
   .ax {
     display: grid;
-    grid-template-columns: 70px minmax(0, 1fr);
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     margin-block-start: 2px;
   }
 
