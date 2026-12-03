@@ -19,6 +19,7 @@
   import { dayOf } from './board.ts';
   import { WORK_KEPT, needsOf, needsTotal, type NeedsView } from './needs.ts';
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
+  import { markNow, marksHeld } from './held.ts';
   import { readWork, type WorkRead } from './read.ts';
   import { sortWork, type WhoseContext } from './whose.ts';
 
@@ -28,14 +29,21 @@
   let read = $state.raw<WorkRead | null>(null);
   /* ASKED AND ANSWERED OR NOT: a read that failed draws no skeleton for ever, only what the foot knows. */
   let asked = $state(false);
-  let answered = $state<Record<string, true>>({});
+  /* ANSWERED HERE, by key, with when the answer landed, until a read asked after it lands (`held.ts`). */
+  let answered = $state<Record<string, number>>({});
+  /* THE NEWEST READ ASKED: an older one landing after it is dropped. */
+  let started = 0;
 
   async function load(): Promise<void> {
     const version = live.version;
+    const mine = ++started;
+    const from = markNow();
     const got = await readWork(today).catch(() => null);
+    if (mine !== started) return;
     asked = true;
     if (got === null) return;
     read = got;
+    answered = marksHeld(answered, from);
     keep(WORK_KEPT, apiBase(), version, { ok: true, value: got });
   }
 
@@ -43,7 +51,7 @@
   const needs = $derived.by(() => {
     if (!read) return [];
     const sorted = sortWork(read.open, read.shape, ctx);
-    return needsOf(read, read.open, sorted, ctx, (key) => answered[key] === true);
+    return needsOf(read, read.open, sorted, ctx, (key) => answered[key] !== undefined);
   });
   /* WHAT AN AGENT ASKED BACK IS THE FOOT'S, answered there; the rest are drawn here. */
   const mine = $derived(needs.filter((n) => !n.key.startsWith('m:')));
@@ -103,7 +111,7 @@
           project={proj(n.project)}
           onanswered={(key, entry) => {
             if (entry) land(entry);
-            if (key !== null) answered[n.key] = true;
+            if (key !== null) answered[n.key] = markNow();
             else delete answered[n.key];
           }}
         />

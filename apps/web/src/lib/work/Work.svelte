@@ -59,6 +59,7 @@
   import { readWork, type WorkRead } from './read.ts';
   import { WORK_KEPT, needsOf, needsTotal, type Need } from './needs.ts';
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
+  import { OUT, markNow, marksHeld, stillHeld } from './held.ts';
   import { chipsOf, countsOf, datesOf, laterOf, projectOfTask, shortOf, sinceSaid, sweepSaid, waitSaid, whenSaid, type Whose } from './view.ts';
   import Row, { type Later } from './Row.svelte';
 
@@ -80,6 +81,7 @@
     const at = opened();
     const version = live.version;
     const mine = ++started;
+    const asked = markNow();
     reading += 1;
     try {
       const got = await readWork(today);
@@ -90,6 +92,10 @@
       }
       read = got;
       refused = null;
+      /* WHAT WAS ANSWERED OR TICKED HERE IS THE READ'S NOW (`held.ts`): kept only where the read was asked before it
+         landed, or it is still being written. A task sent back and handed back again is drawn again at once. */
+      answered = marksHeld(answered, asked);
+      ticked = stillHeld(ticked, asked, (t) => t.at);
       keep(KEPT, apiBase(), version, { ok: true, value: got });
       closed(true, at);
     } finally {
@@ -133,12 +139,13 @@
 
   /** Fields written and not yet read back, by task. */
   let over = $state<Record<number, Fields>>({});
-  /** Tasks ticked here, by the state they had, so each stays in its section struck through until the list is read again. */
-  let ticked = $state<Record<number, string>>({});
+  /** Tasks ticked here, by the state they had and when the tick landed (`held.ts`), so each stays in its section struck
+      through until a read shows it. */
+  let ticked = $state<Record<number, { was: string; at: number }>>({});
   /** Tasks added here, said as just added. */
   let added = $state<Record<number, true>>({});
-  /** Asks answered here, by key, until the record answers without them. */
-  let answered = $state<Record<string, true>>({});
+  /** Asks answered here, by key, with when the answer landed, until a read asked after it lands. */
+  let answered = $state<Record<string, number>>({});
 
   const shape = $derived(read?.shape ?? null);
   const names = $derived(read?.names ?? new Map<string, string>());
@@ -152,7 +159,7 @@
       const was = ticked[e.seq];
       if (!patch && was === undefined) return e;
       const fields = { ...e.fields, ...(patch ?? {}) };
-      if (was !== undefined && shape.state) fields[shape.state] = was;
+      if (was !== undefined && shape.state) fields[shape.state] = was.was;
       return { ...e, fields };
     });
   });
@@ -179,7 +186,7 @@
   /* ── Needs you ────────────────────────────────────────────────────────── */
 
   /* WORKED OUT IN ONE PLACE (`needs.ts`), so Today's first three are Work's first three. */
-  const needs = $derived.by<Need[]>(() => (read && shape && sorted ? needsOf(read, rows, sorted, ctx, (key, t) => answered[key] === true || (t !== undefined && ticked[t.seq] !== undefined)) : []));
+  const needs = $derived.by<Need[]>(() => (read && shape && sorted ? needsOf(read, rows, sorted, ctx, (key, t) => answered[key] !== undefined || (t !== undefined && ticked[t.seq] !== undefined)) : []));
   const needsShown = $derived(needs.filter((n) => inPick(n.project)));
   /** Questions the queue holds past the ones it sent. */
   const needsUnread = $derived(read ? Math.max(0, read.asked - read.questions.length) : 0);
@@ -291,7 +298,7 @@
         apply: () => delete ticked[t.seq],
         revert: () => (ticked[t.seq] = was),
         send: async () => {
-          const w = await writer.update(TASKS, t.seq, { [state]: was }, now.version);
+          const w = await writer.update(TASKS, t.seq, { [state]: was.was }, now.version);
           return w.ok ? { ok: true, value: w.entry } : { ok: false, fix: w.fix };
         },
         settle: land,
@@ -300,18 +307,23 @@
     }
     const before = String(t.fields[state] ?? s.fresh ?? '');
     if (openSeq === t.seq) closeTask();
+    /* HELD WHILE IT IS WRITTEN (`OUT`), and from when it landed after that. */
+    const landed = (e: Entry): void => {
+      land(e);
+      if (ticked[t.seq] !== undefined) ticked[t.seq] = { was: before, at: markNow() };
+    };
     void run<Entry>({
-      apply: () => (ticked[t.seq] = before),
+      apply: () => (ticked[t.seq] = { was: before, at: OUT }),
       revert: () => delete ticked[t.seq],
       send: async () => {
         const w = await writer.update(TASKS, t.seq, { [state]: s.tickTo! }, t.version);
         return w.ok ? { ok: true, value: w.entry } : { ok: false, fix: w.fix };
       },
-      settle: land,
+      settle: landed,
       said: `Done: ${shortOf(String(t.fields[s.title] ?? ''), 60).short}`,
       undo: (e) => ({
         apply: () => delete ticked[t.seq],
-        revert: () => (ticked[t.seq] = before),
+        revert: () => (ticked[t.seq] = { was: before, at: markNow() }),
         send: async () => {
           const w = await writer.update(TASKS, t.seq, { [state]: before }, e.version);
           return w.ok ? { ok: true, value: w.entry } : { ok: false, fix: w.fix };
@@ -623,7 +635,10 @@
     onhand={hand}
     onanswered={(key, entry) => {
       if (entry) land(entry);
-      if (key !== null && opened$) ((answered[`t:${opened$.seq}`] = true), closeTask());
+      /* PUT BACK BY ITS UNDO: the task is drawn to answer again, at the version it was put back at. */
+      if (key === null) {
+        if (entry) delete answered[`t:${entry.seq}`];
+      } else if (opened$) ((answered[`t:${opened$.seq}`] = markNow()), closeTask());
     }}
   />
   <SortSheet
@@ -683,7 +698,7 @@
               project={proj(n.project)}
               onanswered={(key, entry) => {
                 if (entry) land(entry);
-                if (key !== null) answered[n.key] = true;
+                if (key !== null) answered[n.key] = markNow();
                 else delete answered[n.key];
               }}
             />
