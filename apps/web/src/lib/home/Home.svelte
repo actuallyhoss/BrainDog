@@ -2095,7 +2095,7 @@
     <!-- TODAY OPENS ON HIS NUMBERS, WHAT NEEDS HIM, WHO IS WORKING AND WHAT IS NEW TO READ (the rewrite of 2 Dec), and
          his board under them as he laid it out. -->
     {#if headed && TodayTop && got?.from === 'live'}
-      <TodayTop kpis={(topNumbers as { kpis?: unknown[] } | undefined)?.kpis ?? []} owner={data.me?.owner === true} now={recordNow()} home={homeCurrency()} signs={signsSaid} foot={needsFoot} beside={askTopSlot} />
+      <TodayTop kpis={(topNumbers as { kpis?: unknown[] } | undefined)?.kpis ?? []} owner={data.me?.owner === true} drewOwner={data.me?.drewOwner === true} now={recordNow()} home={homeCurrency()} signs={signsSaid} foot={needsFoot} beside={askTopSlot} />
     {/if}
 
     <!--

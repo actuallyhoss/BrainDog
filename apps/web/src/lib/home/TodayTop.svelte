@@ -36,6 +36,7 @@
   import { apiBase, at as inApp } from '$lib/at.ts';
   import { copy } from '$lib/copy.ts';
   import { listen } from '$lib/page/listen.svelte.ts';
+  import { ownerRead } from './owner-read.svelte.ts';
   import { isNew } from '$lib/page/doc-seen.ts';
   import { storeOf } from '$lib/page/byline.ts';
   import { kpiHref } from '$lib/page/kpis-in.ts';
@@ -59,6 +60,7 @@
   let {
     kpis,
     owner,
+    drewOwner = false,
     now,
     home,
     signs = null,
@@ -69,6 +71,8 @@
     kpis: readonly unknown[];
     /** The record's owner: who tells agents, and who alone reads the sessions. */
     owner: boolean;
+    /** The shell was drawn from the kept copy for the owner, and the live `boot` has not said it again yet. */
+    drewOwner?: boolean | undefined;
     now: number;
     /** The record's home currency, money is written in it. */
     home: string | null;
@@ -114,10 +118,11 @@
   /* ONE REQUEST WITH NEEDS YOU'S READ: the sessions, the pages and what Home asks beside them are asked as its code
      lands, in the turn Needs you mounts and asks its own, where asked at once they went a request ahead of it. A code
      that fails to land holds nothing back. */
+  let landed = $state(false);
   void needsCodeOf()
     .then((m) => (needsKit = m), () => null)
     .then(() => {
-      void loadBoard();
+      landed = true;
       void loadPages();
       beside?.();
     });
@@ -125,14 +130,10 @@
 
   /* ── agents now: the owner's alone ── */
 
-  let board = $state.raw<Board | null>(null);
-  let boardAsked = $state(false);
-  async function loadBoard(): Promise<void> {
-    if (!owner) return;
-    const out = await readBoard(apiBase(), Date.now()).catch(() => null);
-    boardAsked = true;
-    if (out?.ok) board = out.value;
-  }
+  /* ASKED ONCE THE OWNER IS KNOWN (`owner-read.svelte.ts`): on a cold open the shell is the kept copy's, which says no
+     owner, and the live one says it a moment later. Asked once and only then, it was bars for good. */
+  const agents = ownerRead<Board>({ ready: () => landed, owner: () => owner, read: () => readBoard(apiBase(), Date.now()) });
+  const board = $derived(agents.value);
   const sessions = $derived(board ? agentRows(board, (run) => `/agents/${run}`) : []);
   /* THE AGENTS PLACE, where the record holds its page, else where agents are set up (`agentsPlace`): the bare address is
      no page. */
@@ -161,7 +162,7 @@
     async () => {
       busy += 1;
       try {
-        await loadBoard();
+        await agents.again();
       } finally {
         busy -= 1;
       }
@@ -265,7 +266,7 @@
     </div>
 
     <div class="stack">
-      {#if owner && board === null && !boardAsked}
+      {#if (owner || drewOwner) && board === null && !agents.asked}
         <section class="tile" aria-busy="true" aria-label="Agents now">{@render head('session', 'Agents now', null, null)}<SkeletonCard fill kind="lines" rows={3} /></section>
       {:else if owner && sessions.length > 0}
         <section class="tile" aria-label="Agents now">
