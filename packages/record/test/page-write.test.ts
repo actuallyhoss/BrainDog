@@ -11,8 +11,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import { createRecordApi, type CallContext, type VisualStore } from '../src/index.ts';
-import { pictureSize } from '../src/methods/page-write.ts';
+import { DOC_PAGES_READ, pictureSize } from '../src/methods/page-write.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
+import { testSigner } from '../../kernel/test/signer.ts';
 
 const NOW = Date.UTC(2026, 11, 2, 12);
 
@@ -151,6 +152,15 @@ test("ANOTHER RUN'S PAGE IS NOT THIS RUN'S TO WRITE OVER, and a page left unname
   assert.equal(beside.version, 1);
 });
 
+test('A TOKEN THAT MAY ONLY ASK HAS ITS PAGE ASKED OF HIM, with the switch on', async () => {
+  const { api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const asking: CallContext = { principal: { kind: 'token', id: 't_propose', scope: 'propose', person: 'p_owner', level: 'owner' }, session: { agent: 'claude', client_id: 'c-ask' } };
+  const asked = value<Written>(await api.writePage({ page: 'plan-asked', title: 'Asked plan', doc: { kind: 'plan' }, blocks: recap(sha, question) } as never, asking));
+  assert.match(asked.proposed ?? '', /^SG[1-9][0-9]*$/u, 'the page waits on his word');
+  assert.equal(api.kernel.declarations().some((d) => d.id === 'page.plan-asked'), false, 'nothing was published');
+});
+
 test("WITH THE OWNER'S SWITCH OFF, A PAGE IS ASKED OF HIM, and docPages lists what was published", async () => {
   const { api, put, question } = await record();
   const sha = put(png(10, 10));
@@ -169,6 +179,90 @@ test("WITH THE OWNER'S SWITCH OFF, A PAGE IS ASKED OF HIM, and docPages lists wh
   );
   assert.match(pages[0]!.by ?? '', /^S[1-9][0-9]*$/u);
   assert.deepEqual(pages[0]!.period, { from: '2026-11-30', to: '2026-12-02' });
+});
+
+test('ONLY BRAINDOG SAYS WHO WROTE A PAGE: not setDeclaration, not a change he accepts; its own question still lands', async () => {
+  const { sql, api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const blocks = recap(sha, question);
+  const signedAs = [{ kind: 'recap', made: { name: 'BrainDog', record: true } }, { kind: 'recap', by: 'S1' }];
+  /* HIS SWITCH ON: HIS AGENT GOES THROUGH EVERY DOOR HE DOES. */
+  value(await api.setPref({ key: 'agents.bypass', value: 'on' }, owner));
+  for (const doc of signedAs) {
+    const page = { page: 'forged', title: 'Forged', doc, blocks: [{ kind: 'lede', body: 'A made-up week.' }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }] };
+    /* THE OWNER'S OWN DOOR, AND HIS AGENT'S. */
+    assert.equal(refused(await api.setDeclaration({ body: page } as never, owner)).at, 'doc');
+    assert.equal(refused(await api.setDeclaration({ body: page } as never, agentIn('c-forge'))).at, 'doc');
+    /* A CHANGE AN AGENT ASKS, WHICH HE ACCEPTS. */
+    const asked = (await api.propose({ question: 'Add the page?', body_kind: 'change', body: { declaration_id: 'page.forged', to: { id: 'page.forged', kind: 'page', body: page } } } as never, agentIn('c-forge'))) as Out;
+    if (asked.ok) {
+      const id = String((asked.value as { id: unknown }).id);
+      const accepted = (await api.decide({ id, decide: { option: 'accept', reason: 'Fine.' } } as never, owner)) as Out;
+      assert.equal(accepted.ok, false, 'accepting it installs nothing');
+    }
+    assert.equal(api.kernel.declarations().some((d) => d.id === 'page.forged'), false);
+  }
+
+  /* THE PAGE TOOL'S OWN QUESTION, ACCEPTED, IS THE PAGE IT WROTE, signed by the run that asked. */
+  value(await api.setPref({ key: 'agents.write_pages', value: false }, owner));
+  const asked = value<Written>(await api.writePage({ page: 'plan-spring', title: 'Spring plan', doc: { kind: 'plan' }, blocks } as never, agentIn('c-one')));
+  value(await api.decide({ id: asked.proposed!, decide: { option: 'accept', reason: 'Fine.' } } as never, owner));
+  const landed = api.kernel.declarations().find((d) => d.id === 'page.plan-spring');
+  assert.match(String((JSON.parse(String(landed?.body ?? '{}')) as { doc?: { by?: unknown } }).doc?.by), /^S[1-9][0-9]*$/u);
+
+  sql.close();
+});
+
+test("A FILE AN AGENT PUTS BACK SIGNS NO PAGE THE RECORD NEVER HELD; his own file is his record put back", async () => {
+  const signed = async () => {
+    const sql = openSqlite();
+    const api = await createRecordApi({ sql, clock: fixedClock(NOW), sign: testSigner() });
+    value(await api.createRecord({ id: 'rec_01JZ8QK3F7R2M9V4XN6TCB5HAE', slug: 'the-studio', name: 'The Studio', tz: 'UTC', locale: 'en', owner: { id: 'p_owner', email: 'ada@example.com', name: 'Ada' } }));
+    sql.exec('INSERT INTO token (id, person_id, hash, scope, label, created_at) VALUES (?, ?, ?, ?, ?, ?)', 't_write', 'p_owner', 'h_write', 'write', 'Claude', new Date(NOW).toISOString());
+    value(await api.setPref({ key: 'agents.bypass', value: 'on' }, owner));
+    return { sql, api };
+  };
+  const from = await signed();
+  const plain = [{ kind: 'lede', body: 'A made-up week.' }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }];
+  value(await from.api.writePage({ page: 'week-one', title: 'Week one', doc: { kind: 'recap' }, blocks: plain } as never, agentIn('c-one')));
+  const file = value<string[]>(await from.api.export({}, owner));
+  const to = await signed();
+  const agents = (await to.api.import({ lines: file, replace: true } as never, agentIn('c-move'))) as Out;
+  assert.equal(agents.ok, false);
+  assert.match(agents.refusal!.fix, /page\.week-one in this file says who wrote it/u);
+  assert.equal(to.api.kernel.declarations().some((d) => d.id === 'page.week-one'), false);
+  value(await from.api.import({ lines: file, replace: true } as never, agentIn('c-move')));
+  value(await to.api.import({ lines: file, replace: true } as never, owner));
+  assert.ok(to.api.kernel.declarations().some((d) => d.id === 'page.week-one'));
+  from.sql.close();
+  to.sql.close();
+});
+
+test('DOCPAGES READS A PAGE WHOLE ONLY WHEN IT NAMES A QUESTION STILL OPEN, at most DOC_PAGES_READ a call, and goes on from next', async () => {
+  const { sql, api, question } = await record();
+  const asking = [{ kind: 'lede', body: 'One call waits on you.' }, { kind: 'asks', parts: [question] }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }];
+  const quiet = [{ kind: 'lede', body: 'Nothing waits.' }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }];
+  const more = DOC_PAGES_READ + 5;
+  for (let i = 0; i < more; i++) value(await api.writePage({ page: `quiet-${String(i).padStart(2, '0')}`, title: `Quiet ${i}`, doc: { kind: 'report' }, blocks: quiet } as never, owner));
+  type Listed = { pages: { slug: string; waits: number }[]; next?: string };
+  const all = value<Listed>(await api.docPages(undefined, owner));
+  assert.equal(all.pages.length, more, 'pages that name no open question are listed without a read');
+  assert.equal(all.next, undefined);
+
+  for (let i = 0; i < more; i++) value(await api.writePage({ page: `asks-${String(i).padStart(2, '0')}`, title: `Asks ${i}`, doc: { kind: 'report' }, blocks: asking } as never, owner));
+  const first = value<Listed>(await api.docPages(undefined, owner));
+  const read = first.pages.filter((p) => p.slug.startsWith('asks-'));
+  assert.equal(read.length, DOC_PAGES_READ, 'no more pages read whole than that');
+  assert.ok(read.every((p) => p.waits === 1));
+  assert.ok(typeof first.next === 'string');
+  const rest = value<Listed>(await api.docPages({ cursor: first.next } as never, owner));
+  assert.equal(rest.next, undefined);
+  const seen = [...first.pages, ...rest.pages].map((p) => p.slug);
+  assert.equal(new Set(seen).size, seen.length, 'nothing listed twice');
+  assert.equal(seen.length, more * 2, 'and nothing left out');
+  assert.ok(rest.pages.filter((p) => p.slug.startsWith('asks-')).every((p) => p.waits === 1));
+  assert.equal(refused(await api.docPages({ cursor: 'nonsense' } as never, owner)).at, 'cursor');
+  sql.close();
 });
 
 test("DOCPAGES LISTS ONE PROJECT'S PAGES WHEN ASKED, by its name or its handle, and refuses what is no project", async () => {

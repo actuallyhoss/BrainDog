@@ -3366,7 +3366,23 @@ export function createClient(options: ClientOptions) {
         args as Record<string, unknown>,
       ),
     /** Every recap, plan and report you can open, newest first. READ+. */
-    docPages: (args: { project?: string } = {}) => call<AnswerOr<'docPages', { pages: { slug: string; title: string; kind: string; project: string | null; project_ref: string | null; by: string | null; who: string | null; version: number; written: string | null; period: { from: string; to: string } | null; lede: string | null; next_at: string | null; waits: number }[] }>>('docPages', args),
+    /* EVERY PAGE, FOLLOWED PAST THE FIRST ANSWER: the record answers a long list in parts (`next`), and a screen asking
+       once would miss the rest. At most ten parts; a part that fails ends the list where it got to. `project` asks for
+       one project's pages alone. */
+    docPages: async (args: { project?: string } = {}) => {
+      type Listed = AnswerOr<'docPages', { pages: { slug: string; title: string; kind: string; project: string | null; project_ref: string | null; by: string | null; who: string | null; version: number; written: string | null; period: { from: string; to: string } | null; lede: string | null; next_at: string | null; waits: number }[]; next?: string }>;
+      const first = await call<Listed>('docPages', args);
+      if (!first.ok) return first;
+      const pages = [...first.value.pages];
+      let next = first.value.next;
+      for (let part = 1; next !== undefined && part < 10; part += 1) {
+        const more = await call<Listed>('docPages', { ...args, cursor: next });
+        if (!more.ok) break;
+        pages.push(...more.value.pages);
+        next = more.value.next;
+      }
+      return { ...first, value: { ...first.value, pages, next } };
+    },
     /** One automation's versions, newest first, each with its body, when and by whom it was installed. READ+. */
     automationVersions: (args: { rule: string }) =>
       call<Answer<'automationVersions'>>('automationVersions', args as Record<string, unknown>),
