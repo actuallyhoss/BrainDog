@@ -395,7 +395,8 @@ export function placesUnder(nav: readonly { id: string; href: string; section: s
 }
 
 /** A figure the investments page leads with: an amount, or a share of one (`pct`), under the page's own label. */
-export type HeldFigure = { label: string; amount: Amount | null; share: number | null };
+/** A figure beside the lead, with its own note filled where the page says one ("on 2 of 3"). */
+export type HeldFigure = { label: string; amount: Amount | null; share: number | null; note: string | null };
 
 /** A day of a price line and the price on it. */
 export type PricePoint = { day: string; amount: Amount };
@@ -442,9 +443,10 @@ export function holdingsOf(title: string, blocks: readonly BlockLike[]): Holding
         const label = str(r.label) ?? '';
         const v = num(readingOf(r).value);
         if (v === null) return [];
-        if (r.format === 'pct') return [{ label, amount: null, share: v }];
+        const note = noteSaid(r.note, stat!.values, stat!.unnamed);
+        if (r.format === 'pct') return [{ label, amount: null, share: v, note }];
         const amount = amountOf(v, readingOf(r).unit);
-        return amount ? [{ label, amount, share: null }] : [];
+        return amount ? [{ label, amount, share: null, note }] : [];
       })
     : [];
   const first = figures.findIndex((f) => f.amount !== null);

@@ -354,6 +354,7 @@
                     <div class="v" class:bad={n < 0}>
                       {#if f.amount}{n < 0 ? '−' : ''}<Money minor={Math.abs(f.amount.minor)} currency={f.amount.currency} home={f.amount.currency} form="whole" />{:else if f.share !== null}{shareSaid(f.share)}{/if}
                     </div>
+                    {#if f.note}<div class="k">{f.note}</div>{/if}
                   </div>
                 {/each}
               </div>

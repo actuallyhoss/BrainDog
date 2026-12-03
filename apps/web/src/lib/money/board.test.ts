@@ -311,9 +311,9 @@ test('the investments page is read for its tile: worth, what stands beside it, t
   assert.equal(h.title, 'Investments');
   assert.deepEqual(h.lead, { label: 'Worth now', amount: { minor: 1_200_000, currency: 'GBP' } });
   assert.deepEqual(h.beside, [
-    { label: 'Paid in', amount: { minor: 1_000_000, currency: 'GBP' }, share: null },
-    { label: 'Gain', amount: { minor: 200_000, currency: 'GBP' }, share: null },
-    { label: 'Gain on what was paid', amount: null, share: 0.2 },
+    { label: 'Paid in', amount: { minor: 1_000_000, currency: 'GBP' }, share: null, note: null },
+    { label: 'Gain', amount: { minor: 200_000, currency: 'GBP' }, share: null, note: null },
+    { label: 'Gain on what was paid', amount: null, share: 0.2, note: null },
   ]);
   assert.ok(h.price);
   assert.equal(h.price.label, 'Price a gram');
@@ -330,6 +330,25 @@ test('the investments page is read for its tile: worth, what stands beside it, t
       { key: 'coins', label: 'coins', amount: { minor: 300_000, currency: 'GBP' }, share: 0.25 },
     ],
   });
+});
+
+test('worth now is every holding, and a gain over fewer of them says on how many', () => {
+  /* THREE HOLDINGS, ONE WITH NO COST: worth now is all three (as the split is), the gain is over the two with a cost. */
+  const stat: BlockLike = {
+    kind: 'stat',
+    lead: true,
+    values: { costed: 2, count: 3 },
+    readings: [
+      { label: 'Worth now', metric: 'w', note: '{{costed}} of {{count}} at what they cost', reading: { value: 1_500_000, unit: 'GBP' } },
+      { label: 'Paid in', metric: 'c', reading: { value: 1_000_000, unit: 'GBP' } },
+      { label: 'Gain', metric: 'g', note: 'on {{costed}} of {{count}}', reading: { value: 200_000, unit: 'GBP' } },
+    ],
+  };
+  const split: BlockLike = { kind: 'split', heading: 'Where it sits', readings: [{ metric: 's', reading: { value: 1_500_000, unit: 'GBP', groups: [{ key: 'bars', label: 'Bars', value: 1_200_000 }, { key: 'policy', label: 'Policy', value: 300_000 }] } }] };
+  const h = holdingsOf('Investments', [stat, split]);
+  assert.ok(h);
+  assert.equal(h.lead?.amount.minor, h.split?.parts.reduce((n, p) => n + p.amount.minor, 0), 'the tile and where it sits say two totals');
+  assert.deepEqual(h.beside.map((f) => [f.label, f.note]), [['Paid in', null], ['Gain', 'on 2 of 3']]);
 });
 
 test('an investments page that draws nothing yet gives no tile', () => {
