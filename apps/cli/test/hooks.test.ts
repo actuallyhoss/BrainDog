@@ -246,7 +246,8 @@ test('THE START HOOK ATTACHES, KEEPS THE SESSION FILE, AND PRINTS THE CARD, then
   assert.notEqual(file, sessionPath(env, cwd));
   for (const kept of [file, sessionPath(env, cwd)]) {
     const held = readSession(kept);
-    assert.deepEqual({ ...held, at: undefined, hook_ms: undefined }, { host: host.base, spoken: 'S7', client_id: 'claude-run-1', head_at_start: null, at: undefined, cwd, hook_ms: undefined });
+    /* AND WHOSE THE RUN IS, as a print of the key it attached with, never the key (`hookFlush` sends its lines with it). */
+    assert.deepEqual({ ...held, at: undefined, hook_ms: undefined }, { host: host.base, spoken: 'S7', client_id: 'claude-run-1', head_at_start: null, at: undefined, cwd, hook_ms: undefined, key: keyPrint(TOKEN) });
     /* How long this hook took, kept for the next hook of the session to send (`owedMark`). */
     assert.ok(Number.isInteger(held?.hook_ms) && held!.hook_ms! > 0 && held!.hook_ms! < 30_000, String(held?.hook_ms));
     assert.ok(!readFileSync(kept, 'utf8').includes('stub-bearer'), 'the session file holds the token');

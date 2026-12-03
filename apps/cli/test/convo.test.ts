@@ -11,6 +11,8 @@ import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { transcriptReads } from '../../../tools/gates/no-transcript.mjs';
 import { commandWords, linesOf, offPath, say, sentPath, spool, spoolPath, stepOf, SPOOL_MOST, wherePath } from '../src/convo.ts';
 import { batchesOf, CONVO_KEEP_MS, flushConvo, pruneConvo, SEND_BYTES, SEND_MOST, sendBy, STALE_MS, type Sent } from '../src/convo-send.ts';
-import { sessionPath, writeSession } from '../src/hooks.ts';
+import { hookFlush, sessionPath, writeSession } from '../src/hooks.ts';
+import { keyPrint } from '../src/http.ts';
 import { fileId, pruneInboxes, sessionsDir } from '../src/inbox-file.ts';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -165,8 +168,9 @@ test('A START WAITS FOR THE START HOOK to write the session file, and writes its
   await closed;
 });
 
-test('LINES NO SEND TAKES stay, aging, then go as a gap said once', async () => {
-  const theirs = sendBy(async () => ({ ok: false, refusal: { code: 'UNREACHABLE' } }));
+test('A RUN ANOTHER KEY OWNS IS NOT TAKEN AS SENT: the lines stay, aging, then go as a gap said once', async () => {
+  const theirs = sendBy(async () => ({ ok: true, value: { run: null, kept: 0, dropped: 2, off: false } }));
+  assert.deepEqual(await theirs([]), { ok: false, retry: true });
   const dir = folder('their-run');
   const fid = fileId(ID);
   const now = Date.now();
@@ -219,6 +223,46 @@ test('THE CONVERSATION FILES NEVER PILE UP: three days quiet, or past the cap, t
   assert.deepEqual(left(), ['abc.json', 'busy.convo.claimed', 'busy.convo.jsonl', 'busy.convo.where', 'resumed.convo.claimed', 'resumed.convo.jsonl', 'resumed.convo.where']);
   pruneConvo(dir, now, 40);
   assert.deepEqual(left(), ['abc.json', 'resumed.convo.claimed', 'resumed.convo.jsonl', 'resumed.convo.where']);
+});
+
+test('EACH SESSION IS SENT WITH ITS OWN KEY: another key\'s is left waiting, and no run keeps the lines', async (t) => {
+  const seen: { texts: string[]; session: string | undefined }[] = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (c: string) => (body += c));
+    req.on('end', () => {
+      const lines = ((JSON.parse(body || '{}') as { lines?: { text?: string }[] }).lines ?? []).map((l) => l.text ?? '');
+      seen.push({ texts: lines, session: req.headers['x-braindog-session'] as string | undefined });
+      const run = req.headers['x-braindog-session'] === 'S9' ? null : 'S7';
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, value: { run, kept: run === null ? 0 : lines.length, dropped: run === null ? lines.length : 0, off: false } }));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => new Promise<void>((done) => (server.closeAllConnections(), server.close(() => done()))));
+  const base_ = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  const env = { XDG_CONFIG_HOME: folder('keys'), BRAINDOG_HOST: base_, BRAINDOG_TOKEN: 'rec_made-up-this-profile' };
+  const dir = sessionsDir(env);
+  const work = folder('work');
+  const sessions = [
+    { id: 'mine-made-up', spoken: 'S7', key: keyPrint('rec_made-up-this-profile'), text: 'Mine' },
+    { id: 'theirs-made-up', spoken: 'S8', key: keyPrint('rec_made-up-other-profile'), text: 'Theirs' },
+    { id: 'gone-made-up', spoken: 'S9', key: keyPrint('rec_made-up-this-profile'), text: 'Gone' },
+  ];
+  for (const s of sessions) {
+    writeSession(sessionPath(env, work, s.id), { host: base_, spoken: s.spoken, client_id: s.id, head_at_start: null, at: new Date().toISOString(), key: s.key });
+    spool(dir, fileId(s.id), [{ k: 'ask', text: s.text }], Date.now());
+    writeFileSync(wherePath(dir, fileId(s.id)), JSON.stringify({ id: s.id, cwd: work }));
+  }
+  assert.equal(await hookFlush(env, 10_000), 1);
+  assert.deepEqual(seen.map((c) => [c.session, c.texts]).sort(), [['S7', ['Mine']], ['S9', ['Gone']]], 'another key\'s lines were sent with this one');
+  const waits = (id: string) => existsSync(spoolPath(dir, fileId(id))) || existsSync(join(dir, `${fileId(id)}.convo.claimed`));
+  assert.deepEqual(sessions.map((s) => [s.text, waits(s.id), existsSync(sentPath(dir, fileId(s.id)))]), [
+    ['Mine', false, true],
+    ['Theirs', true, false],
+    ['Gone', true, false],
+  ]);
 });
 
 test('a send takes every line once; a host away keeps them; his switch off empties the spool and stops the hooks', async () => {
@@ -279,6 +323,8 @@ test('a refusal for good stops the sending, and one that passes keeps the lines'
   assert.deepEqual(await away([]), { ok: false, retry: true });
   const off = sendBy(async () => ({ ok: true, value: { run: 'S1', kept: 0, dropped: 1, off: true } }));
   assert.deepEqual(await off([]), { ok: true, off: true });
+  const kept = sendBy(async () => ({ ok: true, value: { run: 'S1', kept: 1, dropped: 0, off: false } }));
+  assert.deepEqual(await kept([]), { ok: true, off: false });
 });
 
 test('the hook script writes the line through the hook entry alone, and no file of the conversation names the transcript', () => {

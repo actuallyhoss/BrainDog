@@ -25,7 +25,7 @@ import { behindSaid, checkPath, hostName } from './behind.ts';
 import { readDoorCache } from './bridge-cache.ts';
 import { allowedPrograms, owedCommands, readAllowed, sentOf, usedTools, type SentCommands } from './commands-used.ts';
 import { briefing, cardOf, nextLine, words, type Moved, type Where } from './brief.ts';
-import { budgetOf, clientFor, hostsPath, readHosts, sameHost, target, type Target } from './http.ts';
+import { budgetOf, clientFor, hostsPath, keyPrint, readHosts, sameHost, target, type Target } from './http.ts';
 import { authoredIn, childHeads, commitsBy, joinedAt, listedBy, localRepo, LOG_FORMAT, meeter, meetingOf, MIN_COMMITS, ownerOf, readLayout, type Layout, type MeetCall, type Meeting, type Owner, type Reader } from './people.ts';
 import { mark } from './hook-trace.ts';
 import { fileId, markTurn, seedInbox, sessionsDir, toldAtStart, TURN_KEEP_MS, turnOf } from './inbox-file.ts';
@@ -106,6 +106,8 @@ export type SessionFile = {
   hook_ms?: number;
   commands?: SentCommands;
   handoff_head?: string;
+  /** `keyPrint` of the bearer the start hook attached with: the run is that key's, and its lines go with it (`hookFlush`). */
+  key?: string;
 };
 
 const SPOKEN = /^S[1-9][0-9]*$/;
@@ -184,6 +186,7 @@ export function readSession(file: string): SessionFile | null {
     ...(typeof x.hook_ms === 'number' && Number.isInteger(x.hook_ms) && x.hook_ms >= 0 && x.hook_ms <= HOOK_MARK_MAX_MS ? { hook_ms: x.hook_ms } : {}),
     ...(sentOf(x.commands) === undefined ? {} : { commands: sentOf(x.commands)! }),
     ...(typeof x.handoff_head === 'string' && SHA.test(x.handoff_head) ? { handoff_head: x.handoff_head } : {}),
+    ...(typeof x.key === 'string' && /^[0-9a-f]{16}$/u.test(x.key) ? { key: x.key } : {}),
   };
 }
 
@@ -703,6 +706,7 @@ export async function hookStart(io: Io): Promise<void> {
     /* WHAT THE FOLDER'S COMMAND LINES LAST SENT carries over, to the same host, so a new session does not send them again. */
     ...(before !== null && before.host === to.key && before.commands !== undefined ? { commands: before.commands } : {}),
     ...(typeof handed === 'string' && SHA.test(handed) ? { handoff_head: handed } : {}),
+    ...(to.token === undefined ? {} : { key: keyPrint(to.token) }),
   };
   /* THE SESSION'S OWN FILE, THE FOLDER'S, AND THE WINDOW'S. A subagent's run is never its window's. */
   const files = [...(id === null ? [] : [sessionPath(io.env, event.cwd, id)]), sessionPath(io.env, event.cwd), ...(pid === null || child ? [] : [windowPath(io.env, pid)])];
@@ -1070,13 +1074,16 @@ const within = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
  * run, each as the run its session file names on this host, inside `budgetMs`. A hook starts it in the background when
  * no bridge has sent the session's lines for a while. Says nothing; answers how many lines went.
  *
- * The conversation files of sessions long quiet are cleared first (`pruneConvo`).
+ * EACH SESSION WITH ITS OWN KEY: a session another key started (its file's `key`, another profile's token) is left for
+ * a sender with that key, its own bridge or hooks, and never sent with this one, whose answer would be no run. And the
+ * conversation files of sessions long quiet are cleared first (`pruneConvo`).
  */
 export async function hookFlush(env: Env, budgetMs: number = 20_000): Promise<number> {
   const dir = sessionsDir(env);
   pruneConvo(dir);
   const to = reach(env);
-  if (typeof to === 'string') return 0;
+  if (typeof to === 'string' || to.token === undefined) return 0;
+  const mine = keyPrint(to.token);
   const until = Date.now() + budgetMs;
   let sent = 0;
   for (const w of waiting(dir)) {
@@ -1084,6 +1091,7 @@ export async function hookFlush(env: Env, budgetMs: number = 20_000): Promise<nu
     const own = ownSessionFile(dir, w.id, w.cwd);
     const held = (own === null ? null : readSession(own)) ?? readSession(sessionPath(env, w.cwd));
     if (!held || held.host !== to.key || (held.client_id !== undefined && held.client_id !== w.id)) continue;
+    if (held.key !== undefined && held.key !== mine) continue;
     const at = await positionOf(w.cwd);
     const run = { spoken: held.spoken, client_id: w.id };
     const client = clientFor(to, async () => sessionHeaders(at, 'claude', run, { env }), AbortSignal.timeout(Math.max(1, until - Date.now())));

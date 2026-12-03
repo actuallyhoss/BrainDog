@@ -224,6 +224,10 @@ type Answer = { ok: true; value: unknown } | { ok: false; refusal?: { code: stri
  * A send through a call to the record (`conversationAdd`): taken, and whether his switch keeps none; refused in a way
  * that passes, to try again; or refused for good (an older host with no such call, a key that may not), which the
  * sender reads as off.
+ *
+ * NO RUN IS NOT SENT. The record answers a key the session's run does not belong to with no run and keeps nothing, so
+ * the lines are kept for a sender with the session's own key (`hookFlush` sends each session with its own), never
+ * taken as sent and removed; lines no sender ever takes are given up as a gap and cleared (`STALE_MS`, `pruneConvo`).
  */
 export const sendBy =
   (call: (method: string, args: Record<string, unknown>) => Promise<Answer>): Send =>
@@ -234,7 +238,12 @@ export const sendBy =
     } catch {
       return { ok: false, retry: true };
     }
-    if (got.ok) return { ok: true, off: typeof got.value === 'object' && got.value !== null && (got.value as { off?: unknown }).off === true };
+    if (got.ok) {
+      const v = typeof got.value === 'object' && got.value !== null ? (got.value as { run?: unknown; off?: unknown }) : {};
+      if (v.off === true) return { ok: true, off: true };
+      if (v.run === null) return { ok: false, retry: true };
+      return { ok: true, off: false };
+    }
     const code = got.refusal?.code ?? 'CONFLICT';
     return { ok: false, retry: TRY_AGAIN.has(code) };
   };
