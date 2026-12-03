@@ -128,3 +128,10 @@ test('TWO VERSIONS ARE PAIRED BLOCK BY BLOCK, the dropped one where it stood and
     ],
   );
 });
+
+test('TWO BLOCKS KEPT UNDER ONE KEY ARE TWO ROWS side by side, each with its own id', () => {
+  const v1 = [{ kind: 'prose', key: 'notes', parts: ['One.'] }, { kind: 'prose', key: 'notes', parts: ['Two.'] }];
+  const v2 = [{ kind: 'prose', key: 'notes', parts: ['One.'] }, { kind: 'prose', key: 'notes', parts: ['Three.'] }];
+  const ids = compareRows(v1, v2).map((r) => r.id);
+  assert.equal(new Set(ids).size, ids.length, ids.join(' '));
+});

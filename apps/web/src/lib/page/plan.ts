@@ -255,9 +255,13 @@ export type ComparedRow = { id: string; label: string; before: Raw | null; after
 
 /** Two versions' blocks, paired by what each block is called, in the newer one's order (`@braindog/kernel/page-pairs`). */
 export function compareRows(before: readonly Raw[], after: readonly Raw[]): ComparedRow[] {
+  /* EACH ROW ITS OWN ID, which the view keys its rows by: two blocks kept under one key pair under one name. */
+  const seen = new Map<string, number>();
   return pairBlocks(before, after).map((p) => {
     const b = p.after ?? p.before ?? {};
-    return { id: p.id, label: str(b.heading) ?? DOC_WORDS.outlineOf[String(b.kind)] ?? String(b.kind ?? ''), before: p.before, after: p.after, same: p.same };
+    const n = (seen.get(p.id) ?? 0) + 1;
+    seen.set(p.id, n);
+    return { id: n === 1 ? p.id : `${p.id}#${n}`, label: str(b.heading) ?? DOC_WORDS.outlineOf[String(b.kind)] ?? String(b.kind ?? ''), before: p.before, after: p.after, same: p.same };
   });
 }
 
