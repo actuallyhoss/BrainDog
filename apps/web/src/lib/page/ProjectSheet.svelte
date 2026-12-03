@@ -6,7 +6,11 @@
 
   THE HERO: its picture, its name, what it is and its lane, the one word its row on Projects says with the fact behind it,
   and where it lives (its domain, its folder, its repos, when its numbers were last read). At a desk, Ask about it, a red
-  plus for a new task, and the page's Share and "⋯" lent from the head.
+  plus for a new task, and the page's Share and "⋯" lent from the head. A PARKED OR FINISHED ONE, FOR ITS OWNER, says
+  Bring it back and Close it under its places, on every width: the sheet had left the two with the old side tile.
+
+  WHAT AGENTS DID LEADS WITH THE RUNS ON IT NOW (`PresencePanel`, scoped here), with their stop, pause and Tell for the
+  owner; Tell opens that run's conversation, where its box is. Ask about it stays the way to tell agents about the project.
 
   WHERE IT STANDS IS THE STATUS AS WRITTEN, with who wrote it and how old it is (`project-sheet.ts` `standsOf`), and a way
   to ask for a fresh one. ITS TASKS AND WHAT NEEDS YOU ARE WORK'S OWN READ (`$lib/work/`), kept for the tab, so the
@@ -16,6 +20,7 @@
   `project-facts.ts`.
 -->
 <script lang="ts">
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { untrack } from 'svelte';
   import { apiBase, at } from '$lib/at.ts';
@@ -28,6 +33,7 @@
   import { askAboutHref } from '$lib/query/slash.ts';
   import type { Shell } from '$lib/record/boot-live.ts';
   import { may } from '$lib/record/may.ts';
+  import { aim } from '$lib/record/instruct.ts';
   import { actor } from '$lib/record/names.ts';
   import type { Entry } from '$lib/record/schema.ts';
   import { barTitled, narrow } from '$lib/shell/frame.svelte.ts';
@@ -48,6 +54,7 @@
   import { pageButtons, take } from './page-buttons.svelte.ts';
   import { numbersOf, sessionsOf } from './project-facts.ts';
   import ProjectWaiting from './ProjectWaiting.svelte';
+  import PresencePanel from './panels/PresencePanel.svelte';
   import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, needsHere, numberIcon, placesOf, standsOf, subOf, type DocLine } from './project-sheet.ts';
   import type { ShapeHold } from './shape-hold.svelte.ts';
 
@@ -74,6 +81,8 @@
     all: (n: number) => `All ${n}`,
     moneyPage: 'Money',
     andMore: (n: number) => `and ${n} more`,
+    back: 'Bring it back',
+    close: 'Close it',
   };
   /* LANE W'S SIX SECTIONS, BY WHOSE MOVE IT IS, in Work's own words and glyphs. Needs you is the tile of its own here. */
   const SECTION: Record<Section, { title: string; icon: IconName }> = {
@@ -225,7 +234,18 @@
   /* BEFORE WORK'S READ IS IN, THE PROJECT'S OWN: its tasks with you and with agents, as its read has them. */
   const held = $derived(hold.workLists);
 
+  /* ── a parked or finished one, brought back or closed by its owner ── */
+  let moving = $state(false);
+  let moveSaid = $state<string | null>(null);
+  async function moveTo(lane: string): Promise<void> {
+    moving = true;
+    moveSaid = await hold.setLane(lane);
+    moving = false;
+  }
+
   /* ── what agents did, what was decided, its money and its people ── */
+  /* A RUN'S TELL OPENS ITS CONVERSATION, where its box is: the sheet draws no box of its own. */
+  $effect(() => aim.on((run) => void goto(at(`/agents/${run}`))));
   /* ITS RUNS, MORE THAN THE FOUR ITS READ SAYS, so the ones that left no note can fold into one line. */
   const did = $derived(facts ? didOf(sessionsOf(facts, RUNS_READ), facts.runs, today) : []);
   const decided = $derived(read ? decidedOf(read.decided, today) : []);
@@ -279,6 +299,13 @@
             {#if places.repos > 0}<li><Icon name="git-branch" size="m" /><span>{places.repos === 1 ? '1 repo' : `${places.repos} repos`}</span></li>{/if}
             {#if heard}<li data-tone={heard.quiet ? 'warn' : undefined}><Icon name="observe" size="m" /><span class="own-dir">{heard.said}</span></li>{/if}
           </ul>
+        {/if}
+        {#if hold.status.quiet && hold.owner}
+          <div class="sh-lane">
+            <Button size="sm" disabled={moving} onclick={() => void moveTo('building')}>{words.back}</Button>
+            {#if hold.lane !== 'retired'}<Button size="sm" disabled={moving} onclick={() => void moveTo('retired')}>{words.close}</Button>{/if}
+          </div>
+          {#if moveSaid}<p class="sh-said" role="status">{moveSaid}</p>{/if}
         {/if}
       </div>
       {#if !narrow.current}
@@ -388,10 +415,11 @@
           </div>
         {/if}
 
-        {#if did.length > 0}
+        {#if did.length > 0 || hold.here > 0}
           <div class="at" style:order="7">
             <Tile icon="session" title={words.did} href="/agents" hrefLabel={words.agents} id="part-agents">
-              <ol class="tl">
+              <PresencePanel owner={hold.owner} project={read.key} oncount={(n) => (hold.here = n)} />
+              {#if did.length > 0}<ol class="tl">
                 {#each did as d (`${d.seq}-${d.folded}`)}
                   <li class="tl-row">
                     <span class="tl-t num">{d.day}</span>
@@ -400,9 +428,12 @@
                     {:else}<a class="tl-x own-dir tap" href={at(`/agents/S${d.seq}`)}>{#if d.said}<b>{d.lead}</b> {d.said}{:else}<span class="tl-mute">{d.title}, {d.ended}.</span>{/if}</a>{/if}
                   </li>
                 {/each}
-              </ol>
+              </ol>{/if}
             </Tile>
           </div>
+        {:else}
+          <!-- READ UNSEEN, so the tile stands the moment a run is on it. -->
+          <div hidden><PresencePanel project={read.key} oncount={(n) => (hold.here = n)} /></div>
         {/if}
       </div>
 
@@ -624,6 +655,19 @@
 
   .sh-hero[data-quiet] .sh-health {
     color: var(--ink-2);
+  }
+
+  .sh-lane {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+    margin-block-start: var(--sp-3);
+  }
+
+  .sh-said {
+    margin: var(--sp-2) 0 0;
+    color: var(--ink-3);
+    font-size: var(--fs-meta);
   }
 
   .sh-ctl {
