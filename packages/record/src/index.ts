@@ -14449,7 +14449,13 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       /* AND WHAT THE STORE SAYS OF WHAT IS HELD, once an hour, whether Slash is on or not (`noticesTick`). */
       updates.push(...(await noticesTick().catch(() => ["The store's word on the plugins here could not be read, and is read again in an hour."])));
       /* AND THE RECAPS THE RECORD WRITES ITSELF, weekly and as a session ends, whether Slash is on or not (`methods/recaps.ts`). */
-      updates.push(...(await recaps(methodDeps()).run(clock.now()).catch(() => ['The recaps BrainDog writes could not be written, and are tried on the next tick.'])));
+      /* ON THE TICK'S BUDGET, a recap written being one unit: a week of many projects is written over several ticks, each
+         going on from the project the last stopped at, and a tick cut short asks for the next (`more`). */
+      const wrote = await recaps(methodDeps())
+        .run(clock.now(), budget)
+        .catch(() => ({ said: ['The recaps BrainDog writes could not be written, and are tried on the next tick.'], more: false }));
+      updates.push(...wrote.said);
+      if (wrote.more) return { ran: false, why: 'later', more: true };
       const state = slashDailyState();
       if (!state.on) return { ran: false, why: 'off' };
       /* THE DAY'S LOOK BEGUN ON AN EARLIER TICK GOES ON FROM THE STEP IT KEPT. */

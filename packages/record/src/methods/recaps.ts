@@ -28,6 +28,7 @@
 import { convoOf, liveStateOf, sessionDeclaration, type Entry } from '@braindog/kernel';
 
 import type { CallContext } from '../index.ts';
+import { UNBOUNDED, type TickBudget } from '../tick-budget.ts';
 import { turnsOf } from './conversation-turns.ts';
 import type { RecordDeps } from './index.ts';
 import { RECORD_WRITER, methods as pageWrite } from './page-write.ts';
@@ -81,6 +82,11 @@ type State = {
   written?: Record<string, Written[]>;
   /** The projects turned off, by id, to their handle, so a press that turns one back on is seen. */
   off?: Record<string, string>;
+  /**
+   * The week whose recaps a tick began and did not finish, and the projects still to write, by id (`TickBudget`): each
+   * taken off before its page is written, so a tick cut short writes none twice, and the next goes on from here.
+   */
+  left?: { week: string; ids: string[] };
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -99,6 +105,7 @@ export function recaps(deps: RecordDeps) {
       runs: isObject(p.runs) ? (p.runs as Record<string, number>) : {},
       written: isObject(p.written) ? (p.written as Record<string, Written[]>) : {},
       off: isObject(p.off) ? (p.off as Record<string, string>) : {},
+      ...(isObject(p.left) && typeof p.left.week === 'string' && Array.isArray(p.left.ids) ? { left: { week: p.left.week, ids: p.left.ids.filter((x): x is string => typeof x === 'string') } } : {}),
     };
   };
   const keep = (key: keyof State, value: unknown): void => kernel.setPref(HOLDER, key, value);
@@ -340,11 +347,14 @@ export function recaps(deps: RecordDeps) {
   const due = (nowMs: number): boolean => {
     if (!on(owner())) return false;
     const s = state();
-    return s.since === undefined || weeklyDue(nowMs, zone(), s.week ?? null) !== null || endedLately(nowMs, s).length > 0;
+    return s.since === undefined || (s.left?.ids.length ?? 0) > 0 || weeklyDue(nowMs, zone(), s.week ?? null) !== null || endedLately(nowMs, s).length > 0;
   };
 
-  /** The pass: the sessions that ended, then the week. Answers a line for each page written or let go. */
-  const run = async (nowMs: number): Promise<string[]> => {
+  /**
+   * The pass: the sessions that ended, then the week. Answers a line for each page written or let go, and `more` when
+   * the tick's budget ran out first (`TickBudget`: a recap written is one unit), so the next tick goes on from there.
+   */
+  const run = async (nowMs: number, budget: TickBudget = UNBOUNDED): Promise<{ said: string[]; more: boolean }> => {
     const person = owner();
     const tz = zone();
     const said: string[] = [];
@@ -354,13 +364,14 @@ export function recaps(deps: RecordDeps) {
       if (s.since !== undefined && s.since < nowMs) keep('since', nowMs);
       const missed = weeklyDue(nowMs, tz, s.week ?? null);
       if (missed !== null) keep('week', missed);
-      return said;
+      if (s.left !== undefined) keep('left', null);
+      return { said, more: false };
     }
     /* THE FIRST PASS ONLY MARKS WHERE THE RECORD STANDS: no recap of a week or a session from before the step was here. */
     if (s.since === undefined) {
       keep('since', nowMs);
       keep('week', weeklyDue(nowMs, tz, null) ?? addDays(weekOf(nowMs, tz), -7));
-      return said;
+      return { said, more: false };
     }
     const off = offOf(person!);
 
@@ -378,6 +389,7 @@ export function recaps(deps: RecordDeps) {
     /* ── a session's end ── */
     const runs = Object.fromEntries(Object.entries(s.runs ?? {}).filter(([, at]) => nowMs - at < KEPT_MS));
     for (const r of endedLately(nowMs, s)) {
+      if (budget.spent()) return { said, more: true };
       runs[r.id] = nowMs;
       keep('runs', runs);
       const p = projectOf(r.fields[RUN_PROJECT]);
@@ -389,25 +401,42 @@ export function recaps(deps: RecordDeps) {
       /* ITS OWN QUESTIONS ONLY: one about the project that another asked is no reason to write as this one ends. */
       const asked = asksOf(p, [kernel.nameOf(r.id)], false);
       if (mine.shipped.length === 0 && asked.length === 0) continue;
+      budget.spend();
       const got = await writeFor(p, factsFor(p, week, localOf(nowMs, tz).date, fromIso, toIso, nowMs, tz));
       said.push(typeof got === 'string' ? `The recap for ${p.name} could not be written: ${got}` : `Wrote ${p.name}'s recap as the session ended (version ${got.version}).`);
     }
 
     /* ── the week ── */
     s = state();
-    const week = weeklyDue(nowMs, tz, s.week ?? null);
-    if (week === null) return said;
-    keep('week', week);
+    /* A WEEK A TICK BEGAN GOES ON FIRST, from the project it stopped at; a new one is begun only once it is done. */
+    let left = s.left;
+    if (left === undefined || left.ids.length === 0) {
+      const due = weeklyDue(nowMs, tz, s.week ?? null);
+      if (due === null) return { said, more: false };
+      const fromDue = new Date(startOf(due, tz)).toISOString();
+      const toDue = new Date(startOf(addDays(due, 7), tz)).toISOString();
+      const ids: string[] = [];
+      for (const r of runsBetween(fromDue, toDue)) {
+        const p = projectOf(r.fields[RUN_PROJECT]);
+        if (p !== null && !ids.includes(p.id)) ids.push(p.id);
+      }
+      left = { week: due, ids: ids.slice(0, PROJECTS_MOST) };
+      /* THE WEEK AND WHAT IS LEFT OF IT KEPT TOGETHER, BEFORE ANY PAGE IS WRITTEN. */
+      keep('week', due);
+      keep('left', left);
+    }
+    const week = left.week;
     const fromIso = new Date(startOf(week, tz)).toISOString();
     const toIso = new Date(startOf(addDays(week, 7), tz)).toISOString();
-    const projects = new Map<string, { id: string; ref: string; name: string; row: Entry }>();
-    for (const r of runsBetween(fromIso, toIso)) {
-      const p = projectOf(r.fields[RUN_PROJECT]);
-      if (p !== null && !projects.has(p.id)) projects.set(p.id, p);
-    }
     const opened = openedBy(person!);
-    for (const p of [...projects.values()].slice(0, PROJECTS_MOST)) {
-      if (off[p.ref] !== undefined) continue;
+    while (left.ids.length > 0) {
+      if (budget.spent()) return { said, more: true };
+      const [id, ...rest] = left.ids;
+      left = { week, ids: rest };
+      keep('left', rest.length === 0 ? null : left);
+      const p = projectOf(id);
+      if (p === null || off[p.ref] !== undefined) continue;
+      budget.spend();
       const mineWritten = written[p.id] ?? [];
       /* TWO UNREAD: this one is not written, and the project is off until he turns it back on. */
       if (unreadRun(mineWritten, opened)) {
@@ -426,7 +455,7 @@ export function recaps(deps: RecordDeps) {
       keep('written', written);
       said.push(`Wrote ${p.name}'s recap for the week of ${week} (version ${got.version}).`);
     }
-    return said;
+    return { said, more: false };
   };
 
   return { due, run };

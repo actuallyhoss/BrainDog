@@ -17,6 +17,7 @@ import { createRecordApi, type CallContext } from '../src/index.ts';
 import { composeRecap, nextWeekly, recapSlug, unreadRun, weekOf, weekTitle, weeklyDue, type RecapFacts } from '../src/methods/recap-compose.ts';
 import { RECAPS_OFF_PREF, WRITE_RECAPS_PREF } from '../src/methods/recaps.ts';
 import { RECORD_WRITER } from '../src/methods/page-write.ts';
+import { tickBudget, type TickBudget } from '../src/tick-budget.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
 import { NOW, installSeed } from '../../seed/src/index.ts';
 
@@ -191,9 +192,9 @@ async function record() {
     clock.advance(60_000);
     return ctx;
   };
-  const tick = async (iso?: string): Promise<void> => {
+  const tick = async (iso?: string, budget?: TickBudget): Promise<boolean> => {
     if (iso !== undefined) clock.set(at(iso));
-    await api.slashTick();
+    return (await api.slashTick(budget === undefined ? {} : { budget })).more === true;
   };
   const pages = (): Map<string, number> =>
     new Map(sql.all<{ id: string; version: number }>("SELECT id, version FROM declaration WHERE kind = 'page' AND id LIKE 'page.recap-portage-3-week-%' AND superseded_at IS NULL").map((r) => [r.id.slice(5), r.version]));
@@ -334,4 +335,35 @@ test("THE RECORD WRITES OVER ITS OWN PAGE OF THE SAME PROJECT ONLY: another proj
   assert.equal(body.doc.project.ref, 'things#1', "Kiln's page is still Kiln's");
   /* AND ITS OWN, OF THE SAME PROJECT, IT DOES. */
   value(await r.api.writePage({ page: at, title: 'Kiln again', doc: { kind: 'recap', project: 'things#1' }, blocks } as never, self));
+});
+
+test('A WEEK OF MANY PROJECTS IS WRITTEN OVER SEVERAL TICKS ON THE TICK\'S BUDGET, each going on from the last, none twice', async () => {
+  const weekly = (r: Awaited<ReturnType<typeof record>>) =>
+    r.sql
+      .all<{ id: string; version: number }>("SELECT id, version FROM declaration WHERE kind = 'page' AND id LIKE 'page.recap-%-week-2026-08-31' AND superseded_at IS NULL ORDER BY id")
+      .map((x) => `${x.id}@${x.version}`);
+  const made = async () => {
+    const r = await record();
+    await r.tick();
+    for (const repo of ['portage', 'kiln', 'tallow']) {
+      const ctx = agent(`c-${repo}`, repo);
+      value(await r.api.attach({ source: 'startup', doing: `Working in ${repo}` }, ctx));
+    }
+    return r;
+  };
+  const whole = await made();
+  assert.equal(await whole.tick('2026-09-07T07:30:00Z'), false);
+  const all = weekly(whole);
+  assert.ok(all.length >= 2, `more than one project worked that week: ${all.join(' ')}`);
+
+  const r = await made();
+  const one = () => tickBudget(() => r.clock.now(), Number.MAX_SAFE_INTEGER, 1);
+  assert.equal(await r.tick('2026-09-07T07:30:00Z', one()), true, 'a tick cut short asks for the next');
+  assert.equal(weekly(r).length, 1, 'one recap a tick');
+  assert.equal(await r.tick(undefined, one()), true);
+  assert.equal(weekly(r).length, 2);
+  for (let ticks = 0, more = true; more && ticks < 40; ticks++) more = await r.tick(undefined, one());
+  assert.deepEqual(weekly(r), all, 'the same pages as one long tick, each written once');
+  assert.equal(await r.tick(undefined, one()), false);
+  assert.deepEqual(weekly(r), all, 'and a tick after writes nothing again');
 });
