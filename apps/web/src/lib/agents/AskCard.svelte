@@ -46,7 +46,7 @@
     undo: 'Undo',
     undone: 'Taken back. The question waits for you again.',
     told: (said: string) => `Sent to the session: “${said}”.`,
-    inDecide: 'Answer it in Decide',
+    inDecide: 'Answer it',
   } as const;
 
   const uid = $props.id();
