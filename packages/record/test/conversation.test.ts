@@ -267,3 +267,15 @@ test('A READ IS HELD TO ITS LATEST LINES: a long session reads CONVERSATION_LINE
   assert.equal(board.today.asks, more / 2, 'every ask of the day counted, past what is drawn');
   assert.equal(board.today.steps, more / 2);
 });
+
+test('A LINE SENT LATE IS NOT A MISSING ONE: earlier lines are said only when one comes before the first drawn', async () => {
+  const { api, clock } = await record();
+  const ctx = agent('c-late');
+  const run = await opened(api, ctx);
+  const t0 = clock.now();
+  value(await api.conversationAdd({ lines: [line(t0 + 2_000, 'answer', { text: 'Done.' })] }, ctx));
+  value(await api.conversationAdd({ lines: [line(t0, 'ask', { text: 'Tidy the footer' })] }, ctx));
+  clock.advance(MIN);
+  const read = await api.conversation({ run }, owner);
+  assert.ok(!JSON.stringify(value(read)).includes('Earlier lines are not shown.'), 'every line was drawn');
+});

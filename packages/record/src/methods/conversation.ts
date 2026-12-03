@@ -302,7 +302,12 @@ export function methods(deps: RecordDeps) {
       const facts = factsOf(ctx, e, askedBy(), now);
       const lines: KeptLine[] = convoOf(sql, e.id, { most: CONVERSATION_LINES });
       const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run, await kernel.jobs.heard(AWAKE_MS));
-      const earlier = lines.length > 0 && sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line WHERE run = ? AND seq < ?', e.id, lines[0]!.seq)?.n !== 0;
+      /* A LINE BEFORE THE FIRST READ, in the order the lines are drawn (`at`, then `seq`): a line sent late has a later
+         seq and an earlier time, and by seq alone it said lines were missing when none was. */
+      const first = lines[0];
+      const earlier =
+        first !== undefined &&
+        sql.one<{ n: number }>('SELECT count(*) AS n FROM (SELECT 1 FROM convo_line WHERE run = ? AND (at < ? OR (at = ? AND seq < ?)) LIMIT 1)', e.id, first.at, first.at, first.seq)?.n === 1;
       const turns = turnsOf(lines, relays, earlier);
       const session = { ...sessionOf(facts, lines, turns, now), ...(resumable(e) ? { resumes: true } : {}) };
       const total = turns.length;
