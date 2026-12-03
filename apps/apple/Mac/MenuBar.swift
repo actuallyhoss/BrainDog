@@ -61,7 +61,8 @@ struct MenuBarPanel: View {
                         .fixedSize()
                 }
                 Spacer(minLength: 0)
-                Button(Words.openBrainDog) { model.go(model.count > 0 ? "/decide" : "/") }
+                /* WHAT NEEDS YOU IS WORK'S NOW: the window opens on Work when something waits, else on Today. */
+                Button(Words.openBrainDog) { model.go(model.count > 0 ? Address.work : "/") }
                     .buttonStyle(BDButtonStyle(.ink, full: false))
                     .fixedSize()
             }

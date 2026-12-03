@@ -104,7 +104,8 @@ targets:
         BrainDogKeychainGroup: $(AppIdentifierPrefix)dog.brain.shared
         # Handoff of the page open now, between this app, the Mac app and Safari; and Spotlight's pages and lists (M5).
         NSUserActivityTypes: [dog.brain.page, com.apple.corespotlightitem]
-        # The Home Screen's press-and-hold (M5): Tell, Needs you, Search. Handled in `iOS/Doors.swift`.
+        # The Home Screen's press-and-hold (M5): Tell, Needs you (which opens Work, where Needs you is), Search. Handled in
+        # `iOS/Doors.swift`.
         UIApplicationShortcutItems:
           - UIApplicationShortcutItemType: dog.brain.tell
             UIApplicationShortcutItemTitle: Tell BrainDog

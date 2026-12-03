@@ -80,15 +80,15 @@ struct WhatNeedsMeIntent: AppIntent {
     }
 }
 
-/// Opens Needs you.
+/// Opens Needs you, which is Work's first part: the app opens on Work.
 struct OpenNeedsIntent: AppIntent {
     static let title: LocalizedStringResource = "Open Needs you"
-    static let description = IntentDescription("Open BrainDog on the questions waiting on you.")
+    static let description = IntentDescription("Open BrainDog on Work, where what needs you waits.")
     static let openAppWhenRun = true
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        AppDoor.open("/decide")
+        AppDoor.open(Address.work)
         return .result()
     }
 }

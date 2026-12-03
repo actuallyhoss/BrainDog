@@ -16,7 +16,8 @@ public enum GlanceLink {
     }
 
     public static let tell = URL(string: "braindog://tell")!
-    public static let needs = open("/decide")
+    /// Needs you is Work's first part now: a press on the Needs you widget opens Work.
+    public static let needs = open(Address.work)
     public static let today = open("/")
 }
 

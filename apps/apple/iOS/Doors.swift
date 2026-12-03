@@ -67,7 +67,8 @@ final class SceneDoor: NSObject, UIWindowSceneDelegate {
     }
 }
 
-/// The Home Screen's press-and-hold (`UIApplicationShortcutItems` in `project.yml`): Tell, Needs you, Search.
+/// The Home Screen's press-and-hold (`UIApplicationShortcutItems` in `project.yml`): Tell, Needs you (Work, where Needs you
+/// is now), Search.
 @MainActor
 enum QuickActions {
     @discardableResult
@@ -79,7 +80,7 @@ enum QuickActions {
             guard app.canTell else { return false }
             app.openTell()
         case "dog.brain.needs":
-            app.open(Place.needs.href)
+            app.open(Address.work)
         case "dog.brain.search":
             app.selected = "search"
         default:
