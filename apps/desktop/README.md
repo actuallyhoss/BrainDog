@@ -1,13 +1,16 @@
-# BrainDog for Windows and Linux, later
+# BrainDog's Tauri shell, kept for later
 
-**This is not the Mac app.** BrainDog for Mac is the native SwiftUI app in `apps/apple` (target `BrainDogMac`, bundle id
-`dog.brain.desktop`; this shell is `dog.brain.shell`), which replaced this shell before anything here was published (apps plan of 2 November,
-`loop/plans/apps-2026-11-02/PLAN.md` section 1, and M6). Nobody has this build: `/download` stayed held, and the
-updater key below has signed nothing anyone installed.
+**This is not how BrainDog ships on a desktop.** What is true now:
 
-This folder is kept as the shell for **Windows and Linux**, which are not in v1 (plan section 9). When they are built,
-Tauri 2's Windows (WebView2) and Linux (WebKitGTK) targets start from here, with the same bridge contract as the native
-apps (`window.__BRAINDOG_SHELL__`, `apps/web/src/lib/shell.ts`). Until then:
+- **Mac** is the native SwiftUI app in `apps/apple` (target `BrainDogMac`, bundle id `dog.brain.desktop`; this shell is
+  `dog.brain.shell`), from the Mac App Store. It replaced this shell before anything here was published.
+- **Windows** ships as the web app's own PWA package (`apps/web/static/manifest.webmanifest`) in the Microsoft Store,
+  not from here.
+- **This shell** is kept for later: a Linux build, or a Windows build of its own, would start from Tauri 2's WebKitGTK
+  and WebView2 targets here, with the same bridge contract as the native apps (`window.__BRAINDOG_SHELL__`,
+  `apps/web/src/lib/shell.ts`). Nobody has this build: the updater key below has signed nothing anyone installed.
+
+Until then:
 
 - **It cannot be published.** `release.mjs` stops at `--publish`, `--stage` and `--upload-only` before doing anything: a
   Mac dmg from here would land on the addresses the site names for the native app. The native app's updates come from Sparkle (`apps/apple/Mac/Updates.swift`), not from
@@ -22,7 +25,7 @@ A thin Tauri 2 window around `https://app.brain.dog` (plan: `docs/55-DESKTOP-APP
 shell only adds what a tab cannot do:
 
 - Option+Space from anywhere brings the window forward with Ask open (the app menu can turn the key off).
-- The Dock badge shows the Needs you count.
+- The Dock badge shows the Needs you count (the web's count, which Work wears now).
 - Native notifications.
 - Links that leave BrainDog open in the default browser.
 - The app menu (About, Settings…, Open at login, the ⌥Space switch, Quit), Edit, View, Go, Window and Help, and the
@@ -72,7 +75,7 @@ password). Export the real values in the shell that runs `cargo tauri build`; th
 - **Passkeys** need Associated Domains (`src-tauri/Entitlements.plist`), which the release adds only with the Developer
   ID provisioning profile at `src-tauri/BrainDog.provisionprofile` (out of git), and `APPLE_TEAM_ID` set on the worker
   so `/.well-known/apple-app-site-association` names the app.
-- **Go menu.** Today and Needs you (Cmd+1 and 2) and Settings (Cmd+,) send `goto` with a path in the app, which the web
+- **Go menu.** Today and Work (Cmd+1 and 2) and Settings (Cmd+,) send `goto` with a path in the app, which the web
   layout follows inside the BrainDog on screen and never to one of the host's doors; Search (Cmd+K) and Ask Slash
   (Cmd+J) send `search` and `slash`. A notification's click sends its own `goto`.
 - **Updater.** `tauri-plugin-updater` reads `https://brain.dog/desktop/latest.json` at launch and every six hours and

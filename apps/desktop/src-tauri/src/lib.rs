@@ -53,10 +53,11 @@ const FRAMES: [&str; 1] = ["challenges.cloudflare.com"];
 const BRIDGE: &str = include_str!("bridge.js");
 
 /// The Go menu: menu id, label, shortcut and the path in the app the web is sent. Only the two places every BrainDog
-/// has; the rest of the nav is the page's own (`g` then 1 to 9), since add-on pages differ from one BrainDog to the next.
+/// has, Today and Work (where Needs you is now); the rest of the nav is the page's own (`g` then 1 to 9), since add-on
+/// pages differ from one BrainDog to the next.
 const GO: [(&str, &str, &str, &str); 2] = [
     ("go-today", "Today", "CmdOrCtrl+1", "/"),
-    ("go-needs", "Needs you", "CmdOrCtrl+2", "/decide"),
+    ("go-work", "Work", "CmdOrCtrl+2", "/?work"),
 ];
 
 /// Where the window opens. A debug build may point at a local web app with BRAINDOG_URL; a release never does.
