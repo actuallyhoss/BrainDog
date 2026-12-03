@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Thread } from './instruct.ts';
-import { forgetConversation, notYet, readBoard, readConversation, threadTrack, type Ask } from './conversation-live.ts';
+import { checkSession, forgetConversation, notYet, readBoard, readConversation, threadTrack, type Ask } from './conversation-live.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -97,6 +97,16 @@ test('forgetting a conversation says plainly when nothing is kept yet', async ()
   assert.equal(await forgetConversation('http://x.test', 'S7', today, async () => ({ ok: true, value: {} })), null);
   assert.match((await forgetConversation('http://x.test', 'S7', today, missing)) ?? '', /keeps no conversations yet/);
   assert.equal(await forgetConversation('http://x.test', 'S7', today, async () => ({ ok: false, refusal: { fix: 'Owner only.' } })), 'Owner only.');
+});
+
+test('Mark checked asks for the run, Undo says undo, and a refusal or a record without it is said plainly', async () => {
+  const asked: [string, Record<string, unknown>][] = [];
+  const ok: Ask = async (name, args) => (asked.push([name, args]), { ok: true, value: { run: 'S7', checked: 1 } });
+  assert.equal(await checkSession('http://x.test', 'S7', false, today, ok), null);
+  assert.equal(await checkSession('http://x.test', 'S7', true, today, ok), null);
+  assert.deepEqual(asked, [['conversationCheck', { run: 'S7' }], ['conversationCheck', { run: 'S7', undo: true }]]);
+  assert.match((await checkSession('http://x.test', 'S7', false, today, missing)) ?? '', /cannot mark a session checked yet/);
+  assert.equal(await checkSession('http://x.test', 'S7', false, today, async () => ({ ok: false, refusal: { code: 'NEEDS_BROWSER_SESSION', fix: 'Only you, in the app.' } })), 'Only you, in the app.');
 });
 
 test('a message’s four steps come off its instruction, a read one counted delivered with no time of its own', () => {

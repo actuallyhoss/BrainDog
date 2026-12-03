@@ -51,7 +51,17 @@ export type Session = {
   asking: Asking | null;
   /** Ended, and a message starts it again on its machine, or waits there until that machine wakes. */
   resumes?: boolean;
+  /** What its last answered turn left him to check, oldest first: a deploy, a draft, a page. */
+  left?: Left[];
+  /** His Mark checked, as the time of the newest thing it covered; one left after it waits on him. */
+  checked?: string | null;
 };
+
+/** A thing a turn left him to check, with its time. */
+export type Left =
+  | { kind: 'deploy'; what: string; ok: boolean; at: string }
+  | { kind: 'draft'; where: string; to: string; at: string }
+  | { kind: 'page'; title: string; slug: string | null; pageKind: string; at: string };
 
 export type Span = [from: string, to: string, kind: 'working' | 'idle'];
 export type Lane = { run: string; spans: Span[]; asks: string[]; compactions: string[]; handovers: string[] };
@@ -182,6 +192,25 @@ function askingOf(v: unknown): Asking | null {
 
 const stateOf = (v: unknown): SessionState => (SESSION_STATES.includes(v as SessionState) ? (v as SessionState) : 'ready');
 
+/** One thing left to check as the record answered it, or `null` for one with no time or nothing to name it by. */
+export function leftOf(v: unknown): Left | null {
+  const o = obj(v);
+  const at = iso(o?.at);
+  if (o === null || at === null) return null;
+  switch (o.kind) {
+    case 'deploy':
+      return text(o.what) ? { kind: 'deploy', what: words(o.what), ok: o.ok !== false, at } : null;
+    case 'draft':
+      return { kind: 'draft', where: words(o.where), to: words(o.to), at };
+    case 'page': {
+      const title = text(o.title);
+      return title !== null ? { kind: 'page', title, slug: text(o.slug), pageKind: upFirst(words(o.type)), at } : null;
+    }
+    default:
+      return null;
+  }
+}
+
 /** One session as the record answered it, or `null` for one with no run. */
 export function sessionOf(v: unknown): Session | null {
   const o = obj(v);
@@ -208,6 +237,8 @@ export function sessionOf(v: unknown): Session | null {
     where: { host: text(where?.host), cwd: text(where?.cwd) },
     asking: askingOf(o.asking),
     ...(o.resumes === true ? { resumes: true } : {}),
+    left: some(o.left, leftOf),
+    checked: iso(o.checked),
   };
 }
 

@@ -6,6 +6,7 @@
  *   `conversation({ run, from, to })` one session's turns, the latest unless `from` and `to` (turn numbers, from 1)
  *                                     say which, the work under each, the answers, and its sheet
  *   `conversationForget({ run })`     the owner forgetting every line kept of one session's conversation
+ *   `conversationCheck({ run, undo })` the owner marking what a session left to check as checked, or taking it back
  *
  * The names and shapes are Lane C's (`packages/record/src/methods/conversation.ts` on rw/convo, 2 Dec): all three
  * are the owner's, in a browser, so an agent's token is refused them and this app is the only reader.
@@ -108,6 +109,14 @@ export async function forgetConversation(base: string, run: string, io?: Fetch, 
   if (out.ok) return null;
   if (notYet(out, 'conversationForget')) return 'This BrainDog keeps no conversations yet, so there is nothing to forget.';
   return out.refusal?.fix ?? 'That conversation could not be forgotten.';
+}
+
+/** Mark what a session left to check as checked, or with `undo` take that back. `null` once done, else the record's sentence. */
+export async function checkSession(base: string, run: string, undo = false, io?: Fetch, ask: Ask = asker(base, io)): Promise<string | null> {
+  const out = await ask('conversationCheck', undo ? { run, undo: true } : { run });
+  if (out.ok) return null;
+  if (notYet(out, 'conversationCheck')) return 'This BrainDog cannot mark a session checked yet.';
+  return out.refusal?.fix ?? (undo ? 'That could not be taken back.' : 'That could not be marked checked.');
 }
 
 /** The pref that says whether conversations are kept at all. */

@@ -56,6 +56,30 @@ test('a question waiting keeps its options, with the label standing in for a mis
   ]);
 });
 
+test('what a session left to check reads by kind with its time, his mark as a time, and anything else is dropped', () => {
+  const s = sessionOf({
+    ...session,
+    state: 'check',
+    left: [
+      { kind: 'deploy', what: 'Ship the docs', at: '2026-09-03T11:07:00Z', ok: false },
+      { kind: 'draft', where: 'Slack', to: null, at: '2026-09-03T11:08:00Z' },
+      { kind: 'page', slug: 'week-one', title: 'Week one', type: 'recap', version: 2, at: '2026-09-03T11:09:00Z' },
+      { kind: 'page', title: 'No time' },
+      { kind: 'shot', caption: 'Not a thing to check', at: '2026-09-03T11:10:00Z' },
+      'nonsense',
+    ],
+    checked: '2026-09-03T11:07:00Z',
+  });
+  assert.deepEqual(s?.left, [
+    { kind: 'deploy', what: 'Ship the docs', ok: false, at: '2026-09-03T11:07:00Z' },
+    { kind: 'draft', where: 'Slack', to: '', at: '2026-09-03T11:08:00Z' },
+    { kind: 'page', title: 'Week one', slug: 'week-one', pageKind: 'Recap', at: '2026-09-03T11:09:00Z' },
+  ]);
+  assert.equal(s?.checked, '2026-09-03T11:07:00Z');
+  const older = sessionOf(session);
+  assert.deepEqual([older?.left, older?.checked], [[], null], 'a record that says neither leaves nothing to check');
+});
+
 test('a relay keeps its delivery times, and `true` for a step with no time is an empty time', () => {
   const r = relayOf({ id: 'R1', from: { run: 'S1', name: 'Kiln' }, to: { run: 'S2', name: 'Portage' }, kind: 'handover', at: '2026-09-03T10:00:00Z', text: 'Over to you', delivered: '2026-09-03T10:00:05Z', read: true, answered: null });
   assert.equal(r?.delivered, '2026-09-03T10:00:05Z');
