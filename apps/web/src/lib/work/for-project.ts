@@ -32,7 +32,7 @@ export { projectOfTask, shortOf, waitSaid } from './view.ts';
 export { SECTIONS, agentOf, dueOf, ownerOf, sessionOf, sortWork, waitingOnOf, type Section, type TaskRow, type WhoseContext } from './whose.ts';
 
 /** The name the page keeps its own read under for the tab (`kept.ts`), by its project. */
-export const PROJECT_WORK_KEPT = 'project-work';
+export const PROJECT_WORK_KEPT = 'project-whose-move';
 
 /** How many pages of one project's open tasks one read walks. */
 const PAGES = 5;
