@@ -70,7 +70,9 @@ export const CARRIED_MOST = 60;
 
 const QUESTION_REF = /^SG[1-9][0-9]*$/u;
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
-const MOMENT = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/u;
+/* A MOMENT SAYS ITS ZONE, `Z` or an offset: one written without reads as another hour to every reader in another
+   zone, and the page is drawn on phones, in mail and on shared pages that know nothing of where it was written. */
+const MOMENT = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/u;
 const KEY = /^[a-z][a-z0-9_-]{0,47}$/u;
 const CURRENCY = /^[A-Z]{3}$/u;
 
@@ -91,8 +93,20 @@ function textFault(v: unknown, at: string, said: string, most = 400): Refusal | 
 }
 
 function dayFault(v: unknown, at: string, moment = false): Refusal | null {
-  if (typeof v === 'string' && (moment ? MOMENT : DAY).test(v) && !Number.isNaN(Date.parse(v.length === 10 ? `${v}T00:00:00Z` : v))) return null;
+  if (typeof v === 'string' && (moment ? MOMENT : DAY).test(v) && realMoment(v)) return null;
+  if (moment && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/u.test(v))
+    return invalid(`${at}: ${v} says no zone. Add Z for UTC or the offset it was written in, such as ${v}Z or ${v}+02:00.`, at);
   return invalid(`${at}: is ${moment ? 'a moment, 2026-12-04T16:00:00Z, or a day' : 'a day'}, 2026-12-04.`, at);
+}
+
+/** Whether a day or a moment that has the shape is one the calendar has: no 30 February, no 25 o'clock. */
+function realMoment(v: string): boolean {
+  const [y, m, d] = [Number(v.slice(0, 4)), Number(v.slice(5, 7)), Number(v.slice(8, 10))];
+  const day = new Date(Date.UTC(y, m - 1, d));
+  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== m - 1 || day.getUTCDate() !== d) return false;
+  if (v.length === 10) return true;
+  const [hh, mm, ss] = [Number(v.slice(11, 13)), Number(v.slice(14, 16)), v[16] === ':' ? Number(v.slice(17, 19)) : 0];
+  return hh < 24 && mm < 60 && ss < 60 && !Number.isNaN(Date.parse(v.replace(' ', 'T')));
 }
 
 function listFault(v: unknown, at: string, most: number, said: string): Refusal | null {
@@ -106,6 +120,10 @@ const askFault = (v: unknown, at: string): Refusal | null =>
 
 const jumpFault = (v: unknown, at: string): Refusal | null =>
   v === undefined || (typeof v === 'string' && KEY.test(v)) ? null : invalid(`${at}: is the key of the block it opens.`, at);
+
+/** A stage's own key: its place on the page, which a jump names. */
+const stageKeyFault = (v: unknown, at: string): Refusal | null =>
+  v === undefined || (typeof v === 'string' && KEY.test(v)) ? null : invalid(`${at}: is this stage's own key, small letters, digits and dashes, such as beta. A jump to it names it.`, at);
 
 const showFault = (v: unknown): Refusal | null =>
   v === undefined || (isWhole(v) && v > 0) ? null : invalid('show: is how many show before the rest fold, a whole number.', 'show');
@@ -145,7 +163,7 @@ function readFault(v: unknown, at: string, backed: boolean, said: string): Refus
 /* ── each kind ─────────────────────────────────────────────────────────── */
 
 /** The ledger's faults: each decision numbered once, with its call, what it suggests, why, and what would change it. */
-function decisionsFaults(b: Raw, out: Faults): void {
+function decisionsFaults(b: Raw, out: Faults, twice: boolean): void {
   const push = (r: Refusal | null): void => void (r && out.push(r));
   const fault = listFault(b.parts, 'parts', DECISIONS_MOST, 'is the decisions: [{ n, call, says, why, unless }].');
   if (fault) return void push(fault);
@@ -154,7 +172,9 @@ function decisionsFaults(b: Raw, out: Faults): void {
     const at = `parts[${i}]`;
     if (!isObject(d)) return void push(invalid(`${at}: is { n, call, says, why, unless }.`, at));
     if (!(isWhole(d.n) && d.n > 0)) push(invalid(`${at}.n: is the decision's number, 1 or more. It keeps that number in every version.`, `${at}.n`));
-    else if (numbers.has(d.n)) push(invalid(`${at}.n: ${d.n} is used twice. Each decision has its own number.`, `${at}.n`));
+    else if (numbers.has(d.n)) {
+      if (twice) push(invalid(`${at}.n: ${d.n} is used twice. Each decision has its own number.`, `${at}.n`));
+    }
     else numbers.add(d.n);
     push(textFault(d.call, `${at}.call`, 'is the call, one short line, such as "The free part comes first".', 160));
     push(textFault(d.says, `${at}.says`, 'is what is suggested, a sentence or two.', 600));
@@ -197,11 +217,12 @@ function markFaults(m: unknown, at: string): Faults {
 }
 
 /** The roadmap's faults: stages in order of their go-or-stop days, each passing on at least one number. */
-function stagesFaults(b: Raw, out: Faults): void {
+function stagesFaults(b: Raw, out: Faults, twice: boolean): void {
   const push = (r: Refusal | null): void => void (r && out.push(r));
   const fault = listFault(b.parts, 'parts', STAGES_MOST, 'is the stages: [{ name, on, what, marks }].');
   if (fault) return void push(fault);
   let last: string | null = null;
+  const keys = new Set<string>();
   (b.parts as unknown[]).forEach((s, i) => {
     const at = `parts[${i}]`;
     if (!isObject(s)) return void push(invalid(`${at}: is { name, on, what, marks }.`, at));
@@ -220,7 +241,12 @@ function stagesFaults(b: Raw, out: Faults): void {
     if (s.what !== undefined) push(textFault(s.what, `${at}.what`, 'is what the stage makes, a sentence or two.', 600));
     if (s.fail !== undefined) push(textFault(s.fail, `${at}.fail`, 'is what happens if its marks are not met, a sentence.', 300));
     if (s.picture !== undefined) push(pictureFault(s.picture, `${at}.picture`));
-    push(jumpFault(s.key, `${at}.key`));
+    const keyed = stageKeyFault(s.key, `${at}.key`);
+    push(keyed);
+    if (keyed === null && typeof s.key === 'string') {
+      if (keys.has(s.key) && twice) push(invalid(`${at}.key: ${s.key} is another stage's key too. Each stage has its own, or none.`, `${at}.key`));
+      keys.add(s.key);
+    }
     const marks = listFault(s.marks, `${at}.marks`, MARKS_MOST, 'is what it passes on: [{ text, pass, aim, unit, reading }]. A stage with no mark passes on nothing.');
     if (marks) return void push(marks);
     (s.marks as unknown[]).forEach((m, j) => out.push(...markFaults(m, `${at}.marks[${j}]`)));
@@ -306,8 +332,13 @@ function carriedFaults(b: Raw, out: Faults): void {
   }
 }
 
-/** Every fault of one block of these kinds, in the order its keys are read. Empty when it is right. */
-export function planFaults(block: Raw): Faults {
+/**
+ * Every fault of one block of these kinds, in the order its keys are read. Empty when it is right.
+ *
+ * `twice` is false only for a page already kept: a number or a key used twice in one block is refused when it is
+ * written, and a kept page that holds one is still drawn, each place made its own by the renderer.
+ */
+export function planFaults(block: Raw, twice = true): Faults {
   const out: Faults = [];
   if (block.heading !== undefined) {
     const f = textFault(block.heading, 'heading', `is the ${String(block.kind)} block's heading, a few words.`, 80);
@@ -315,10 +346,10 @@ export function planFaults(block: Raw): Faults {
   }
   switch (block.kind as PlanKind) {
     case 'decisions':
-      decisionsFaults(block, out);
+      decisionsFaults(block, out, twice);
       break;
     case 'stages':
-      stagesFaults(block, out);
+      stagesFaults(block, out, twice);
       if (block.body !== undefined) {
         const f = textFault(block.body, 'body', 'is one line under the roadmap.', 400);
         if (f) out.push(f);
@@ -481,7 +512,7 @@ function moduleOf(kind: PlanKind): KindModule {
           return invalid(`A ${kind} block is written out in the page and reads no list, so it does nothing with ${key}:. Take it off.`, key);
       const bare = KIND_KEYS[kind].every((key) => block[key] === undefined);
       if (bare && ctx.stage === 'install') return null;
-      return planFaults(block)[0] ?? null;
+      return planFaults(block, ctx.stage !== 'read')[0] ?? null;
     },
     read(deps: PageDeps, block: PageBlock, base: BlockResult): BlockResult {
       const refs = asksOf(block as Raw);

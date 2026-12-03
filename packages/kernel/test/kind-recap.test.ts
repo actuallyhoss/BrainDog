@@ -167,3 +167,54 @@ test("a page's doc: is checked at install, and a recap block reading a list is r
   assert.match(refusalOf(await k.install([pageOf([{ kind: 'numbers', parts: [{ label: 'Finds', value: 334 }] }])]))?.fix ?? '', /typed number/u);
   sql.close();
 });
+
+test('a question named twice in one block is refused when written, and a kept page that names one twice still reads', async () => {
+  const twice = recapFaults({ kind: 'asks', parts: ['SG1', 'SG2', 'SG1'] });
+  assert.deepEqual(twice.map((f) => f.at), ['parts[2]']);
+  assert.match(twice[0]?.fix ?? '', /named above already/u);
+  assert.deepEqual(recapFaults({ kind: 'shipped', heading: 'Search', refs: ['#1'], asks: ['SG4', 'SG4'] }).map((f) => f.at), ['asks[1]']);
+  /* KEPT BEFORE THE RULE, it is read and drawn once: the read does not refuse it. */
+  assert.deepEqual(recapFaults({ kind: 'asks', parts: ['SG1', 'SG1'] }, false), []);
+  const sql = openSqlite();
+  const k = await openRecord(sql, fixedClock(NOW));
+  const read = k.block({ kind: 'asks', parts: ['SG1', 'SG1'] } as unknown as PageBlock);
+  assert.deepEqual(read.refusals, []);
+  sql.close();
+});
+
+test('a link in a block is https or a path of this record, never another host behind a slash', () => {
+  const line = (href: string) => recapFaults({ kind: 'prose', parts: [{ text: 'See it.', href }] });
+  const proof = (href: string) => recapFaults({ kind: 'shipped', heading: 'Search', proof: [{ ok: false, text: 'A phone', href }] });
+  const ref = (href: string) => recapFaults({ kind: 'shipped', heading: 'Search', refs: [{ label: '#1', href }] });
+  for (const bad of ['//evil.example/x', '/\\evil.example', '/\\/evil.example', 'javascript:alert(1)', 'data:text/html,hi', 'http://plain.example', '/\t/evil.example', 'mailto:a@example.com'])
+    for (const check of [line, proof, ref]) assert.ok(check(bad).length > 0, `${JSON.stringify(bad)} passed`);
+  for (const good of ['https://shop.example.com/search', '/r/tasks/12']) for (const check of [line, proof, ref]) assert.deepEqual(check(good), [], good);
+});
+
+test('a moment says its zone, and a day is one the calendar has', () => {
+  const at = (read_at: string) => recapFaults({ kind: 'provenance', read: ['The log'], read_at });
+  assert.match(at('2026-12-03T16:00')[0]?.fix ?? '', /says no zone\. Add Z .*2026-12-03T16:00Z or 2026-12-03T16:00\+02:00/u);
+  assert.match(at('2026-12-03 16:00')[0]?.fix ?? '', /says no zone/u);
+  for (const right of ['2026-12-03T16:00Z', '2026-12-03T16:00:00+02:00', '2026-12-03T16:00:00.000Z', '2026-12-03']) assert.deepEqual(at(right), [], right);
+  for (const wrong of ['2026-02-30', '2026-13-01', '2026-12-03T25:00Z', '2026-12-03T16:61Z']) assert.equal(at(wrong).length, 1, wrong);
+  assert.equal(recapFaults({ kind: 'dates', parts: [{ on: '2026-02-30', text: 'Never.' }] })[0]?.at, 'parts[0].on');
+});
+
+test('a deadline is read from a day field only, and only a day it holds is said', async () => {
+  const sql = openSqlite();
+  const k = await openRecord(sql, fixedClock(NOW));
+  const LOOSE: Declaration = {
+    id: 'register.errands',
+    kind: 'register',
+    body: { id: 'errands', name: 'Errands', title: 'what', fields: [{ id: 'what', type: 'text', required: true }, { id: 'when', type: 'text', deadline: true }] } as never,
+  };
+  const installed = refusalOf(await k.install([LOOSE]));
+  if (installed === null) {
+    assert.ok(k.create('errands', { what: 'Post the parcel', when: 'next week' } as never, { actor: 'p_1' }).ok);
+    const next = k.block({ kind: 'next', parts: [{ title: 'Later', parts: ['errands#1'] }] } as unknown as PageBlock);
+    const task = (next as { resolved?: Record<string, Resolved> }).resolved?.['errands#1'];
+    assert.equal(task?.kind, 'task');
+    assert.equal(task?.kind === 'task' && task.due, null, 'a text field marked as a deadline is no day');
+  } else assert.match(installed.fix, /deadline/u, 'a deadline on a text field is refused where it is declared');
+  sql.close();
+});

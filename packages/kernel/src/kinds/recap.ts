@@ -73,9 +73,13 @@ export const CUSTOM_MOST = 2;
 /** A question by its spoken id (`SG12`) or a row by its handle (`tasks#12`): what `asks` and `next` name. */
 const QUESTION_REF = /^SG[1-9][0-9]*$/u;
 const ROW_REF = /^([a-z][a-z0-9_]*)#([1-9][0-9]*)$/u;
-/** A day, `2026-12-04`, or a moment, `2026-12-04T16:00:00Z`. */
+/**
+ * A day, `2026-12-04`, or a moment, `2026-12-04T16:00:00Z`. A MOMENT SAYS ITS ZONE, `Z` or an offset: one written without
+ * reads as another hour to every reader in another zone, and a page is drawn on phones, in mail and on shared pages that
+ * know nothing of where it was written. The renderer reads one kept from before as the record's own time.
+ */
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
-const MOMENT = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/u;
+const MOMENT = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/u;
 /** A block's key, as `block-keys.ts` `BLOCK_KEY` has it: what a number's `jump` and a line's `jump` name. */
 const KEY = /^[a-z][a-z0-9_-]{0,47}$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
@@ -175,8 +179,20 @@ function toneFault(v: unknown, at: string): Refusal | null {
 }
 
 function dayFault(v: unknown, at: string, moment = false): Refusal | null {
-  if (typeof v === 'string' && (moment ? MOMENT : DAY).test(v) && !Number.isNaN(Date.parse(v.length === 10 ? `${v}T00:00:00Z` : v))) return null;
+  if (typeof v === 'string' && (moment ? MOMENT : DAY).test(v) && realMoment(v)) return null;
+  if (moment && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/u.test(v))
+    return invalid(`${at}: ${v} says no zone. Add Z for UTC or the offset it was written in, such as ${v}Z or ${v}+02:00.`, at);
   return invalid(`${at}: is ${moment ? 'a moment, 2026-12-04T16:00:00Z, or a day' : 'a day'}, 2026-12-04.`, at);
+}
+
+/** Whether a day or a moment that has the shape is one the calendar has: no 30 February, no 25 o'clock. */
+function realMoment(v: string): boolean {
+  const [y, m, d] = [Number(v.slice(0, 4)), Number(v.slice(5, 7)), Number(v.slice(8, 10))];
+  const day = new Date(Date.UTC(y, m - 1, d));
+  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== m - 1 || day.getUTCDate() !== d) return false;
+  if (v.length === 10) return true;
+  const [hh, mm, ss] = [Number(v.slice(11, 13)), Number(v.slice(14, 16)), v[16] === ':' ? Number(v.slice(17, 19)) : 0];
+  return hh < 24 && mm < 60 && ss < 60 && !Number.isNaN(Date.parse(v.replace(' ', 'T')));
 }
 
 function refFault(v: unknown, at: string, questions: boolean): Refusal | null {
@@ -184,8 +200,13 @@ function refFault(v: unknown, at: string, questions: boolean): Refusal | null {
   return invalid(`${at}: names ${questions ? 'a question by its id, SG12, or a task by its handle' : 'a task by its handle'}, tasks#12.`, at);
 }
 
-/** A link's address: https, or a path inside the record. */
-const linkable = (v: unknown): boolean => typeof v === 'string' && (/^https:\/\/[^\s]+$/u.test(v) || /^\/[^\s/][^\s]*$/u.test(v));
+/**
+ * A link's address: https, or a path inside the record. NOT `//host` OR `/\\host`, which start with a slash and are
+ * another host to the browser (the renderer's `safeHref` says why), and no control character anywhere, which the URL
+ * parser drops before it reads the address.
+ */
+const linkable = (v: unknown): boolean =>
+  typeof v === 'string' && !/\p{Cc}/u.test(v) && (/^https:\/\/[^\s]+$/u.test(v) || /^\/[^\s/\\][^\s]*$/u.test(v));
 
 /**
  * ONE NUMBER'S FAULTS. Its value is bound or it says where it was read and when; its `from` and `of` hold by the same
@@ -316,8 +337,17 @@ function linesFaults(v: unknown, at: string, said: string): Faults {
 const HEADING = (b: Raw, kind: string, need: boolean): Refusal | null =>
   b.heading === undefined && !need ? null : textFault(b.heading, 'heading', `is the ${kind} block's heading, a few words.`, 80);
 
-/** Every fault of one block of these kinds, in the order its keys are read. Empty when it is right. */
-export function recapFaults(block: Raw): Faults {
+/** A question named a second time in one list: each is drawn once, at its own place on the page. */
+const onceFault = (list: readonly unknown[], i: number, at: string): Refusal | null =>
+  list.indexOf(list[i]) < i ? invalid(`${at}: ${String(list[i])} is named above already. Name each question once.`, at) : null;
+
+/**
+ * Every fault of one block of these kinds, in the order its keys are read. Empty when it is right.
+ *
+ * `twice` is false only for a page already kept: a question named twice in one block is refused when it is written, and
+ * a kept page that names one twice is still drawn, once.
+ */
+export function recapFaults(block: Raw, twice = true): Faults {
   const out: Faults = [];
   const push = (r: Refusal | null): void => void (r && out.push(r));
   const b = block;
@@ -343,7 +373,7 @@ export function recapFaults(block: Raw): Faults {
       push(HEADING(b, 'asks', false));
       const fault = listFault(b.parts, 'parts', RECAP_LIST_MOST, 'is what waits on the person, by id: [SG12, SG13].');
       if (fault) push(fault);
-      else (b.parts as unknown[]).forEach((r, i) => push(refFault(r, `parts[${i}]`, true)));
+      else (b.parts as unknown[]).forEach((r, i) => push(refFault(r, `parts[${i}]`, true) ?? (twice ? onceFault(b.parts as unknown[], i, `parts[${i}]`) : null)));
       break;
     }
     case 'shipped': {
@@ -382,7 +412,7 @@ export function recapFaults(block: Raw): Faults {
       if (b.asks !== undefined) {
         const fault = listFault(b.asks, 'asks', RECAP_LIST_MOST, 'is the questions this area asks, by id: [SG12].');
         if (fault) push(fault);
-        else (b.asks as unknown[]).forEach((r, i) => push(refFault(r, `asks[${i}]`, true)));
+        else (b.asks as unknown[]).forEach((r, i) => push(refFault(r, `asks[${i}]`, true) ?? (twice ? onceFault(b.asks as unknown[], i, `asks[${i}]`) : null)));
       }
       if (b.side !== undefined && typeof b.side !== 'boolean') push(invalid('side: true draws the proof beside the words.', 'side'));
       /* ITS PICTURES' SHAPE AND WHETHER ITS PAIRS ARE ONE SCREEN, as a shots and a compare block say them. */
@@ -597,8 +627,11 @@ export function resolveRefs(deps: PageDeps, refs: readonly string[]): Record<str
     const titleField = deps.titleOf(register);
     const title = titleField !== null && typeof row.fields[titleField] === 'string' ? String(row.fields[titleField]) : ref;
     const shape = shapes.get(register);
-    const deadline = shape?.fields.find((f) => f.deadline === true && !f.retired)?.id;
-    const due = deadline !== undefined && typeof row.fields[deadline] === 'string' ? String(row.fields[deadline]) : null;
+    /* A DEADLINE IS A DAY FIELD, as every other reader of one takes it: a text field marked as one would hand the page
+       "next week" to draw as a day. And only a day it holds is said. */
+    const deadline = shape?.fields.find((f) => f.deadline === true && f.type === 'day' && !f.retired)?.id;
+    const said = deadline !== undefined ? row.fields[deadline] : undefined;
+    const due = typeof said === 'string' && DAY.test(said.slice(0, 10)) && realMoment(said.slice(0, 10)) ? said : null;
     out[ref] = {
       kind: 'task',
       ref,
@@ -628,7 +661,7 @@ function moduleOf(kind: RecapKind): KindModule {
          asked of it once there is something to say. */
       const bare = KIND_KEYS[kind].every((key) => block[key] === undefined) && block.body === undefined;
       if (bare && ctx.stage === 'install') return null;
-      return recapFaults(block)[0] ?? null;
+      return recapFaults(block, ctx.stage !== 'read')[0] ?? null;
     },
     read(deps: PageDeps, block: PageBlock, base: BlockResult): BlockResult {
       const refs = refsOf(block as Raw);

@@ -97,3 +97,22 @@ test('what changed between two versions: blocks, decisions and stages moved', ()
     ],
   );
 });
+
+test('two stages with one key, and a decision number used twice, are refused when written and drawn when kept', () => {
+  const twice = planFaults({ kind: 'stages', parts: [stage('Alpha', '2026-12-20', { key: 'beta' }), stage('Beta', '2027-01-20', { key: 'beta' }), stage('Gamma', '2027-02-20', { key: 'Not A Key' })] });
+  assert.deepEqual(twice.map((f) => f.at), ['parts[1].key', 'parts[2].key']);
+  assert.match(twice[0]?.fix ?? '', /another stage's key too/u);
+  assert.match(twice[1]?.fix ?? '', /this stage's own key/u);
+  assert.ok(!twice.some((f) => /key of the block it opens/u.test(f.fix)), 'a stage key is no block key');
+  /* A KEPT PAGE THAT HOLDS ONE IS READ: its places are made its own when it is drawn. */
+  assert.deepEqual(planFaults({ kind: 'stages', parts: [stage('Alpha', '2026-12-20', { key: 'beta' }), stage('Beta', '2027-01-20', { key: 'beta' })] }, false), []);
+  assert.deepEqual(planFaults({ kind: 'decisions', parts: [decision(1, 'A'), decision(1, 'B')] }, false), []);
+  assert.equal(planFaults({ kind: 'decisions', parts: [decision(1, 'A'), decision(1, 'B')] })[0]?.at, 'parts[1].n');
+});
+
+test('a plan moment says its zone, and its days are ones the calendar has', () => {
+  const mark = (read_at: string) => planFaults({ kind: 'stages', parts: [stage('Alpha', '2026-12-20', { marks: [{ text: 'Testers', pass: 6, reading: 4, source: 'the sheet', read_at }] })] });
+  assert.match(mark('2026-12-03T09:00').map((f) => f.fix).join(' '), /says no zone/u);
+  assert.deepEqual(mark('2026-12-03T09:00Z'), []);
+  assert.equal(planFaults({ kind: 'stages', parts: [stage('Alpha', '2026-02-30')] })[0]?.at, 'parts[0].on');
+});
