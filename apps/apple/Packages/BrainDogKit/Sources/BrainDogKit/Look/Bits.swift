@@ -163,6 +163,10 @@ public extension Glyph {
         guard let name, !name.isEmpty else { return .rows }
         if let own = Glyph(rawValue: "glyph.\(name)") { return own }
         switch name {
+        /* THE FRAME'S OWN PLACES, by the glyph the web draws them with (`placeGlyph`): a kept tab from an older web said
+           its place's own name, and drew the rows. */
+        case "agents": return .session
+        case "pages": return .files
         case "thing", "folder", "briefcase", "layers": return .projects
         case "milestone", "flag", "list-checks", "check-square": return .task
         case "gauge", "chart-line", "chart-pie", "chart-bar", "trending-up", "bar-chart": return .observe
