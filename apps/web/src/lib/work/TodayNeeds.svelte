@@ -160,7 +160,9 @@
   const holds = $derived(workOf((page.data as { index?: { registers?: { id: string; count: number }[] } } | undefined)?.index?.registers ?? []) !== null);
   const failed = $derived(!asked ? null : read === null ? 'all' : read.tasks === false && holds ? 'list' : null);
   const view = $derived<NeedsView>({ reading: read === null && !asked, failed, total, drawn: drawn.length, more: mine.length - drawn.length, rows });
-  const dayView = $derived<DayView>({ n: dayAll.length, drawn: dayDrawn.length, rows: dayRows });
+  /* WHAT SLIPPED PAST ITS DAY IS COUNTED APART, as Work's Today counts it. */
+  const dayLate = $derived(dayAll.filter((t) => dueOf(t) !== '' && dueOf(t) < today).length);
+  const dayView = $derived<DayView>({ n: dayAll.length, late: dayLate, drawn: dayDrawn.length, rows: dayRows });
 </script>
 
 {#snippet dayRows()}

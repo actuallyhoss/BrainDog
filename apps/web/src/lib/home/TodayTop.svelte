@@ -239,9 +239,9 @@
           {#snippet day(d: DayView)}
             {#if d.drawn > 0}
               <section class="tile" aria-label="Your day">
-                {@render head('today', 'Your day', d.n, { said: workSaid, href: WORK })}
+                {@render head('today', 'Your day', d.n - d.late > 0 ? d.n - d.late : null, { said: workSaid, href: WORK })}
                 {@render d.rows()}
-                {#if d.n > d.drawn}<a class="morel" href={inApp(WORK)}>{d.n - d.drawn} more in Work<Icon name="chevron" size="s" /></a>{/if}
+                {#if d.n > d.drawn}<a class="morel" href={inApp(WORK)}>{d.n - d.drawn} more in Work{#if d.late > 0}, {d.late} past {d.late === 1 ? 'its' : 'their'} day in all{/if}<Icon name="chevron" size="s" /></a>{/if}
               </section>
             {/if}
           {/snippet}
