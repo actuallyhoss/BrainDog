@@ -639,7 +639,7 @@
   .pill-badge[data-tone='bad'] { background: var(--red-tint); color: var(--red); }
   .pill-badge[data-tone='info'] { background: var(--info-tint); color: var(--info); }
 
-  /* A CAPS LABEL: the tiny group header (menus, the palette, a table's head). Never a title. */
+  /* A CAPS LABEL: the tiny group header (menus, the palette). Never a title, and never a table's head. */
   .caps-label {
     font-size: var(--fs-caps);
     font-weight: var(--fw-medium);
@@ -768,11 +768,10 @@
     backdrop-filter: var(--g-bf);
     box-shadow: inset 0 0 0 0.5px var(--g-line);
   }
+  /* A TABLE'S HEAD IN WORDS AS WRITTEN (the mockup of 2 Dec): "Worth now", never "WORTH NOW". */
   .th {
-    font-size: var(--fs-caps);
+    font-size: var(--fs-meta);
     font-weight: var(--fw-medium);
-    letter-spacing: 0.025em;
-    text-transform: uppercase;
   }
   :is(.rowgroup .tr, .rows > .row, .list > .item):hover {
     background: var(--row-wash);
