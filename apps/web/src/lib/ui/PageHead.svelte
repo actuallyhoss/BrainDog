@@ -82,6 +82,7 @@
     headless = false,
     tiled = false,
     named = false,
+    beside = false,
     heldLines = 2,
     silent = false,
     heldText,
@@ -128,6 +129,8 @@
     tiled?: boolean | undefined;
     /** The name is the page's content (a question, a row, a run): it stays here as the heading, even under a bar. */
     named?: boolean | undefined;
+    /** On a phone the actions stay beside the face, not under the name: one small button, as Today's Reshape. */
+    beside?: boolean | undefined;
     /** How many lines a sentence on its way holds on a phone: Today's says three things, so it holds three. */
     heldLines?: number | undefined;
     /**
@@ -211,8 +214,9 @@
      (space pass, 4 Nov): with the sentence gone, Share and the "⋯" stood alone on a row of their own under the bar. */
   const inBar = $derived(titled && !narrow.current && !inIosApp && Boolean(actions) && !sentence);
   /* ON A PHONE THE NAME'S ROW HOLDS THE FACE ALONE (the mockup of 2 Dec): the page's buttons, its red + among them, stand
-     at the end of its line under the name, still on the screen, and that line runs the screen's width. */
-  const actsInLine = $derived(narrow.current && !inIosApp && !titled && !headless && !tiled);
+     at the end of its line under the name, still on the screen, and that line runs the screen's width. A page whose one
+     button is a small glyph (`beside`, Today's Reshape) keeps it beside the face, as that mockup draws it. */
+  const actsInLine = $derived(narrow.current && !inIosApp && !titled && !headless && !tiled && !beside);
   $effect(() => {
     if (!inBar) return;
     const s = barActions;

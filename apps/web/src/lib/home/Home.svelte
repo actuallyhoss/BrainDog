@@ -1901,6 +1901,7 @@
   heldLines={board ? 3 : 1}
   heldText={waitsLine?.text ?? nothing}
   actions={headed ? topActions : capture && wide.current && !board ? headCapture : undefined}
+  beside={headed}
   below={capture && !wide.current && !board ? headCapture : undefined}
 />
 
