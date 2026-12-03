@@ -31,7 +31,7 @@ struct SettingsRoot: View {
             Area(label: "Notifications", line: "Quiet hours, summaries", glyph: .bell, path: "/settings/notifications"),
         ]),
         Group(title: "How it looks", areas: [
-            Area(label: "Appearance", line: "Theme, density", glyph: .sun, path: "/settings/appearance"),
+            Area(label: "Appearance", line: "Theme, density, phone bar", glyph: .sun, path: "/settings/appearance"),
             Area(label: "Pages", line: "Sidebar and bar", glyph: .rows, path: "/settings/navigation"),
             Area(label: "Time and money", line: "Time zone, currency, list names", glyph: .tag, path: "/settings/words"),
         ]),
@@ -41,7 +41,7 @@ struct SettingsRoot: View {
             Area(label: "Plugins", line: "Installed, updates", glyph: .packs, path: "/settings/plugins"),
             Area(label: "Keychain", line: "Keys for agents", glyph: .vault, path: "/keychain"),
         ]),
-        Group(title: "People", areas: [
+        Group(title: "People and billing", areas: [
             Area(label: "People and sharing", line: "Colleagues, invites, shares", glyph: .userPlus, path: "/settings/people"),
             Area(label: "Who can do what", line: "Roles and shares, side by side", glyph: .userCheck, path: "/settings/roles"),
             Area(label: "Usage", line: "This month", glyph: .observe, path: "/usage"),
