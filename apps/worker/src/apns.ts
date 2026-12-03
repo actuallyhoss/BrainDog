@@ -169,15 +169,25 @@ export function lineOf(kind: string | undefined, path: string | null, why: Agent
   return 'Something in your BrainDog needs you';
 }
 
+/** A session's conversation, as the record's own path says it (`sessionOpen` in the record). */
+const SESSION_PATH = /^\/agents\/S[1-9][0-9]{0,8}$/u;
+
 /**
  * The phone's category, which decides the buttons under the notification (the app registers them, `Push.swift`):
  * `permit` for a session waiting on his OK for a tool (Allow and Deny), `question` for something that opens one question
- * (Later, and Accept where the app finds the web's one press allows it), `open` for everything else (a tap opens it).
+ * (Later, and Accept where the app finds the web's one press allows it), `asks` for a session waiting on his answer in its
+ * conversation (Reply, and the answers it offers where the app finds some), `open` for everything else (a tap opens it).
  * Decided by handles alone, the record's own path (`placeOf`) and the cause's word (`whyOf`), never from what the ask or
  * the question says, which Apple never sees: the app's service extension reads it and keeps or narrows the buttons.
  */
 export const categoryOf = (path: string | null, why: AgentWhy | null = null): string =>
-  why === 'permit' ? 'permit' : path !== null && /^\/decide\/[A-Za-z0-9_-]+$/u.test(path) ? 'question' : 'open';
+  why === 'permit'
+    ? 'permit'
+    : path !== null && /^\/decide\/[A-Za-z0-9_-]+$/u.test(path)
+      ? 'question'
+      : why === 'asks' && path !== null && SESSION_PATH.test(path)
+        ? 'asks'
+        : 'open';
 
 /**
  * The JSON Apple carries: the fixed line, the category, the BrainDog as the thread, where a tap opens, the kind and, for

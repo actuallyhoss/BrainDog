@@ -47,9 +47,12 @@ test('THE LINE IS TRUE FOR EACH CAUSE, and a push queued before causes were read
   assert.equal(lineOf('summary', '/agents/summary/d1', 'done'), 'Your BrainDog summary is ready');
 });
 
-test('THE CATEGORY: permit for a tool permission, question for one question, open for the rest', () => {
+test('THE CATEGORY: permit for a tool permission, question for one question, asks for a session waiting on his answer, open for the rest', () => {
   assert.equal(categoryOf('/agents/S12', 'permit'), 'permit');
-  assert.equal(categoryOf('/agents/S12', 'asks'), 'open');
+  /* A SESSION THAT WAITS ON HIS ANSWER offers Reply (and its answers, where the phone finds some), in its conversation. */
+  assert.equal(categoryOf('/agents/S12', 'asks'), 'asks');
+  assert.equal(categoryOf('/p/agents', 'asks'), 'open', 'Reply was offered with no session to send it to');
+  assert.equal(categoryOf('/decide/sg_1', 'asks'), 'question', 'an agent’s question in Decide lost Accept and Later');
   assert.equal(categoryOf('/agents/S12', 'done'), 'open');
   assert.equal(categoryOf('/decide/sg_1'), 'question');
   assert.equal(categoryOf('/decide/sg_1/thread'), 'open');
@@ -188,7 +191,7 @@ test('END TO END: Done, Needs you and a tool permission each reach Apple opening
   }));
   assert.deepEqual(said, [
     { open: '/the-studio/agents/S1', body: 'An agent finished what you gave it', category: 'open', why: 'done', permit: undefined },
-    { open: '/the-studio/agents/S2', body: 'An agent needs your answer', category: 'open', why: 'asks', permit: undefined },
+    { open: '/the-studio/agents/S2', body: 'An agent needs your answer', category: 'asks', why: 'asks', permit: undefined },
     { open: `/the-studio/agents/${heldRun}`, body: 'A session is waiting on your OK', category: 'permit', why: 'permit', permit: asked.value.id },
   ]);
   /* NONE OF THE WORDS ANYBODY SAID, no tool, no label, no project. */
