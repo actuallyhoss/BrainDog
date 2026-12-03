@@ -147,7 +147,7 @@
 
 <section class="sec">
   {@render head('activity', words.now)}
-  <div class="sn1"><StateWord tone={toneOf(s)} word={wordOf(s)} /><span class="when">{busy && s.lastAsk ? words.inFor(minsBetween(s.lastAsk.at, now)) : words.last(at_(s.lastAt))}</span></div>
+  <div class="sn1"><StateWord tone={toneOf(s)} word={wordOf(s)} /><span class="when">{busy && s.lastAsk ? words.inFor(minsBetween(s.lastAsk.at, now)) : s.lastAt ? words.last(at_(s.lastAt)) : ''}</span></div>
   {#if sheet.now || s.now}<p class="p" dir="auto">{sheet.now || s.now}</p>{/if}
   {#if where || model}
     <p class="quiet where">{#if where}<span class="wp"><Icon name="laptop" /><span>{where}</span></span>{/if}{#if model}<span class="wp"><AgentMark kind="claude" size="s" /><span>{model}</span></span>{/if}</p>
