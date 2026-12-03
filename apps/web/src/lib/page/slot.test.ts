@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { drawnIn, isDrawing, isOwn, putAside, readSlot, setAside, slotPick, slotPlace, slotQuestion, type SlotQuestion } from './slot.ts';
+import { askSlotWith, drawnIn, isDrawing, isOwn, putAside, readSlot, setAside, slotHolds, slotPick, slotPlace, slotQuestion, takeSlot, type SlotQuestion } from './slot.ts';
 
 const ask = (id: string, over: Partial<SlotQuestion> = {}): SlotQuestion => ({
   id,
@@ -126,4 +126,34 @@ test('a drawing BrainDog made unasked stands on the page it is about, with Keep 
   assert.equal(slotPick([ask('SG11', { who: 'slash', about: 'page.money', options: [] })], { ...none, page: 'money' }), null);
   /* AND THE CAUSE IS READ OFF WHAT THE RECORD SENT. */
   assert.equal(slotQuestion({ id: 'SG10', who: 'slash', question: 'I drew it. Keep it?', why: 'Why.', options: [], cause: 'drew:x' })?.cause, 'drew:x');
+});
+
+test('TODAY\'S SUGGESTION ASKED WITH ITS TOP IS TAKEN BY THE SLOT ONCE, and not asked while a slot on the record holds its questions', async () => {
+  const real = globalThis.fetch;
+  let sent = 0;
+  globalThis.fetch = (async () => {
+    sent += 1;
+    return new Response(JSON.stringify({ ok: true, value: { blocks: [{ kind: 'queue', queue: [ask('SG7', { who: 'slash' })] }] } }), { headers: { 'content-type': 'application/json' } });
+  }) as unknown as typeof fetch;
+  try {
+    const base = 'https://slot.test';
+    const top = [{ kind: 'queue', source: 'governance.open', drawn: false }];
+    const letGo = slotHolds(base);
+    askSlotWith(base, { page: 'today' }, top);
+    assert.equal(takeSlot(base), null, 'asked while a slot held its questions');
+    letGo();
+    letGo();
+    askSlotWith(base, { page: 'today' }, [{ kind: 'queue', source: 'governance.open' }]);
+    assert.equal(takeSlot(base), null, 'asked for a page that draws its own queue');
+    askSlotWith(base, { page: 'settings' }, top);
+    assert.equal(takeSlot(base), null, 'asked where no slot is drawn');
+    askSlotWith(base, { page: 'today' }, top);
+    const asked = takeSlot(base);
+    assert.notEqual(asked, null);
+    assert.deepEqual((await asked)?.map((q) => q.id), ['SG7']);
+    assert.equal(takeSlot(base), null, 'handed twice');
+    assert.equal(sent, 1);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

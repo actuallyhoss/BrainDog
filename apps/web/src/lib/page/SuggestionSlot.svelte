@@ -20,7 +20,7 @@
   import Button from '$lib/ui/Button.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import { toasts } from '$lib/ui/toast.svelte.ts';
-  import { drawnIn, isDrawing, putAside, readSlot, setAside, slotPick, slotQuestion, slotWords as words, takeSlot, type SlotQuestion, type SlotRow } from './slot.ts';
+  import { drawnIn, isDrawing, putAside, readSlot, setAside, slotPick, slotHolds, slotQuestion, slotWords as words, takeSlot, type SlotQuestion, type SlotRow } from './slot.ts';
 
   let {
     blocks,
@@ -49,6 +49,12 @@
   /* WHAT THE PAGE'S FIRST READ ASKED FOR THIS SLOT (`askSlot`), taken as the slot is made. */
   let ahead = takeSlot(apiBase());
 
+  /* HOLDING ITS QUESTIONS, OR READING THEM, nothing more is asked for a slot on this record (`askSlotWith`) until it goes. */
+  let letGo: (() => void) | null = null;
+  const holds = (): void => void (letGo ??= slotHolds(apiBase()));
+  $effect(() => () => letGo?.());
+  if (ahead !== null) holds();
+
   /* A PAGE WITH NO QUEUE OF ITS OWN READS THE QUESTIONS ONCE, when the browser is next idle; at once where the page's
      first read asked them already. */
   $effect(() => {
@@ -68,7 +74,22 @@
         live = false;
       };
     }
-    const go = () => void readSlot(apiBase()).then((got) => live && (read = got));
+    /* AND WHAT WAS ASKED FOR IT SINCE IT WAS MADE (`askSlotWith`), taken as it would read: drawn before its page's answer
+       had landed, it was made with nothing asked yet. */
+    const itself = (): void => {
+      holds();
+      void readSlot(apiBase()).then((got) => live && (read = got));
+    };
+    const go = (): void => {
+      const asked = takeSlot(apiBase());
+      if (asked === null) return itself();
+      holds();
+      void asked.then((got) => {
+        if (!live) return;
+        if (got !== null) read = got;
+        else itself();
+      });
+    };
     const idle = typeof requestIdleCallback === 'function' ? requestIdleCallback(go, { timeout: 2000 }) : setTimeout(go, 300);
     return () => {
       live = false;

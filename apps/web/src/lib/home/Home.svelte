@@ -165,6 +165,7 @@
   import { holdCopyMark } from '$lib/data/copy-mark.svelte.ts';
   import { holdPresses } from '$lib/data/held.svelte.ts';
   import { drewFirst, firstDrawn } from '$lib/data/first-drawn.ts';
+  import { askSlotWith } from '$lib/page/slot.ts';
   import { emptySaid, fromSheet } from './widget-empty.ts';
   import { painted } from '$lib/data/timing.ts';
   import type { Near } from '$lib/data/local.ts';
@@ -1618,6 +1619,22 @@
     handledHeard();
     if (data.me?.owner && !data.stale) sharedNow = sharedFrom(got.shared);
   }
+  /**
+   * THE PAGE'S SUGGESTION, ASKED BY TODAY'S TOP WITH ITS OWN READS (`slot.ts` `askSlotWith`): Needs you is drawn at the top
+   * and not in the board, so the slot reads for itself, and asked once the browser was idle it went in a request of its
+   * own. The owner's, whom every slot is drawn for.
+   */
+  function askTopSlot(): void {
+    const top = untrack(() => topped);
+    const blocks = untrack(() => live)?.page.blocks;
+    if (blocks === undefined || top.size === 0 || data.me?.owner !== true) return;
+    askSlotWith(
+      apiBase(),
+      { page: 'today' },
+      blocks.map((b) => (b.key !== undefined && top.has(b.key) ? { ...b, drawn: false } : b)),
+    );
+  }
+
   function tilesBeside(base: string): void {
     const ver = asOf();
     /* THE BOARD'S LAST CELL, asked apart from Today's read once it has landed (`askOffer`), once a version. */
@@ -2077,7 +2094,7 @@
     <!-- TODAY OPENS ON HIS NUMBERS, WHAT NEEDS HIM, WHO IS WORKING AND WHAT IS NEW TO READ (the rewrite of 2 Dec), and
          his board under them as he laid it out. -->
     {#if headed && TodayTop && got?.from === 'live'}
-      <TodayTop kpis={(topNumbers as { kpis?: unknown[] } | undefined)?.kpis ?? []} owner={data.me?.owner === true} now={recordNow()} home={homeCurrency()} signs={signsSaid} foot={needsFoot} />
+      <TodayTop kpis={(topNumbers as { kpis?: unknown[] } | undefined)?.kpis ?? []} owner={data.me?.owner === true} now={recordNow()} home={homeCurrency()} signs={signsSaid} foot={needsFoot} beside={askTopSlot} />
     {/if}
 
     <!--

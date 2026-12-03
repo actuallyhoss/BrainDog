@@ -18,12 +18,23 @@
 <script module lang="ts">
   /* NEEDS YOU'S FOOT RIDES WITH THE TOP, out of the first load: Home draws it here and, on a page kept by hand, on its board. */
   import NeedsFootPart from './NeedsFoot.svelte';
+  import { todayNeeds } from './today-tiles.ts';
   export const NeedsFoot = NeedsFootPart;
+
+  /* NEEDS YOU'S CODE IS ASKED WITH THE TOP'S, long before the top is drawn, and never in the first load: asked only as the
+     top mounted, its read went a request after the top's own. */
+  let needsCode: ReturnType<typeof todayNeeds> | null = null;
+  /* A FETCH THAT FAILED IS NOT KEPT, so the next top asks again. */
+  const needsCodeOf = (): ReturnType<typeof todayNeeds> =>
+    (needsCode ??= todayNeeds().catch((e: unknown) => {
+      needsCode = null;
+      throw e;
+    }));
+  void needsCodeOf().catch(() => null);
 </script>
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { untrack } from 'svelte';
   import { createClient } from '@braindog/client';
   import { apiBase, at as inApp } from '$lib/at.ts';
   import { copy } from '$lib/copy.ts';
@@ -45,7 +56,7 @@
   import SessionMark from '$lib/agents/SessionMark.svelte';
   import StateWord from '$lib/agents/StateWord.svelte';
   import type { Board } from '$lib/agents/convo-shape.ts';
-  import { todayNeeds, type DayView, type NeedsView } from './today-tiles.ts';
+  import type { DayView, NeedsView } from './today-tiles.ts';
   import { agentRows, dayLine, readRows, tilesOf, todayKpiOf, type NumberTile, type TodayKpi } from './today-top.ts';
 
   let {
@@ -55,6 +66,7 @@
     home,
     signs = null,
     foot,
+    beside,
   }: {
     /** The board's Today numbers, as the record answered them. */
     kpis: readonly unknown[];
@@ -67,6 +79,8 @@
     signs?: string | null | undefined;
     /** Home's foot of Needs you; `true` draws it as the whole tile, with nothing asked over it. */
     foot?: Snippet<[boolean]> | undefined;
+    /** What Home asks in the same request as the top's own reads (the page's suggestion). */
+    beside?: (() => void) | undefined;
   } = $props();
 
   const NEEDS = 3;
@@ -100,7 +114,16 @@
   /* ── needs you: Work's own read (`TodayNeeds`), loaded with the top ── */
 
   let needsKit = $state.raw<Awaited<ReturnType<typeof todayNeeds>> | null>(null);
-  void todayNeeds().then((m) => (needsKit = m));
+  /* ONE REQUEST WITH NEEDS YOU'S READ: the sessions, the pages and what Home asks beside them are asked as its code
+     lands, in the turn Needs you mounts and asks its own, where asked at once they went a request ahead of it. A code
+     that fails to land holds nothing back. */
+  void needsCodeOf()
+    .then((m) => (needsKit = m), () => null)
+    .then(() => {
+      void loadBoard();
+      void loadPages();
+      beside?.();
+    });
   const TodayNeeds = $derived(needsKit?.default ?? null);
 
   /* ── agents now: the owner's alone ── */
@@ -134,13 +157,6 @@
   const fresh = (p: Doc): boolean => isNew(p, store, now);
   const reads = $derived(docs ? readRows(docs, fresh, (p) => (p.written ? writtenWords(p.written, opts) : ''), PAGES) : []);
   const unread = $derived(docs ? docs.filter(fresh).length : 0);
-
-  $effect(() => {
-    untrack(() => {
-      void loadBoard();
-      void loadPages();
-    });
-  });
 
   /* THE RECORD MOVED: who is working is read again (what waits, by `TodayNeeds`); a page written lands at the next open. */
   let busy = 0;

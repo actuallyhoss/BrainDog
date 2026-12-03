@@ -205,12 +205,46 @@ const slotKey = (base: string): string => `${base} slot`;
  * and the browser was next idle (speed-e SE3). Not for a page that is no place to decide (`slotPlace`), nor one that
  * draws its own queue of questions, where the slot reads from that queue and asks nothing.
  */
-export function askSlot(base: string, page: SlotPage, blocks: readonly { kind?: unknown; source?: unknown; drawn?: unknown; where?: unknown }[]): void {
-  /* A QUEUE OF ITS OWN, drawn, or narrowed to the page's own questions (`where`), which keeps the slot off the page
-     whether or not it drew (`PageBody.svelte` `ownQuestions`). */
-  const own = (b: (typeof blocks)[number]): boolean => b.kind === 'queue' && b.source === 'governance.open' && (b.drawn !== false || b.where !== undefined);
-  if (slotPlace(page) === null || blocks.some(own)) return;
+export function askSlot(base: string, page: SlotPage, blocks: readonly SlotBlock[]): void {
+  if (slotPlace(page) === null || blocks.some(ownQueue)) return;
   askEarly(slotKey(base), () => readSlot(base, undefined, true));
+}
+
+/** A block of a page as the slot's asks read one. */
+type SlotBlock = { kind?: unknown; source?: unknown; drawn?: unknown; where?: unknown };
+
+/* A QUEUE OF ITS OWN, drawn, or narrowed to the page's own questions (`where`), which keeps the slot off the page whether
+   or not it drew (`PageBody.svelte` `ownQuestions`). */
+const ownQueue = (b: SlotBlock): boolean => b.kind === 'queue' && b.source === 'governance.open' && (b.drawn !== false || b.where !== undefined);
+
+/** How many slots drawn on each record hold their questions, or are reading them (`slotHolds`). */
+const holding = new Map<string, number>();
+
+/**
+ * A slot on the record at `base` has its questions, or is reading them: a read asked for a slot after this would go
+ * untaken (`askSlotWith`). Handed back with what lets it go, when the slot is no longer drawn.
+ */
+export function slotHolds(base: string): () => void {
+  holding.set(base, (holding.get(base) ?? 0) + 1);
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    const n = (holding.get(base) ?? 1) - 1;
+    if (n > 0) holding.set(base, n);
+    else holding.delete(base);
+  };
+}
+
+/**
+ * THE SUGGESTION OF A PAGE WHOSE QUESTIONS ARE DRAWN APART FROM ITS BODY (Today's, at its top), asked in the turn that
+ * part asks its own reads, so it goes in their request: the slot asked it by itself once the browser was idle, a request
+ * of its own on every open. Taken by the slot as it is made, or as it would read where it was drawn before. NOT WHILE A
+ * SLOT DRAWN ON THE RECORD HOLDS ITS QUESTIONS, or reads them, and not where `askSlot` would not ask.
+ */
+export function askSlotWith(base: string, page: SlotPage, blocks: readonly SlotBlock[]): void {
+  if ((holding.get(base) ?? 0) > 0 || slotPlace(page) === null || blocks.some(ownQueue)) return;
+  askEarly(slotKey(base), () => readSlot(base));
 }
 
 /** The suggestion asked ahead for the page at `base`, handed once while fresh: `null` when the slot reads for itself. */
