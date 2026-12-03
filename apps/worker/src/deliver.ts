@@ -29,7 +29,7 @@ import { fixOf, type Result } from '@braindog/ports';
 import { unwrap, type KeyStore } from './keys.ts';
 import { SENDER_NAME, recordLetter } from './mail.ts';
 import { PUSH_BODY_HEADERS, encryptPush, pushHeaders, type PushSend, type Vapid } from './vapid.ts';
-import { apnsKeyed, apnsPayload, isApns, sendApns, whyOf, type AgentWhy, type Apns, type ApnsSend } from './apns.ts';
+import { apnsKeyed, apnsPayload, isApns, isApnsLive, liveMoveIn, livePayload, sendApns, sendApnsLive, whyOf, type AgentWhy, type Apns, type ApnsSend } from './apns.ts';
 
 /**
  * One message as Email Service takes it: `to` is one address or up to fifty, and `from` is required. The text and the
@@ -432,6 +432,24 @@ export function makeDeliver(transports: Transports): Deliver {
       const found = await target(job);
       if (found === null) return;
       const address = found.endpoint;
+      /* A LIVE ACTIVITY'S TOKEN TAKES ITS MESSAGE'S STEP AND NOTHING ELSE (`apns.ts`, `followLive` in the record): the move
+         read field by field, as Apple's `liveactivity` push. A move for an address that is not an activity's, or an
+         activity's address with no move, is passed over: neither is ever sent as the other. */
+      if (isApnsLive(address) || payload.live !== undefined) {
+        if (!isApnsLive(address) || payload.live === undefined) return;
+        if (!transports.apns) {
+          console.warn(`deliveries: ${job.id} moves a Live Activity and this deployment has no APNs key (APNS_KEY_ID, APNS_TEAM_ID, APNS_KEY)`);
+          return;
+        }
+        const { key } = transports.apns;
+        if (typeof key === 'string') throw new Error(key);
+        const move = liveMoveIn(payload.live);
+        if (move === null) throw new Error('a push to a Live Activity carries its session, its step and their times, and this one does not read as that');
+        const sent = await sendApnsLive(key, transports.apns.send, address, livePayload(move));
+        if (sent === 'gone') return { gone: true };
+        await count(transports, job);
+        return;
+      }
       /* AN iPHONE'S TOKEN GOES TO APPLE (`apns.ts`): the fixed line for its kind, where a tap opens, and the BrainDog as
          the thread, which is the record's name in the app's address and nothing it holds. No APNs key here, and the
          phone is passed over: nothing was sent, so nothing is counted and nothing is dead-lettered. */

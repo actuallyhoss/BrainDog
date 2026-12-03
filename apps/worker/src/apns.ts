@@ -21,6 +21,12 @@
  * `permit` (Allow and Deny, which the app registers) and carries the card's id, a handle, so a press answers the ask the
  * phone was rung for and no later one. Nothing else of the cause, and nothing of the ask, reaches Apple.
  *
+ * A LIVE ACTIVITY IS ONE MORE ADDRESS IN THE SAME TABLE (3 Dec). When he tells a session something from the phone, the
+ * app shows its steps in a Live Activity and registers that activity's own token as `apnslive://…/<run>/<IN>/<hex>`; the
+ * record sends it each step as the message moves (`followLive` in `packages/record/src/push.ts`), and `sendApnsLive` posts
+ * it as Apple's `liveactivity` push: the session's handle, the step and the times, read through `liveMoveIn` so nothing
+ * else can ride along. The name it shows is the one the phone kept when he sent it; Apple never carries a name or a word.
+ *
  * THE KEY IS HIS. Three Worker secrets, none set by an agent:
  *   wrangler secret put APNS_KEY_ID  --env <environment>   the ten-character key id Apple shows beside the key
  *   wrangler secret put APNS_TEAM_ID --env <environment>   MG86668Z52 (the team, Quartz Apps LLC)
@@ -244,6 +250,107 @@ export async function sendApns(
     'apns-priority': '10',
     /* A day, as a Web Push's TTL, and a tool permission no longer than its ask is open (`APNS_LIVES_S`). */
     'apns-expiration': String(Math.floor(nowMs / 1000) + (payload.why === 'permit' ? PERMIT_LIVES_S : APNS_LIVES_S)),
+    'content-type': 'application/json',
+  };
+  const out = await send(`${at.host}/3/device/${at.token}`, headers, JSON.stringify(payload));
+  if (out.status === 200) return 'sent';
+  if (out.status === 410) return 'gone';
+  if (out.status === 400 && (out.reason === 'BadDeviceToken' || out.reason === 'DeviceTokenNotForTopic')) return 'gone';
+  if (out.status === 403 && (out.reason === 'ExpiredProviderToken' || out.reason === 'InvalidProviderToken')) forgetProviderToken();
+  throw new Error(`Apple answered ${out.status}${out.reason ? ` ${out.reason}` : ''}`);
+}
+
+/* ── a Live Activity ─────────────────────────────────────────────────────── */
+
+/**
+ * A Live Activity's token as the app registers it (`LIVE_ENDPOINT` in the record, which wrote it): the host by the build,
+ * the app's bundle, the session and the message it follows, and the activity's own token.
+ */
+const LIVE_ENDPOINT = /^apnslive:\/\/(production|sandbox)\/([A-Za-z0-9.-]{1,155})\/S[1-9][0-9]{0,8}\/IN[1-9][0-9]{0,8}\/([0-9a-f]{64,256})$/u;
+
+export const isApnsLive = (endpoint: string): boolean => endpoint.startsWith('apnslive://');
+
+/** A Live Activity's address, read: Apple's host, the topic its pushes go under (`<bundle>.push-type.liveactivity`), the token. */
+export function apnsLiveAddress(endpoint: string): { host: string; topic: string; token: string } | null {
+  const m = LIVE_ENDPOINT.exec(endpoint);
+  if (!m) return null;
+  const host = m[1] === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
+  return { host, topic: `${m[2]!}.push-type.liveactivity`, token: m[3]! };
+}
+
+/** The steps a message moves through (`LIVE_STEPS` in the record). */
+export const LIVE_STEPS = ['sent', 'delivered', 'read', 'answered'] as const;
+export type LiveStep = (typeof LIVE_STEPS)[number];
+
+/** One move of an activity: the session's handle, the step, each step's time in seconds since 1970, and whether it ends. */
+export type LiveMove = { run: string; state: LiveStep; sent: number; delivered: number | null; read: number | null; answered: number | null; end: boolean };
+
+/** A time in seconds since 1970 that is one: a whole number after 2001 and before 2286. */
+const secondsIn = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v > 978_307_200 && v < 9_999_999_999 ? v : null);
+
+/**
+ * A job's move as the record queued it, READ FIELD BY FIELD AND NOTHING MORE: the session's handle, one step of four, the
+ * four times and the end. Anything else the payload holds is left behind here, so what reaches Apple is this and only
+ * this, whatever a later build of the record puts beside it. `null` for a move that does not read as one.
+ */
+export function liveMoveIn(v: unknown): LiveMove | null {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.run !== 'string' || !/^S[1-9][0-9]{0,8}$/u.test(o.run)) return null;
+  if (!(LIVE_STEPS as readonly unknown[]).includes(o.state)) return null;
+  const sent = secondsIn(o.sent);
+  if (sent === null) return null;
+  const at = (k: 'delivered' | 'read' | 'answered'): number | null | undefined => (o[k] === null || o[k] === undefined ? null : (secondsIn(o[k]) ?? undefined));
+  const delivered = at('delivered');
+  const read = at('read');
+  const answered = at('answered');
+  if (delivered === undefined || read === undefined || answered === undefined) return null;
+  return { run: o.run, state: o.state as LiveStep, sent, delivered, read, answered, end: o.end === true };
+}
+
+/** How long an activity's answer stays on the Lock Screen once it ends: long enough to see it, then out of the way. */
+export const LIVE_DISMISS_S = 60 * 60;
+
+/**
+ * The JSON Apple carries to an activity (`liveactivity`): an update, or the end, with the move as its content state.
+ *
+ * `timestamp` IS THE MOVE'S OWN, the time of its latest step, so Apple drops a move that arrives after a later one; an end
+ * with no answer (taken back, never taken) is stamped when it ends. An activity that ends answered stays on the Lock
+ * Screen an hour (`LIVE_DISMISS_S`); one that ends unanswered goes at once.
+ */
+export function livePayload(move: LiveMove, nowMs = Date.now()): Record<string, unknown> {
+  const now = Math.floor(nowMs / 1000);
+  const latest = move.answered ?? move.read ?? move.delivered ?? move.sent;
+  const stamp = move.end && move.answered === null ? Math.max(now, latest) : latest;
+  return {
+    aps: {
+      timestamp: stamp,
+      event: move.end ? 'end' : 'update',
+      'content-state': { run: move.run, state: move.state, sent: move.sent, delivered: move.delivered, read: move.read, answered: move.answered },
+      ...(move.end ? { 'dismissal-date': move.answered === null ? now : Math.max(now, move.answered) + LIVE_DISMISS_S } : {}),
+    },
+  };
+}
+
+/** How long Apple keeps trying an activity's phone that is off: an hour, since a step older than that is news to nobody. */
+export const LIVE_LIVES_S = 60 * 60;
+
+/**
+ * Send one move to one activity. As `sendApns`: `gone` when Apple says the token is dead, so the record drops the row, and
+ * a throw for anything else. Delivered and Read go at Apple's low priority, which its budget for activities does not
+ * count; Answered and an end go at once.
+ */
+export async function sendApnsLive(apns: Apns, send: ApnsSend, endpoint: string, payload: Record<string, unknown>, nowMs = Date.now()): Promise<'sent' | 'gone'> {
+  const at = apnsLiveAddress(endpoint);
+  if (!at) throw new Error('a Live Activity push goes to a token the app registered for one, and this address is not one');
+  const aps = (payload.aps ?? {}) as { event?: unknown; 'content-state'?: { state?: unknown } };
+  const urgent = aps.event === 'end' || aps['content-state']?.state === 'answered';
+  const headers: Record<string, string> = {
+    authorization: `bearer ${await providerToken(apns, nowMs)}`,
+    'apns-topic': at.topic,
+    'apns-push-type': 'liveactivity',
+    'apns-priority': urgent ? '10' : '5',
+    'apns-expiration': String(Math.floor(nowMs / 1000) + LIVE_LIVES_S),
     'content-type': 'application/json',
   };
   const out = await send(`${at.host}/3/device/${at.token}`, headers, JSON.stringify(payload));
