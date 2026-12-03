@@ -845,8 +845,12 @@
     margin-block-start: 18px;
   }
 
+  /* THE PRICE GOES UNDER ITS LABEL WHERE THE TWO DO NOT FIT ON ONE LINE (the phone), whole, never broken mid-way. */
   .isec .ph {
+    flex-wrap: wrap;
     align-items: baseline;
+    column-gap: 16px;
+    row-gap: 2px;
     margin-block-end: 8px;
   }
 
@@ -854,7 +858,7 @@
     font: var(--fw-medium) var(--fs-ctl) / 18px var(--font-ui);
     font-variant-numeric: tabular-nums;
     color: var(--ink);
-    text-align: end;
+    white-space: nowrap;
   }
 
   .pk {
