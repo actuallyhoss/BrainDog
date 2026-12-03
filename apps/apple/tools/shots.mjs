@@ -122,10 +122,11 @@ const WALKS = {
     ['tell-agent-intent-opens', 'go:tab:/;;agent:S1', 11],
   ],
   pad: [
-    ['sidebar-today', 'go:tab:/', 12],
-    ['sidebar-work', 'go:tab:/?work', 11],
-    ['sidebar-agents', 'go:tab:/p/agents', 11],
-    ['sidebar-money', 'go:/p/money', 12],
+    ['sidebar-today', 'go:tab:/', 16],
+    ['sidebar-work', 'go:tab:/?work', 16],
+    ['sidebar-agents', 'go:tab:/p/agents', 16],
+    ['sidebar-money', 'go:/p/money', 18],
+    ['sidebar-folded', 'go:bar;;tab:/p/agents', 16],
   ],
   ios4: [
     ['settings-phone', 'go:settings', 9],

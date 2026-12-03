@@ -144,7 +144,7 @@ extension Links {
     /// Sign in's buttons pressed from the launch line (`DebugPress`); `go:` takes a step, or several joined by `;;`, each
     /// three seconds after the last, for the screenshot walk on a simulator nobody sits at. Each step calls what the
     /// control calls: an address opens as a universal link would; `tab:<href>` selects a tab; `tell:<lines|…>` and
-    /// `ask:<words>` open the sheet; `agent` or `agent:<run>` opens Tell an agent, `share-agent:<words>` the share sheet on it; `tellAdd` presses Add; `account`, `settings`; `search:<words>`; `push:<path>` presses a push
+    /// `ask:<words>` open the sheet; `agent` or `agent:<run>` opens Tell an agent, `share-agent:<words>` the share sheet on it; `bar` first opens an iPad with its tabs folded to the bar; `tellAdd` presses Add; `account`, `settings`; `search:<words>`; `push:<path>` presses a push
     /// that opens the path, the record's name before it; `ring:<why>:<run>` shows a session's push as the extension reads it; `click:<css>` presses a
     /// link in the page on top, `see:<css>` scrolls to a part of it, `end` to its foot (the web's own click, so a link becomes a native push); `pop` goes back one.
     static func pressOnLaunch() async {
@@ -162,6 +162,8 @@ extension Links {
         let app = AppModel.shared
         switch step {
         case let p where p.hasPrefix("tab:"): app.select(String(p.dropFirst(4)), toRoot: true)
+        /* Read at launch by the iPad's tabs (`SideOnPad.folded`); a step that does nothing here. */
+        case "bar": break
         case "tell:":
             app.tell.text = ""
             app.openTell()

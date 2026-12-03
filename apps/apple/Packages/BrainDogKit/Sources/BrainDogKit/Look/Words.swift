@@ -249,6 +249,7 @@ public enum Words {
     public static let sayMissing = "Type what to tell it first."
     public static let noSessionOpen = "No session is open to tell. Start one from Agents."
     public static let agentsAsk = "What do you want to tell it?"
+    public static let pinned = "Pinned"
 
     static var device: String {
         #if os(iOS)

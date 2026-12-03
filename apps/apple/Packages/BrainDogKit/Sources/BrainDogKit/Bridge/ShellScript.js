@@ -51,10 +51,12 @@
     },
     signedOut: () => post('signedOut'),
     title: (name, sub) => post('title', { name: text(name, 200), sub: typeof sub === 'string' ? text(sub, 200) : null }),
-    // The tab bar's places, More last, and every place the sidebar lists, for the Mac's Go menu.
-    places: (tabs, all) => {
+    // The tab bar's places, More last; every place the sidebar lists, for the Mac's Go menu and the iPad's sidebar; and
+    // his pinned projects, for the iPad's sidebar under them (null while the page does not know them yet).
+    places: (tabs, all, pins) => {
       try {
-        post('places', { tabs: JSON.parse(JSON.stringify(tabs)), all: JSON.parse(JSON.stringify(Array.isArray(all) ? all : [])) });
+        const list = (v) => JSON.parse(JSON.stringify(Array.isArray(v) ? v : []));
+        post('places', { tabs: JSON.parse(JSON.stringify(tabs)), all: list(all), pins: Array.isArray(pins) ? list(pins) : null });
       } catch (_) {
         /* Something that is not plain data: there is nothing native could read in it. */
       }

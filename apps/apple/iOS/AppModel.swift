@@ -18,6 +18,9 @@ struct Place: Codable, Hashable, Identifiable {
     /// Its name as the web reads it (`work`, `agents`), whatever its address: the Agents place may be a page of his own.
     var name: String { key.replacingOccurrences(of: "section:", with: "").trimmingCharacters(in: .whitespaces).lowercased() }
 
+    /// One of his pinned projects, under the places in the iPad's sidebar.
+    var pin: Bool? = nil
+
     /// What the tab bar draws of it: a change here waits for the next launch (`settlePlaces`); one in what it wears does not.
     var look: [String] { [key, href, label, icon] }
 
@@ -34,6 +37,26 @@ struct Place: Codable, Hashable, Identifiable {
         /* A RECORD'S TABS START WITH TODAY: a set without it came from a page outside the record. */
         guard four.first?.href == today.href else { return nil }
         return four + [own.first { $0.key == more.key } ?? more]
+    }
+
+    /// The iPad's sidebar: every place the web's sidebar lists, in its order, Today first and no More, since
+    /// the sidebar holds what More would; then his pinned projects, each once and none that is a place already.
+    static func side(_ all: [Place], pins: [Place]) -> [Place]? {
+        var own = all.filter { !retired($0) && !$0.href.isEmpty && $0.key != more.key && $0.pin != true }
+        guard !own.isEmpty else { return nil }
+        if own.first?.href != today.href { own = [today] + own.filter { $0.href != today.href } }
+        var hrefs = Set(own.map(\.href))
+        let pinned = pins.filter { !$0.href.isEmpty && hrefs.insert($0.href).inserted }.map { p -> Place in
+            var p = p
+            p.pin = true
+            return p
+        }
+        return own + pinned
+    }
+
+    /// A kept set read back as this device draws it: the iPad's sidebar as it was kept, Today first; the phone's tabs.
+    static func shaped(_ kept: [Place]) -> [Place]? {
+        AppModel.wide ? (kept.first?.href == today.href ? kept : nil) : tabs(kept)
     }
 }
 
@@ -98,6 +121,10 @@ final class Stack {
 @Observable
 final class AppModel {
     static let shared = AppModel()
+    /// An iPad: the tabs are a sidebar of every place and his pins (`Place.side`).
+    static let wide = UIDevice.current.userInterfaceIdiom == .pad
+    /// On an iPad, whether the sidebar is out rather than folded to the bar (`SideWatch`).
+    var sideShown = false
 
     private(set) var places: [Place]
     private(set) var stacks: [String: Stack] = [:]
@@ -136,8 +163,8 @@ final class AppModel {
         /* THE TABS SETTLE BETWEEN USES (M23): a new set of places the web named while he was here waits for the next cold
            start, or a return after half an hour away, so a tab never moves under his thumb. */
         /* AN OLDER APP KEPT ITS OWN NEEDS YOU AS A TAB, AND NO MORE: read through `Place.tabs`, the kept set is the design's. */
-        let next = (UserDefaults.standard.data(forKey: Self.nextPlacesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }.flatMap(Place.tabs)
-        let kept = (UserDefaults.standard.data(forKey: Self.placesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }.flatMap(Place.tabs)
+        let next = (UserDefaults.standard.data(forKey: Self.nextPlacesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }.flatMap(Place.shaped)
+        let kept = (UserDefaults.standard.data(forKey: Self.placesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }.flatMap(Place.shaped)
         places = next ?? kept ?? [Place.today, Place.more]
         if let next {
             if let data = try? JSONEncoder().encode(next) { UserDefaults.standard.set(data, forKey: Self.placesKey) }
@@ -224,7 +251,8 @@ final class AppModel {
         warming = true
         WebPool.shared.prepare()
         Task { @MainActor in
-            for place in places where place.href != Place.today.href {
+            /* HIS PINS ARE NOT WARMED: a project's page loads when he opens it, so a long list of pins asks nothing. */
+            for place in places where place.href != Place.today.href && place.pin != true {
                 guard let screen = stacks[place.href]?.root, !screen.ready else { continue }
                 await screen.load()
                 for _ in 0..<20 where !screen.ready { try? await Task.sleep(for: .milliseconds(100)) }
@@ -280,10 +308,10 @@ final class AppModel {
         switch ask {
         case .visit(let path, _):
             visit(path, from: stack)
-        case .places(let tabs, _):
+        case .places(let tabs, let all, let pins):
             /* ONLY A TAB'S OWN PAGE NAMES THE TABS: a pushed page that was not there (an old link, a refused one) said "Today"
                alone, and the next launch drew two tabs. */
-            if let screen, screen === stack?.root { takePlaces(tabs) }
+            if let screen, screen === stack?.root { takePlaces(tabs, all: all, pins: pins) }
         case .share(let url, let title):
             sharing = Sharing(items: title.map { [url, $0] as [Any] } ?? [url])
         case .tell(let prefill):
@@ -318,9 +346,19 @@ final class AppModel {
         }
     }
 
-    /// The web's tabs, as its own bar draws them: Today, Work, Agents and Pages (or the four he picked), then More.
-    private func takePlaces(_ tabs: JSONValue) {
-        guard let all = tabs.decoded(as: [Place].self), let five = Place.tabs(all) else { return }
+    /// The web's tabs, as its own bar draws them: Today, Work, Agents and Pages (or the four he picked), then More. On an
+    /// iPad, the sidebar's every place and his pins under them.
+    private func takePlaces(_ tabs: JSONValue, all: JSONValue, pins: JSONValue) {
+        /* PINS THE PAGE DOES NOT KNOW YET ARE THE ONES DRAWN NOW, so a cold start keeps them rather than dropping them. */
+        let pinned = pins == .null ? places.filter { $0.pin == true } : pins.decoded(as: [Place].self) ?? []
+        let side = Self.wide ? all.decoded(as: [Place].self).flatMap { Place.side($0, pins: pinned) } : nil
+        guard let five = side ?? tabs.decoded(as: [Place].self).flatMap(Place.tabs) else { return }
+        /* A PIN MADE OR TAKEN OFF IS TAKEN AT ONCE: it moves none of the places above it. */
+        let unpinned = { (list: [Place]) in list.filter { $0.pin != true }.map(\.look) }
+        if Self.wide, unpinned(five) == unpinned(places), five.map(\.look) != places.map(\.look) {
+            apply(five)
+            return
+        }
         /* WHAT A TAB WEARS AND WHERE IT IS LIT ARE TAKEN AT ONCE: they move nothing under his thumb. */
         guard five.map(\.look) != places.map(\.look) else {
             if five != places { keep(five) }

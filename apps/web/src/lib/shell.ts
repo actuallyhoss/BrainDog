@@ -9,6 +9,7 @@
  */
 
 import { fromLegacy, pathOnly, split } from './at.ts';
+import { pinTargets, type PinProject } from './shell/pin-match.ts';
 
 /**
  * What the Mac app says: `slash` opens Ask (⌥Space, ⌘J), `search` opens the search (⌘K), `goto` moves the window, and
@@ -71,8 +72,11 @@ interface Shell {
   signedOut?(): void;
   /** The page's name for the native nav bar. */
   title?(name: string, sub?: string): void;
-  /** The tabs the web would draw, More last, for the native tab bar; and every place the sidebar lists, for the Mac's Go menu. */
-  places?(tabs: readonly ShellPlace[], all?: readonly ShellPlace[]): void;
+  /**
+   * The tabs the web would draw, More last, for the native tab bar; every place the sidebar lists, for the Mac's Go menu
+   * and the iPad's sidebar; and his pinned projects, for the iPad's sidebar under them.
+   */
+  places?(tabs: readonly ShellPlace[], all?: readonly ShellPlace[], pins?: readonly ShellPlace[] | null): void;
   /** The head's buttons for the native bar, at most four, or none to clear. */
   actions?(list: readonly ShellAction[]): void;
   /** Native pushes a screen for this address instead of the page moving in place (the iPhone's stacks). */
@@ -405,18 +409,36 @@ const plainPlace = (p: ShellPlace): ShellPlace => ({
 });
 
 /**
- * The tabs the web would draw (`tabsOf`, then More), as plain JSON for the native tab bar, and every place the sidebar
- * lists in its order, for the Mac's Go menu; said again only when they change, a tab's count included.
+ * The tabs the web would draw (`tabsOf`, then More), as plain JSON for the native tab bar, every place the sidebar lists
+ * in its order, for the Mac's Go menu and the iPad's sidebar, and his pinned projects (`pinPlaces`) for the iPad's
+ * sidebar under them, `null` while they are not known yet; said again only when they change, a tab's count included.
  */
-export function shellPlaces(tabs: readonly ShellPlace[], all: readonly ShellPlace[] = []): void {
+export function shellPlaces(tabs: readonly ShellPlace[], all: readonly ShellPlace[] = [], pins: readonly ShellPlace[] | null = []): void {
   const s = shell();
   if (!s?.places) return;
   const places = tabs.map(plainPlace);
   const every = all.map(plainPlace);
-  const said = JSON.stringify([places, every]);
+  const pinned = pins === null ? null : pins.map(plainPlace);
+  const said = JSON.stringify([places, every, pinned]);
   if (said === placed) return;
   placed = said;
-  s.places(places, every);
+  s.places(places, every, pinned);
+}
+
+/**
+ * HIS PINNED PROJECTS AS PLACES (`nav.pins`), in the order he pinned them, each by the project it points at among the
+ * sidebar's projects (`pinTargets`, the sidebar's own match): its name and the address it opens on. A pin that points
+ * at no project is left out, as the sidebar leaves it.
+ */
+export function pinPlaces(pins: readonly string[], projects: readonly PinProject[]): ShellPlace[] {
+  const to = pinTargets(pins, projects);
+  const seen = new Set<string>();
+  return to.flatMap((key) => {
+    const p = key === null || seen.has(key) ? undefined : projects.find((x) => x.key === key);
+    if (!p) return [];
+    seen.add(p.key);
+    return [{ key: `pin:${p.key}`, href: p.href, label: p.name, icon: 'projects' }];
+  });
 }
 
 /**

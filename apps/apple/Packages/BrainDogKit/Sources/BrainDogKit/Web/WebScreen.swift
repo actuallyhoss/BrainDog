@@ -30,8 +30,10 @@ public final class WebScreen: NSObject, WKNavigationDelegate, WKUIDelegate, WKDo
     public private(set) var title: String?
     /// The page's places (the web's `tabsOf`, then More), for the native tab bar.
     public private(set) var places: JSONValue?
-    /// Every place the web's sidebar lists, in its order, for the Mac's Go menu.
+    /// Every place the web's sidebar lists, in its order, for the Mac's Go menu and the iPad's sidebar.
     public private(set) var allPlaces: JSONValue?
+    /// His pinned projects, for the iPad's sidebar under its places.
+    public private(set) var pinPlaces: JSONValue?
     /// A sheet of the page's own is open (the iPhone), so the tab bar steps aside.
     public private(set) var modal = false
     /// The page's own buttons (add, share, more), drawn in the native bar rather than in a row of their own under it.
@@ -274,9 +276,10 @@ public final class WebScreen: NSObject, WKNavigationDelegate, WKUIDelegate, WKDo
             title = name
             /* A WARM SCREEN'S NEW PAGE HAS DRAWN WHEN IT NAMES ITSELF: its `ready()` was said for the page it booted on. */
             uncover()
-        case .places(let tabs, let all):
+        case .places(let tabs, let all, let pins):
             places = tabs
             allPlaces = all
+            pinPlaces = pins
             onAsk?(ask)
         case .modal(let open):
             withAnimation(.easeOut(duration: 0.2)) { modal = open }

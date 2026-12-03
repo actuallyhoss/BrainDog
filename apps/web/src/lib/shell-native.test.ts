@@ -13,7 +13,7 @@ const heard = new Map<string, (arg?: string) => void>();
     return () => heard.delete(event);
   },
 };
-const { onShell, shellPlaces } = await import('./shell.ts');
+const { onShell, pinPlaces, shellPlaces } = await import('./shell.ts');
 
 const today = { key: 'today', href: '/', label: 'Today', icon: 'today' };
 const work = { key: 'work', href: '/?work', label: 'Work', icon: 'work', tone: 'needs' as const, count: 3 };
@@ -46,6 +46,34 @@ test('only what native reads rides along, and a count is a whole number from zer
   const [tabs] = said.at(-1) as [Record<string, unknown>[]];
   assert.deepEqual(tabs[1], { key: 'work', href: '/?work', label: 'Work', icon: 'work', near: ['/?work', '/decide'], tone: 'needs', count: 0 });
   assert.equal('count' in (tabs[0] ?? {}), false);
+});
+
+test("his pins go to native for the iPad's sidebar, and a pin that moves is said again", () => {
+  const kiln = { key: 'pin:things#2', href: '/p/kiln', label: 'Kiln', icon: 'projects' };
+  shellPlaces([today, work, agents, more], [today, work, agents], [kiln]);
+  const [, , pins] = said.at(-1) as [unknown[], unknown[], unknown[]];
+  assert.deepEqual(pins, [kiln]);
+  const before = said.length;
+  shellPlaces([today, work, agents, more], [today, work, agents], [kiln]);
+  assert.equal(said.length, before);
+  shellPlaces([today, work, agents, more], [today, work, agents], []);
+  assert.equal(said.length, before + 1);
+  /* NOT KNOWN YET IS SAID AS SUCH, never as none: the app keeps the pins it drew. */
+  shellPlaces([today, work, agents, more], [today, work, agents], null);
+  assert.equal((said.at(-1) as unknown[])[2], null);
+});
+
+test('a pin is named by the project it points at, in the order pinned, each once, and a pin at nothing is left out', () => {
+  const projects = [
+    { key: 'things#2', href: '/p/kiln', name: 'Kiln' },
+    { key: 'things#5', href: '/p/things%235', name: 'Garden site' },
+  ];
+  const places = pinPlaces(['/p/things%235', '/p/kiln', '/r/things/2', '/p/nowhere'], projects);
+  assert.deepEqual(places, [
+    { key: 'pin:things#5', href: '/p/things%235', label: 'Garden site', icon: 'projects' },
+    { key: 'pin:things#2', href: '/p/kiln', label: 'Kiln', icon: 'projects' },
+  ]);
+  assert.deepEqual(pinPlaces([], projects), []);
 });
 
 test("the Mac's Toggle Sidebar is heard as `side`", () => {

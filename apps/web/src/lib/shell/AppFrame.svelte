@@ -35,7 +35,7 @@
 <script lang="ts">
   import { BASE, apiBase, at, here, slugOf } from '$lib/at.ts';
   import { nameAskDue } from '$lib/sharing/name-ask.ts';
-  import { appPath, inIosApp, isApp, macNotifications, notify, onShell, setBadge, shellPlaces, shellSettled, shellTitle, shellVisit, windowFocused, type ShellPlace } from '$lib/shell.ts';
+  import { appPath, inIosApp, isApp, macNotifications, notify, onShell, pinPlaces, setBadge, shellPlaces, shellSettled, shellTitle, shellVisit, windowFocused, type ShellPlace } from '$lib/shell.ts';
   import { handoffAlert, instructionAlert, openedMerged, questionAlert, ring, type Alert } from '$lib/shell/alerts.ts';
   /* THE STYLESHEETS AND `applyInset()` ARE THE ROOT LAYOUT'S (`routes/+layout.svelte`), in the order they always had,
      so the light frame and this one draw on the same skin. */
@@ -864,10 +864,38 @@
       (i) => i.key !== 'activity' && (rail.places.includes(i) || i.key === placed.at.agents || (i === projectsPlace && !keepsNoProject)),
     ),
   );
+  /* HIS PINNED PROJECTS FOR THE IPAD'S OWN SIDEBAR (`pinPlaces`): the app draws no web sidebar, so the shell names each
+     from what the sidebar read (`side-read.ts`, in its own chunk, only in the iPhone app and only with a pin): what More
+     kept, else one read of its own, once the first screen is at rest). NOT KNOWN YET IS `null`, never none: the app keeps
+     the pins it drew until the record has said his and their names are read, so a cold start does not drop them. */
+  let pinned = $state.raw<ShellPlace[] | null>(null);
+  $effect(() => {
+    const pins = navPrefs.pins;
+    const heard = navPrefs.heard;
+    const b = apiBase();
+    const l = data.lists;
+    if (!inIosApp || (heard && pins.length === 0)) {
+      pinned = [];
+      return;
+    }
+    if (!heard) return;
+    let gone = false;
+    later(() =>
+      void import('$lib/shell/side-read.ts')
+        .then(async ({ keptRead, readSide }) => (gone ? null : (keptRead(b) ?? (await readSide(b, l).catch(() => null)))))
+        .then((read) => {
+          if (!gone && read) pinned = pinPlaces(pins, read.rows);
+        })
+        .catch(() => undefined),
+    );
+    return () => {
+      gone = true;
+    };
+  });
   $effect(() => {
     /* ONLY FROM A LIVE RECORD'S PAGE: a not-found or refused page would say Today alone and the tab bar would lose its places. */
     if (isApp && !bare && !stray && page.error === null && data.live === true && !data.refused && data.index.slug !== '')
-      shellPlaces([...phoneTabs.map(shellPlace), { key: 'menu', href: MENU, label: 'More', icon: 'more' }], sideAll.map(shellPlace));
+      shellPlaces([...phoneTabs.map(shellPlace), { key: 'menu', href: MENU, label: 'More', icon: 'more' }], sideAll.map(shellPlace), pinned);
   });
   /* THE ONE LIT ROW, and the crumb the bar says it in. */
   /* AN ADDRESS WHOSE FIRST WORD NAMES NO RECORD THAT ANSWERED is a page that is not here (`routes/+page.svelte`), not this

@@ -2,6 +2,7 @@ import BrainDogKit
 import QuickLook
 import SafariServices
 import SwiftUI
+import UIKit
 
 /// The tab bar (plan 3.3, Tabs; the rewrite of 2 Dec): the web's four as it orders them (`places`, "his five win"),
 /// Today, Work, Agents and Pages, then More, each the web's own screen. Work wears the web's count in the red and Agents
@@ -13,15 +14,17 @@ struct Shell: View {
 
     var body: some View {
         TabView(selection: $app.selected) {
-            ForEach(app.places) { place in
-                Tab(value: place.href) {
-                    if let stack = app.stack(place.href) { StackView(stack: stack) }
-                } label: {
-                    Label { Text(place.label) } icon: { Glyph.named(place.icon).tabImage }
+            ForEach(app.places.filter { $0.pin != true }) { place in tab(place) }
+            /* ON AN IPAD, HIS PINNED PROJECTS UNDER THE PLACES, as the web's sidebar draws them; in the sidebar only, never
+               in the bar it folds to. */
+            if AppModel.wide, app.places.contains(where: { $0.pin == true }) {
+                TabSection(Words.pinned) {
+                    ForEach(app.places.filter { $0.pin == true }) { place in tab(place) }
                 }
-                .badge(app.worn(place).count)
+                .defaultVisibility(.hidden, for: .tabBar)
             }
         }
+        .modifier(SideOnPad())
         /* AT THE PAGE'S TOP THE BAR STAYS WHOLE: a pull's bounce back counted as scrolling down, and left it shrunk with
            nothing above it to read. Past the top it steps aside as usual. */
         .tabBarMinimizeBehavior(app.current?.top?.restsAtTop == true ? .never : .onScrollDown)
@@ -73,6 +76,99 @@ struct Shell: View {
 
     private var handoffKey: String {
         "\(app.selected)|\(app.current?.path.count ?? 0)|\(app.current?.top?.title ?? "")"
+    }
+
+    /// One place as a tab: its stack, its name and glyph, and what it wears.
+    private func tab(_ place: Place) -> some TabContent<String> {
+        Tab(value: place.href) {
+            if let stack = app.stack(place.href) {
+                StackView(stack: stack)
+                    /* THE PAGE KEEPS THE APP'S INK, whatever the iPad's sidebar is tinted (`SideOnPad`). */
+                    .tint(Palette.ink)
+                    .background {
+                        if AppModel.wide { SideWatch { shown in if app.sideShown != shown { app.sideShown = shown } } }
+                    }
+            }
+        } label: {
+            Label { Text(place.label) } icon: { Glyph.named(place.icon).tabImage }
+        }
+        .badge(app.worn(place).count)
+    }
+}
+
+/// On an iPad the tabs are a sidebar: every place in the web's order and his pins under them. Tell and Search
+/// stay on the line at the page's foot, as on the phone, so they are there with the sidebar folded too.
+struct SideOnPad: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        if AppModel.wide {
+            content
+                .tabViewStyle(.sidebarAdaptable)
+                /* OPEN AS THE WEB'S SIDEBAR IS, beside the page; folded to the bar at the top by his own press. */
+                .defaultAdaptableTabBarPlacement(Self.folded ? .tabBar : .sidebar)
+                /* THE SIDEBAR DRAWS THE PLACE IN FRONT WHITE ON THE TINT, and the bar draws it in the tint. The ink does
+                   both in light; in dark it is near white, and the place's name went white on white in the sidebar. So
+                   while the sidebar is out in dark, the grey that holds white words and still shows the glyphs beside them. */
+                .tint(scheme == .dark && AppModel.shared.sideShown ? Palette.switchOff : Palette.ink)
+        } else {
+            content
+        }
+    }
+
+    #if DEBUG
+    /// A launch press that starts `go:bar` opens with the tabs folded to the bar, for the walk's shot of it.
+    static var folded: Bool { UserDefaults.standard.string(forKey: "braindogPress")?.hasPrefix("go:bar") == true }
+    #else
+    static let folded = false
+    #endif
+}
+
+/// Whether the iPad's sidebar is out, read off UIKit's own controller (`UITabBarController.sidebar`), as the TabView gives
+/// no binding for it: watched, and read again whenever the page's size or insets move, as they do when it opens or folds.
+struct SideWatch: UIViewRepresentable {
+    let shown: (Bool) -> Void
+
+    func makeUIView(context: Context) -> Watch { Watch(shown: shown) }
+    func updateUIView(_ view: Watch, context: Context) { view.shown = shown }
+
+    final class Watch: UIView {
+        var shown: (Bool) -> Void
+        private var watching: NSKeyValueObservation?
+
+        init(shown: @escaping (Bool) -> Void) {
+            self.shown = shown
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        private var controller: UITabBarController? {
+            var at: UIResponder? = self
+            while let here = at, !(here is UITabBarController) { at = here.next }
+            return at as? UITabBarController
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            watching = window == nil ? nil : controller?.sidebar.observe(\.isHidden, options: [.initial, .new]) { [weak self] _, _ in self?.read() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            read()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            read()
+        }
+
+        private func read() {
+            guard let sidebar = controller?.sidebar else { return }
+            shown(!sidebar.isHidden)
+        }
     }
 }
 
