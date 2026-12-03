@@ -2,8 +2,9 @@
  * The route rows for Claude Code sessions kept as conversations (`packages/record/src/methods/conversation.ts`).
  *
  * `conversationAdd` IS DATA, `pulse`'s sibling: a token's call from the session's own command line, keeping the lines its
- * hooks wrote for its own run. `agentsBoard`, `conversation` and `conversationForget` ARE ADMIN: the owner's, in a
- * browser, and no token's, since no agent and no other member is ever handed a line of his conversations.
+ * hooks wrote for its own run. `agentsBoard`, `conversation`, `conversationForget` and `conversationCheck` ARE ADMIN:
+ * the owner's, in a browser, and no token's, since no agent and no other member is ever handed a line of his
+ * conversations.
  */
 
 import type { Route } from '../index.ts';
@@ -16,4 +17,6 @@ export const ROUTES: readonly Route[] = [
     takes: { run: 'text', from: 'integer', to: 'integer' } },
   { name: 'conversationForget', group: 'ADMIN', writes: true, what: 'Forget one session’s conversation, every line of it, for good.',
     takes: { run: 'text' } },
+  { name: 'conversationCheck', group: 'ADMIN', writes: true, what: 'Mark what one session’s last turn left to check (a deploy, a draft, a page) as checked, so it reads Ready until it leaves something new; or undo that.',
+    takes: { run: 'text', undo: 'json' } },
 ];
