@@ -7,7 +7,8 @@
 
   ON A LAPTOP the conversation scrolls in its own column with the session's sheet beside it. ON A PHONE it is one
   scroll under a floating bar (back, the session, the list of asks and the sheet) with the composer floating at the foot,
-  and no tab bar: the sheet and the list open as bottom sheets.
+  and no tab bar: the sheet and the list open as bottom sheets. In the iPhone app the way back is the native bar's, and
+  the page's own is not drawn (`inIosApp`, as `PageHead` leaves its own).
 
   READ THROUGH ONE READER (`conversation-live.ts`): the record's `conversation`, or, on a record that does not keep
   conversations, what he sent the session from BrainDog, said plainly at the top.
@@ -17,6 +18,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { page } from '$app/state';
   import { apiBase, at } from '$lib/at.ts';
+  import { inIosApp } from '$lib/shell.ts';
   import { read } from '$lib/data/read.svelte.ts';
   import { recordNow } from '$lib/record/boot-live.ts';
   import { recordZone } from '$lib/record/zone.ts';
@@ -425,7 +427,7 @@
 {#if convo.state !== 'ready' || !c || !s}
   <div class="cv-wait">
     <div class="ctop">
-      <a class="circ" href={at(home)} aria-label={words.back}><Icon name="chevron-left" /></a>
+      {#if !inIosApp}<a class="circ" href={at(home)} aria-label={words.back}><Icon name="chevron-left" /></a>{/if}
     </div>
     {#if convo.state === 'empty'}
       <div class="gone"><p>{words.gone}</p><a class="lk" href={at(home)}>{words.toAgents}</a></div>
@@ -437,7 +439,7 @@
   <div class="cv" {@attach fill}>
     <div class="cmain">
       <div class="ctop">
-        <a class="circ" href={at(home)} aria-label={words.back}><Icon name="chevron-left" /></a>
+        {#if !inIosApp}<a class="circ" href={at(home)} aria-label={words.back}><Icon name="chevron-left" /></a>{/if}
         <SessionMark project={s.project} size={28} />
         <div class="ttl"><h1>{s.name}</h1><StateWord tone={toneOf(s)} word={wordOf(s)} /></div>
         <div class="topr">
@@ -467,7 +469,7 @@
   <div class="ph">
     <div class="ptop" bind:this={top}>
       <div class="pbar">
-        <a class="circ" href={at(home)} aria-label={words.back}><Icon name="chevron-left" /></a>
+        {#if !inIosApp}<a class="circ" href={at(home)} aria-label={words.back}><Icon name="chevron-left" /></a>{/if}
         <div class="ptitle"><SessionMark project={s.project} size={20} /><h1>{s.name}</h1><StateWord tone={toneOf(s)} word={wordOf(s)} /></div>
         {#if turns.length > 0}<button type="button" class="circ" aria-label={words.asks} aria-haspopup="dialog" onclick={() => (sheetOpen = false, asksOpen = true)}><Icon name="list" /></button>{/if}
         <button type="button" class="circ" aria-label={words.sheet} aria-haspopup="dialog" onclick={() => (asksOpen = false, sheetOpen = true)}><Icon name="layout-list" /></button>
