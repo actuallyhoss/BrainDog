@@ -24,6 +24,7 @@
   import { isProject } from '$lib/record/project.ts';
   import { saidRowPages } from '$lib/record/row-href.ts';
   import { isPinnedAt, pinHref, pinWords, togglePin } from '$lib/shell/pin-project.ts';
+  import { pinAddress } from '$lib/shell/pin-match.ts';
   import { VERB_ICONS, linkWords, thingWords } from '$lib/things/verbs.ts';
 
   let {
@@ -86,12 +87,13 @@
     }
   });
 
-  /* THE ADDRESS A PIN IS KEPT AT, on a row of the list of projects. */
+  /* THE ADDRESS THE PROJECT OPENS ON, on a row of the list of projects: its named page, else its row as a page. Every
+     project can be pinned, whether or not the record lists a page for it (`pin-match.ts`). */
   const projectHref = $derived.by(() => {
     if (!row || !isProject(decl)) return null;
     const seq = row.seq;
     const own = saidRowPages().pages.find((p) => p.about?.register === register && p.about?.seq === seq);
-    return own ? pinHref(own.slug) : null;
+    return own ? pinHref(own.slug) : pinAddress(`${register}#${seq}`);
   });
 
   /* THE STATE THE ROW IS IN NAMES ITS FIELD ("Status: Open"), so it never reads as the menu's first verb, Open. */
@@ -121,8 +123,8 @@
     {/if}
     <!-- A PROJECT'S ROW PINS AS THE PROJECT DOES, wherever it is drawn. -->
     {#if projectHref}
-      {@const pinned = isPinnedAt(projectHref, `${register}#${seq}`)}
       {@const name = display(register, decl.title, row.fields[decl.title]) ?? copy.thisRow}
+      {@const pinned = isPinnedAt(projectHref, `${register}#${seq}`, name)}
       <button class="mi" role="menuitem" type="button" onclick={() => void togglePin(projectHref, name, `${register}#${seq}`)}>
         <Icon name={VERB_ICONS.pin} size="s" />
         <span class="mi-name">{pinned ? pinWords.unpin : pinWords.pin}</span>

@@ -126,7 +126,7 @@
   import { masonry } from '$lib/money/masonry.ts';
   import { headsSection, SETUP_KEY, type SetupFacts } from '$lib/money/setup.ts';
   import { navPrefs } from '$lib/nav-prefs.svelte.ts';
-  import { pinHref, pinWords, togglePin } from '$lib/shell/pin-project.ts';
+  import { isPinnedAt, pinHref, pinWords, togglePin } from '$lib/shell/pin-project.ts';
   import { arrivedNow, keepLook, keptHere, lookOrder, lookPage, offerKey, offered, offerUndo, placedOf, undoLook } from './look.ts';
 
   let {
@@ -378,6 +378,8 @@
   const shapeKnown = $derived(shapeBox.hold?.known ?? false);
   /* A PAGE ABOUT A PROJECT'S ROW (proj section 4): its hero holds the name, so the head is the way back and the actions. */
   const projectPage = $derived(about !== null && isProject(REGISTERS[about.register]));
+  /* ITS ROW'S SPOKEN ID (`things#2`), which its pin is kept by whatever address the page was opened at (`pin-match.ts`). */
+  const aboutKey = $derived(about === null ? undefined : `${about.register}#${about.seq}`);
   /* THE ROW'S OWN FIELDS UNDER A PAGE ABOUT IT (things, not rows): the page speaks first, and "Show the data" opens the
      row's screen, which stays where it is because the address asks for its fields. A project's shape has its own. */
   const dataHref = $derived(about !== null ? rowScreen(about.register, about.seq) : null);
@@ -1314,7 +1316,7 @@
                 ]
               : []),
             ...(projectPage
-              ? [{ label: navPrefs.isPinned(pinHref(slug)) ? pinWords.unpin : pinWords.pin, icon: 'pin' as const, onclick: () => void togglePin(pinHref(slug), live.page.page.title) }]
+              ? [{ label: isPinnedAt(pinHref(slug), aboutKey, live.page.page.title) ? pinWords.unpin : pinWords.pin, icon: 'pin' as const, onclick: () => void togglePin(pinHref(slug), live.page.page.title, aboutKey) }]
               : []),
             ...importItem,
             ...contactsItem,

@@ -329,3 +329,22 @@ test('THE PLACES GO IN HIS ORDER AHEAD OF THE PAGES, AND A PAGE IS MADE A PLACE 
     { key: 'nav.order', value: ['/p/money', '/p/kiln'] },
   ]);
 });
+
+test('THE PINS GO AS ONE LIST: a project pinned or tidied in many forms is one write, each pin once', async () => {
+  const prefs = new NavPrefs({ order: [], hidden: [] });
+  assert.equal(prefs.heard, false, 'nothing is the record’s word before boot');
+  prefs.adopt(undefined, 'https://app.example', recorder(() => assert.fail('the sample sent a preference')).send);
+  assert.equal(prefs.heard, false, 'a boot with no prefs is no word of the record’s');
+  const io = recorder();
+  prefs.adopt({ 'nav.pins': ['/p/kiln', '/p/things#2'] }, 'https://app.example', io.send);
+  assert.equal(prefs.heard, true);
+  assert.deepEqual(await prefs.setPins(['/p/things%232', '/p/old-name', '/p/things%232']), { from: 'kept' });
+  assert.deepEqual(prefs.pins, ['/p/things%232', '/p/old-name']);
+  await prefs.setPinned('/p/things%235', true);
+  await prefs.setPinned('/p/old-name', false);
+  assert.deepEqual(io.sent, [
+    { key: 'nav.pins', value: ['/p/things%232', '/p/old-name'] },
+    { key: 'nav.pins', value: ['/p/things%232', '/p/old-name', '/p/things%235'] },
+    { key: 'nav.pins', value: ['/p/things%232', '/p/things%235'] },
+  ]);
+});

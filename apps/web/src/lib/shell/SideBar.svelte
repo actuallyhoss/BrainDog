@@ -35,7 +35,8 @@
   import { knowProjects } from '../page/known-project.ts';
   import { keepOrder } from './project-order.ts';
   import { navPrefs } from '../nav-prefs.svelte.ts';
-  import { isPinnedAt } from './pin-project.ts';
+  import { knowPinProjects, tidyPinsOnce } from './pin-project.ts';
+  import { pinnedKeys, type PinProject } from './pin-match.ts';
   import { frame } from './frame.svelte.ts';
   import Brand from './Brand.svelte';
   import YouMenu from './YouMenu.svelte';
@@ -125,6 +126,8 @@
   let readFor = untrack(() => base);
   /* THE MORE PAGE IS A SCREEN, so it says it drew once its first read has answered, as a route does (`data-screen`). */
   let answered = $state(false);
+  /* AND WHETHER WHAT IS DRAWN IS THE RECORD'S OWN ANSWER, not this device's copy: what tidies the pins waits for it. */
+  let heardRows = $state(false);
   $effect(() => {
     if (more && answered) drew('ready');
   });
@@ -140,6 +143,7 @@
       readFor = b;
       read = keptRead(b);
       answered = false;
+      heardRows = false;
     }
     const go = (): void => {
       void readSide(b, l)
@@ -149,6 +153,7 @@
           read = settle(read, got);
           answered = true;
           if (got === null) return;
+          heardRows = true;
           /* EACH PROJECT'S PAGE CAN NOW OPEN IN ITS OWN SHAPE (`known-project.ts`), its way back the Projects place. */
           await rested();
           if (n === asked) knowProjects(b, got.rows, model.projects?.href ?? null, got.list);
@@ -167,8 +172,17 @@
   /* THE PINS ARE THE PERSON'S (`nav.pins`, kept by the record and on every device), and ONLY A PINNED PROJECT IS LISTED
      (the owner, 3 Nov: "only the starred/pinned ones, everything else is under projects page"). */
   const pins = $derived(navPrefs.pins);
+  /* A PIN IN ANY FORM ITS PROJECT HAS HAD (`pin-match.ts`): its row, the page it opens on, the page made of its name. */
+  const pinFor = $derived<PinProject[]>(read ? read.rows.map((r) => ({ key: r.key, href: r.href, name: r.name })) : []);
+  const pinnedNow = $derived(pinnedKeys(pins, pinFor));
+  $effect(() => knowPinProjects(pinFor));
+  /* THE KEPT PINS TIDIED ONCE, when the record's pins and its projects are both heard: each project once, at its row's
+     address, and a pin no project is known by left as it is. One write, and none when they are tidy already. */
+  $effect(() => {
+    if (navPrefs.heard && heardRows) untrack(() => tidyPinsOnce(base, pinFor));
+  });
   const busy = $derived(new Set(working.filter((w): w is string => typeof w === 'string' && w !== '')));
-  const full = (r: SideRow): SideProject => ({ ...r, late: 0, moved: false, working: busy.has(r.name), pinned: pins.length > 0 && isPinnedAt(r.href, r.key) });
+  const full = (r: SideRow): SideProject => ({ ...r, late: 0, moved: false, working: busy.has(r.name), pinned: pinnedNow.has(r.key) });
   const split = $derived(read ? splitOf(read.rows.map(full), read.lanes) : null);
   const play = $derived(split ? byWeek(split.play) : []);
   const pinned = $derived(split ? byWeek([...split.play, ...split.parked, ...split.finished].filter((p) => p.pinned)) : []);

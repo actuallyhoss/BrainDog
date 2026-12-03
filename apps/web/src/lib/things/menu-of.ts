@@ -237,7 +237,7 @@ function pageItems(href: string, shell: Shell, from: ThingFrom, look: unknown, h
 }
 
 /** A page as the record answers it, as far as a menu reads it. */
-type PageBody = { look?: unknown; page?: string; pack?: unknown; requires?: readonly string[]; nav?: { section?: string | null } | null };
+type PageBody = { look?: unknown; page?: string; title?: string; pack?: unknown; requires?: readonly string[]; nav?: { section?: string | null } | null };
 
 /* A PAGE'S READ IS THE RECORD'S WHOLE ANSWER FOR IT, so it is asked once for each version of the record: a person going down a list
    of links with the right button does not ask for each again. */
@@ -276,7 +276,7 @@ async function moneyItems(t: Extract<Thing, { kind: 'page' }>, shell: Shell, bod
 }
 
 /** A project's page, or the row of a list whose rows have one: its own verbs and its row's. */
-async function pageThing(t: Extract<Thing, { kind: 'page' }>, shell: Shell, from: ThingFrom): Promise<ThingItem[]> {
+async function pageThing(t: Extract<Thing, { kind: 'page' }>, shell: Shell, from: ThingFrom, said = ''): Promise<ThingItem[]> {
   const about = aboutOf(t.slug);
   const out: ThingItem[] = [];
   const body = await pageBody(t.slug);
@@ -284,10 +284,12 @@ async function pageThing(t: Extract<Thing, { kind: 'page' }>, shell: Shell, from
     const decl = await declOf(about.list);
     const project = decl !== undefined && isProject(decl);
     const row = await rowItems(about.list, about.seq, shell);
-    const name = (saidRowPages().pages.find((x) => x.slug === t.slug) as { title?: string } | undefined)?.title ?? t.slug;
+    /* ITS NAME, NEVER ITS ID: the page the record listed, the link's own words, the page's title. */
+    const key = `${about.list}#${about.seq}`;
+    const name = (saidRowPages().pages.find((x) => x.slug === t.slug) as { title?: string } | undefined)?.title ?? (said.trim() || body?.title?.trim() || pinWords.thisOne);
     if (project) {
-      const on = isPinnedAt(pinHref(t.slug), `${about.list}#${about.seq}`);
-      out.push(item('pin', 'pin', on ? pinWords.unpin : pinWords.pin, G.keep, { run: () => void togglePin(pinHref(t.slug), name, `${about.list}#${about.seq}`) }));
+      const on = isPinnedAt(pinHref(t.slug), key, name);
+      out.push(item('pin', 'pin', on ? pinWords.unpin : pinWords.pin, G.keep, { run: () => void togglePin(pinHref(t.slug), name, key) }));
     }
     out.push(item('details', 'edit', project ? thingWords.details : pageWords.showData, G.change, { href: rowScreen(about.list, about.seq) }));
     out.push(...row);
@@ -383,12 +385,12 @@ export async function itemsOf(address: string, shell: Shell, from: ThingFrom, na
       /* A ROW WHOSE LIST MAKES IT A PAGE (a project) IS READ AS THAT PAGE, wherever a link to its row is drawn. */
       const said = saidRowPages();
       const own = said.pages.find((p) => p.about?.register === t.list && p.about?.seq === t.seq)?.slug ?? (said.byRow.includes(t.list) ? `${t.list}#${t.seq}` : null);
-      if (own !== null && decl && (t.list === 'session' || opensOnPage(decl) || isProject(decl)) && !t.href.includes('fields=')) out = await pageThing({ kind: 'page', href: `/p/${encodeURIComponent(own)}`, slug: own }, shell, from);
+      if (own !== null && decl && (t.list === 'session' || opensOnPage(decl) || isProject(decl)) && !t.href.includes('fields=')) out = await pageThing({ kind: 'page', href: `/p/${encodeURIComponent(own)}`, slug: own }, shell, from, name);
       else out = await rowItems(t.list, t.seq, shell);
       break;
     }
     case 'page':
-      out = await pageThing(t, shell, from);
+      out = await pageThing(t, shell, from, name);
       break;
     case 'list':
       out = await listThing(t, shell);

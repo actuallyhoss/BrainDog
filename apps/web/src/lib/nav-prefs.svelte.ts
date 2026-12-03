@@ -305,6 +305,11 @@ export class NavPrefs {
   labels = $state<Record<string, string>>({});
   /** The drawn components this person kept; placed onto any page from the add menu. */
   shelf = $state<Shelved[]>([]);
+  /**
+   * WHETHER THE RECORD'S OWN WORD IS HELD, not this device's copy nor a kept shell's: `adopt` took a live `boot`. What
+   * tidies a kept list writes only once this is so, never over a copy the record has not answered yet.
+   */
+  heard = $state(false);
   #send: Send | null = null;
   #adopted = false;
   /* ONE CHANGE AT A TIME, so two quick moves arrive in the order they were made. */
@@ -348,6 +353,7 @@ export class NavPrefs {
     this.#send = send;
     if (this.#adopted || copy) return;
     this.#adopted = true;
+    this.heard = true;
     if (prefs['nav.order']) {
       this.order = strings(prefs['nav.order']);
       pref.write({ nav: this.order });
@@ -566,8 +572,16 @@ export class NavPrefs {
 
   /** A project pinned to the sidebar, at the end, or taken off it. */
   setPinned(href: string, on: boolean): Promise<Saved> {
+    return this.setPins(on ? [...this.pins, href] : this.pins.filter((h) => h !== href));
+  }
+
+  /**
+   * THE PINS AS ONE LIST, each once and at most `PINS_MOST`, the newest kept: one project pinned or taken off in every form
+   * it was kept in (`shell/pin-match.ts`), or the list tidied, is one change and one write.
+   */
+  setPins(list: readonly string[]): Promise<Saved> {
     const before = this.pins;
-    const next = on ? [...new Set([...before, href])].slice(-PINS_MOST) : before.filter((h) => h !== href);
+    const next = [...new Set(list)].slice(-PINS_MOST);
     this.pins = next;
     keepList(PINS, next);
     /* A HOST OLDER THAN THE KEY refuses it by name ("key is one of …"): the pin is then kept on this device, as the
