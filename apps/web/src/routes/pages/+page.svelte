@@ -48,9 +48,10 @@
       .catch(() => (failed = W.couldNotRead));
   });
 
+  /* ONLY A LIST WITH PAGES IN IT SAYS READY: an empty or refused one is drawn by `Empty`, which says so itself. Calling
+     `drew('empty')` or `drew('refused')` from this effect read what it wrote and looped (`effect_update_depth_exceeded`). */
   $effect(() => {
-    if (failed !== null) drew('refused');
-    else if (pages !== null) drew(pages.length === 0 ? 'empty' : 'ready');
+    if (failed === null && pages !== null && pages.length > 0) drew('ready');
   });
 
   const all = $derived(pages ?? []);
