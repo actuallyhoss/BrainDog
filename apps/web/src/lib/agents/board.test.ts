@@ -189,3 +189,14 @@ test('a relay says who to whom, when, and how far it got; a read says no deliver
   assert.equal(n.status, 'Not delivered yet');
   assert.equal(n.to, 'whoever is next');
 });
+
+test('times and hour marks are said in the record zone handed in, not the device one', () => {
+  /* 22:30 in Greenwich is half past midnight the next day in Cairo (UTC+2 in December). */
+  const now = Date.parse('2026-12-03T22:30:00Z');
+  assert.equal(clock('2026-12-03T22:00:00Z', now, 'UTC'), '22:00');
+  assert.equal(clock('2026-12-03T22:00:00Z', now, 'Africa/Cairo'), '00:00');
+  assert.equal(clock('2026-12-03T20:00:00Z', now, 'Africa/Cairo'), 'Thu 22:00');
+  const from = Date.parse('2026-12-03T14:00:00Z');
+  assert.deepEqual(axisOf(from, now, 'UTC').map((x) => x.label), ['16:00', '20:00']);
+  assert.deepEqual(axisOf(from, now, 'Africa/Cairo').map((x) => x.label), ['20:00', '00:00']);
+});

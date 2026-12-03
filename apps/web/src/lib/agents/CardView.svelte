@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { apiBase, at } from '$lib/at.ts';
+  import { recordZone } from '$lib/record/zone.ts';
   import Icon from '../ui/Icon.svelte';
   import AskCard from './AskCard.svelte';
   import TrackLine from './TrackLine.svelte';
@@ -31,6 +32,12 @@
     onzoom: (shot: { sha: string; caption: string }) => void;
     onanswered?: (() => void) | undefined;
   } = $props();
+
+  /* THE RECORD'S ZONE, so a time and a day break are the record's, as "today" is. */
+  const zone = $derived.by(() => {
+    void now;
+    return recordZone();
+  });
 
   const words = {
     enlarge: (what: string) => `Enlarge: ${what}`,
@@ -61,10 +68,10 @@
   const waiting = (c: { id: string; q: string }): boolean => !!asking && (asking.id !== '' ? asking.id === c.id : c.q !== '' && asking.q === c.q);
 
   const relayStatus = (r: { delivered: string | null; read: string | null; answered: string | null; restart?: Restart | null }): string => {
-    const parts: string[] = r.restart ? [restartSaid(r.restart, (iso) => clock(iso, now))] : [];
-    if (r.delivered) parts.push(words.delivered(clock(r.delivered, now)));
-    if (r.read) parts.push(words.read(clock(r.read, now)));
-    if (r.answered) parts.push(words.answered(clock(r.answered, now)));
+    const parts: string[] = r.restart ? [restartSaid(r.restart, (iso) => clock(iso, now, zone))] : [];
+    if (r.delivered) parts.push(words.delivered(clock(r.delivered, now, zone)));
+    if (r.read) parts.push(words.read(clock(r.read, now, zone)));
+    if (r.answered) parts.push(words.answered(clock(r.answered, now, zone)));
     return parts.length > 0 ? parts.join(' · ') : words.waiting;
   };
 </script>
@@ -91,7 +98,7 @@
 {#if ships.length > 0}
   <div class="ship">
     {#each ships as d, i (i)}
-      <div data-ok={d.ok ? '' : undefined}><Icon name={d.ok ? 'git-branch' : 'alert'} /><span><b>{d.what}</b>{#if d.at}{' '}{clock(d.at, now)}{/if}{#if !d.ok}{' · '}<span class="bad">{words.failed}</span>{/if}</span></div>
+      <div data-ok={d.ok ? '' : undefined}><Icon name={d.ok ? 'git-branch' : 'alert'} /><span><b>{d.what}</b>{#if d.at}{' '}{clock(d.at, now, zone)}{/if}{#if !d.ok}{' · '}<span class="bad">{words.failed}</span>{/if}</span></div>
     {/each}
   </div>
 {/if}
@@ -126,18 +133,18 @@
   {:else if c.kind === 'relay'}
     {@const r = c.relay}
     {#if r.from.run === null}
-      {@const t = trackOf({ sent: r.at, delivered: r.delivered, read: r.read, answered: r.answered }, { now, fresh: false, busy: session?.state === 'working', queued: false, host: session?.where.host ?? null })}
+      {@const t = trackOf({ sent: r.at, delivered: r.delivered, read: r.read, answered: r.answered }, { now, zone, fresh: false, busy: session?.state === 'working', queued: false, host: session?.where.host ?? null })}
       <div class="mine">
-        <span class="cardk"><Icon name="send" /><span>{words.fromYou}</span><span class="quiet">{clock(r.at, now)}</span></span>
+        <span class="cardk"><Icon name="send" /><span>{words.fromYou}</span><span class="quiet">{clock(r.at, now, zone)}</span></span>
         <p class="minet" dir="auto">{r.text}</p>
-        <TrackLine steps={t.steps} note={r.restart ? restartSaid(r.restart, (iso) => clock(iso, now)) : t.note} held={t.held || r.restart?.state === 'held'} />
+        <TrackLine steps={t.steps} note={r.restart ? restartSaid(r.restart, (iso) => clock(iso, now, zone)) : t.note} held={t.held || r.restart?.state === 'held'} />
       </div>
     {:else}
       {@const out = session === null || r.from.run === session.run}
       {@const other = out ? (r.to ?? r.from) : r.from}
       <a class="mk rel go" href={at(`/agents/${other.run ?? ''}`)}>
         <Icon name="messages-square" />
-        <span><b>{out && r.to ? words.to(r.to.name) : words.from(r.from.name)}, {clock(r.at, now)}.</b> {r.text}<span class="mkst">{relayStatus(r)}</span></span>
+        <span><b>{out && r.to ? words.to(r.to.name) : words.from(r.from.name)}, {clock(r.at, now, zone)}.</b> {r.text}<span class="mkst">{relayStatus(r)}</span></span>
         <Icon name="chevron" />
       </a>
     {/if}

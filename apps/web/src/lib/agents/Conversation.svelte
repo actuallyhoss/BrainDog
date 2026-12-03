@@ -19,6 +19,7 @@
   import { apiBase, at } from '$lib/at.ts';
   import { read } from '$lib/data/read.svelte.ts';
   import { recordNow } from '$lib/record/boot-live.ts';
+  import { recordZone } from '$lib/record/zone.ts';
   import { readConversation } from '$lib/record/conversation-live.ts';
   import { control, told } from '$lib/record/instruct.ts';
   import Icon from '../ui/Icon.svelte';
@@ -92,6 +93,12 @@
     void tickAt;
     void convo.value;
     return recordNow();
+  });
+
+  /* THE RECORD'S ZONE, so a time and a day break are the record's, as "today" is. */
+  const zone = $derived.by(() => {
+    void now;
+    return recordZone();
   });
 
   const c = $derived(convo.value);
@@ -335,7 +342,7 @@
   <div class="al">
     {#each turns as t, i (t.n)}
       <button type="button" class="ali" aria-current={i === cur ? 'true' : undefined} onclick={() => ((asksOpen = false), (sheetOpen = false), goTurn(i))}>
-        <span class="when">{clock(t.ask?.at ?? t.at, now)}</span>
+        <span class="when">{clock(t.ask?.at ?? t.at, now, zone)}</span>
         <span class="alt">
           <span class="alq" dir="auto">{t.ask?.text ?? words.before}{#if t.more.length > 0}{' '}<span class="quiet">{words.more(t.more.length)}</span>{/if}</span>
           <span class="alo" dir="auto">{outcomeOf(t)}</span>
@@ -347,26 +354,26 @@
 
 {#snippet theDoc(cv: Conversation)}
   <div class="doc" bind:this={doc}>
-    <p class="intro">{introOf(cv, (iso) => clock(iso, now))}</p>
+    <p class="intro">{introOf(cv, (iso) => clock(iso, now, zone))}</p>
     {#if (cv.turns[0]?.n ?? 1) > 1}
       {@const first = cv.turns[0]?.n ?? 1}
       <button type="button" class="earlier" onclick={() => (from = Math.max(1, first - EARLIER))}><Icon name="chevron-up" />{words.earlier(Math.min(EARLIER, first - 1), first - 1)}</button>
     {/if}
     {#each cv.turns as t, i (t.n)}
-      {@const before = beforeOf(i > 0 ? cv.turns[i - 1]! : null, t)}
+      {@const before = beforeOf(i > 0 ? cv.turns[i - 1]! : null, t, zone)}
       {#if before}<div class:day={before.kind === 'day'} class:gap={before.kind === 'gap'}>{before.text}</div>{/if}
       <TurnView turn={t} of={cv.total} session={cv.session} last={i === cv.turns.length - 1} {level} {now} {model} {owner} asking={cv.session.asking} track={trackFor(t.told)} onzoom={(z) => (zoom = z)} onanswered={() => void convo.reread()} />
     {/each}
     {#each pending as m (m.id)}
-      {@const t = trackOf(sentMessages.track(m), { now, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
+      {@const t = trackOf(sentMessages.track(m), { now, zone, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
       <section class="mine">
         <div class="ask">
-          <span class="time"><b>{hm(m.at)}</b></span>
+          <span class="time"><b>{hm(m.at, zone)}</b></span>
           <i class="dot" aria-hidden="true"></i>
           <div class="askh"><span>{words.you}</span><span class="no">{m.queued ? words.queued : words.sentHere}</span></div>
           <p class="q" dir="auto">{m.text}</p>
         </div>
-        <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, hm) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
+        <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => hm(iso, zone)) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
       </section>
     {/each}
     <div class="end"></div>

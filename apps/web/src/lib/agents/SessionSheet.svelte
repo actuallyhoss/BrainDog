@@ -10,6 +10,7 @@
   import { forgetConversation } from '$lib/record/conversation-live.ts';
   import { control, told } from '$lib/record/instruct.ts';
   import { rowHref } from '$lib/record/row-href.ts';
+  import { recordZone } from '$lib/record/zone.ts';
   import Icon from '../ui/Icon.svelte';
   import type { IconName } from '../ui/icons.ts';
   import AgentMark from '../ui/AgentMark.svelte';
@@ -39,6 +40,12 @@
     /** Read the conversation again: a question answered, the run paused or stopped. */
     onchanged: () => void;
   } = $props();
+
+  /* THE RECORD'S ZONE, so a time and a day break are the record's, as "today" is. */
+  const zone = $derived.by(() => {
+    void now;
+    return recordZone();
+  });
 
   const words = {
     now: 'Now',
@@ -78,8 +85,8 @@
   const ended = $derived(s.state === 'ended');
   const paused = $derived(s.state === 'stopped' && /^paused/iu.test(s.word));
   const stopped = $derived(s.state === 'stopped' && !paused);
-  const at_ = (iso: string | null): string => clock(iso, now);
-  const size = $derived(sizeRows(s, convo.turns, model, (iso) => clock(iso, now)));
+  const at_ = (iso: string | null): string => clock(iso, now, zone);
+  const size = $derived(sizeRows(s, convo.turns, model, (iso) => clock(iso, now, zone)));
   const runPage = $derived(rowHref(`session#${s.run.slice(1)}`) ?? `/r/session/${s.run.slice(1)}`);
   const where = $derived([s.where.host, s.where.cwd ? s.where.cwd.split(/[\\/]/u).filter(Boolean).pop() : null].filter((x): x is string => !!x).join(' · '));
 
@@ -215,7 +222,7 @@
       {@const other = r.from.run === s.run ? r.to : r.from}
       {@const label = r.from.run === s.run ? words.to(r.to?.name ?? '') : words.from(r.from.name)}
       {#if other?.run}
-        <a class="lrow" href={at(`/agents/${other.run}`)}><span><b>{label}</b><span class="quiet">{at_(r.at)}{r.text ? ` · ${r.text}` : ''}</span><span class="quiet">{relayLine(r, now).status}</span></span><Icon name="chevron" /></a>
+        <a class="lrow" href={at(`/agents/${other.run}`)}><span><b>{label}</b><span class="quiet">{at_(r.at)}{r.text ? ` · ${r.text}` : ''}</span><span class="quiet">{relayLine(r, now, zone).status}</span></span><Icon name="chevron" /></a>
       {/if}
     {/each}
   </section>

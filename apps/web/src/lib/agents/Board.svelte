@@ -22,6 +22,7 @@
   import { apiBase, at } from '$lib/at.ts';
   import { read } from '$lib/data/read.svelte.ts';
   import { recordNow } from '$lib/record/boot-live.ts';
+  import { recordZone } from '$lib/record/zone.ts';
   import { readBoard } from '$lib/record/conversation-live.ts';
   import { aim, control, fill, told, type Project } from '$lib/record/instruct.ts';
   import StepsPanel from '$lib/page/panels/StepsPanel.svelte';
@@ -119,6 +120,11 @@
     void tickAt;
     void board.value;
     return recordNow();
+  });
+  /* AND ITS ZONE, so a time and a day break are the record's, as "today" is. */
+  const zone = $derived.by(() => {
+    void board.value;
+    return recordZone();
   });
 
   const sessions = $derived(board.value?.sessions ?? []);
@@ -285,7 +291,7 @@
   const today = $derived(board.value?.today ?? null);
   const from = $derived(today?.since ? Date.parse(today.since) : now - 16 * 3_600_000);
   const lanes = $derived(board.value ? lanesOf(board.value.lanes, sessions, from, now) : []);
-  const axis = $derived(axisOf(from, now));
+  const axis = $derived(axisOf(from, now, zone));
   const compactions = $derived(sessions.reduce((n, s) => n + (s.compactions ?? 0), 0));
   const flow = $derived(today ? flowSaid(today) : null);
   const flowLine = $derived(today ? flowSub(today, compactions) : null);
@@ -294,7 +300,7 @@
     (board.value?.relay ?? [])
       .filter((r) => r.from.run !== null)
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
-      .map((r) => relayLine(r, now)),
+      .map((r) => relayLine(r, now, zone)),
   );
   const machines = $derived.by(() => {
     const by = new Map<string, number>();
@@ -317,11 +323,11 @@
           <StateWord tone={toneOf(s)} word={wordOf(s)} />
           <span class="when">
             {#if model}<span class="mdl"><AgentMark kind="claude" size="s" />{model} ·</span>{/if}
-            {working ? words.now : clock(s.lastAt, now)}
+            {working ? words.now : clock(s.lastAt, now, zone)}
           </span>
         </span>
         {#if s.now}<span class="snow">{#if working}<span class="sdot" data-dot="working"></span>{/if}<span dir="auto">{s.now}</span></span>{/if}
-        {#if s.lastAsk}<span class="sask"><span class="you">{words.you(clock(s.lastAsk.at, now))}</span> <span dir="auto">“{s.lastAsk.text}”</span></span>{/if}
+        {#if s.lastAsk}<span class="sask"><span class="you">{words.you(clock(s.lastAsk.at, now, zone))}</span> <span dir="auto">“{s.lastAsk.text}”</span></span>{/if}
         {#if sizeLine(s) || model}<span class="ssize">{#if model}<span class="mdl2">{model} · </span>{/if}{sizeLine(s)}</span>{/if}
       </span>
       <Icon name="chevron" />
@@ -383,13 +389,13 @@
             {#if mine.length > 0}
               <div class="sent" aria-label={words.sent}>
                 {#each mine as m (m.id)}
-                  {@const t = trackOf(sentMessages.track(m), { now, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
+                  {@const t = trackOf(sentMessages.track(m), { now, zone, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
                   <div class="senti">
                     <div class="sentq">
                       <span><span class="you">{m.fresh ? words.toNew(m.to) : words.toName(m.to)}</span> <span dir="auto">“{m.text}”</span></span>
                       {#if m.run}<a class="cap" href={at(`/agents/${m.run}`)}>{words.open}</a>{/if}
                     </div>
-                    <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => clock(iso, now)) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
+                    <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => clock(iso, now, zone)) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
                   </div>
                 {/each}
               </div>
@@ -434,7 +440,7 @@
 
     <div class="brail">
       {#if today && flow}
-        <AgentTile icon="activity" title={sinceTitle(today, now)}>
+        <AgentTile icon="activity" title={sinceTitle(today, now, zone)}>
           <div class="flow">
             <div><b>{flow.asks}</b><span>{flow.asksWord}</span></div>
             <Icon name="arrow-right" />

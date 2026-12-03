@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { apiBase } from '$lib/at.ts';
+  import { recordZone } from '$lib/record/zone.ts';
   import AgentMark from '../ui/AgentMark.svelte';
   import Icon from '../ui/Icon.svelte';
   import CardView from './CardView.svelte';
@@ -47,6 +48,12 @@
     onzoom: (shot: { sha: string; caption: string }) => void;
     onanswered?: (() => void) | undefined;
   } = $props();
+
+  /* THE RECORD'S ZONE, so a time and a day break are the record's, as "today" is. */
+  const zone = $derived.by(() => {
+    void now;
+    return recordZone();
+  });
 
   const words = {
     you: 'You',
@@ -88,8 +95,8 @@
   const unseen = $derived(turn.ask ? turn.ask.pictures - turn.ask.images.length : 0);
   /* A BUILDER IS AT WORK while the record says it is running, or, where it says no state, while the turn is and it has not reported. */
   const running = (b: { state: string | null; report: string | null }): boolean => (b.state !== null ? b.state === 'running' : live && b.report === null);
-  const at = (iso: string | null): string => clock(iso, now);
-  const shown = $derived(track ? trackOf(track.track, { now, fresh: false, busy: track.busy, queued: track.queued, host: track.host }) : null);
+  const at = (iso: string | null): string => clock(iso, now, zone);
+  const shown = $derived(track ? trackOf(track.track, { now, zone, fresh: false, busy: track.busy, queued: track.queued, host: track.host }) : null);
 </script>
 
 <section class="turn" id="ask-{turn.n}" data-turn={turn.n} data-live={live ? '' : undefined} aria-label="{turn.ask ? words.you : words.session0}, {at(askAt)}">
@@ -99,7 +106,7 @@
   {/if}
 
   <div class="ask" data-none={turn.ask ? undefined : ''}>
-    <span class="time"><b>{hm(askAt)}</b></span>
+    <span class="time"><b>{hm(askAt, zone)}</b></span>
     <i class="dot" aria-hidden="true"></i>
     {#if turn.ask}
       <div class="askh"><span class="you">{words.you}</span><span class="when">{at(turn.ask.at)}</span><span class="no">{words.of(turn.n, of)}</span></div>
@@ -109,7 +116,7 @@
       <p class="q q0">{words.before}</p>
     {/if}
     {#each turn.more as m, i (i)}
-      <p class="q" dir="auto">{#if hm(m.at) !== hm(i === 0 ? askAt : turn.more[i - 1]!.at)}<span class="qat">{hm(m.at)}</span>{/if}{m.text}</p>
+      <p class="q" dir="auto">{#if hm(m.at, zone) !== hm(i === 0 ? askAt : turn.more[i - 1]!.at, zone)}<span class="qat">{hm(m.at, zone)}</span>{/if}{m.text}</p>
     {/each}
     {#if turn.ask && turn.ask.images.length > 0}
       <div class="pics">
@@ -183,7 +190,7 @@
       </div>
     {/if}
 
-    {#each compacts as m, i (i)}<p class="mk"><i class="dia" aria-hidden="true"></i><span><b>{words.summarised(hm(m.at))}</b> {m.text || words.kept}</span></p>{/each}
+    {#each compacts as m, i (i)}<p class="mk"><i class="dia" aria-hidden="true"></i><span><b>{words.summarised(hm(m.at, zone))}</b> {m.text || words.kept}</span></p>{/each}
     {#each afters as m, i (i)}<p class="mk" data-tone={m.kind === 'error' ? 'bad' : undefined}><Icon name={m.kind === 'error' ? 'alert' : m.kind === 'end' ? 'stop' : 'cpu'} /><span>{m.text}{#if m.at}{' '}<span class="mkst">{at(m.at)}</span>{/if}</span></p>{/each}
 
     {#if turn.answer}
