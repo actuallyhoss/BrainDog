@@ -57,6 +57,9 @@ test('each event is one small line, from its own fields alone', () => {
   assert.deepEqual(linesOf(base('SessionStart', { source: 'startup', model: 'claude-test-1' })), [{ k: 'start', src: 'startup', model: 'claude-test-1' }]);
   assert.deepEqual(linesOf(base('UserPromptSubmit', { prompt: 'Look at [Image #1] and fix the header' })), [{ k: 'ask', text: 'Look at [Image #1] and fix the header', pics: 1 }]);
   assert.deepEqual(linesOf(base('UserPromptSubmit', { prompt: '/review the branch' }))[0]!.cmd, true);
+  /* A TURN THE CLIENT WROTE IS NO ASK; one with his words keeps only them. */
+  assert.deepEqual(linesOf(base('UserPromptSubmit', { prompt: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>' })), []);
+  assert.deepEqual(linesOf(base('UserPromptSubmit', { prompt: '<system-reminder>a note</system-reminder>\nShip it' })), [{ k: 'ask', text: 'Ship it' }]);
   const read = linesOf(base('PostToolUse', { tool_name: 'Read', tool_input: { file_path: `${CWD}/src/app.ts` }, tool_response: { type: 'text', file: { content: 'x'.repeat(500) } }, duration_ms: 12 }));
   assert.deepEqual(read, [{ k: 'step', tool: 'Read', g: 'read', label: 'Read app.ts', file: 'src/app.ts', ok: true, ms: 12, size: JSON.stringify({ type: 'text', file: { content: 'x'.repeat(500) } }).length }]);
   assert.deepEqual(linesOf(base('PostToolUseFailure', { tool_name: 'Bash', tool_input: { command: 'pnpm test' }, error: 'Exit code 1\nmore', is_interrupt: false, duration_ms: 900 }))[0], {

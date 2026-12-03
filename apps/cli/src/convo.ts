@@ -33,7 +33,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 
-import { clipText } from '@braindog/kernel/conversation-clean';
+import { clipText, hisWords } from '@braindog/kernel/conversation-clean';
 
 type Env = Record<string, string | undefined>;
 type Obj = Record<string, unknown>;
@@ -346,7 +346,9 @@ export function linesOf(event: Obj): Obj[] {
     case 'SessionStart':
       return [{ k: 'start', ...(text(event.source) ? { src: event.source } : {}), ...(text(event.model) ? { model: event.model } : {}) }];
     case 'UserPromptSubmit': {
-      const prompt = typeof event.prompt === 'string' ? event.prompt : '';
+      /* A TURN THE CLIENT WROTE (a background task's notice) IS NOT AN ASK: only what he typed is kept. */
+      const prompt = hisWords(typeof event.prompt === 'string' ? event.prompt : '');
+      if (prompt === '') return [];
       const { text: t, cut } = clipText(prompt, 4000);
       const pics = (prompt.match(/\[Image #\d+\]/gu) ?? []).length;
       return [{ k: 'ask', text: t, ...(pics > 0 ? { pics } : {}), ...(cut ? { cut } : {}), ...(prompt.trimStart().startsWith('/') ? { cmd: true } : {}) }];

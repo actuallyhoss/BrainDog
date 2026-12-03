@@ -146,3 +146,14 @@ export function clipText(text: unknown, most: number): { text: string; cut: bool
   const space = head.search(/\s\S*$/u);
   return { text: `${(space > most * 0.6 ? head.slice(0, space) : head).trimEnd()}…`, cut: true };
 }
+
+/**
+ * NOT HIS WORDS: what a client puts in the prompt place itself. A background task's notice and a system note arrive as a
+ * turn of their own, wrapped in the client's tags, and are not something he asked. `hisWords` takes those blocks out of
+ * an ask and answers what is left, trimmed: empty where the turn was the client's alone, which is then no ask at all.
+ */
+const CLIENT_BLOCK = /<(task-notification|system-reminder|local-command-stdout|local-command-stderr)>[\s\S]*?<\/\1>/gu;
+
+export function hisWords(prompt: string): string {
+  return prompt.replace(CLIENT_BLOCK, '').trim();
+}

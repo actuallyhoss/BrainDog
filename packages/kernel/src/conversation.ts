@@ -18,7 +18,7 @@
 
 import type { Sql } from '@braindog/ports';
 
-import { clipText, cutText, HIDDEN } from './conversation-clean.ts';
+import { clipText, cutText, HIDDEN, hisWords } from './conversation-clean.ts';
 import { looksLikeCredential, type Json } from './coerce.ts';
 
 /** The kinds of line, each one moment a hook saw. The table's `CHECK` holds the same list (migration 49). */
@@ -170,7 +170,14 @@ export function convoLineOf(raw: unknown, now: number): ConvoLine | null {
   if (id === null || kind === null) return null;
   const ms = typeof raw.t === 'string' ? Date.parse(raw.t) : NaN;
   const at = new Date(Number.isFinite(ms) && ms <= now + 300_000 ? ms : now).toISOString();
-  return { id, at, kind, body: fields(raw, READ[kind]) };
+  const body = fields(raw, READ[kind]);
+  /* AN ASK IS HIS WORDS ALONE, whatever command sent it: a client's own turn is no ask (`hisWords`). */
+  if (kind === 'ask') {
+    const said = hisWords(typeof body.text === 'string' ? body.text : '');
+    if (said === '') return null;
+    body.text = said;
+  }
+  return { id, at, kind, body };
 }
 
 /** Lines kept for `run`, each once by its id: answers how many were new. */

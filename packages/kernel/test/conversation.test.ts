@@ -108,3 +108,10 @@ test('A LINE IS KEPT NINETY DAYS: an hourly sweep lets the older go, the oldest 
   assert.deepEqual(convoOf(sql, 'run_new').map((l) => l.kind), ['ask'], 'a line inside the ninety days stays');
   sql.close();
 });
+
+test('AN ASK IS HIS WORDS ALONE: a turn the client wrote is no line, and its notes come out of one he typed', () => {
+  const now = Date.parse('2026-12-03T08:00:00Z');
+  assert.equal(convoLineOf({ id: 'ask-0001', t: '2026-12-03T07:49:00Z', k: 'ask', text: '<task-notification>\n<status>completed</status>\n</task-notification>' }, now), null);
+  assert.equal(convoLineOf({ id: 'ask-0002', t: '2026-12-03T07:49:00Z', k: 'ask', text: '<system-reminder>a note</system-reminder> Ship it' }, now)?.body.text, 'Ship it');
+  assert.equal(convoLineOf({ id: 'ask-0003', t: '2026-12-03T07:49:00Z', k: 'ask', text: 'Look at <b>this</b>' }, now)?.body.text, 'Look at <b>this</b>');
+});
