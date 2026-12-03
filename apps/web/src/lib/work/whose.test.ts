@@ -5,7 +5,7 @@ import { REGISTERS as SEED } from '@braindog/seed';
 
 import type { Fields, RegisterDecl } from '../record/schema.ts';
 import { shapeOf } from './board.ts';
-import { movesOf, pastDue, rankAsks, sectionOf, sortWork, weekDay, weekEnd, type Ask, type SessionLine, type TaskRow, type WhoseContext } from './whose.ts';
+import { movesOf, pastDue, rankAsks, sectionOf, sortSaid, sortWork, unsortedSaid, weekDay, weekEnd, type Ask, type SessionLine, type TaskRow, type WhoseContext } from './whose.ts';
 
 const shape = shapeOf(SEED.tasks as unknown as RegisterDecl);
 /* A WEDNESDAY. The reader is person 1; person 2 is somebody else. */
@@ -172,4 +172,11 @@ test('this week lands on a Friday still to come', () => {
   assert.equal(weekDay('2026-12-05'), '2026-12-11', 'Saturday');
   assert.equal(weekDay('2026-12-06'), '2026-12-11', 'Sunday');
   for (const d of ['2026-11-30', '2026-12-02', '2026-12-04', '2026-12-05', '2026-12-06']) assert.ok(weekDay(d) <= weekEnd(d), `${d} lands inside This week`);
+});
+
+test('the sort says only what it moved: a task the record refused is not counted, and its sentence is said', () => {
+  /* THREE CHOSEN, ONE REFUSED: the two that landed are the sentence. */
+  assert.equal(sortSaid(['today', 'later']), 'Sorted the 2 past their date: 1 today, 1 later.');
+  assert.equal(sortSaid(['week']), 'Sorted the 1 past its date: 1 this week.');
+  assert.equal(unsortedSaid(1, 'The task changed while you were sorting.'), '1 could not be moved. The task changed while you were sorting.');
 });

@@ -294,6 +294,22 @@ function fateOf(t: TaskRow, s: Shape, ctx: WhoseContext, late: number): [Fate, s
 
 const lateSaid = (n: number): string => (n === 1 ? '1 day late' : `${n} days late`);
 
+/** What the sort says it did, from the fates of the tasks it moved and only those: "Sorted the 3 past their date: 2 today, 1 later." */
+export function sortSaid(moved: readonly Fate[]): string {
+  const n = moved.length;
+  const of = (f: Fate): number => moved.filter((x) => x === f).length;
+  const parts = [
+    of('today') ? `${of('today')} today` : '',
+    of('week') ? `${of('week')} this week` : '',
+    of('later') ? `${of('later')} later` : '',
+    of('drop') ? `${of('drop')} dropped` : '',
+  ].filter(Boolean);
+  return `Sorted ${n === 1 ? 'the 1' : `the ${n}`} past ${n === 1 ? 'its' : 'their'} date: ${parts.join(', ')}.`;
+}
+
+/** What the sort says of the ones the record would not move, with its own sentence. */
+export const unsortedSaid = (n: number, fix: string): string => `${n === 1 ? '1 could' : `${n} could`} not be moved. ${fix}`.trim();
+
 /** The Friday a task moved to "this week" lands on: this week's, or next week's from Friday on. */
 export function weekDay(today: string): string {
   const toFriday = (5 - weekdayOf(today) + 7) % 7;

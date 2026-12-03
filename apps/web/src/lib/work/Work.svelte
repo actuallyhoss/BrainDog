@@ -38,6 +38,7 @@
   import { rowWriter } from '$lib/record/rows-write.ts';
   import type { Entry, Fields } from '$lib/record/schema.ts';
   import { rowsAsCards } from '$lib/ui/body.svelte.ts';
+  import { toasts } from '$lib/ui/toast.svelte.ts';
   import Button from '$lib/ui/Button.svelte';
   import AgentMark from '$lib/ui/AgentMark.svelte';
   import Face from '$lib/ui/Face.svelte';
@@ -55,7 +56,7 @@
   import Proj from './Proj.svelte';
   import SortSheet from './SortSheet.svelte';
   import TaskPanel from './TaskPanel.svelte';
-  import { movesOf, pastDue, sectionOf, sessionOf, sortWork, waitingOnOf, ownerOf, type Fate, type Section, type WhoseContext } from './whose.ts';
+  import { movesOf, pastDue, sectionOf, sessionOf, sortSaid, sortWork, unsortedSaid, waitingOnOf, ownerOf, type Fate, type Move, type Section, type WhoseContext } from './whose.ts';
   import { readWork, type WorkRead } from './read.ts';
   import { WORK_KEPT, needsOf, needsTotal, type Need } from './needs.ts';
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
@@ -213,16 +214,9 @@
     sorting = false;
     if (moves.length === 0) return;
     const fates = new Map(chosen.map((c) => [c.task.seq, c.fate]));
-    const tally = { today: 0, week: 0, later: 0, drop: 0 };
-    for (const m of moves) tally[fates.get(m.seq) ?? 'later'] += 1;
-    const parts = [
-      tally.today ? `${tally.today} today` : '',
-      tally.week ? `${tally.week} this week` : '',
-      tally.later ? `${tally.later} later` : '',
-      tally.drop ? `${tally.drop} dropped` : '',
-    ].filter(Boolean);
-    const said = `Sorted ${moves.length === 1 ? 'the 1' : `the ${moves.length}`} past ${moves.length === 1 ? 'its' : 'their'} date: ${parts.join(', ')}.`;
-    const many = (list: typeof moves, field: 'patch' | 'back', versions: Map<number, number>): Change<Entry[]> => ({
+    /* WHAT LANDED AND WHAT THE RECORD REFUSED, so the sort says only what it moved, and why the rest stayed. */
+    type Out = { landed: Entry[]; failed: number; fix: string };
+    const many = (list: readonly Move[], field: 'patch' | 'back', versions: Map<number, number>): Change<Out> => ({
       apply: () => {
         for (const m of list) over[m.seq] = { ...(over[m.seq] ?? {}), ...m[field] };
       },
@@ -230,29 +224,34 @@
         for (const m of list) delete over[m.seq];
       },
       send: async () => {
-        const landed: Entry[] = [];
-        let fix = '';
+        const out: Out = { landed: [], failed: 0, fix: '' };
         for (const m of list) {
           const w = await writer.update(TASKS, m.seq, m[field], versions.get(m.seq) ?? m.version);
-          if (w.ok) landed.push(w.entry);
-          else fix = w.fix;
+          if (w.ok) out.landed.push(w.entry);
+          else ((out.failed += 1), (out.fix = w.fix));
         }
-        return landed.length > 0 ? { ok: true, value: landed } : { ok: false, fix: fix || 'Nothing could be moved just now.' };
+        return out.landed.length > 0 ? { ok: true, value: out } : { ok: false, fix: out.fix || 'Nothing could be moved just now.' };
       },
-      settle: (landed) => {
-        for (const e of landed) land(e);
+      /* THE ONES REFUSED ARE DRAWN WHERE THEY WERE, and the record's sentence says why. */
+      settle: (out) => {
+        for (const e of out.landed) land(e);
         for (const m of list) delete over[m.seq];
+        if (out.failed > 0) toasts.push(unsortedSaid(out.failed, out.fix), { intent: 'warn' });
       },
     });
-    void run<Entry[]>({
-      ...many(moves, 'patch', new Map()),
-      said,
-      undo: (landed) => {
-        const back = many(moves, 'back', new Map(landed.map((e) => [e.seq, e.version])));
-        return { ...back, settle: (e: Entry[]) => (back.settle?.(e), (swept = null)) } as Change<unknown>;
-      },
-    }).then((out) => {
-      if (out.ok) swept = { said, undo: () => void run<Entry[]>({ ...many(moves, 'back', new Map(out.value.map((e) => [e.seq, e.version]))), said: 'Put back as they were.', settle: (e) => (e.forEach(land), moves.forEach((m) => delete over[m.seq]), (swept = null)) }) };
+    const saidOf = (out: Out): string => sortSaid(out.landed.map((e) => fates.get(e.seq) ?? 'later'));
+    /* ONLY WHAT LANDED IS PUT BACK, each at the version it landed at. */
+    const back = (out: Out): Change<Out> => {
+      const seqs = new Set(out.landed.map((e) => e.seq));
+      const put = many(
+        moves.filter((m) => seqs.has(m.seq)),
+        'back',
+        new Map(out.landed.map((e) => [e.seq, e.version])),
+      );
+      return { ...put, settle: (o) => (put.settle?.(o), (swept = null)) };
+    };
+    void run<Out>({ ...many(moves, 'patch', new Map()), said: saidOf, undo: (out) => back(out) as Change<unknown> }).then((out) => {
+      if (out.ok) swept = { said: saidOf(out.value), undo: () => void run<Out>({ ...back(out.value), said: (o) => (o.failed > 0 ? `Put back ${o.landed.length} of ${o.landed.length + o.failed}.` : 'Put back as they were.') }) };
     });
   }
 
