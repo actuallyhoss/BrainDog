@@ -179,8 +179,8 @@ test('THE PROJECT BLOCKS ARE DRAWN AS ONE: the first takes the sheet, the rest s
 });
 
 test('ITS LEAD NUMBER GONE STALE IS ITS FEED DOWN, though the others still arrive', () => {
-  const cells = [{ sub: 'up 4%', stale: true }, { sub: '', stale: false }] as never;
-  assert.deepEqual(healthInOf({ tasks: [], today: TODAY, runs: [] }, { banner: null, cells }, '', 0, false).number, { kind: 'kpi', stale: true, sub: 'up 4%' });
+  const cells = [{ sub: 'up 4%', stale: true, tone: 'good' }, { sub: '', stale: false, tone: null }] as never;
+  assert.deepEqual(healthInOf({ tasks: [], today: TODAY, runs: [] }, { banner: null, cells }, '', 0, false).number, { kind: 'kpi', stale: true, sub: 'up 4%', tone: 'good' });
 });
 
 test('THE SENTENCE AFTER THE WORD SAYS WHY: the feed and since when, the questions, the number', () => {

@@ -187,7 +187,8 @@
   /* ── its numbers: four, and every one a press on All away ── */
   let numsAll = $state(false);
   const cells = $derived(numsAll && facts && nums && nums.more > 0 ? numbersOf(facts, nums.cells.length + nums.more).cells : (nums?.cells ?? []));
-  const deltaTone = (s: string): 'good' | 'bad' | 'plain' => (/^up\b/iu.test(s) ? 'good' : /^down\b/iu.test(s) ? 'bad' : 'plain');
+  /* THE MOVE IN THE INK OF WHICH WAY IS GOOD FOR IT (`k.good`): a cost going down is green, and up red. */
+  const deltaTone = (c: { tone: 'good' | 'warn' | null }): 'good' | 'bad' | 'plain' => (c.tone === 'good' ? 'good' : c.tone === 'warn' ? 'bad' : 'plain');
 
   /* ── its tasks, by whose move ── */
   const meName = $derived(shell?.me?.name?.trim() || 'You');
@@ -306,7 +307,7 @@
                     <li class="mn" data-stale={c.stale ? '' : undefined} tabindex={numberMenus.open ? 0 : undefined} {@attach numberMenus.open ? ownMenu((p) => numberMenus.open?.(c.label, p)) : null} {@attach numberMenus.edit ? dbl(() => numberMenus.edit?.(c.label)) : null}>
                       <span class="mn-k"><Icon name={numberIcon(c.label, c.figure)} size="m" /><span class="own-dir">{c.label}</span></span>
                       <span class="mn-v num">{c.figure}</span>
-                      {#if c.sub}<span class="mn-d" data-tone={deltaTone(c.sub)}>{c.sub}</span>{/if}
+                      {#if c.sub}<span class="mn-d" data-tone={deltaTone(c)}>{c.sub}</span>{/if}
                       {#if c.trail}
                         <span class="mn-spark" aria-hidden="true">
                           <svg viewBox="0 0 120 32" preserveAspectRatio="none"><path d={c.trail.area} class="mn-area" /><path d={c.trail.line} class="mn-line" vector-effect="non-scaling-stroke" /></svg>

@@ -375,6 +375,7 @@ export class ShapeHold {
         change: typeof a.change === 'number' ? a.change : null,
         target: a.target ?? null,
         targetBy: a.target_by ?? null,
+        good: a.good ?? null,
         shown: shownOf(a, read.now),
         measures: typeof (a as { measures?: unknown }).measures === 'string' ? (a as { measures: string }).measures : null,
         source: typeof (a as { source?: unknown }).source === 'string' ? (a as { source: string }).source : null,

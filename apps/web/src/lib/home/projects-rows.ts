@@ -32,10 +32,31 @@ const QUESTION = /\b(question|decision)s?\b/iu;
 export type HealthIn = {
   health: string;
   chip: { tone: 'late' | 'warn' | 'plain'; text: string } | null;
-  number: { kind: 'kpi'; stale: boolean; sub: string } | { kind: 'aim' | 'none' };
+  /** Its key number: whether it went stale, how it moved in words, and whether that move was the good way (`k.good`). */
+  number: { kind: 'kpi'; stale: boolean; sub: string; tone?: 'good' | 'warn' | null | undefined } | { kind: 'aim' | 'none' };
   moving: boolean;
   facts?: { fresh: boolean } | undefined;
 };
+
+/**
+ * WHAT WAITS ON A PROJECT, ONE ORDER FOR ITS ROW ON PROJECTS AND ITS OWN PAGE (review of 3 Dec): work past its day, then
+ * its numbers stopped, then a question for him, then a day due, then a renewal. The board put a day due ahead of a feed
+ * that stopped and of a question, and the page did not, so one project was "Due soon" on the board and "Waits on you" on
+ * its page. Each says the one it gets in its own words.
+ */
+export type Cause = 'late' | 'stopped' | 'asks' | 'due' | 'renews';
+export type Causes = { late: boolean; stopped: boolean; asks: number; due: boolean; renews: boolean };
+export function causeOf(c: Causes): Cause | null {
+  if (c.late) return 'late';
+  if (c.stopped) return 'stopped';
+  if (c.asks > 0) return 'asks';
+  if (c.due) return 'due';
+  if (c.renews) return 'renews';
+  return null;
+}
+
+/** The words a moved number gives a project, each the good way or not as the number itself says which way is good. */
+export const MOVED_WORDS: ReadonlySet<string> = new Set(['Growing', 'Improving', 'Slipping', 'Dipping']);
 
 /** The one word a project's row says of how it is going. */
 export function healthOf(r: HealthIn): Health {
@@ -44,8 +65,12 @@ export function healthOf(r: HealthIn): Health {
   if (r.chip?.tone === 'late') return { word: 'Late', tone: 'bad' };
   if ((r.number.kind === 'kpi' && r.number.stale) || (r.chip?.tone === 'warn' && /^numbers /u.test(r.chip.text))) return { word: 'Feed down', tone: 'warn' };
   if (r.chip?.tone === 'plain' && QUESTION.test(r.chip.text)) return { word: 'Waits on you', tone: 'bad' };
-  if (r.number.kind === 'kpi' && /^up\b/iu.test(r.number.sub)) return { word: 'Growing', tone: 'good' };
-  if (r.number.kind === 'kpi' && /^down\b/iu.test(r.number.sub)) return { word: 'Dipping', tone: 'warn' };
+  /* WHICH WAY IS GOOD IS THE NUMBER'S OWN (`k.good`, as the renderer tones its change): a cost that rises is slipping,
+     never growing, and one that falls is improving. A move with no tone says no word. */
+  if (r.number.kind === 'kpi' && r.number.tone) {
+    const up = /^up\b/iu.test(r.number.sub);
+    if (up || /^down\b/iu.test(r.number.sub)) return r.number.tone === 'good' ? { word: up ? 'Growing' : 'Improving', tone: 'good' } : { word: up ? 'Slipping' : 'Dipping', tone: 'warn' };
+  }
   if (r.chip?.tone === 'plain') return { word: 'Due soon', tone: 'info' };
   if (r.facts?.fresh) return { word: 'New', tone: 'info' };
   if (r.moving) return { word: 'Busy', tone: 'info' };
@@ -109,7 +134,7 @@ function numberSaid(r: Pick<BoardRow, 'number' | 'facts' | 'name'>): string | nu
 }
 
 /** The one thing that waits, the most pressing first; `weak` are the counts said only where nothing written says more. */
-function waitSaid(r: Pick<BoardRow, 'facts' | 'chip'>): { strong: string | null; weak: string | null } {
+function waitSaid(r: Pick<BoardRow, 'facts' | 'chip' | 'due'>): { strong: string | null; weak: string | null } {
   const f = r.facts;
   const many = f.called.many;
   const one = f.called.one;
@@ -123,7 +148,7 @@ function waitSaid(r: Pick<BoardRow, 'facts' | 'chip'>): { strong: string | null;
           : `${plural(f.late, one, many)} late, the oldest by ${plural(f.lateDays, 'day', 'days')}`;
   else if (f.asks === 1 && f.ask && f.ask.length <= 72) strong = `Waits on you: ${idless(f.ask)}`;
   else if (f.asks > 0) strong = `${plural(f.asks, 'question waits', 'questions wait')} on you`;
-  else if (f.due) strong = `Due ${r.chip?.text ?? dayMonth(f.due.day)}: ${firstSentence(f.due.text).replace(/[.]$/u, '')}`;
+  else if (f.due) strong = `Due ${r.due && r.chip ? r.chip.text : dayMonth(f.due.day)}: ${firstSentence(f.due.text).replace(/[.]$/u, '')}`;
   else if (f.runsToday > 0) strong = `${plural(f.runsToday, 'run', 'runs')} today`;
   else if (f.renews) strong = `${idless(f.renews.name)} renews ${dayMonth(f.renews.day)}`;
   const weak = f.open > 0 ? `${plural(f.open, `open ${one}`, `open ${many}`)}` : f.runsWeek > 0 ? `${plural(f.runsWeek, 'run', 'runs')} this week` : null;
@@ -131,7 +156,7 @@ function waitSaid(r: Pick<BoardRow, 'facts' | 'chip'>): { strong: string | null;
 }
 
 /** The row's one line: its number, then what waits; else its written next step; else its open work. Empty where none says anything. */
-export function lineOf(r: Pick<BoardRow, 'number' | 'facts' | 'name' | 'next' | 'chip'>): string {
+export function lineOf(r: Pick<BoardRow, 'number' | 'facts' | 'name' | 'next' | 'chip' | 'due'>): string {
   const num = numberSaid(r);
   const wait = waitSaid(r);
   const said = [num, wait.strong].filter((x): x is string => !!x).map(sentence);

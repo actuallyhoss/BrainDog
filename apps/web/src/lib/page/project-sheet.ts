@@ -16,7 +16,7 @@
  */
 
 import { ago, daysBetween } from '../home/projects-board.ts';
-import { idless, type HealthIn } from '../home/projects-rows.ts';
+import { MOVED_WORDS, causeOf, idless, type HealthIn } from '../home/projects-rows.ts';
 import { whereFrom } from '../kpis/where-from.ts';
 import type { FactDecided, FactRecurring, FactRun, FactService, FactTask, FactsIn, KpiAt, Numbers, SessionLine } from './project-facts.ts';
 
@@ -105,22 +105,25 @@ export function healthInOf(f: { tasks: readonly FactTask[]; today: string; runs:
   const open = f.tasks.filter((t) => !t.done && t.by !== null);
   const late = open.some((t) => t.by! < f.today);
   const due = open.some((t) => t.by! >= f.today && daysBetween(f.today, t.by!) <= 7);
-  const chip: HealthIn['chip'] = late
-    ? { tone: 'late', text: 'late' }
-    : n.banner
-      ? { tone: 'warn', text: 'numbers stopped' }
-      : asks > 0
-        ? { tone: 'plain', text: plural(asks, 'question waits', 'questions wait') }
-        : due
-          ? { tone: 'plain', text: 'due' }
-          : null;
+  /* WHAT WAITS FIRST BY THE ONE ORDER ITS ROW ON PROJECTS READS (`causeOf`). */
+  const cause = causeOf({ late, stopped: n.banner !== null, asks, due, renews: false });
+  const chip: HealthIn['chip'] =
+    cause === 'late'
+      ? { tone: 'late', text: 'late' }
+      : cause === 'stopped'
+        ? { tone: 'warn', text: 'numbers stopped' }
+        : cause === 'asks'
+          ? { tone: 'plain', text: plural(asks, 'question waits', 'questions wait') }
+          : cause === 'due'
+            ? { tone: 'plain', text: 'due' }
+            : null;
   const cell = n.cells[0];
   const week = f.runs.some((r) => {
     const day = day10(r.at);
     return day !== null && daysBetween(day, f.today) <= 7;
   });
   /* ITS LEAD NUMBER GONE STALE IS ITS FEED DOWN, as its row on Projects says, though the others still arrive. */
-  return { health: text(written), chip, number: cell ? { kind: 'kpi', stale: n.banner !== null || cell.stale, sub: cell.sub } : { kind: 'none' }, moving: week, facts: { fresh } };
+  return { health: text(written), chip, number: cell ? { kind: 'kpi', stale: n.banner !== null || cell.stale, sub: cell.sub, tone: cell.tone } : { kind: 'none' }, moving: week, facts: { fresh } };
 }
 
 /** How long the sentence after the word may run before what follows the first fact is left off. */
@@ -143,7 +146,7 @@ export function healthLineOf(
       ? `${quiet.source} has sent nothing since ${daySaid(day, f.today)}.`
       : word === 'Waits on you' && f.asks > 0
         ? `${plural(f.asks, 'question waits', 'questions wait')} on you here.`
-        : (word === 'Growing' || word === 'Dipping') && f.lead && f.lead.sub !== ''
+        : MOVED_WORDS.has(word) && f.lead && f.lead.sub !== ''
           ? `${f.lead.label}: ${f.lead.figure}, ${f.lead.sub}.`
           : null;
   if (why === null) return headline;

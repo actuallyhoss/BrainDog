@@ -241,3 +241,17 @@ test('THE GROUPS SAY THE RECORD’S OWN LANE WORDS: Personal’s Active, never B
   assert.deepEqual(plain.said, { earning: 'Earning', parked: 'Parked', finished: 'Closed' });
   assert.match(plain.date, / · 1 parked · 1 closed$/u);
 });
+
+test('A ROW READS WHAT WAITS BY THE ONE ORDER ITS PAGE READS: a question ahead of a day due, and its number keeps its tone', () => {
+  const b = boardOf(
+    base({
+      tasks: [{ seq: 20, project: 'things#2', title: 'Write the launch post', by: '2026-10-29', href: '/r/tasks/20' }],
+      asks: [{ project: 'things#2', question: 'Which day do we ship?', href: '/decide' }],
+      kpis: [{ project: 'things#2', name: 'Hosting cost', figure: '$90', money: null, every: '1m', latestAt: '2026-10-20', points: [1, 2, 3], move: 'Up 12% on Sep', moveTone: 'warn', stale: null, aim: null, readings: 3 }],
+    }),
+  );
+  const row = b.groups.flatMap((g) => g.rows).find((r) => r.name === 'Portage')!;
+  assert.deepEqual(row.chip, { tone: 'plain', text: '1 question' });
+  assert.equal(row.due, false);
+  assert.equal(row.number.kind === 'kpi' ? row.number.tone : 'none', 'warn');
+});

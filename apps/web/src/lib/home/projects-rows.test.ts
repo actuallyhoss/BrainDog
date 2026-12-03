@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ageOf, healthOf, lineOf, rightOf } from './projects-rows.ts';
+import { ageOf, causeOf, healthOf, lineOf, rightOf } from './projects-rows.ts';
 import type { BoardRow, RowFacts } from './projects-board.ts';
 
 const facts = (o: Partial<RowFacts> = {}): RowFacts => ({
@@ -57,6 +57,7 @@ const kpi = (sub: string, stale = false, o: Partial<Extract<BoardRow['number'], 
   points: [1, 2, 3],
   label: 'Sign-ups',
   move: stale ? null : sub,
+  tone: stale ? null : /^up\b/iu.test(sub) ? 'good' : /^down\b/iu.test(sub) ? 'warn' : null,
   when: '',
   since: null,
   ...o,
@@ -77,6 +78,7 @@ test('late work, then a quiet feed, then a question for him', () => {
 test('then which way its number moved, a day due, and whether anything happened this week', () => {
   assert.deepEqual(healthOf(row({ number: kpi('Up 4% since 1 Mar') })), { word: 'Growing', tone: 'good' });
   assert.deepEqual(healthOf(row({ number: kpi('Down 9% since 1 Mar') })), { word: 'Dipping', tone: 'warn' });
+  assert.equal(healthOf(row({ number: kpi('Up 4% since 1 Mar', false, { tone: null }) })).word, 'Quiet');
   assert.equal(healthOf(row({ chip: { tone: 'plain', text: 'Thu 5 Mar' }, due: true })).word, 'Due soon');
   assert.equal(healthOf(row({ moving: true, facts: facts({ fresh: true }) })).word, 'New');
   assert.equal(healthOf(row({ moving: true })).word, 'Busy');
@@ -119,4 +121,19 @@ test('the short figure at the end: its runs today, then its open work', () => {
   assert.equal(rightOf(row({ number: kpi('up', false, { points: [4] }) })), null);
   assert.equal(rightOf(row({ facts: facts({ asks: 2 }) })), '2 to answer');
   assert.equal(rightOf(row()), null);
+});
+
+test('WHICH WAY IS GOOD IS THE NUMBER\'S OWN: a cost that rises is slipping, one that falls is improving', () => {
+  assert.deepEqual(healthOf(row({ number: kpi('Up 12% since 1 Mar', false, { tone: 'warn' }) })), { word: 'Slipping', tone: 'warn' });
+  assert.deepEqual(healthOf(row({ number: kpi('Down 8% since 1 Mar', false, { tone: 'good' }) })), { word: 'Improving', tone: 'good' });
+});
+
+test('ONE ORDER OF WHAT WAITS for a row and its page: late, numbers stopped, a question, a day due, a renewal', () => {
+  const none = { late: false, stopped: false, asks: 0, due: false, renews: false };
+  assert.equal(causeOf(none), null);
+  assert.equal(causeOf({ late: true, stopped: true, asks: 2, due: true, renews: true }), 'late');
+  assert.equal(causeOf({ ...none, stopped: true, asks: 2, due: true, renews: true }), 'stopped');
+  assert.equal(causeOf({ ...none, asks: 1, due: true, renews: true }), 'asks');
+  assert.equal(causeOf({ ...none, due: true, renews: true }), 'due');
+  assert.equal(causeOf({ ...none, renews: true }), 'renews');
 });

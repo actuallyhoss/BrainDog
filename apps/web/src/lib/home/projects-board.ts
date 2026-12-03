@@ -22,6 +22,7 @@ import { cadenceOf, feedAgeOf, measureStale, type FeedMeasure } from '../page/fe
 import { EARNING_LANE, LANES_DEFAULT, inPlayOf, laneInLine, laneSaid, shownName, type Lanes } from '../shell/side.ts';
 import { isForecast, monthKindOf, type MonthKind } from './card-kpi.ts';
 import { counted, names } from './phrase.ts';
+import { causeOf, type Cause } from './projects-rows.ts';
 import { article } from '../copy/english.ts';
 import { exponentOf } from 'braindog-render';
 
@@ -87,6 +88,8 @@ export type BoardKpi = {
   latestAt: string | null;
   points: readonly number[];
   move: string | null;
+  /** Whether that move was the good way, as the number says which way is good (`k.good`); `null` where it did not move. */
+  moveTone?: 'good' | 'warn' | null | undefined;
   stale: string | null;
   /** The target it aims for, said ("$300"), and by when ("Sep 2027"), where it keeps one. */
   aim: { said: string; by: string | null } | null;
@@ -142,6 +145,8 @@ export type NumberCell =
       /** What it measures, how it moved ("up 4% since 1 Dec") and which period the figure is of ("Nov", "secured"), each as the record says it. */
       label: string;
       move: string | null;
+      /** Whether it moved the good way, as the number says which way is good; `null` where it did not move or went stale. */
+      tone: 'good' | 'warn' | null;
       when: string;
       /** The day of its newest reading, so a figure gone stale says since when. */
       since: string | null;
@@ -471,14 +476,25 @@ function factsOf(input: BoardInput): Facts[] {
 }
 
 
-/** The one chip a row wears: what is late, else a day due, else numbers gone quiet, else a renewal, else a question. */
+/** What waits on a project first, by the one order its own page reads too (`causeOf`). */
+const causeOfFacts = (f: Facts): Cause | null => causeOf({ late: f.late.length > 0, stopped: f.quiet, asks: f.asks.length, due: f.due.length > 0, renews: f.renews.length > 0 });
+
+/** The one chip a row wears: what is late, else numbers gone quiet, else a question, else a day due, else a renewal. */
 function chipOf(f: Facts, today: string): Chip {
-  if (f.late.length > 0) return { tone: 'late', text: f.open > f.late.length ? `${f.late.length} late · ${f.open} open` : lateWords(f.lateDays) };
-  if (f.due.length > 0) return { tone: 'plain', text: f.due[0]!.day === today ? 'today' : dayChip(f.due[0]!.day) };
-  if (f.quiet) return { tone: 'warn', text: `numbers ${f.quietDays} days old` };
-  if (f.renews.length > 0) return { tone: 'warn', text: `renews in ${plural(Math.max(0, daysBetween(today, f.renews[0]!.day)), 'day', 'days')}` };
-  if (f.asks.length > 0) return { tone: 'plain', text: questionsSaid(f.asks.length) };
-  return null;
+  switch (causeOfFacts(f)) {
+    case 'late':
+      return { tone: 'late', text: f.open > f.late.length ? `${f.late.length} late · ${f.open} open` : lateWords(f.lateDays) };
+    case 'stopped':
+      return { tone: 'warn', text: `numbers ${f.quietDays} days old` };
+    case 'asks':
+      return { tone: 'plain', text: questionsSaid(f.asks.length) };
+    case 'due':
+      return { tone: 'plain', text: f.due[0]!.day === today ? 'today' : dayChip(f.due[0]!.day) };
+    case 'renews':
+      return { tone: 'warn', text: `renews in ${plural(Math.max(0, daysBetween(today, f.renews[0]!.day)), 'day', 'days')}` };
+    default:
+      return null;
+  }
 }
 
 function numberOf(f: Facts): NumberCell {
@@ -490,7 +506,7 @@ function numberOf(f: Facts): NumberCell {
     const shape = monthOfMoney(k);
     const when = shape === 'secured' ? 'secured' : shape === 'last30' ? '' : monthOrAge(k);
     const sub = f.kpiStale ? `${f.kpiAge} days old` : (k.move ?? (when !== '' ? `${k.name}, ${when}` : k.name));
-    return { kind: 'kpi', figure: k.figure, sub, stale: f.kpiStale, points: k.points, label: k.name, move: f.kpiStale ? null : k.move, when, since: k.latestAt ? k.latestAt.slice(0, 10) : null };
+    return { kind: 'kpi', figure: k.figure, sub, stale: f.kpiStale, points: k.points, label: k.name, move: f.kpiStale ? null : k.move, tone: f.kpiStale || !k.move ? null : (k.moveTone ?? null), when, since: k.latestAt ? k.latestAt.slice(0, 10) : null };
   }
   if (k?.aim) return { kind: 'aim', said: 'Not measured yet', sub: `aim ${k.aim.said}${k.aim.by ? ` by ${k.aim.by}` : ''}` };
   return { kind: 'none', said: 'No key number' };
@@ -703,7 +719,7 @@ export function boardOf(input: BoardInput): Board {
     health: f.p.health,
     next: f.p.next,
     chip: chipOf(f, input.today),
-    due: f.late.length === 0 && f.due.length > 0,
+    due: causeOfFacts(f) === 'due',
     needs: f.late.length > 0 || f.asks.length > 0 || f.quiet || f.due.some((d) => d.day === input.today) || f.p.health === 'at_risk' || f.p.health === 'off_track',
     moving: moving(f, input.now),
     number: numberOf(f),

@@ -41,6 +41,8 @@ export type FactKpi = {
   change: number | null;
   target: number | string | null;
   targetBy: string | null;
+  /** Which way is good for it, as it declares (`k.good`): a cost is good going down. Absent, up is good, as the renderer reads it. */
+  good?: 'up' | 'down' | null | undefined;
   /**
    * WHAT TODAY SAYS FOR IT, where the renderer planned it (`kpiView`): a flow's figure is its last whole period, and its
    * change is on the one before, so the page says that figure and that period beside the change. Without it the page
@@ -135,6 +137,8 @@ export type NumberCell = {
   label: string;
   figure: string;
   sub: string;
+  /** Whether it moved the good way, as the number says which way is good (`k.good`); `null` where it did not move. */
+  tone: 'good' | 'warn' | null;
   /** Where it came from and the day of its newest reading: "api.example.com · 1 Dec". */
   from: string;
   points: readonly number[];
@@ -264,12 +268,14 @@ export function numbersOf(f: Pick<FactsIn, 'name' | 'readings' | 'today' | 'form
     const pts = m.points.slice(-45).map((p) => p.v);
     const shown = m.kpi?.shown;
     const moved = movedOf(m, f.format, f.today);
+    const dir = /^up\b/u.test(moved) ? 'up' : /^down\b/u.test(moved) ? 'down' : null;
     return {
       label: m.label,
       figure: shown ? shown.figure : figureOf(last.v, last.money, m.unit, f.format),
       /* THE PERIOD THE FIGURE IS OF, where it is a period's ("in the week of 24 Aug"), so the newest reading on Numbers is
          not read as this one. */
       sub: shown && shown.when !== '' ? (moved === '' ? shown.when : `${moved}, ${shown.when}`) : moved,
+      tone: dir === null ? null : dir === (m.kpi?.good === 'down' ? 'down' : 'up') ? 'good' : 'warn',
       /* WHERE IT CAME FROM AND WHEN, as Today's tile says it: a number with no source said is no number to act on. */
       from: `${whereFrom(m.kpi ?? { source: m.source ?? null }).said} · ${daySaid(last.at.slice(0, 10), f.today)}`,
       points: pts,

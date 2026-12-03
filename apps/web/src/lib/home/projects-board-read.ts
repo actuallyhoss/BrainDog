@@ -108,6 +108,7 @@ function kpiOf(a: KpiAnswered, format: (minor: number, currency: string) => stri
     latestAt: latest?.at ? String(latest.at) : null,
     points: pts.slice(-24),
     move: card?.move?.said ?? null,
+    moveTone: card?.move?.tone ?? null,
     stale: card?.stale ?? null,
     aim,
     readings: a.points.length,

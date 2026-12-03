@@ -263,3 +263,32 @@ test('a renewal day gone by reads lapsed, in the late tone (AG17)', () => {
   assert.equal(line?.right, 'lapsed 20 Oct');
   assert.equal(line?.tone, 'bad');
 });
+
+test('A NUMBER MOVED THE GOOD WAY OR NOT AS IT SAYS WHICH WAY IS GOOD: a cost up is warn, one down good', () => {
+  const kpi = (name: string, change: number, good?: 'up' | 'down') => ({
+    name,
+    measure: name,
+    unit: 'USD',
+    every: '1m',
+    headline: false,
+    points: [
+      { at: '2026-08-31', amount: 'USD 100.00' },
+      { at: '2026-09-30', amount: 'USD 120.00' },
+    ],
+    latest: { at: '2026-09-30', amount: 'USD 120.00' },
+    change,
+    target: null,
+    targetBy: null,
+    ...(good ? { good } : {}),
+  });
+  const n = numbersOf(base({ kpis: [kpi('Hosting cost', 0.2, 'down'), kpi('Refunds', -0.1, 'down'), kpi('Sales', 0.2), kpi('Visits', -0.1, 'up')] }));
+  assert.deepEqual(
+    n.cells.map((c) => [c.label, c.sub.split(',')[0], c.tone]),
+    [
+      ['Hosting cost', 'up 20%', 'warn'],
+      ['Refunds', 'down 10%', 'good'],
+      ['Sales', 'up 20%', 'good'],
+      ['Visits', 'down 10%', 'warn'],
+    ],
+  );
+});
