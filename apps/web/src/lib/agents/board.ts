@@ -185,7 +185,7 @@ export const isBusy = (s: Pick<Session, 'state'>): boolean => s.state === 'worki
  * between two steps; one waiting on him or done with its turn reads it at once; a quiet one when it is next heard from;
  * a stopped or ended one not until it starts again.
  */
-export function routeLine(s: Pick<Session, 'name' | 'state' | 'where' | 'asking'>): string {
+export function routeLine(s: Pick<Session, 'name' | 'state' | 'where' | 'asking' | 'resumes'>): string {
   const to = `The ${s.name} session on ${hostSaid(s.where.host)}.`;
   switch (s.state) {
     case 'working':
@@ -194,8 +194,12 @@ export function routeLine(s: Pick<Session, 'name' | 'state' | 'where' | 'asking'
       return `${to} It has gone quiet, so it reads this when it is next heard from.`;
     case 'stopped':
       return `${to} It is stopped, so it reads this when it starts again.`;
+    /* A MESSAGE TO AN ENDED SESSION IS STILL ITS OWN (`packages/record/src/methods/restart.ts`): a Claude Code session is
+       started again on its machine, or held until that machine wakes; any other waits until it runs again. */
     case 'ended':
-      return `${to} It has ended, so the next session there reads this when it starts.`;
+      return s.resumes
+        ? `${to} It has ended. This starts it again there, or waits until that machine wakes.`
+        : `${to} It has ended. BrainDog starts it again where it can, else this waits until it runs again.`;
     default:
       return `${to} It is open and waiting, so it reads this at once.`;
   }
@@ -210,13 +214,54 @@ export function routeShort(s: Pick<Session, 'state' | 'where'>): string {
   return `${to} It reads this at once.`;
 }
 
-/** Where a new session's first message goes, said by what the record offered to start it. */
-export function newRouteLine(project: string | null, start: 'mac' | 'next' | null, host: string | null): string {
-  const on = project ?? 'no project';
-  if (start === 'mac') return `A new session on ${on}, started on ${hostSaid(host)} with the project’s context. It opens under Working.`;
-  if (start === 'next') return `No session can be started from here right now. The next one that opens on ${on} reads this first.`;
-  return `Pick a project, and BrainDog says where the new session starts.`;
+/**
+ * Where a new session's first message goes, said by what the record offered to start it. `asked` is false while the
+ * record has not answered yet: the message then waits for that answer before it goes. A record that offers nowhere
+ * holds it for the next session on the project, as `tellNew` sends it.
+ */
+export function newRouteLine(project: string | null, start: 'mac' | 'next' | null, host: string | null, asked = true): string {
+  if (project === null) return `Pick a project, and BrainDog says where the new session starts.`;
+  if (!asked) return `A new session on ${project}. BrainDog is finding where it can start.`;
+  if (start === 'mac') return `A new session on ${project}, started on ${hostSaid(host)} with the project’s context. It opens under Working.`;
+  return `No session can be started from here right now. The next one that opens on ${project} reads this first.`;
 }
+
+/* ── who a message goes to ──────────────────────────────────────────────── */
+
+/**
+ * WHO THE TELL BOX SENDS TO. Once he picks a session or starts typing, `to` holds it, and it never changes under him: a
+ * session that stops or ends while he types is still the one the message goes to, as last seen (`kept`), and the route
+ * line says what that means. Until then it is the session that needs him, else the one working, else a new one.
+ */
+export function targetOf(to: string | null, sessions: readonly Session[], open: readonly Session[], kept: Session | null): Session | 'new' {
+  if (to === 'new') return 'new';
+  if (to === null) return open[0] ?? 'new';
+  return sessions.find((s) => s.run === to) ?? (kept?.run === to ? kept : null) ?? unseen(to);
+}
+
+/** A session named by its run alone, never read: said as gone quiet, which is all that is known of it. */
+const unseen = (run: string): Session => ({
+  run,
+  name: run,
+  project: null,
+  state: 'silent',
+  word: '',
+  now: '',
+  lastAsk: null,
+  model: null,
+  asks: null,
+  steps: null,
+  builders: null,
+  tokens: null,
+  compactions: null,
+  lastAt: null,
+  where: { host: null, cwd: null },
+  asking: null,
+});
+
+/** The To row's sessions: every open one, and the one he is writing to when it is no longer open, so it stays named. */
+export const toRow = (open: readonly Session[], target: Session | 'new'): Session[] =>
+  target === 'new' || open.some((s) => s.run === target.run) ? [...open] : [...open, target];
 
 /* ── a message on its way ───────────────────────────────────────────────── */
 

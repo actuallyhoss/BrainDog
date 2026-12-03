@@ -57,11 +57,13 @@
     routeLine,
     sinceTitle,
     sizeLine,
+    targetOf,
+    toRow,
     toneOf,
     trackOf,
     wordOf,
   } from './board.ts';
-  import type { Board, Session } from './convo-shape.ts';
+  import { restartSaid, type Board, type Session } from './convo-shape.ts';
   import { sendNowInstead, startOf, tellNew, tellSession, type Start } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
 
@@ -137,15 +139,34 @@
   let projects = $state.raw<Project[]>([]);
   let starts = $state.raw<ReadonlyMap<string, Start>>(new Map());
 
-  /* WHO IT GOES TO UNTIL HE PICKS: the session that needs him, else the one working, else a new one. */
-  const target = $derived.by((): Session | 'new' => {
-    const picked = to === null ? null : to === 'new' ? 'new' : (open.find((s) => s.run === to) ?? null);
-    return picked ?? open[0] ?? 'new';
-  });
+  /* THE SESSION HE IS WRITING TO, AS LAST SEEN, so one that stops or ends while he types is still the one it goes to. */
+  let kept = $state.raw<Session | null>(null);
+  /* WHO IT GOES TO (`targetOf`): the session that needs him, else the one working, else a new one, until he picks one or
+     starts typing; from then on, that one, whatever it does meanwhile. */
+  const target = $derived(targetOf(to, sessions, open, kept));
+  const shownTo = $derived(toRow(open, target));
   const targetBusy = $derived(target !== 'new' && isBusy(target));
   const project = $derived(projects.find((p) => p.key === projectKey) ?? null);
   const start = $derived(projectKey === null ? null : (starts.get(projectKey) ?? null));
-  const route = $derived(target === 'new' ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null) : routeLine(target));
+  const startAsked = $derived(projectKey === null || starts.has(projectKey));
+  const route = $derived(target === 'new' ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null, startAsked) : routeLine(target));
+
+  /** Fix who the message goes to: a session he picked, the one shown when he began typing, or a new one. */
+  function pin(at: Session | 'new'): void {
+    to = at === 'new' ? 'new' : at.run;
+    kept = at === 'new' ? null : at;
+  }
+
+  /* THE MOMENT HE TYPES, THE TARGET SHOWN IS THE ONE IT GOES TO. */
+  $effect(() => {
+    if (draft !== '' && to === null) untrack(() => pin(target));
+  });
+  /* AND IT IS KEPT AS EACH READ SEES IT, so the route line says what became of it. */
+  $effect(() => {
+    const run = to;
+    const seen = run === null || run === 'new' ? undefined : sessions.find((s) => s.run === run);
+    if (seen) kept = seen;
+  });
 
   /* ASKED ONCE A PAGE: a record with no projects answers none, and asking again on that answer would never stop. */
   let projectsAsked = false;
@@ -159,6 +180,15 @@
     projectKey ??= projects[0]?.key ?? null;
   }
 
+  /** Where a new session on the project can start, asked once a project. */
+  async function startFor(key: string): Promise<Start> {
+    const known = starts.get(key);
+    if (known !== undefined || starts.has(key)) return known ?? null;
+    const s = await startOf(apiBase(), key);
+    starts = new Map([...starts, [key, s]]);
+    return s;
+  }
+
   $effect(() => {
     if (target === 'new') void untrack(loadProjects);
   });
@@ -166,7 +196,7 @@
   $effect(() => {
     const key = projectKey;
     if (target !== 'new' || key === null || starts.has(key)) return;
-    void startOf(apiBase(), key).then((s) => (starts = new Map([...starts, [key, s]])));
+    void untrack(() => startFor(key));
   });
 
   async function send(text: string): Promise<void> {
@@ -174,7 +204,10 @@
     busy = true;
     fault = null;
     try {
-      const out = target === 'new' ? await tellNew(apiBase(), project ? { key: project.key, name: project.name } : null, start, text) : await tellSession(apiBase(), target, text, queued, 'board');
+      const at = target;
+      const on = project;
+      /* A NEW SESSION'S FIRST MESSAGE WAITS FOR WHERE IT CAN START, so it never goes to whoever opens next by default. */
+      const out = at === 'new' ? await tellNew(apiBase(), on ? { key: on.key, name: on.name } : null, on ? await startFor(on.key) : null, text) : await tellSession(apiBase(), at, text, queued, 'board');
       if (!out.ok) {
         fault = out.fix;
         return;
@@ -194,7 +227,9 @@
   }
 
   async function aimAt(run: string): Promise<void> {
-    to = run;
+    const s = sessions.find((x) => x.run === run);
+    if (s) pin(s);
+    else to = run;
     await tick();
     tellBox?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     input?.focus();
@@ -226,7 +261,7 @@
     /* A RUN'S TELL ELSEWHERE ON THE PAGE AIMS THIS BOX AT IT; A STEP TAKEN FROM UP NEXT FILLS IT, FOR WHOEVER STARTS NEXT. */
     const offAim = aim.on((run) => void aimAt(run));
     const offFill = fill.on((said) => {
-      to = 'new';
+      pin('new');
       draft = said;
       void tick().then(() => input?.focus());
     });
@@ -314,10 +349,10 @@
             <div class="torow">
               <span class="tolab">{words.to}</span>
               <div class="tos" role="group" aria-label={words.to}>
-                {#each open as s (s.run)}
-                  <button type="button" class="to" aria-pressed={target !== 'new' && target.run === s.run} onclick={() => (to = s.run)}><span class="sdot" data-dot={dotOf(s)}></span>{s.name}</button>
+                {#each shownTo as s (s.run)}
+                  <button type="button" class="to" aria-pressed={target !== 'new' && target.run === s.run} onclick={() => pin(s)}><span class="sdot" data-dot={dotOf(s)}></span>{s.name}</button>
                 {/each}
-                <button type="button" class="to" aria-pressed={target === 'new'} onclick={() => (to = 'new')}><Icon name="plus" size="s" />{words.newSession}</button>
+                <button type="button" class="to" aria-pressed={target === 'new'} onclick={() => pin('new')}><Icon name="plus" size="s" />{words.newSession}</button>
               </div>
             </div>
             {#if target === 'new'}
@@ -353,7 +388,7 @@
                       <span><span class="you">{m.fresh ? words.toNew(m.to) : words.toName(m.to)}</span> <span dir="auto">“{m.text}”</span></span>
                       {#if m.run}<a class="cap" href={at(`/agents/${m.run}`)}>{words.open}</a>{/if}
                     </div>
-                    <TrackLine steps={t.steps} note={t.note} held={t.held} onnow={() => void nowInstead(m)} />
+                    <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => clock(iso, now)) : t.note} held={t.held} onnow={() => void nowInstead(m)} />
                   </div>
                 {/each}
               </div>

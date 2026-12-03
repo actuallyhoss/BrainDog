@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Session } from './convo-shape.ts';
-import { axisOf, boardSub, clock, dur, flowSaid, flowSub, groupOf, grouped, lanesOf, modelSaid, newRouteLine, relayLine, routeLine, routeShort, sizeLine, tokensSaid, toneOf, trackOf, wordOf } from './board.ts';
+import { axisOf, boardSub, clock, dur, flowSaid, flowSub, groupOf, grouped, lanesOf, modelSaid, newRouteLine, relayLine, routeLine, routeShort, sizeLine, targetOf, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 const Z = 'UTC';
@@ -91,6 +91,38 @@ test('the route says which machine and when it is read, honestly for each state'
   assert.equal(routeShort(s({ state: 'working' })), 'To Studio Mac. It is mid-task: send now, or queue.');
   assert.match(newRouteLine('Kiln', 'mac', 'Studio Mac'), /^A new session on Kiln, started on Studio Mac/);
   assert.match(newRouteLine('Kiln', 'next', null), /next one that opens on Kiln reads this first/);
+  assert.match(newRouteLine('Kiln', null, null, false), /finding where it can start/);
+  assert.match(newRouteLine('Kiln', null, null), /next one that opens on Kiln reads this first/);
+  assert.match(routeLine(s({ state: 'ended' })), /It has ended\. BrainDog starts it again where it can, else this waits until it runs again\.$/);
+  assert.match(routeLine(s({ state: 'ended', resumes: true })), /This starts it again there, or waits until that machine wakes\.$/);
+});
+
+test('who the Tell box sends to is fixed once he picks or types, and never moves under him', () => {
+  const kiln = s({ run: 'S1', name: 'Kiln', state: 'working', lastAt: '2026-09-03T11:00:00Z' });
+  const loom = s({ run: 'S2', name: 'Loom', state: 'ready', lastAt: '2026-09-03T11:30:00Z' });
+  const open = [kiln, loom];
+  /* UNPICKED: the first open one, and a new session when none is open. */
+  assert.equal(targetOf(null, open, open, null), kiln);
+  assert.equal(targetOf(null, [], [], null), 'new');
+  assert.equal(targetOf('new', open, open, null), 'new');
+  /* PICKED Loom: a later read that reorders the open ones leaves it Loom. */
+  assert.equal(targetOf('S2', [loom, kiln], [loom, kiln], loom), loom);
+  /* Loom ENDS while he types: it leaves the open ones, and the message still goes to Loom, as the read now says it is. */
+  const ended = { ...loom, state: 'ended' as const };
+  const after = targetOf('S2', [kiln, ended], [kiln], loom);
+  assert.equal(after !== 'new' && after.run, 'S2');
+  assert.equal(after !== 'new' && after.state, 'ended');
+  assert.match(routeLine(after as Session), /^The Loom session on Studio Mac\. It has ended\./);
+  /* AND GONE FROM THE READ ALTOGETHER: still Loom, as last seen. */
+  assert.equal(targetOf('S2', [kiln], [kiln], loom), loom);
+  /* NEVER SEEN: still that run, said as gone quiet, never the first open one. */
+  const unknown = targetOf('S9', open, open, null);
+  assert.equal(unknown !== 'new' && unknown.run, 'S9');
+  assert.equal(unknown !== 'new' && unknown.state, 'silent');
+  /* THE TO ROW keeps naming the one he writes to once it is no longer open. */
+  assert.deepEqual(toRow([kiln], ended).map((x) => x.run), ['S1', 'S2']);
+  assert.deepEqual(toRow(open, loom).map((x) => x.run), ['S1', 'S2']);
+  assert.deepEqual(toRow(open, 'new').map((x) => x.run), ['S1', 'S2']);
 });
 
 test('a sent message passes Sent, Delivered, Replied, with Read only where the record says so, and one held says so', () => {
