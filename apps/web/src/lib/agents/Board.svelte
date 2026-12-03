@@ -445,14 +445,13 @@
       {#each GROUPS as g (g.key)}
         {@const list = groups[g.key]}
         <div class="grp">
-          <div class="sech"><span>{g.title}</span><span class="n">{list.length}</span></div>
-          <AgentTile flush label={g.title}>
-            {#if list.length > 0}
+          <!-- AN EMPTY GROUP IS ITS HEADING AND ONE QUIET LINE, never a card holding nothing. -->
+          <div class="sech"><span>{g.title}</span><span class="n">{list.length}</span>{#if list.length === 0}<span class="nonel">{g.none}</span>{/if}</div>
+          {#if list.length > 0}
+            <AgentTile flush label={g.title}>
               {#each list as s (s.run)}{@render row(s)}{/each}
-            {:else}
-              <p class="none">{g.none}</p>
-            {/if}
-          </AgentTile>
+            </AgentTile>
+          {/if}
         </div>
       {/each}
 
@@ -682,6 +681,11 @@
 
   .cap[data-weight='primary']:hover {
     background: var(--red-fill-hover);
+  }
+
+  .nonel {
+    font-weight: var(--fw-regular);
+    color: var(--ink-3);
   }
 
   /* tell an agent */
