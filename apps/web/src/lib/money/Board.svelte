@@ -114,7 +114,7 @@
     every: (name: string) => `Every ${name.toLowerCase()} line`,
     open: 'Open',
     openOf: (name: string) => `Open ${name}`,
-    on: (ago: string) => `on ${ago.toLowerCase()}`,
+    on: (ago: string) => `against ${ago.toLowerCase()}`,
     priceWalk: (label: string, from: string, to: string) => `${label}, ${from} to ${to}`,
   } as const;
 
@@ -358,7 +358,7 @@
             {/if}
             {#if invest.price}
               {@const p = invest.price}
-              <div class="sec">
+              <div class="isec">
                 <div class="ph">
                   <span class="rs">{p.label}</span>
                   <span class="pnow"><Money minor={p.last.amount.minor} currency={p.last.amount.currency} home={p.last.amount.currency} form="whole" />{#if p.change !== null && p.against}{' '}<span class:bad={p.change < 0} class:in={p.change > 0}>{shareSaid(p.change, true)}</span> <span class="pk">{words.on(p.against)}</span>{/if}</span>
@@ -374,7 +374,7 @@
             {/if}
             {#if invest.split}
               {@const sp = invest.split}
-              <div class="sec">
+              <div class="isec">
                 <div class="rs">{sp.label}</div>
                 <div class="track" role="img" aria-label={sp.parts.map((x) => `${x.label} ${shareSaid(x.share)}`).join(', ')}>
                   {#each sp.parts as x, i (x.key)}<i data-step={Math.min(i, 3)} style:inline-size="{(x.share * 100).toFixed(2)}%"></i>{/each}
@@ -840,11 +840,12 @@
     white-space: nowrap;
   }
 
-  .sec {
+  /* NOT `.sec`, WHICH EVERY PAGE SECTION DRAWS BY (a global rule). */
+  .isec {
     margin-block-start: 18px;
   }
 
-  .sec .ph {
+  .isec .ph {
     align-items: baseline;
     margin-block-end: 8px;
   }
