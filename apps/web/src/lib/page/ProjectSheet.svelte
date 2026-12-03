@@ -47,14 +47,14 @@
   import Tile from '$lib/ui/Tile.svelte';
   import Button from '$lib/ui/Button.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
-  import { AskRow, PROJECT_WORK_KEPT, SECTIONS, TASKS, WORK_KEPT, agentOf, dayOf, dueOf, needsOf, ownerOf, projectOfTask, readProjectWork, sessionOf, shortOf, sortWork, waitSaid, waitingOnOf, type Section, type TaskRow, type WhoseContext, type WorkRead } from '../work/for-project.ts';
+  import { SECTIONS, TASKS, agentOf, dayOf, dueOf, ownerOf, projectOfTask, projectWork, sessionOf, shortOf, sortWork, waitSaid, waitingOnOf, type ProjectWork, type Section, type TaskRow, type WhoseContext, type WorkRead } from './page-writes.ts';
   import { knownRow } from './known-project.ts';
   import { listen } from './listen.svelte.ts';
   import { pageButtons, take } from './page-buttons.svelte.ts';
   import { numbersOf, sessionsOf } from './project-facts.ts';
   import ProjectWaiting from './ProjectWaiting.svelte';
   import PresencePanel from './panels/PresencePanel.svelte';
-  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, needsHere, numberIcon, placesOf, standsOf, standsParts, subOf, type DocLine } from './project-sheet.ts';
+  import { bylineOf, decidedOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, heardSaid, moneyRowsOf, needsHere, numberIcon, placesOf, PROJECT_WORK_KEPT, standsOf, standsParts, subOf, type DocLine } from './project-sheet.ts';
   import type { ShapeHold } from './shape-hold.svelte.ts';
 
   let { hold }: { hold: ShapeHold } = $props();
@@ -118,6 +118,9 @@
   });
 
   /* ── its work, read for this project alone (`readProjectWork`), kept for the tab under its own name ── */
+  /* ITS READ, ITS ASKS AND THE ROW THAT ANSWERS ONE (`page-writes.ts` `projectWork`), loaded as the sheet opens. */
+  let door = $state.raw<ProjectWork | null>(null);
+  void projectWork().then((d) => (door = d));
   let work = $state.raw<WorkRead | null>(null);
   let answered = $state<Record<string, true>>({});
   const workDay = dayOf(Date.now());
@@ -127,7 +130,7 @@
     const spoken = ref;
     if (spoken === null) return;
     const version = live.version;
-    const got = await readProjectWork({ register: hold.register, seq: hold.seq, spoken }).catch(() => null);
+    const got = await (door ?? (await projectWork())).readProjectWork({ register: hold.register, seq: hold.seq, spoken }).catch(() => null);
     if (got === null || spoken !== ref) return;
     work = got;
     keep(PROJECT_WORK_KEPT, keptKey(spoken), version, { ok: true, value: got });
@@ -135,10 +138,11 @@
   /* ITS OWN KEPT READ DRAWS AT ONCE, else Work's whole one where the tab holds it, while its own is read. */
   $effect(() => {
     const spoken = ref;
-    if (spoken === null) return;
+    const kept = door?.WORK_KEPT;
+    if (spoken === null || kept === undefined) return;
     untrack(() => {
       const own = keptAnswer<WorkRead>(PROJECT_WORK_KEPT, keptKey(spoken), live.version);
-      const was = own ?? keptAnswer<WorkRead>(WORK_KEPT, apiBase(), live.version);
+      const was = own ?? keptAnswer<WorkRead>(kept, apiBase(), live.version);
       work = was !== null && was.got.ok ? was.got.value : null;
       if (own === null || !own.fresh) void load();
     });
@@ -162,9 +166,9 @@
   const mine = $derived(ours && work ? work.open.filter((t) => projectOfTask(t, work!.shape) === hold.seq) : []);
   const sorted = $derived(ours && work ? sortWork(mine, work.shape, ctx) : null);
   const needs = $derived.by(() => {
-    if (!ours || !work) return [];
+    if (!ours || !work || !door) return [];
     const all = sortWork(work.open, work.shape, ctx);
-    return needsHere(needsOf(work, work.open, all, ctx, (key) => answered[key] === true), work.questions, { seq: hold.seq, spoken: ref ?? '' });
+    return needsHere(door.needsOf(work, work.open, all, ctx, (key) => answered[key] === true), work.questions, { seq: hold.seq, spoken: ref ?? '' });
   });
   function land(e: Entry): void {
     if (!work) return;
@@ -444,6 +448,7 @@
             <Tile icon="inbox" title={words.needs} count={needs.length} id="part-needs">
               <div class="calls">
                 {#each needs.slice(0, ASKS) as n (n.key)}
+                  {@const AskRow = door!.AskRow}
                   <div class="call" data-row={n.key}>
                     <AskRow
                       id={n.id}

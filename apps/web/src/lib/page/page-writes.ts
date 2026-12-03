@@ -41,6 +41,13 @@ export { dayIn, dayOf, daySaid, shapeOf, type Shape } from '../work/board.ts';
 export { dueOf, heldByOther, ownerOf, refNo, SECTIONS, sectionOf, waitingOnOf, type Section, type TaskRow, type WhoseContext } from '../work/whose.ts';
 export { dateSaid, shortOf, whenSaid } from '../work/view.ts';
 export type { WorkRead } from '../work/read.ts';
+/* AND ONE PROJECT'S WORK, handed on so its page sorts and words its tasks as Work does: the sorting and the words here,
+   its own read, its asks and the row that answers one loaded the first time its page opens, so no other page loads them. */
+export { agentOf, sessionOf, sortWork } from '../work/whose.ts';
+export { projectOfTask, waitSaid } from '../work/view.ts';
+export { TASKS } from '../work/list.ts';
+export type ProjectWork = typeof import('../work/for-project.ts');
+export const projectWork = (): Promise<ProjectWork> => import('../work/for-project.ts');
 /** Work's whole read, loaded the first time it is asked for, so nothing here loads a client. */
 export const readWork = async (today: string): Promise<import('../work/read.ts').WorkRead | null> => (await import('../work/read.ts')).readWork(today);
 

@@ -1,6 +1,7 @@
 /**
  * WORK AS ONE PROJECT'S PAGE READS IT (`page/ProjectSheet.svelte`): the same sections by whose move, the same asks and
- * the same words, so the page says of its own work what Work and Today say. One door, so the page names this folder once.
+ * the same words, so the page says of its own work what Work and Today say. The page loads it through `page-writes.ts`,
+ * the one file of the page's that names this folder, the first time it opens.
  *
  * ITS OWN READ, NARROWED BY THE RECORD (review of 3 Dec): the page ran Work's whole read, every open task of the record
  * over up to fifteen pages, on opening and on every move of the record. `readProjectWork` asks the record for this
@@ -23,16 +24,9 @@ import { readPermits } from './permit.ts';
 import { sessionsOf, type WorkRead } from './read.ts';
 import { questionsWhere, type ProjectAt } from '../page/project-sheet.ts';
 
+/* WHAT THE PAGE TAKES FROM HERE BESIDE ITS READ: what needs the reader, the row that answers one, and Work's kept read. */
 export { default as AskRow } from './AskRow.svelte';
-export { dayOf } from './board.ts';
-export { TASKS } from './list.ts';
 export { WORK_KEPT, needsOf } from './needs.ts';
-export { readWork, type WorkRead } from './read.ts';
-export { projectOfTask, shortOf, waitSaid } from './view.ts';
-export { SECTIONS, agentOf, dueOf, ownerOf, sessionOf, sortWork, waitingOnOf, type Section, type TaskRow, type WhoseContext } from './whose.ts';
-
-/** The name the page keeps its own read under for the tab (`kept.ts`), by its project. */
-export const PROJECT_WORK_KEPT = 'project-whose-move';
 
 /** How many pages of one project's open tasks one read walks. */
 const PAGES = 5;

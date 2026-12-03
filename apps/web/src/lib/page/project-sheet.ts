@@ -69,6 +69,9 @@ export const workHrefOf = (work: string, field: string, seq: number): string => 
 /** The project a page is about: its list, its number and its spoken id (`things#3`). */
 export type ProjectAt = { register: string; seq: number; spoken: string };
 
+/** The name a project's page keeps its own read of its work under for the tab (`kept.ts`), by its project. */
+export const PROJECT_WORK_KEPT = 'project-whose-move';
+
 /** The most of its tasks one question to the queue names. */
 const ABOUT_MOST = 100;
 
