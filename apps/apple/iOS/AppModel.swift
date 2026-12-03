@@ -2,19 +2,37 @@ import BrainDogKit
 import Observation
 import SwiftUI
 
-/// One of the tab bar's places: the web's own (`places`, from `tabsOf`), kept so the next launch draws the same tabs at once.
+/// One of the tab bar's places: the web's own (`places`, from `tabsOf`, More last), kept so the next launch draws the same
+/// tabs at once. Each is the web's screen at its address; Work and More are Today's address with a word (`Address`).
 struct Place: Codable, Hashable, Identifiable {
     let key: String
     let href: String
     let label: String
     let icon: String
+    /// The addresses the web lights this tab on (`near`), so an address from outside opens in the tab it belongs to.
+    var near: [String]? = nil
+    /// What the tab wears, as the web's own tab bar draws it: `needs` is what needs you (the badge), `live` who is at work.
+    var tone: String? = nil
+    var count: Int? = nil
     var id: String { href }
 
-    /// Needs you is drawn natively (M3); every other place is the web.
-    var native: Bool { key == "decide" || href == "/decide" }
+    /// What the tab bar draws of it: a change here waits for the next launch (`settlePlaces`); one in what it wears does not.
+    var look: [String] { [key, href, label, icon] }
 
     static let today = Place(key: "today", href: "/", label: Words.today, icon: "today")
-    static let needs = Place(key: "decide", href: "/decide", label: Words.needsYou, icon: "decide")
+    static let more = Place(key: "menu", href: Address.more, label: Words.more, icon: "more")
+    /// What an older app kept as a tab of its own, which is Work's now.
+    static func retired(_ place: Place) -> Bool { place.key == "decide" || place.href == "/decide" }
+
+    /// The web's places as the tab bar takes them: Today first, at most four more of the web's own, then More, which
+    /// the web names or the app adds (an older web sent none).
+    static func tabs(_ all: [Place]) -> [Place]? {
+        let own = all.filter { !retired($0) && !$0.href.isEmpty }
+        let four = Array(own.filter { $0.key != more.key }.prefix(4))
+        /* A RECORD'S TABS START WITH TODAY: a set without it came from a page outside the record. */
+        guard four.first?.href == today.href else { return nil }
+        return four + [own.first { $0.key == more.key } ?? more]
+    }
 }
 
 /// What a stack holds above its root: a web screen, or the native Settings root.
@@ -38,7 +56,7 @@ struct Pushed: Hashable {
 @Observable
 final class Stack {
     let place: Place
-    /// The root's web screen; nil for a native root (Needs you).
+    /// The root's web screen; nil for the search tab, whose root is native.
     let root: WebScreen?
     var path: [Screen] = [] {
         didSet { rest() }
@@ -86,7 +104,6 @@ final class AppModel {
 
     private(set) var boot: Boot?
     @ObservationIgnored private var bootRaw: JSONValue?
-    let needs = NeedsModel()
     let tell = TellModel()
     var tellOpen = false
     /// What is typed in Search or go to.
@@ -111,17 +128,13 @@ final class AppModel {
     private init() {
         /* THE TABS SETTLE BETWEEN USES (M23): a new set of places the web named while he was here waits for the next cold
            start, or a return after half an hour away, so a tab never moves under his thumb. */
-        let next = (UserDefaults.standard.data(forKey: Self.nextPlacesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }
-        let kept = (UserDefaults.standard.data(forKey: Self.placesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }
-        places = next ?? kept ?? [Place.today, Place.needs]
+        /* AN OLDER APP KEPT ITS OWN NEEDS YOU AS A TAB, AND NO MORE: read through `Place.tabs`, the kept set is the design's. */
+        let next = (UserDefaults.standard.data(forKey: Self.nextPlacesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }.flatMap(Place.tabs)
+        let kept = (UserDefaults.standard.data(forKey: Self.placesKey)).flatMap { try? JSONDecoder().decode([Place].self, from: $0) }.flatMap(Place.tabs)
+        places = next ?? kept ?? [Place.today, Place.more]
         if let next {
             if let data = try? JSONEncoder().encode(next) { UserDefaults.standard.set(data, forKey: Self.placesKey) }
             UserDefaults.standard.removeObject(forKey: Self.nextPlacesKey)
-        }
-        needs.onOpen = { [weak self] path in self?.push(path, on: self?.stack(Place.needs.href)) }
-        needs.onCount = { [weak self] n in
-            self?.badge = n
-            if n > 0 { Task { await self?.considerAskingPush() } }
         }
         tell.onAsk = { [weak self] q in
             self?.tellOpen = false
@@ -130,14 +143,28 @@ final class AppModel {
         tell.onChanged = { [weak self] in self?.refreshAll() }
         /* WHAT WAS LAST READ, SO A COLD START OFFLINE STILL KNOWS WHO IS HERE (plan 3.8): the face, the role, the count. */
         if let kept = Kept.load("boot", as: Boot.self) { took(kept) }
-        badge = needs.needs.waiting > 0 ? needs.needs.waiting : (boot?.counts?.decide ?? 0)
         build()
     }
 
-    /// The Needs you count on the tab: from the queue once it has been read, else from `boot`, else the page's own. The
-    /// app icon's badge is the same count (M4).
-    var badge = 0 {
-        didSet { if badge != oldValue, Session.shared.signedIn { Push.badge(badge) } }
+    /// ONE COUNT, THE WEB'S (`setBadge`): what Work says needs you, questions, permissions, what agents asked back and
+    /// tasks handed back. Worn by the Work tab and the app icon; kept, so a cold start shows the last number the web said
+    /// until it says the next. Nothing native counts on its own, so the number never flips between two.
+    var badge = Push.kept {
+        didSet {
+            guard badge != oldValue, Session.shared.signedIn else { return }
+            Push.badge(badge)
+            /* THE FIRST TIME SOMETHING WAITS ON HIM, the system's ask, once. */
+            if badge > 0 { Task { await considerAskingPush() } }
+        }
+    }
+
+    /// What a tab wears: Work the web's count, Agents who is at work, as the web's own tab bar draws them.
+    func worn(_ place: Place) -> (count: Int, live: Bool) {
+        switch place.tone {
+        case "needs": (badge, false)
+        case "live": (place.count ?? 0, true)
+        default: (0, false)
+        }
     }
 
     static let placesKey = "shell.places"
@@ -151,28 +178,24 @@ final class AppModel {
         var next: [String: Stack] = [:]
         for place in places {
             if let kept = stacks[place.href] { next[place.href] = kept; continue }
-            if place.native {
-                next[place.href] = Stack(place: place, root: nil)
-            } else {
-                let screen = WebScreen(kind: .ios, path: place.href)
-                if place.href == Place.today.href {
-                    screen.cover = Kept.launch
-                    /* THE PICTURE IS KEPT SOON AFTER THE PAGE HAS DRAWN, not only on the way out, where the snapshot often
-                       comes too late: the app is suspended before WebKit answers, and the next launch opens on nothing. */
-                    screen.onDrawn = { [weak self] in
-                        Task { @MainActor in
-                            /* THE OTHER TABS LOAD BEHIND TODAY ONCE IT HAS DRAWN, so a first tap on Money is a page that is
-                               there, not a cold boot behind a blank board. */
-                            self?.warmTabs()
-                            try? await Task.sleep(for: .seconds(1.5))
-                            await self?.keepLaunchPicture()
-                        }
+            let screen = WebScreen(kind: .ios, path: place.href)
+            if place.href == Place.today.href {
+                screen.cover = Kept.launch
+                /* THE PICTURE IS KEPT SOON AFTER THE PAGE HAS DRAWN, not only on the way out, where the snapshot often
+                   comes too late: the app is suspended before WebKit answers, and the next launch opens on nothing. */
+                screen.onDrawn = { [weak self] in
+                    Task { @MainActor in
+                        /* THE OTHER TABS LOAD BEHIND TODAY ONCE IT HAS DRAWN, so a first tap on Work is a page that is
+                           there, not a cold boot behind a blank board. */
+                        self?.warmTabs()
+                        try? await Task.sleep(for: .seconds(1.5))
+                        await self?.keepLaunchPicture()
                     }
                 }
-                let stack = Stack(place: place, root: screen)
-                bind(screen, in: stack)
-                next[place.href] = stack
             }
+            let stack = Stack(place: place, root: screen)
+            bind(screen, in: stack)
+            next[place.href] = stack
         }
         stacks = next
         if !places.contains(where: { $0.href == selected }), selected != "search" { selected = places.first?.href ?? Place.today.href }
@@ -194,7 +217,7 @@ final class AppModel {
         warming = true
         WebPool.shared.prepare()
         Task { @MainActor in
-            for place in places where !place.native && place.href != Place.today.href {
+            for place in places where place.href != Place.today.href {
                 guard let screen = stacks[place.href]?.root, !screen.ready else { continue }
                 await screen.load()
                 for _ in 0..<20 where !screen.ready { try? await Task.sleep(for: .milliseconds(100)) }
@@ -212,11 +235,9 @@ final class AppModel {
     /// The read in the background (`Refresh`): what waits, `boot` and the glance, kept for the badge, the widgets and the
     /// next launch. No page is asked: a web view does not run while the app is away.
     func readAway() async {
-        await needs.read()
         if let (boot, _) = try? await Calls.boot() {
             took(boot)
             Kept.save(boot, as: "boot")
-            if !needs.known { badge = boot.counts?.decide ?? 0 }
         }
         await GlanceStore.refresh()
     }
@@ -237,7 +258,7 @@ final class AppModel {
         switch ask {
         case .visit(let path, _):
             visit(path, from: stack)
-        case .places(let tabs):
+        case .places(let tabs, _):
             /* ONLY A TAB'S OWN PAGE NAMES THE TABS: a pushed page that was not there (an old link, a refused one) said "Today"
                alone, and the next launch drew two tabs. */
             if let screen, screen === stack?.root { takePlaces(tabs) }
@@ -271,31 +292,30 @@ final class AppModel {
         }
     }
 
-    /// The web's tabs, as its own bar would draw them: the first four that are not Menu, Needs you among them.
+    /// The web's tabs, as its own bar draws them: Today, Work, Agents and Pages (or the four he picked), then More.
     private func takePlaces(_ tabs: JSONValue) {
-        guard let all = tabs.decoded(as: [Place].self) else { return }
-        var four = Array(all.filter { $0.key != "menu" && !$0.href.isEmpty }.prefix(4))
-        /* A RECORD'S TABS START WITH TODAY: a set without it came from a page outside the record. */
-        if four.isEmpty || !four.contains(where: { $0.href == Place.today.href }) { return }
-        if !four.contains(where: \.native) {
-            four = Array(four.prefix(3))
-            four.insert(Place.needs, at: min(1, four.count))
-        }
-        guard four != places else {
+        guard let all = tabs.decoded(as: [Place].self), let five = Place.tabs(all) else { return }
+        /* WHAT A TAB WEARS AND WHERE IT IS LIT ARE TAKEN AT ONCE: they move nothing under his thumb. */
+        guard five.map(\.look) != places.map(\.look) else {
+            if five != places { keep(five) }
             UserDefaults.standard.removeObject(forKey: Self.nextPlacesKey)
             return
         }
         /* THE FIRST SET IS TAKEN AT ONCE (nothing to move from); ANY LATER CHANGE WAITS for `settlePlaces`. */
         if UserDefaults.standard.data(forKey: Self.placesKey) == nil {
-            apply(four)
-        } else if let data = try? JSONEncoder().encode(four) {
+            apply(five)
+        } else if let data = try? JSONEncoder().encode(five) {
             UserDefaults.standard.set(data, forKey: Self.nextPlacesKey)
         }
     }
 
-    private func apply(_ four: [Place]) {
-        places = four
-        if let data = try? JSONEncoder().encode(four) { UserDefaults.standard.set(data, forKey: Self.placesKey) }
+    private func keep(_ five: [Place]) {
+        places = five
+        if let data = try? JSONEncoder().encode(five) { UserDefaults.standard.set(data, forKey: Self.placesKey) }
+    }
+
+    private func apply(_ five: [Place]) {
+        keep(five)
         UserDefaults.standard.removeObject(forKey: Self.nextPlacesKey)
         build()
     }
@@ -308,25 +328,22 @@ final class AppModel {
 
     // MARK: addresses
 
-    /// The address inside the record, with the record's own slug taken off (`/the-studio/money` is `/money`).
-    private func inside(_ path: String) -> String {
-        guard let slug = boot?.record?.slug, !slug.isEmpty else { return path }
-        if path == "/\(slug)" { return "/" }
-        return path.hasPrefix("/\(slug)/") ? String(path.dropFirst(slug.count + 1)) : path
-    }
+    /// An address as a place, inside the record: Work and More by their word, matched whole (`Address`).
+    private func spot(_ path: String) -> Address.Spot { Address.spot(path, slug: boot?.record?.slug) }
 
-    private func bare(_ path: String) -> String {
-        String(path.prefix { $0 != "?" && $0 != "#" })
+    /// The tab whose own place an address is, asking for nothing more: that tab is the address.
+    private func tab(at spot: Address.Spot) -> Place? {
+        spot.extra ? nil : places.first { Address.spot($0.href).place == spot.place }
     }
 
     /// A link pressed in a page: a tab's own place selects that tab; anything else is pushed on the stack it came from.
     func visit(_ path: String, from stack: Stack?) {
-        let at = inside(path)
-        if let place = places.first(where: { $0.href == bare(at) }), !at.contains("?") {
+        let at = spot(path)
+        if let place = tab(at: at) {
             select(place.href, toRoot: true)
             return
         }
-        if bare(at) == "/settings" {
+        if at.place == "/settings" {
             (stack ?? current)?.path.append(.settings)
             return
         }
@@ -334,18 +351,20 @@ final class AppModel {
     }
 
     /// An address from outside the app (a universal link, `braindog://open?path=`, a notification): in the tab it
-    /// belongs to, pushed over that tab's root, or over Today's when no tab holds it.
+    /// belongs to, as the web would light it (Work for a question), pushed over that tab's root, or over Today's when no
+    /// tab holds it.
     func open(_ path: String) {
         guard Session.shared.signedIn else {
             waiting = path
             return
         }
-        let at = inside(path)
-        if let place = places.first(where: { $0.href == bare(at) }) {
+        let at = spot(path)
+        if let place = tab(at: at) {
             select(place.href, toRoot: true)
             return
         }
-        let owner = places.dropFirst().first { bare(at).hasPrefix($0.href + "/") } ?? places.first
+        let rest = Array(places.dropFirst())
+        let owner = Address.owner(of: at, among: rest.map { (href: $0.href, near: $0.near ?? []) }).map { rest[$0] } ?? places.first
         if let owner {
             select(owner.href, toRoot: true)
             push(path, on: stack(owner.href))
@@ -377,7 +396,6 @@ final class AppModel {
             for _ in 0..<25 where !today.ready { try? await Task.sleep(for: .milliseconds(100)) }
         }
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.needs.read() }
             group.addTask {
                 guard let yes = await Calls.isOperator() else { return }
                 await MainActor.run {
@@ -404,15 +422,12 @@ final class AppModel {
 
     private func took(_ boot: Boot) {
         self.boot = boot
-        needs.level = boot.level
-        needs.me = boot.me?.person
     }
 
     private func took(boot: Boot, raw: JSONValue) async {
         took(boot)
         bootRaw = raw
         Kept.save(boot, as: "boot")
-        if !needs.known { badge = boot.counts?.decide ?? 0 }
         /* SPOTLIGHT KNOWS HIS PAGES AND LISTS BY NAME (M5), and Apple's token is handed to this BrainDog too (M4). */
         Spotlight.index(boot)
         await registerPush()
@@ -428,10 +443,7 @@ final class AppModel {
     /// Every screen reads again (after Tell added, after an answer), as a pull would.
     func refreshAll() {
         for stack in stacks.values { for screen in stack.screens { screen.emit("refresh") } }
-        Task {
-            await needs.read()
-            await GlanceStore.refresh()
-        }
+        Task { await GlanceStore.refresh() }
     }
 
     /// Another BrainDog opened on this session: every screen and every read starts again on it.
@@ -465,7 +477,7 @@ final class AppModel {
         Handoff.advertise(path: nil, title: nil)
         Push.badge(0)
         Push.registered = [:]
-        places = [Place.today, Place.needs]
+        places = [Place.today, Place.more]
         build()
         /* AND THE HOME SCREEN: the widgets draw "Sign in" now, not the last person's questions. */
         GlanceStore.redraw()
@@ -496,7 +508,7 @@ final class AppModel {
     // MARK: push (M4)
 
     /// The system's ask, then Apple's token: true when given. Asked by the web's Notifications setting, the native
-    /// Settings row, and once by itself the first time Needs you holds something.
+    /// Settings row, and once by itself the first time something needs him.
     func askPush() async -> Bool {
         let given: Bool
         switch await Push.status() {
@@ -535,14 +547,14 @@ final class AppModel {
     }
 
     /// A notification (or a page handed over) opens what it is about: in the BrainDog it came from, switched to first
-    /// when that is another one he can open, then in the tab that owns the path.
+    /// when that is another one he can open, then in the tab that owns the path; one with no path opens Work.
     func opened(push info: [AnyHashable: Any]) async {
         guard Session.shared.signedIn else { return }
         if let record = info["record"] as? String, !record.isEmpty, let here = boot?.record?.slug, record != here {
             guard (try? await Calls.open(record)) != nil else { return }
             await reopened()
         }
-        if let path = (info["open"] as? String).flatMap(WebGate.appPath) { open(path) } else { select(Place.needs.href, toRoot: true) }
+        open((info["open"] as? String).flatMap(WebGate.appPath) ?? Address.work)
     }
 
     // MARK: Handoff (M5)

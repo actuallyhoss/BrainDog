@@ -14,7 +14,8 @@ nonisolated public enum ShellAsk: Sendable, Equatable {
     case pushAsk
     case signedOut
     case title(name: String, sub: String?)
-    case places(JSONValue)
+    /// The tab bar's places (More last), and every place the sidebar lists in its order, for the Mac's Go menu.
+    case places(JSONValue, all: JSONValue)
     case visit(path: String, mode: String)
     /// The Mac: a press on the empty part of the bar, which moves the window as a title bar does.
     case drag
@@ -101,8 +102,11 @@ public final class ShellBridge: NSObject, WKScriptMessageHandler {
         case "title":
             hear(.title(name: text("name"), sub: a["sub"] as? String))
         case "places":
-            if let tabs = a["tabs"], let data = try? JSONSerialization.data(withJSONObject: tabs, options: [.fragmentsAllowed]),
-               let value = try? JSONDecoder().decode(JSONValue.self, from: data) { hear(.places(value)) }
+            let read = { (any: Any?) -> JSONValue? in
+                guard let any, let data = try? JSONSerialization.data(withJSONObject: any, options: [.fragmentsAllowed]) else { return nil }
+                return try? JSONDecoder().decode(JSONValue.self, from: data)
+            }
+            if let tabs = read(a["tabs"]) { hear(.places(tabs, all: read(a["all"]) ?? .array([]))) }
         case "visit":
             hear(.visit(path: text("path"), mode: text("mode")))
         case "modal":

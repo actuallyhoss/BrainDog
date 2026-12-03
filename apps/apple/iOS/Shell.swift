@@ -3,9 +3,10 @@ import QuickLook
 import SafariServices
 import SwiftUI
 
-/// The tab bar (plan 3.3, Tabs): his first four places as the web orders them (`places`, "his five win"), Needs you with
-/// its count, and Search or go to as the search tab. The Liquid Glass bar is the only glass in the app. Tell lives in the
-/// bar's own accessory, for anybody who may add.
+/// The tab bar (plan 3.3, Tabs; the rewrite of 2 Dec): the web's four as it orders them (`places`, "his five win"),
+/// Today, Work, Agents and Pages, then More, each the web's own screen; and Search or go to as the search tab. Work wears
+/// the web's count in the red and Agents who is at work in the green, as the web's own tab bar draws them. The Liquid
+/// Glass bar is the only glass in the app. Tell lives in the bar's own accessory, for anybody who may add.
 struct Shell: View {
     @State private var app = AppModel.shared
 
@@ -17,7 +18,7 @@ struct Shell: View {
                 } label: {
                     Label { Text(place.label) } icon: { Glyph.named(place.icon).tabImage }
                 }
-                .badge(place.native ? app.badge : 0)
+                .badge(app.worn(place).count)
             }
             Tab(value: "search", role: .search) {
                 SearchTab()
@@ -29,6 +30,7 @@ struct Shell: View {
            nothing above it to read. Past the top it steps aside as usual. */
         .tabBarMinimizeBehavior(app.current?.top?.restsAtTop == true ? .never : .onScrollDown)
         .modifier(TellAccessory(on: app.canTell, stepsAside: app.current?.top?.modal == true) { app.openTell() })
+        .background(BadgeTones(live: app.places.filter { app.worn($0).live && app.worn($0).count > 0 }.map(\.label)))
         .sensoryFeedback(.selection, trigger: app.selected)
         .sheet(isPresented: $app.tellOpen) {
             TellSheet(model: app.tell)
@@ -111,10 +113,9 @@ struct TellLine: View {
     }
 }
 
-/// One tab's stack: its root (the web, or Needs you natively), then a web view per pushed screen.
+/// One tab's stack: its root, the web's screen at the tab's address, then a web view per pushed screen.
 struct StackView: View {
     @Bindable var stack: Stack
-    @State private var app = AppModel.shared
 
     var body: some View {
         NavigationStack(path: $stack.path) {
@@ -129,14 +130,7 @@ struct StackView: View {
     }
 
     @ViewBuilder private var rootView: some View {
-        if let root = stack.root {
-            WebPage(screen: root, root: true, stack: stack)
-        } else {
-            NeedsView(model: app.needs, tell: app.canTell ? { app.openTell() } : nil)
-                .navigationTitle(stack.place.label)
-                .modifier(ScreenBar(root: true, title: stack.place.label))
-                .toolbar { RootTools(stack: stack) }
-        }
+        if let root = stack.root { WebPage(screen: root, root: true, stack: stack) }
     }
 }
 
@@ -280,29 +274,20 @@ struct SwipeBack: UIViewControllerRepresentable {
     }
 }
 
-/// A root's bar: the bell (Activity) and the face (the Account sheet), together in the system's glass capsule, as the
-/// ops page keeps its controls in one glass cluster at the top right.
+/// A root's bar: the page's own buttons, then the face (the Account sheet) in a glass circle of its own. NO BELL: Activity
+/// is on More, as the design draws the phone.
 struct RootTools: ToolbarContent {
     let stack: Stack
-    /// The root's web screen, whose own buttons go before the bell; nil for a native root.
+    /// The root's web screen, whose own buttons go before the face.
     var screen: WebScreen? = nil
     @State private var app = AppModel.shared
 
     var body: some ToolbarContent {
         if let screen, !screen.actions.isEmpty {
             PageActions(screen: screen)
+            /* TWO CIRCLES, as the ops page draws them: one glass capsule held them with air only on one side. */
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button {
-                app.push("/audit", on: stack)
-            } label: {
-                Glyph.bell.image.resizable().frame(width: 22, height: 22).foregroundStyle(Palette.ink2)
-            }
-            .accessibilityLabel(Words.activity)
-        }
-        /* TWO CIRCLES, as the ops page draws them: one glass capsule held the two 44 apart with air only on one side. */
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 app.accountOpen = true
@@ -407,6 +392,56 @@ struct PageActionLabel: View {
             Glyph.named(icon).image.resizable().frame(width: 22, height: 22)
         } else {
             Text(action.label).font(Typeface.control).lineLimit(1)
+        }
+    }
+}
+
+/// The tab bar's badges in the web's colours (`TabBar.svelte`): the red fill for what needs you, the green for who is at
+/// work, named by the tabs that wear the green. SwiftUI's `badge` has no colour of its own, so the bar's items are told.
+struct BadgeTones: UIViewControllerRepresentable {
+    let live: [String]
+
+    func makeUIViewController(context: Context) -> Finder { Finder() }
+    func updateUIViewController(_ finder: Finder, context: Context) {
+        finder.live = live
+        finder.dress()
+    }
+
+    final class Finder: UIViewController {
+        var live: [String] = []
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            dress()
+        }
+
+        /// Every item's badge, after SwiftUI has set its number this turn.
+        func dress() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let bar = self.tabBar() else { return }
+                for item in bar.items ?? [] {
+                    let green = self.live.contains(item.title ?? "")
+                    item.badgeColor = green ? PlatformPalette.good : PlatformPalette.redFill
+                    item.setBadgeTextAttributes([.foregroundColor: green ? PlatformPalette.tile : PlatformPalette.onRed], for: .normal)
+                }
+            }
+        }
+
+        /// The tab bar this view stands in: SwiftUI's own controller, found up the chain or among the window's.
+        private func tabBar() -> UITabBar? {
+            var at: UIViewController? = self
+            while let controller = at {
+                if let tabs = controller as? UITabBarController { return tabs.tabBar }
+                if let tabs = controller.tabBarController { return tabs.tabBar }
+                at = controller.parent
+            }
+            func find(_ controller: UIViewController?) -> UITabBarController? {
+                guard let controller else { return nil }
+                if let tabs = controller as? UITabBarController { return tabs }
+                for child in controller.children { if let tabs = find(child) { return tabs } }
+                return find(controller.presentedViewController)
+            }
+            return find(view.window?.rootViewController)?.tabBar
         }
     }
 }

@@ -2,8 +2,8 @@ import BrainDogKit
 import CoreSpotlight
 import SwiftUI
 
-/// BrainDog for iPhone (plan 3.3). Native Sign in; then the tab bar of his places with a native stack per tab around
-/// the web's screens, Needs you and Tell drawn natively, Search or go to, and the Account sheet with Settings.
+/// BrainDog for iPhone (plan 3.3). Native Sign in; then the tab bar of his places (Today, Work, Agents, Pages, More) with a
+/// native stack per tab around the web's screens, Tell drawn natively, Search or go to, and the Account sheet with Settings.
 @main
 struct BrainDogApp: App {
     @Environment(\.scenePhase) private var phase
@@ -45,11 +45,8 @@ struct BrainDogApp: App {
             switch now {
             case .active:
                 let away = awayAt.map { Date().timeIntervalSince($0) } ?? 0
-                /* THE SESSION ROTATES HERE AND ONLY HERE, once a day (plan 3.6), and what waits is read again. */
-                Task {
-                    await Session.shared.refreshIfDue()
-                    if was == .background { await AppModel.shared.needs.read() }
-                }
+                /* THE SESSION ROTATES HERE AND ONLY HERE, once a day (plan 3.6). What waits is the pages' to read again. */
+                Task { await Session.shared.refreshIfDue() }
                 /* BACK AFTER HALF AN HOUR: the tabs take any change the web named meanwhile (M23's settle rule). */
                 if away >= 30 * 60 { AppModel.shared.settlePlaces() }
                 /* AND THE PAGES READ AGAIN AS HE LOOKS, the one in front first, keeping what they show until it lands. */
@@ -134,8 +131,7 @@ extension Links {
     /// three seconds after the last, for the screenshot walk on a simulator nobody sits at. Each step calls what the
     /// control calls: an address opens as a universal link would; `tab:<href>` selects a tab; `tell:<lines|…>` and
     /// `ask:<words>` open the sheet; `tellAdd` presses Add; `account`, `settings`; `search:<words>`; `click:<css>` presses a
-    /// link in the page on top, `see:<css>` scrolls to a part of it, `end` to its foot (the web's own click, so a link becomes a native push); `answer` gives the first quick
-    /// answer in Needs you; `later` opens the first question's Later; `pop` goes back one.
+    /// link in the page on top, `see:<css>` scrolls to a part of it, `end` to its foot (the web's own click, so a link becomes a native push); `pop` goes back one.
     static func pressOnLaunch() async {
         await DebugPress.onLaunch { path, y in
             Task { @MainActor in
@@ -190,10 +186,6 @@ extension Links {
         case "settings": app.current?.path.append(.settings)
         case "tellAdd": await app.tell.press()
         case "pop": _ = app.current?.path.popLast()
-        case "answer":
-            if let q = app.needs.needs.open.first(where: { $0.quickAnswer != nil }), let option = q.quickAnswer { await app.needs.answer(q, with: option) }
-        case "later": app.needs.putting = app.needs.needs.open.first
-        case "openFirst": if let q = app.needs.needs.open.first { app.needs.onOpen?("/decide/\(q.id)") }
         default:
             app.open(step)
             if let y {

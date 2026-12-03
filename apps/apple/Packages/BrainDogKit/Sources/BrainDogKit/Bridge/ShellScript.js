@@ -11,7 +11,7 @@
     }
   };
   const text = (x, most = 512) => (typeof x === 'string' ? x.slice(0, most) : '');
-  const subs = { slash: new Set(), search: new Set(), goto: new Set(), saved: new Set(), unsaved: new Set(), refresh: new Set(), action: new Set() };
+  const subs = { slash: new Set(), search: new Set(), goto: new Set(), saved: new Set(), unsaved: new Set(), refresh: new Set(), action: new Set(), side: new Set() };
   let readied = false;
   // THE IPHONE'S PERMISSION ASK ANSWERS (M4): native emits `pushAnswer` with 'yes' or 'no', and the page's `askPush` reads
   // it. Unanswered in a minute, it answers nothing, which the page reads as "said nothing". The Mac answers nothing at once.
@@ -48,9 +48,10 @@
     },
     signedOut: () => post('signedOut'),
     title: (name, sub) => post('title', { name: text(name, 200), sub: typeof sub === 'string' ? text(sub, 200) : null }),
-    places: (tabs) => {
+    // The tab bar's places, More last, and every place the sidebar lists, for the Mac's Go menu.
+    places: (tabs, all) => {
       try {
-        post('places', { tabs: JSON.parse(JSON.stringify(tabs)) });
+        post('places', { tabs: JSON.parse(JSON.stringify(tabs)), all: JSON.parse(JSON.stringify(Array.isArray(all) ? all : [])) });
       } catch (_) {
         /* Something that is not plain data: there is nothing native could read in it. */
       }

@@ -99,6 +99,7 @@ public enum Words {
     // The shell
     public static let today = "Today"
     public static let needsYou = "Needs you"
+    public static let work = "Work"
     public static let activity = "Activity"
     public static let searchTab = "Search"
     public static let searchPrompt = "Search or go to"
@@ -122,29 +123,9 @@ public enum Words {
     public static let opening = "Opening"
     public static let signedInHere = "Signed in here"
 
-    // Needs you
-    public static let waitingOnYou = "Waiting on you"
+    // A question's Later, and Undo
     public static let later = "Later"
-    public static func suggested(_ label: String) -> String { "Suggested: \(label)" }
-    public static func comesBack(_ day: String) -> String { "Comes back \(day)" }
-    public static let nothingNeedsYou = "Nothing needs you"
-    public static let nothingNeedsYouLine = "Questions from your agents, your rules and the people you share with wait here until you answer them."
-    public static let tellSomething = "Tell BrainDog something"
-    public static let readOnlyNeeds = "You can read these. Somebody who can decide answers them."
-    public static func answered(_ label: String) -> String { "Answered: \(label)" }
-    public static func putOff(_ day: String) -> String { "Put off until \(day)" }
     public static let undo = "Undo"
-    public static let undone = "Put back. It waits again."
-    public static let laterTitle = "Put it off until"
-    public static let tomorrow = "Tomorrow"
-    public static let nextWeek = "Next week"
-    public static let twoWeeks = "In two weeks"
-    public static let whyItWaits = "Why it can wait"
-    public static let whyItWaitsLike = "The quote comes on Friday"
-    public static let whyMissing = "Say in a few words why it can wait first."
-    public static let putItOff = "Put it off"
-    public static let wantsReason = "This one asks why. It opens so you can say."
-    public static let changedSince = "Something changed while it was read. It is read again."
 
     // Tell
     public static let tell = "Tell"
