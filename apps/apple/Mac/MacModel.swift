@@ -46,8 +46,8 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Where the Go menu goes, ⌘1 onward: every place the web's sidebar lists, in its order (Today, Work, Agents, Pages,
-    /// Projects, People, Money), or its tabs from a page that names no more, then the record's pages that sit in its
-    /// navigation, each once. Today and Work until the page has said.
+    /// Projects, People, Money), and nothing the sidebar does not list. From a page that names no list, its tabs and the
+    /// record's pages that sit in its navigation, each once. Today and Work until the page has said.
     var places: [Place] {
         var out: [Place] = []
         func add(_ place: Place) { if !out.contains(where: { $0.href == place.href }) { out.append(place) } }
@@ -61,8 +61,10 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
             add(Place(href: "/", label: Words.today, icon: "today"))
             add(Place(href: Address.work, label: Words.work, icon: "work"))
         }
-        let pages = (boot?.pages ?? []).filter { $0.nav != nil }.sorted { ($0.nav?.order ?? 999) < ($1.nav?.order ?? 999) }
-        for page in pages { add(Place(href: "/p/\(page.slug)", label: page.title, icon: page.icon ?? "")) }
+        if all.isEmpty {
+            let pages = (boot?.pages ?? []).filter { $0.nav != nil }.sorted { ($0.nav?.order ?? 999) < ($1.nav?.order ?? 999) }
+            for page in pages { add(Place(href: "/p/\(page.slug)", label: page.title, icon: page.icon ?? "")) }
+        }
         return out
     }
 

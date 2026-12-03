@@ -117,7 +117,7 @@ screen's own control calls; a Release build has none of it.
 - **Menus**: BrainDog (Settings…, Open at Login, Sign out), File (New Tell… ⌘N, Quick Panel with its
   keys), Edit, View (Toggle Sidebar, which asks the page through the `side` event; Reload ⌘R, Actual Size ⌘0, Zoom In
   ⌘=, Zoom Out ⌘−, full screen), Go (Back ⌘[, Forward ⌘], then the sidebar's places in its order, Today ⌘1, Work ⌘2,
-  Agents, Pages, Projects, People, Money, from the web's `places` list, and the record's pages, while ⌘9 lasts;
+  Agents ⌘3, Pages ⌘4, Projects ⌘5, People ⌘6, Money ⌘7, from the web's `places` list and nothing else;
   Settings in BrainDog ⌥⌘,; Search or Go To ⌘K, Ask ⌘J), Window, Help (brain.dog/docs, /support).
 - **Settings window** (⌘,), three tabs: General (open at login, the menu bar, text size, updates), Shortcut (the quick
   panel's keys), Signing in (who, which BrainDog, the role, Sign out, Passkeys and Devices in BrainDog's own Settings).
