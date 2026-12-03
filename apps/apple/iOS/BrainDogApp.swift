@@ -139,7 +139,7 @@ extension Links {
     /// three seconds after the last, for the screenshot walk on a simulator nobody sits at. Each step calls what the
     /// control calls: an address opens as a universal link would; `tab:<href>` selects a tab; `tell:<lines|…>` and
     /// `ask:<words>` open the sheet; `tellAdd` presses Add; `account`, `settings`; `search:<words>`; `push:<path>` presses a push
-    /// that opens the path, the record's name before it; `click:<css>` presses a
+    /// that opens the path, the record's name before it; `ring:<why>:<run>` shows a session's push as the extension reads it; `click:<css>` presses a
     /// link in the page on top, `see:<css>` scrolls to a part of it, `end` to its foot (the web's own click, so a link becomes a native push); `pop` goes back one.
     static func pressOnLaunch() async {
         await DebugPress.onLaunch { path, y in
@@ -195,6 +195,9 @@ extension Links {
         case "settings": app.current?.path.append(.settings)
         case "tellAdd": await app.tell.press()
         case "pop": _ = app.current?.path.popLast()
+        case let p where p.hasPrefix("ring:"):
+            /* A SESSION'S PUSH AS IT LANDS, read by the service extension's own code (`ring:permit:S4:<card>`). */
+            await AgentPush.ringForShot(String(p.dropFirst(5)), record: app.boot?.record?.slug ?? "")
         case let p where p.hasPrefix("push:"):
             /* A PUSH PRESSED, as the Worker sends it: the record's name before its path. */
             let slug = app.boot?.record?.slug ?? ""

@@ -251,4 +251,34 @@ public enum AgentPush {
         }
     }
 }
+
+#if DEBUG
+extension AgentPush {
+    /// A session's push as the service extension leaves it, for a simulator: there `simctl push` hands a notification
+    /// straight to the screen and never wakes the extension. The payload is the Worker's (`pushPayload` in
+    /// `apps/worker/src/apns.ts`), read by the extension's own code, then shown after `delay` seconds so the phone can be
+    /// locked first. `permit:S4:<card>`, `asks:S4` or `done:S4`.
+    public static func ringForShot(_ spec: String, record: String, after delay: TimeInterval = 5) async {
+        let parts = spec.split(separator: ":").map(String.init)
+        guard parts.count >= 2, ["permit", "asks", "done"].contains(parts[0]) else { return }
+        let why = parts[0]
+        let content = UNMutableNotificationContent()
+        content.title = "BrainDog"
+        content.body = switch why {
+        case "permit": "A session is waiting on your OK"
+        case "asks": "An agent needs your answer"
+        default: "An agent finished what you gave it"
+        }
+        content.sound = .default
+        content.threadIdentifier = record
+        content.categoryIdentifier = why == "permit" ? Push.Category.permit : why == "asks" ? Push.Category.asks : Push.Category.open
+        var info: [AnyHashable: Any] = ["open": "/\(record)/agents/\(parts[1])", "kind": "agents", "why": why, "record": record]
+        if why == "permit", parts.count > 2 { info["permit"] = parts[2] }
+        content.userInfo = info
+        await Push.enrich(content)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, delay), repeats: false)
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger))
+    }
+}
+#endif
 #endif
