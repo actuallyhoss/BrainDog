@@ -14,6 +14,8 @@ export type PermitOpen = {
   tool: string;
   label: string;
   always: boolean;
+  /** Why "always" is not offered, in the record's words, when it is not; a host older than it says nothing. */
+  why?: string | null;
   at: string;
   runs: { run: string; name: string; project: string | null }[];
 };

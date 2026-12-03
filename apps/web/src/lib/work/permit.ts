@@ -48,5 +48,7 @@ export function askOfPermit(p: PermitOpen, project: number | null): AskItem {
       { key: 'say', label: 'Tell it what to do', typed: true },
       { key: 'deny', label: 'Deny', said: 'Denied.' },
     ],
+    /* WHY THERE IS NO ALWAYS, as the record says it: Claude Code offered no rule to keep for this ask. */
+    note: p.always ? null : (p.why ?? null),
   };
 }

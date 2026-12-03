@@ -50,6 +50,8 @@ export type AskItem = {
   /** Its project, by number, for the mark and name beside it. */
   project: number | null;
   answers: AskAnswer[];
+  /** One short line under the answers, where one of the usual answers is not offered and the record says why. */
+  note?: string | null;
   /**
    * For a task: its number, the version it was read at, so the change is written over what was read, and what it held
    * before, so the change can be put back.

@@ -48,5 +48,12 @@ test('THE SAME ASK FROM THREE SESSIONS IS ONE CARD that names them, and always i
   assert.deepEqual(item.from, { name: '3 sessions', run: null });
   assert.equal(item.effect, 'Tidy the signup form, Move the logos and Fix the footer each ask this. One answer goes to all of them.');
   assert.ok(!item.answers.some((a) => a.key === 'always'));
+  assert.equal(item.note, null, 'a host that does not say why says nothing');
   assert.ok(!/S\d/u.test(`${item.q} ${item.effect ?? ''} ${item.from?.name ?? ''}`), 'a record id in visible text');
+});
+
+test('WHERE ALWAYS IS NOT OFFERED THE CARD SAYS WHY under its answers, in the record\'s words, and only then', () => {
+  const why = 'No rule was offered to keep for this, so it can only be allowed once.';
+  assert.equal(askOfPermit({ ...one, always: false, why }, null).note, why);
+  assert.equal(askOfPermit({ ...one, why: null }, null).note, null);
 });

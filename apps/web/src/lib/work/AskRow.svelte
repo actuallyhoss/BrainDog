@@ -215,6 +215,7 @@
           <Button weight={a === primary ? 'primary' : 'quiet'} size="sm" data-answer="" onclick={() => press(a)}>{a.label}</Button>
         {/each}
       </div>
+      {#if item.note}<p class="note">{item.note}</p>{/if}
     {/if}
   {/if}
 </div>
@@ -277,6 +278,14 @@
     display: flex;
     flex-direction: column;
     margin-block-start: 10px;
+  }
+
+  /* WHY AN ANSWER IS NOT OFFERED, quiet under the buttons. */
+  .note {
+    margin: 6px 0 0;
+    font-size: var(--fs-meta);
+    line-height: 1.45;
+    color: var(--ink-3);
   }
 
   .reply textarea {
