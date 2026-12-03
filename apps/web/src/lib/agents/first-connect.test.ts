@@ -49,6 +49,6 @@ test('the sign waits, then names the agent and the machine', () => {
 test('WHAT TO DO IN THE APP LEADS, AND THE AGENT IS THE SECOND STEP, said as optional (first hour audit, E3)', () => {
   assert.doesNotMatch(firstWords.title, /agent|connect/iu, 'the first title is about an agent again');
   assert.match(firstWords.sub(), /Today/u);
-  assert.match(firstWords.agentTitle, /if you use one/u);
+  assert.match(firstWords.agentOptional, /^Optional\./u, 'connecting an agent is said as optional');
   assert.equal(firstWords.go, 'Go to Today');
 });
