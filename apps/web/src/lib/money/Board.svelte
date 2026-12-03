@@ -225,10 +225,10 @@
   {:else}
     <AgentTile icon="shield-check" title={words.propose} count={questions.length}>
       <details class="ladder">
-        <summary><Icon name="shield-check" size="s" /><span class="lw">{words.may}</span> <span class="ls">{ladderSaid(rungs)}</span><Icon name="chevron-right" size="s" /></summary>
+        <summary class="tap"><Icon name="shield-check" size="s" /><span class="lw">{words.may}</span> <span class="ls">{ladderSaid(rungs)}</span><Icon name="chevron-right" size="s" /></summary>
         <div class="rungs">
           {#each rungs as r (r.what)}<div class="rung"><span>{r.what}</span><span class="does" data-does={r.does === 'Never' ? 'never' : r.does === 'Alone' ? 'alone' : 'ask'}>{r.does}</span></div>{/each}
-          <p class="rs">{bypass ? words.bypassOn : words.bypassOff} <a href={at('/settings/agents')}>{words.settings}</a></p>
+          <p class="rs">{bypass ? words.bypassOn : words.bypassOff} <a class="tap" href={at('/settings/agents')}>{words.settings}</a></p>
         </div>
       </details>
       {#if !questionsRead}
@@ -354,7 +354,7 @@
       </AgentTile>
     {/if}
 
-    <p class="doors"><a href={at(`/r/${ledger.list}`)}>{words.every(ledger.one || ledger.name)}</a>{#each books as b (b.seq)}{#if bookList}{' · '}<a href={at(bookHref(bookList, b.seq))}>{b.name}</a>{/if}{/each}</p>
+    <p class="doors"><a class="tap" href={at(`/r/${ledger.list}`)}>{words.every(ledger.one || ledger.name)}</a>{#each books as b (b.seq)}{#if bookList}{' · '}<a class="tap" href={at(bookHref(bookList, b.seq))}>{b.name}</a>{/if}{/each}</p>
   {/if}
 </div>
 
@@ -507,10 +507,12 @@
     color: var(--ink-3);
   }
 
+  /* EACH TAKES A THUMB'S 44 UNSEEN (`.tap`), on one line, so its press is one box and not the halves of a wrapped one. */
   .rs a,
   .doors a {
     color: var(--link);
     text-decoration: none;
+    white-space: nowrap;
   }
 
   .grp a {
