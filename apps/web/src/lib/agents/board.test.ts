@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Session } from './convo-shape.ts';
-import { axisOf, boardSub, clock, dur, flowSaid, flowSub, groupOf, grouped, lanesOf, modelSaid, newRouteLine, relayLine, routeLine, routeShort, sizeLine, targetOf, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
+import { FOLLOW_FIRST_MS, FOLLOW_MOST_MS, axisOf, boardSub, clock, dur, flowSaid, flowSub, followAfter, groupOf, grouped, lanesOf, modelSaid, newRouteLine, relayLine, routeLine, routeShort, sizeLine, targetOf, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 const Z = 'UTC';
@@ -199,4 +199,13 @@ test('times and hour marks are said in the record zone handed in, not the device
   const from = Date.parse('2026-12-03T14:00:00Z');
   assert.deepEqual(axisOf(from, now, 'UTC').map((x) => x.label), ['16:00', '20:00']);
   assert.deepEqual(axisOf(from, now, 'Africa/Cairo').map((x) => x.label), ['20:00', '00:00']);
+});
+
+test('where his messages are is asked soon after one moved and less often while none does, a minute at most', () => {
+  assert.equal(followAfter(FOLLOW_FIRST_MS, true), 5_000);
+  assert.equal(followAfter(5_000, false), 10_000);
+  assert.equal(followAfter(10_000, false), 20_000);
+  assert.equal(followAfter(40_000, false), 60_000);
+  assert.equal(followAfter(60_000, false), FOLLOW_MOST_MS);
+  assert.equal(followAfter(60_000, true), 5_000);
 });

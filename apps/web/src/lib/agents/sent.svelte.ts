@@ -32,6 +32,9 @@ export type SentMessage = {
   restart?: Restart | null;
 };
 
+/** An instruction in one of these is over: it is not followed any more, answered or not. */
+const OVER: ReadonlySet<string> = new Set(['done', 'declined', 'expired', 'withdrawn']);
+
 let list = $state<SentMessage[]>([]);
 /* THE HELD ONES BEING SENT NOW INSTEAD, so a second press waits for the first and the button says it is busy. */
 let going = $state.raw<ReadonlySet<string>>(new Set());
@@ -54,20 +57,30 @@ export const sentMessages = {
     add: (id: string): void => void (going = new Set([...going, id])),
     delete: (id: string): void => void (going = new Set([...going].filter((x) => x !== id))),
   },
-  /** Hear a read of what he told agents: each sent message's instruction, where it is in it. */
-  hear(rows: readonly Thread[]): void {
+  /**
+   * Hear a read of what he told agents: each sent message's instruction, where it is in it. Answers whether any of his
+   * messages moved a step, so the screen asks again soon after a move and less often while nothing moves.
+   */
+  hear(rows: readonly Thread[]): boolean {
     const mine = new Set(list.map((m) => m.id));
     const next = new Map(heard);
-    for (const t of rows) if (mine.has(t.id)) next.set(t.id, t);
+    let moved = false;
+    for (const t of rows) {
+      if (!mine.has(t.id)) continue;
+      const was = heard.get(t.id);
+      if (was === undefined || was.state !== t.state || JSON.stringify(threadTrack(was)) !== JSON.stringify(threadTrack(t))) moved = true;
+      next.set(t.id, t);
+    }
     heard = next;
+    return moved;
   },
   /** Where a message is now: the instruction as last heard, else sent only. */
   track(m: SentMessage): Track {
     const t = heard.get(m.id);
     return t ? threadTrack(t as Thread & { delivered_at?: string | null }) : { sent: m.at, delivered: null, read: null, answered: null };
   },
-  /** Whether any message is still on its way to an answer, so the screen keeps asking. */
+  /** Whether any message is still on its way to an answer, so the screen keeps asking: one answered, or over, is not. */
   get moving(): boolean {
-    return list.some((m) => this.track(m).answered === null);
+    return list.some((m) => !OVER.has(heard.get(m.id)?.state ?? '') && this.track(m).answered === null);
   },
 };

@@ -31,7 +31,7 @@
   import StateWord from './StateWord.svelte';
   import TrackLine from './TrackLine.svelte';
   import TurnView from './TurnView.svelte';
-  import { clock, dur, hm, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
+  import { FOLLOW_FIRST_MS, clock, dur, followAfter, hm, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
   import { restartSaid, type Conversation } from './convo-shape.ts';
   import { sendNowInstead, tellNew, tellSession } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
@@ -169,13 +169,18 @@
   }
 
   let following = false;
+  /* ASKED AGAIN SOON AFTER A MESSAGE MOVED, LESS OFTEN WHILE NONE DOES (`followAfter`), and not at all once none is on
+     its way or the tab is hidden. */
+  let followGap = FOLLOW_FIRST_MS;
+  let followNext = 0;
   async function follow(): Promise<void> {
     if (following) return;
     following = true;
     try {
       const out = await control(apiBase()).threads(30, run);
-      if (out.ok) sentMessages.hear(out.value);
+      followGap = followAfter(followGap, out.ok && sentMessages.hear(out.value));
     } finally {
+      followNext = Date.now() + followGap;
       following = false;
     }
   }
@@ -299,7 +304,7 @@
     const clockId = setInterval(() => {
       if (document.hidden) return;
       tickAt += 1;
-      if (sentMessages.moving) void follow();
+      if (sentMessages.moving && Date.now() >= followNext) void follow();
       if (busy && tickAt % 3 === 0) void convo.reread();
     }, 5_000);
     return () => {

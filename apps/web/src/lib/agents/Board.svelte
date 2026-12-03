@@ -39,6 +39,7 @@
   import TrackLine from './TrackLine.svelte';
   import {
     EARLIER_TITLE,
+    FOLLOW_FIRST_MS,
     GROUPS,
     axisOf,
     boardSub,
@@ -47,6 +48,7 @@
     dur,
     flowSaid,
     flowSub,
+    followAfter,
     grouped,
     isBusy,
     lanesOf,
@@ -246,13 +248,18 @@
 
   /* WHERE EACH MESSAGE IS, read off its instruction while any is still on its way. */
   let following = false;
+  /* ASKED AGAIN SOON AFTER A MESSAGE MOVED, LESS OFTEN WHILE NONE DOES (`followAfter`), and not at all once none is on
+     its way or the tab is hidden. */
+  let followGap = FOLLOW_FIRST_MS;
+  let followNext = 0;
   async function follow(): Promise<void> {
     if (following) return;
     following = true;
     try {
       const out = await control(apiBase()).threads(30);
-      if (out.ok) sentMessages.hear(out.value);
+      followGap = followAfter(followGap, out.ok && sentMessages.hear(out.value));
     } finally {
+      followNext = Date.now() + followGap;
       following = false;
     }
   }
@@ -275,7 +282,7 @@
     const clock = setInterval(() => {
       if (document.hidden) return;
       tickAt += 1;
-      if (sentMessages.moving) void follow();
+      if (sentMessages.moving && Date.now() >= followNext) void follow();
       if (tickAt % 6 === 0) void board.reread();
     }, 5_000);
     return () => {

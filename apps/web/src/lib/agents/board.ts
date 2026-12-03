@@ -305,6 +305,13 @@ export function trackOf(t: Track, o: { now: number; zone?: string; fresh: boolea
   return { steps, note, held };
 }
 
+/** How soon the screen asks where his messages are after one moved, and the longest it waits while none moves. */
+export const FOLLOW_FIRST_MS = 5_000;
+export const FOLLOW_MOST_MS = 60_000;
+
+/** The wait before the next ask: back to the first after a message moved a step, else twice the last, at most a minute. */
+export const followAfter = (last: number, moved: boolean): number => (moved ? FOLLOW_FIRST_MS : Math.min(FOLLOW_MOST_MS, Math.max(FOLLOW_FIRST_MS, last) * 2));
+
 /* ── today, in numbers ──────────────────────────────────────────────────── */
 
 /** "Today, since 08:12", or "Today" when the record does not say since when. */
