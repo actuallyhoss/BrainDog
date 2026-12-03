@@ -10,7 +10,7 @@ plan is `loop/plans/apps-2026-11-02/PLAN.md`; what each milestone did is beside 
 | `BrainDogMac` | `dog.brain.desktop` | the Mac app (the id the Tauri shell held, kept) |
 | `WidgetsiOS`, `WidgetsMac` | `….widgets` | WidgetKit: Needs you, Key numbers, Due next, Today number (picked), Tell, and Tell in Control Center (M5) |
 | `ShareiOS`, `ShareMac` | `….share` | the share extension: words, a link, a photo or a PDF into Tell (M5) |
-| `Shared/` | | App Intents and App Shortcuts, compiled into both apps: Tell BrainDog, What needs me, Open Needs you |
+| `Shared/` | | App Intents and App Shortcuts, compiled into both apps: Tell BrainDog, What needs me, Open Needs you (opens Work) |
 | `NotifyService` | `dog.brain.app.notify` | the notification service extension: a push's real words, read on the phone (M4) |
 | `Packages/BrainDogKit` | | everything they share: client, session, sign-in, the bridge, the web screen, Look B, Tell |
 
@@ -41,17 +41,22 @@ screen's own control calls; a Release build has none of it.
 
 ## The iPhone app
 
-- **Tabs**: the web's first four places (`places`, from `tabsOf`), kept for the next launch, and Search or go to as the
-  search tab. Needs you is native with its count; every other tab is a native stack of web screens.
+- **Tabs**, as the design draws them: Today, Work, Agents and Pages (the web's four, `places` from `tabsOf`), then More
+  (the web's `/?menu`), kept for the next launch. Each is a native stack of web screens. Work wears the web's count in
+  red, Agents who is at work in green, both as the web sends them (`count`, `tone`). An address is matched on its place,
+  `?work` and `?menu` included (`Address.swift`, tested by `test/address.test.mjs`).
+- **Search or go to** is the magnifier at the end of the line over the tab bar, the web's round search beside its bar.
+  It is not a tab: iOS holds five, and a sixth folds More and Search into a More of its own. It opens over the tab in
+  front, and what is pressed in it opens in that tab.
 - **The page runs under the bars**, top and foot. The web view's scroll view has no inset: the page pays for the bars with `env(safe-area-inset-*)` (`.body` in `AppFrame.svelte`), because with an inset the page's own `scrollTo(0, 0)` landed under the nav bar. Dynamic Type is the page's zoom, with the root box set to the window's width (`ShellScript.js`). A web sheet takes the tab bar and Tell away while it is open (`modal` in the bridge).
 - **Stacks**: a link pressed in a page becomes a native push (`shell.visit`, from `AppFrame.svelte`), taken from a warm
   web view (`WebPool`). At most four live per stack; deeper screens sleep with their picture and reload on the way back.
   A pushed screen's back and name are drawn by the app (no glass); the system's edge swipe back is kept (`SwipeBack`).
-- **Native moments**: Needs you (swipe right gives the suggested answer, left puts it off, a tap opens the card),
-  Tell (the tab bar's accessory; read on the device by `tell-core.js`, one `capture`, Undo), Search, Account (every
-  BrainDog with its role, switch, Settings, Sign out), the Settings root.
+- **Native moments**: Tell (the tab bar's accessory; read on the device by `tell-core.js`, one `capture`, Undo), Search,
+  Account (every BrainDog with its role, switch, Settings, Sign out), the Settings root. Needs you is Work's, on the web's
+  own screen: every door that opened it (the quick action, the widget, the intent, a push) opens Work.
 - **Offline**: web screens use the service worker's kept copy (App-Bound Domains); a screen never kept says so with
-  Try again; Needs you shows its last read and when. Tell offline keeps the words as a draft and sends nothing.
+  Try again. Tell offline keeps the words as a draft and sends nothing.
 
 ## Outside the app (M5)
 
@@ -79,16 +84,18 @@ screen's own control calls; a Release build has none of it.
   key (`apps/worker/src/apns.ts`): one fixed line for its kind, `category`, the BrainDog as `thread-id`, and `open`.
   The key is three Worker secrets, never set by an agent:
   `wrangler secret put APNS_KEY_ID|APNS_TEAM_ID --env <env>` and `wrangler secret put APNS_KEY --env <env> < AuthKey_<id>.p8`.
-- **App**: asked the first time Needs you holds something, from Settings › On this iPhone, and from the web's
+- **App**: asked the first time the web's count holds something, from Settings › On this iPhone, and from the web's
   Notifications (`pushAsk`, which now answers). The service extension reads the question with the app session and shows
   its words and the suggested answer ("Say what it is about", on by default); Accept appears only where the web's one
-  press would answer it, Later on every question. The badge is the Needs you count; a tap opens `/decide/<id>` in the
+  press would answer it, Later on every question. The badge is the web's own count, the one Work wears, and nothing here
+  computes another. A push's `open` carries the record's name (`/<record>/decide/<id>`), cut off before it is read
+  (`Push.place`); a tap opens a question in Work and a session's conversation (`/agents/S<n>`) in Agents, in the
   BrainDog it came from. Try one on the simulator with `xcrun simctl push booted dog.brain.app <file.apns>`
-  (`tools/shots.mjs ios4` writes two).
+  (`tools/shots.mjs ios4` writes three, and presses two with `go:push:`).
 
 ## Outside the app, second pass (M5)
 
-- **Home Screen press-and-hold**: Tell BrainDog, Needs you, Search. **Control Center**: Tell BrainDog (also for the
+- **Home Screen press-and-hold**: Tell BrainDog, Needs you (opens Work), Search. **Control Center**: Tell BrainDog (also for the
   Action button), running the app's own Open Tell intent (`Shared/Open.swift`, compiled into the widgets too).
 - **Handoff**: the page in front is the current `dog.brain.page` activity on both apps, with its address as
   `webpageURL`, so it continues on the other app or in Safari. **Spotlight**: pages and lists by name, gone on sign-out.
@@ -108,13 +115,14 @@ screen's own control calls; a Release build has none of it.
   in the window. Tab switches, Escape or a press elsewhere closes. The keys are a Carbon hot key held exclusively: when
   another app owns them Settings says so. Changed or turned off in Settings › Shortcut.
 - **Menus**: BrainDog (Settings…, Open at Login, Sign out), File (New Tell… ⌘N, Quick Panel with its
-  keys), Edit, View (Reload ⌘R, Actual Size ⌘0, Zoom In ⌘=, Zoom Out ⌘−, full screen), Go (Back ⌘[, Forward ⌘], then
-  Today ⌘1, Needs you ⌘2 and the web's own places and the record's pages, ⌘3 onward; Settings in BrainDog ⌥⌘,; Search or
-  Go To ⌘K, Ask ⌘J), Window, Help (brain.dog/docs, /support).
+  keys), Edit, View (Toggle Sidebar, which asks the page through the `side` event; Reload ⌘R, Actual Size ⌘0, Zoom In
+  ⌘=, Zoom Out ⌘−, full screen), Go (Back ⌘[, Forward ⌘], then the sidebar's places in its order, Today ⌘1, Work ⌘2,
+  Agents, Pages, Projects, People, Money, from the web's `places` list, and the record's pages, while ⌘9 lasts;
+  Settings in BrainDog ⌥⌘,; Search or Go To ⌘K, Ask ⌘J), Window, Help (brain.dog/docs, /support).
 - **Settings window** (⌘,), three tabs: General (open at login, the menu bar, text size, updates), Shortcut (the quick
   panel's keys), Signing in (who, which BrainDog, the role, Sign out, Passkeys and Devices in BrainDog's own Settings).
-- **Menu bar**: the Needs you glyph and the count; its panel lists the first three questions, Tell and Open BrainDog.
-  **Dock badge**: the count. The app stays open with its window closed while the menu bar holds the count.
+- **Menu bar**: the Needs you glyph and the web's count; its panel lists the first three questions, Tell and Open
+  BrainDog, which opens Work while something waits. **Dock badge**: the same count, the one Work wears. The app stays open with its window closed while the menu bar holds the count.
 - **Offline** (`Mac/Offline.swift`): the page's own kept copy (its service worker and IndexedDB, which WKWebView runs on
   the Mac with no App-Bound Domains); a first load that reaches nothing and has nothing kept says so with Try again.
   Today's last picture covers the page at launch until it has drawn, as on the iPhone.
