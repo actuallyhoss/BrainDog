@@ -497,6 +497,20 @@ export function docFault(doc: unknown): Refusal | null {
   return null;
 }
 
+/**
+ * Whether a page's declaration says the record wrote it itself (`doc.made.record`, `recaps.ts`).
+ *
+ * SUCH A PAGE IS THE OWNER'S ALONE. The record composes it from everything it holds, task titles on every work list, the
+ * runs and the key numbers, as plain words that no reader's cut reaches, so `registersOf` names it `OWNER_ALONE` and the
+ * record shows it to the owner and to nobody else. Asked of the body as stored, so a page that only claims it is held
+ * back too, never shown.
+ */
+export function writtenByRecord(body: unknown): boolean {
+  if (!isObject(body) || !isObject(body.doc)) return false;
+  const made = body.doc.made;
+  return isObject(made) && made.record === true;
+}
+
 /* ── what the read fills ───────────────────────────────────────────────── */
 
 /**

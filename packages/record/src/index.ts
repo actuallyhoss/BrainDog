@@ -57,7 +57,7 @@ import type { Grant, InvitationRow } from '@braindog/kernel';
 import type { Backlinks } from '@braindog/kernel';
 import type { ViewRow } from '@braindog/kernel';
 import type { MetricDecl } from '@braindog/kernel';
-import type { PageFilter, PageSees } from '@braindog/kernel';
+import type { PageFilter, PageResult, PageSees } from '@braindog/kernel';
 import {
   ANSWER_KEYS,
   CAUSE,
@@ -84,6 +84,7 @@ import {
   type DrawSeen,
   type Entry,
   WHOLE_RECORD,
+  OWNER_ALONE,
   type Kernel,
   FORMAT_VERSION,
   KERNEL_MIGRATION,
@@ -3149,6 +3150,29 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     return { code: 'FORBIDDEN', fix: `${name} is personal: only the owner reads or changes it, and nobody can be given it.`, at: 'register' };
   };
 
+  /**
+   * The refusal anybody but the owner himself meets on what the owner alone reads (`OWNER_ALONE`: a page the record wrote
+   * itself, from everything it holds), or `null`.
+   *
+   * THE OWNER, READING ALL OF IT, AS HIMSELF, HERE. Like `personalStop`, no grant reaches it and nobody can be given it,
+   * nor "See as", a link or a runner; and unlike it, an owner's key narrowed to some lists or rows, or held from a field
+   * (`readsEveryList`), and a read that leaves the record (`outbound`) are refused too, since its words read every list.
+   * The record itself reads it. A grant that names it is refused before anything is asked of it.
+   */
+  const ownerAloneStop = (ctx: CallContext, list: string): Refusal | null => {
+    if (list !== OWNER_ALONE) return null;
+    const p = ctx.principal;
+    if (p.kind === 'system') return null;
+    const himself =
+      (p.kind === 'person' || p.kind === 'token') &&
+      p.level === 'owner' &&
+      ctx.preview === undefined &&
+      ctx.outbound === undefined &&
+      !Object.hasOwn(ctx.levels ?? {}, OWNER_ALONE) &&
+      readsEveryList(ctx);
+    return himself ? null : { code: 'FORBIDDEN', fix: 'BrainDog wrote this page from everything the record holds, so only the owner reads it.', at: 'register' };
+  };
+
   /** Whether this caller reads every personal list there is, which only the owner himself does (`personalStop`). */
   const readsPersonal = (ctx: CallContext): boolean => kernel.personalLists().every((list) => guard(ctx, 'read', list) === null);
 
@@ -3180,7 +3204,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       register !== undefined && Object.hasOwn(ctx.levels ?? {}, register) ? ctx.levels?.[register] : undefined;
     /* A RECORD-WIDE "ADDS ONLY" STOPS AT THE OWNER'S LISTS, in one sentence naming the list, before the ladder is asked:
        `append` reaches every other list, and a grant naming this one is the owner saying so (`ownersListStop`). */
-    const kept = register === undefined ? null : (personalStop(ctx, register) ?? ownersListStop(ctx, register) ?? kernelStop(ctx, register));
+    const kept = register === undefined ? null : (ownerAloneStop(ctx, register) ?? personalStop(ctx, register) ?? ownersListStop(ctx, register) ?? kernelStop(ctx, register));
     if (kept) return kept;
     const at: CallContext =
       held === undefined || ctx.principal.kind === 'system' || ctx.principal.kind === 'runner' || ctx.principal.kind === 'share'
@@ -6538,7 +6562,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       factsSeen = null;
       const read = kernel.drawsOf(() => dueOf(p));
       /* AND THE LISTS THE PAGE NAMES, as a reader is held from it: a row's page is filled from its row before it is drawn. */
-      const lists = [...new Set([...p.registers, ...(p.about === null ? [] : [p.about.register])])].filter((l) => l !== WHOLE_RECORD);
+      const lists = [...new Set([...p.registers, ...(p.about === null ? [] : [p.about.register])])].filter((l) => l !== WHOLE_RECORD && l !== OWNER_ALONE);
       if (read.seen === null) pagesSeen.delete(p.slug);
       else
         pagesSeen.set(p.slug, {
@@ -12722,7 +12746,20 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     const got = kernel.metric(filled, {});
     return got.ok && typeof got.value.value === 'number' && typeof got.value.unit === 'string' ? { amount: got.value.value, currency: got.value.unit } : null;
   };
-  const methodDeps = (): MethodDeps => (methodsHanded ??= { kernel, sql, guard, scoped, readable, fileHeld: (sha256: string, ctx: CallContext): boolean => api.fileHeld(sha256, ctx), pageFor: (ctx, slug) => kernel.page(slug, undefined, { reader: pageReader(ctx), ...pageCut(ctx), ...pageHost(ctx) }), sightOf, spokenAs, sight, admin, team, keychain, figure: figureAsRecord, named, no, tail, directory: deps.directory ?? null, clock, slashDescribed: slashDrafted, understood: understandNow, walked: walkedBatches, readsEveryList, readsAcross, ...(build?.host === undefined ? {} : { host: build.host }), ...(deps.engineHealth === undefined ? {} : { engineHealth: deps.engineHealth }), ...(deps.engineProbe === undefined ? {} : { engineProbe: deps.engineProbe }), ...(deps.engineLedger === undefined ? {} : { engineLedger: deps.engineLedger }), ...(deps.shares === undefined ? {} : { shares: deps.shares }), ...(deps.plus === undefined ? {} : { plus: deps.plus }), ...(deps.catalogue === undefined ? {} : { catalogue: deps.catalogue }), ...(deps.catalogueShelf === undefined ? {} : { catalogueShelf: deps.catalogueShelf }), ...(deps.sealed === undefined ? {} : { sealed: deps.sealed }), ...(deps.visuals === undefined ? {} : { visuals: deps.visuals }), writer: (ctx) => writerOf(ctx), agentFor, landNow: (ctx, id) => bypassAccept(ctx, id, 'rowset'), doorBuild: { host_build: build?.app || null, min_cli: build?.min_cli ?? null }, validFrom: deps.validFrom, untrusted: (ctx, where) => { const reader = callerOf(ctx); if (reader !== null) trust.markUntrusted(reader, where); }, decideAs: (args, ctx) => api.decide(args, ctx), wordOf, wordFault, metricAs: (args, ctx) => api.metric(args, ctx) as Promise<Result<unknown>>, previewAs: (args, ctx) => api.previewPage(args as never, ctx) as Promise<Result<unknown>>, ...(deps.tryScript === undefined ? {} : { tryScript: deps.tryScript }), scriptReadsAs, writeAs: (op, args, ctx) => (op === 'create' ? api.create(args as never, ctx) : op === 'update' ? api.update(args as never, ctx) : api.get(args as never, ctx)) as Promise<Result<unknown>>, createDoor: (ctx, register, fields) => { const stop = mergeShaped(ctx, register, fields, null) ?? keyHeld(ctx, register, fields, null); return stop ? { refusal: stop } : { fields: markedOf(kernel.register(register), huedOf(register, fields)) }; }, withheld: drawnWithheld, openSuggestions: openNow, everyOpen: everyOpenNow, questionSeen: (ctx, row) => (holds(ctx, row) ? null : ((own) => (own === null ? null : `suggestion:${own}`))(nameOf(ctx, 'suggestion', String(row.id)))), pagesNow });
+  /**
+   * One page read for a caller as `page` reads it (`MethodDeps.pageFor`), and only a page they may open (`seesPage`): a
+   * plan's versions, its marks and the waits a written page names were read for anybody who knew its address. A page
+   * they may not open is a page that is not there, said without the addresses there are. Whoever reads what the owner
+   * alone reads opens every page, and is not asked again.
+   */
+  const pageAsSeen = (ctx: CallContext, slug: string): Result<PageResult> => {
+    if (readable(ctx, OWNER_ALONE) !== null) {
+      const seen = pagesNow().find((p) => p.slug === slug);
+      if (seen === undefined || !seesPage(ctx, seen)) return no('PAGE_UNKNOWN', `There is no page at ${slug}. pages lists every page you can open.`, { at: 'slug' });
+    }
+    return kernel.page(slug, undefined, { reader: pageReader(ctx), ...pageCut(ctx), ...pageHost(ctx) });
+  };
+  const methodDeps = (): MethodDeps => (methodsHanded ??= { kernel, sql, guard, scoped, readable, fileHeld: (sha256: string, ctx: CallContext): boolean => api.fileHeld(sha256, ctx), pageFor: pageAsSeen, sightOf, spokenAs, sight, admin, team, keychain, figure: figureAsRecord, named, no, tail, directory: deps.directory ?? null, clock, slashDescribed: slashDrafted, understood: understandNow, walked: walkedBatches, readsEveryList, readsAcross, ...(build?.host === undefined ? {} : { host: build.host }), ...(deps.engineHealth === undefined ? {} : { engineHealth: deps.engineHealth }), ...(deps.engineProbe === undefined ? {} : { engineProbe: deps.engineProbe }), ...(deps.engineLedger === undefined ? {} : { engineLedger: deps.engineLedger }), ...(deps.shares === undefined ? {} : { shares: deps.shares }), ...(deps.plus === undefined ? {} : { plus: deps.plus }), ...(deps.catalogue === undefined ? {} : { catalogue: deps.catalogue }), ...(deps.catalogueShelf === undefined ? {} : { catalogueShelf: deps.catalogueShelf }), ...(deps.sealed === undefined ? {} : { sealed: deps.sealed }), ...(deps.visuals === undefined ? {} : { visuals: deps.visuals }), writer: (ctx) => writerOf(ctx), agentFor, landNow: (ctx, id) => bypassAccept(ctx, id, 'rowset'), doorBuild: { host_build: build?.app || null, min_cli: build?.min_cli ?? null }, validFrom: deps.validFrom, untrusted: (ctx, where) => { const reader = callerOf(ctx); if (reader !== null) trust.markUntrusted(reader, where); }, decideAs: (args, ctx) => api.decide(args, ctx), wordOf, wordFault, metricAs: (args, ctx) => api.metric(args, ctx) as Promise<Result<unknown>>, previewAs: (args, ctx) => api.previewPage(args as never, ctx) as Promise<Result<unknown>>, ...(deps.tryScript === undefined ? {} : { tryScript: deps.tryScript }), scriptReadsAs, writeAs: (op, args, ctx) => (op === 'create' ? api.create(args as never, ctx) : op === 'update' ? api.update(args as never, ctx) : api.get(args as never, ctx)) as Promise<Result<unknown>>, createDoor: (ctx, register, fields) => { const stop = mergeShaped(ctx, register, fields, null) ?? keyHeld(ctx, register, fields, null); return stop ? { refusal: stop } : { fields: markedOf(kernel.register(register), huedOf(register, fields)) }; }, withheld: drawnWithheld, openSuggestions: openNow, everyOpen: everyOpenNow, questionSeen: (ctx, row) => (holds(ctx, row) ? null : ((own) => (own === null ? null : `suggestion:${own}`))(nameOf(ctx, 'suggestion', String(row.id)))), pagesNow });
 
   /**
    * The stale count `context` carries: the lines the read `stale` would answer this caller at this moment, added up
@@ -14886,7 +14923,10 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
          kernel's, unchanged: somebody who reads the whole record with no level of their own on any list reads every
          list alike, and `scoped` above already asked that of them, so the list is not built for them. */
       const everyList = wholeRecord(ctx) && Object.keys(ctx.levels ?? {}).length === 0;
-      const listed = everyList ? null : pagesNow();
+      /* AND A PAGE THE OWNER ALONE READS (`OWNER_ALONE`) IS ASKED OF ANYBODY ELSE WHO READS THE WHOLE RECORD: a Viewer reads
+         every list, and the record's own recap was still not written for her. */
+      const ownersAlone = everyList && readable(ctx, OWNER_ALONE) !== null && pagesNow().some((p) => p.slug === args.slug && p.registers.includes(OWNER_ALONE));
+      const listed = everyList && !ownersAlone ? null : pagesNow();
       const seen = listed?.find((p) => p.slug === args.slug);
       if (listed && (!seen || !seesPage(ctx, seen))) {
         const shown = new Set(listed.filter((p) => seesPage(ctx, p)).map((p) => p.slug));

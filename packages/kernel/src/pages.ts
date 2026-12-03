@@ -45,7 +45,7 @@ import { RUNS_ON_LISTS } from './sources/runs-on.ts';
 import { DEADLINES_GROUP } from './sources/deadlines.ts';
 import { DOING_SAID, withSaid } from './sources/sessions-working.ts';
 import { fileLists } from './kinds/gallery.ts';
-import { recapTexts } from './kinds/recap.ts';
+import { recapTexts, writtenByRecord } from './kinds/recap.ts';
 import { planTexts } from './kinds/plan.ts';
 import { panelFault, roadmapFault, shortFault } from './kinds/words.ts';
 import { BODY_KINDS, type Shows } from './govern.ts';
@@ -1312,6 +1312,13 @@ export { ACTIONS_BLOCKING };
 
 /** The name `registersOf` gives a read across the whole record, which no register id can be. */
 export const WHOLE_RECORD = '*';
+
+/**
+ * The name `registersOf` gives a page the owner alone reads (`writtenByRecord`), which no register id can be either. A
+ * record asks `readable` of it as of any list, and answers it for the owner himself and for nobody else: no grant, no
+ * "See as", no link and no narrowed key. It stands alone, so no list a reader holds opens the page beside it.
+ */
+export const OWNER_ALONE = '@owner';
 
 /**
  * The kinds that ADD THEIR ROWS UP, whose `limit:` cuts the GROUPS they draw and never the rows they read.
@@ -5386,6 +5393,9 @@ export { pointedIn };
  * before.
  */
 export function registersOf(decl: PageDecl, metric?: (id: string) => MetricDecl | null, beside?: ListsBeside): string[] {
+  /* A PAGE THE RECORD WROTE ITSELF IS THE OWNER'S ALONE, AND NAMES NOTHING ELSE: any list beside it would open it to that
+     list's readers, and its words read every list. */
+  if (writtenByRecord(decl)) return [OWNER_ALONE];
   const named = new Set<string>();
   const add = (source: unknown) => {
     if (typeof source === 'string' && source.startsWith('register.')) named.add(source.slice('register.'.length));

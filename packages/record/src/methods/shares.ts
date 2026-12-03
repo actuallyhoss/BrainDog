@@ -35,7 +35,7 @@
  * never said is a host that cannot, so links ship switched off until somebody switches them on.
  */
 
-import { NOBODY, fill, instant, isMoneyFormat, maskMoneyText, isMoneyUnit, sourceReadsWhole, ulids, type BlockResult, type Entry, type FieldType, type Json, type PageResult, type RegisterDecl } from '@braindog/kernel';
+import { NOBODY, OWNER_ALONE, fill, instant, isMoneyFormat, maskMoneyText, isMoneyUnit, sourceReadsWhole, ulids, type BlockResult, type Entry, type FieldType, type Json, type PageResult, type RegisterDecl } from '@braindog/kernel';
 import type { Refusal, Result } from '@braindog/ports';
 import { TYPED, dateSaid, formatTyped, kindSpec, splitRow, writeAmount, type TypedForm } from 'braindog-render';
 import { ok } from '@braindog/ports';
@@ -1548,6 +1548,12 @@ export function methods(deps: RecordDeps) {
   };
 
   /**
+   * Whether a page is one the owner alone reads (`OWNER_ALONE`): the record wrote it itself, from everything it holds. A
+   * link is read by whoever holds it, so no link opens on it, one opened before included.
+   */
+  const ownersPage = (slug: string): boolean => kernel.pages().some((p) => p.slug === slug && p.registers.includes(OWNER_ALONE));
+
+  /**
    * Whether this person is an owner of the whole record now, and not suspended: the one person a link reads the page as.
    * The query `kernel/src/index.ts` asks for the owners it writes to, held to one person.
    */
@@ -1745,7 +1751,7 @@ export function methods(deps: RecordDeps) {
       if (ctx.principal.kind !== 'person' || ctx.credentialed === false) return ok({ can: false, why: SHARES_SIGNED_IN });
       const can = hostSays();
       const slug = isRecord(args) ? args.slug : undefined;
-      if (!can.can || typeof slug !== 'string' || slug === '' || kernel.refused() || !kernel.pages().some((p) => p.slug === slug) || personalPage(slug)) return ok(can);
+      if (!can.can || typeof slug !== 'string' || slug === '' || kernel.refused() || !kernel.pages().some((p) => p.slug === slug) || personalPage(slug) || ownersPage(slug)) return ok(can);
       /* ASKED AS A READ, its words come in the address, so the tick arrives as "true" (AN14): read as no, the sheet judged
          every page with money off, and an empty Money with money ticked was never said to be empty. */
       const money = isRecord(args) && (args.money === true || args.money === 'true');
@@ -1790,6 +1796,7 @@ export function methods(deps: RecordDeps) {
       if (typeof money !== 'boolean') return no('VALUE_MALFORMED', 'Say money as true to show amounts on the link, or false to keep them off.', { at: 'money' });
       if (!kernel.pages().some((p) => p.slug === slug)) return no('PAGE_UNKNOWN', 'There is no such page to share.', { at: 'slug' });
       if (personalPage(slug)) return no('FORBIDDEN', 'This page shows a personal list, which only the owner reads, so no link can open it.', { at: 'slug' });
+      if (ownersPage(slug)) return no('FORBIDDEN', 'BrainDog wrote this page from everything the record holds, so only you read it and no link can open it.', { at: 'slug' });
       const bound = boundFor(slug);
       if (bound === null) return no('PAGE_UNKNOWN', 'There is no such page to share.', { at: 'slug' });
       const now = clock.now();
@@ -1900,7 +1907,7 @@ export function methods(deps: RecordDeps) {
       const slug = whereNow(opened);
       if (slug === null || !kernel.pages().some((p) => p.slug === slug)) return { ok: false, refusal: SHUT };
       /* AND A PAGE THAT CAME TO SHOW A PERSONAL LIST AFTER ITS LINK WAS OPENED NO LONGER OPENS. */
-      if (personalPage(slug)) return { ok: false, refusal: SHUT };
+      if (personalPage(slug) || ownersPage(slug)) return { ok: false, refusal: SHUT };
       const shown = linkPage(slug, moneyOf(opened.bound), opened.expires_at);
       return shown === null ? { ok: false, refusal: SHUT } : ok(shown);
     },

@@ -626,7 +626,7 @@ export { CAPABILITIES, capability, notInThisBuild, serves, type Capability, type
 export { isUlid, ulids, ulidTime } from './ids.ts';
 export { digest, indexesFor, indexName, registerOfIndex, validate as validateDeclaration, BLOCK_KINDS, KINDS, REMOVED_WINDOW_DAYS } from './declare.ts';
 /* FOR THE RECORD'S PAGE TOOL (`methods/page-write.ts`), which says every fault of a recap at once. */
-export { CUSTOM_MOST, DOC_KINDS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, type Resolved as RecapResolved } from './kinds/recap.ts';
+export { CUSTOM_MOST, DOC_KINDS, PICTURE_MIMES, RECAP_KINDS, docFault, recapFaults, writtenByRecord, type Resolved as RecapResolved } from './kinds/recap.ts';
 /* FOR THE PAGE TOOL AND THE PLAN'S FRAME: a plan's own kinds, a decision kept under its number, and what changed between versions. */
 export {
   CARRIED_HOW,
@@ -702,7 +702,7 @@ export { CROSSCHECK_ENTRIES_MOST, CROSSCHECK_NOTHING, CROSSCHECK_TOO_MANY, ROLLE
 export type { Beyond, Crosscheck, Rolled, RolledCheck, RolledMoves, Walked, WalkReading } from './money-figures.ts';
 export { HOME_CURRENCY_SETTING, across, convertMinor, dayFieldOf, homeFrom, isAtLeast, pairParts, partsOf, rateFor, ratesFrom, reduceOf } from './fx.ts';
 export type { Across, Amount, Part, Rate, Reduce } from './fx.ts';
-export { RAIL_PAGES, REDUCES, ROW_TEXT_MOST, SEED_ACTOR, WITHHELD_CODES, byOf, fill, pathsOf, railRoom, readBlock, readPage, resolvePages, slugify, whollyWithheld } from './pages.ts';
+export { OWNER_ALONE, RAIL_PAGES, REDUCES, ROW_TEXT_MOST, SEED_ACTOR, WITHHELD_CODES, byOf, fill, pathsOf, railRoom, readBlock, readPage, resolvePages, slugify, whollyWithheld } from './pages.ts';
 /* THE PAGES CENSUS (`census.ts`): what one page's answer says about itself, refused blocks, paths that named nothing, dashes. */
 export { censusOf, type Census, type CensusAlso, type Held } from './census.ts';
 /* WHAT EVERY READER DRAWS (`drawn.ts`), one rule for the record, the web and an agent's read of a page. */

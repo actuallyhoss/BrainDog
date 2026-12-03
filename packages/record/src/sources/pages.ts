@@ -11,7 +11,7 @@
  * count answers no rows, so one page over the census is never read a page at a time forever.
  */
 
-import { censusOf, viewerOfRead, type PageResult } from '@braindog/kernel';
+import { OWNER_ALONE, censusOf, viewerOfRead, type PageResult } from '@braindog/kernel';
 import type { Schema } from '@braindog/where';
 
 import { lintAnswer, roundOver } from '../page-lint.ts';
@@ -36,7 +36,7 @@ const SCHEMA: Schema = {
 /** Whether a census is being read now, so a page over it, read inside the census, answers none rather than itself. */
 let reading = false;
 
-export const pages: SourceMaker = ({ kernel, ctx }) => {
+export const pages: SourceMaker = ({ kernel, ctx, readable }) => {
   let held: ReturnType<typeof sourceRow>[] | null = null;
   const all = (): ReturnType<typeof sourceRow>[] => {
     if (held) return held;
@@ -44,7 +44,9 @@ export const pages: SourceMaker = ({ kernel, ctx }) => {
     if (reading) return held;
     reading = true;
     try {
-      const listed = kernel.pages();
+      /* A PAGE THE OWNER ALONE READS IS NOT A ROW FOR ANYBODY ELSE, a reader of the whole record included (`OWNER_ALONE`). */
+      const alone = readable(ctx, OWNER_ALONE) === null;
+      const listed = kernel.pages().filter((p) => alone || !p.registers.includes(OWNER_ALONE));
       /* THE PAGES SOMEBODY WROTE FIRST, then the ones each template made, and bounded as the census's round is. */
       const order = [...listed.filter((p) => p.template === null), ...listed.filter((p) => p.template !== null)];
       const start = Date.now();

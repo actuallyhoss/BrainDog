@@ -27,7 +27,7 @@ import type { FigureTest, Grows } from './arrange.ts';
 import { subjectOf } from './automations.ts';
 import type { Refusal, Result, Sql } from '@braindog/ports';
 import type { Json, Kernel, MayPropose, Tried } from '@braindog/kernel';
-import { BLOCK_KEY, SLASH, coerce, keyedBlocks, slugify } from '@braindog/kernel';
+import { BLOCK_KEY, OWNER_ALONE, SLASH, coerce, keyedBlocks, slugify, writtenByRecord } from '@braindog/kernel';
 import { MODULE_WORDS, labelSetting, voiceSetting } from '@braindog/declare';
 import { KINDS, designCheck, isKind, type DesignBlock } from 'braindog-render';
 import type { BriefInput } from './briefing.ts';
@@ -526,7 +526,7 @@ export function readUsage(
         title: titled ? String(body.title) : bare,
         titled,
         pack: d.pack,
-        registers: readable,
+        registers: readable.filter((l) => l !== OWNER_ALONE),
         opens30: opens30.get(bare)?.n ?? 0,
         openDays30: opens30.get(bare)?.days ?? 0,
         opens90: opens90.get(bare)?.n ?? 0,
@@ -838,6 +838,8 @@ function toneOf(kernel: Kernel, pack: string): Tone | null {
 
 /** The lists a page body draws from, by its blocks' `source: register.<id>`. */
 function registersIn(body: Record<string, unknown>): string[] {
+  /* A PAGE THE RECORD WROTE ITSELF IS THE OWNER'S ALONE, as `registersOf` in the kernel names it. */
+  if (writtenByRecord(body)) return [OWNER_ALONE];
   const out = new Set<string>();
   for (const b of Array.isArray(body.blocks) ? body.blocks : []) {
     const source = (b as { source?: unknown })?.source;

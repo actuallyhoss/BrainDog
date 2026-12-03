@@ -27,7 +27,7 @@
  */
 
 import type { Result } from '@braindog/ports';
-import { FORMAT_VERSION } from '@braindog/kernel';
+import { FORMAT_VERSION, writtenByRecord } from '@braindog/kernel';
 import { exampleFields, normalise } from '@braindog/declare';
 import { MANIFEST_KEYS } from '@braindog/declare/catalogue';
 import { scrubPack } from '@braindog/declare/scrub';
@@ -181,6 +181,8 @@ export function methods(deps: RecordDeps) {
       const stored = JSON.parse(r.body) as Body;
       /* A PAGE THE SEED OWNS BY ITS BODY names its add-on in it, and is that add-on's however it is stored. */
       if (r.kind === 'page' && 'pack' in stored) continue;
+      /* A PAGE THE RECORD WROTE ITSELF IS NOBODY'S TO SHARE: it is made of what this record holds, the owner's alone. */
+      if (r.kind === 'page' && writtenByRecord(stored)) continue;
       out.set(r.id, { kind: r.kind, body: asWritten(r.kind, stored) });
     }
     return out;
