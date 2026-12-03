@@ -137,3 +137,19 @@ test('NO LINK OPENS ON IT, AND NO ADD-ON CARRIES IT', async () => {
   assert.ok(!offered.includes(`page.${slug}`), 'not offered as part of an add-on');
   sql.close();
 });
+
+test('A PLAN ANY READER OPENS GIVES THEM ITS BLOCKS AS WRITTEN: a figure stays its pointer, its value is never in them', async () => {
+  const { sql, api, as } = await record();
+  const writer: CallContext = { ...KEY, session: { host: 'kiln-mbp', repo: 'portage', agent: 'claude', client_id: 'c-plan' } };
+  const blocks = [
+    { kind: 'lede', body: 'A small reading app, built in two stages. The second waits for the first.' },
+    { kind: 'stages', key: 'road', heading: 'The road', parts: [{ name: 'Beta', on: '2027-01-30', marks: [{ text: 'Cash in hand', pass: 2, aim: 'more', reading: '{{cash-now}}' }] }] },
+    { kind: 'provenance', read: ['The plan notes'], read_at: '2026-12-02T11:00:00Z' },
+  ];
+  const slug = value<{ page: string }>(await api.writePage({ page: 'plan-cash', title: 'Cash plan', doc: { kind: 'plan' }, blocks } as never, writer)).page;
+  const plan = value<{ versions: { blocks: { kind: string; parts?: { marks?: Record<string, unknown>[] }[] }[] }[] }>(await api.pagePlan({ page: slug }, as('p_tam')));
+  const mark = plan.versions[0]!.blocks.find((b) => b.kind === 'stages')!.parts![0]!.marks![0]!;
+  assert.equal(mark.reading, '{{cash-now}}', 'the pointer, which the page draws or cuts for each reader');
+  assert.deepEqual(Object.keys(mark).sort(), ['aim', 'pass', 'reading', 'text'], 'and nothing read off the record beside it');
+  sql.close();
+});
