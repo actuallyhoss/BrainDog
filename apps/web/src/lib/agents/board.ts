@@ -175,6 +175,39 @@ export function modelSaid(model: string | null): string | null {
   return `${fam} ${m[2]!}${m[3] ? `.${m[3]}` : ''}`;
 }
 
+/* ── what a ready session left to read ──────────────────────────────────── */
+
+/** A page as the record lists it (`docPages`), as much of it as a row says. */
+export type MadePage = { slug: string; title: string; kind: string; by: string | null; written: string | null; waits: number };
+
+/**
+ * THE PAGE A SESSION THAT IS DONE LEFT HIM TO READ: the newest page its run wrote since his last ask to it, so the row
+ * offers "Read the recap" for this turn's page and never an older turn's. `null` for a session still at work, one that
+ * waits on him, and one that wrote no page.
+ */
+export function recapOf(s: Pick<Session, 'run' | 'state' | 'lastAsk'>, pages: readonly MadePage[]): MadePage | null {
+  if (s.state !== 'ready' && s.state !== 'check') return null;
+  const since = s.lastAsk ? Date.parse(s.lastAsk.at) || 0 : 0;
+  let best: MadePage | null = null;
+  for (const p of pages) {
+    const at = p.written ? Date.parse(p.written) : Number.NaN;
+    if (p.by !== s.run || !Number.isFinite(at) || at < since) continue;
+    if (best === null || at > Date.parse(best.written!)) best = p;
+  }
+  return best;
+}
+
+/** The button that opens it: "Read the recap", "Read the plan", else "Read the page". */
+export const readWord = (kind: string): string => (kind === 'recap' ? 'Read the recap' : kind === 'plan' ? 'Read the plan' : 'Read the page');
+
+/** The line beside it: "Week of 30 Nov · written 16:07 · 4 things in it wait for you". */
+export function recapLine(p: MadePage, now: number, zone?: string): string {
+  const parts = [p.title];
+  if (p.written) parts.push(`written ${clock(p.written, now, zone)}`);
+  if (p.waits > 0) parts.push(p.waits === 1 ? '1 thing in it waits for you' : `${num(p.waits)} things in it wait for you`);
+  return parts.join(' · ');
+}
+
 /* ── where a message goes ───────────────────────────────────────────────── */
 
 /** A name that says a kind of machine, which a sentence gives "the": "the MacBook Pro", "the Studio Mac". */

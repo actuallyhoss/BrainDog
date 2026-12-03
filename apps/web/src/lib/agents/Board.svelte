@@ -19,6 +19,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { createClient } from '@braindog/client';
   import { apiBase, at } from '$lib/at.ts';
   import { read } from '$lib/data/read.svelte.ts';
   import { recordNow } from '$lib/record/boot-live.ts';
@@ -56,6 +57,9 @@
     modelSaid,
     newRouteLine,
     pl,
+    readWord,
+    recapLine,
+    recapOf,
     relayLine,
     routeLine,
     sinceTitle,
@@ -65,6 +69,7 @@
     toneOf,
     trackOf,
     wordOf,
+    type MadePage,
   } from './board.ts';
   import { hostName, restartSaid, type Board, type Session } from './convo-shape.ts';
   import { sendNowInstead, startOf, tellNew, tellSession, type Start } from './send.ts';
@@ -132,6 +137,24 @@
   const sessions = $derived(board.value?.sessions ?? []);
   const groups = $derived(grouped(sessions));
   const open = $derived([...groups.asks, ...groups.working, ...groups.ready]);
+
+  /* WHAT A SESSION THAT IS DONE LEFT TO READ: the pages its run wrote (`recapOf`), read again only when the sessions
+     done with their turn change, which is when a new recap can have landed, never on every move of a busy record. */
+  let made = $state.raw<MadePage[]>([]);
+  const doneRuns = $derived(groups.ready.map((s) => s.run).sort().join(' '));
+  $effect(() => {
+    if (doneRuns === '') return;
+    let gone = false;
+    void createClient({ base: apiBase() })
+      .docPages()
+      .then((out) => {
+        if (!gone && out.ok) made = out.value.pages;
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  });
   const sub = $derived(boardSub(groups));
 
   /* ── the Tell box ───────────────────────────────────────────────────── */
@@ -323,6 +346,7 @@
 {#snippet row(s: Session)}
   {@const model = modelSaid(s.model)}
   {@const working = s.state === 'working'}
+  {@const recap = recapOf(s, made)}
   <div class="srow">
     <a class="sbtn" href={at(`/agents/${s.run}`)} aria-label={words.openSession(s.name)}>
       <SessionMark project={s.project} />
@@ -347,6 +371,11 @@
       <div class="sx act">
         <button type="button" class="cap" onclick={() => void aimAt(s.run)}><Icon name="send" />{words.tellIt}</button>
         {#if s.lastAsk}<span class="quiet">{words.into(minsBetween(s.lastAsk.at, now), s.builders)}</span>{/if}
+      </div>
+    {:else if recap}
+      <div class="sx act">
+        <a class="cap" data-weight="primary" href={at(`/p/${encodeURIComponent(recap.slug)}`)}><Icon name="doc" />{readWord(recap.kind)}</a>
+        <span class="quiet">{recapLine(recap, now, zone)}</span>
       </div>
     {/if}
   </div>
@@ -644,6 +673,15 @@
 
   .cap:hover {
     background: var(--soft-fill-hover);
+  }
+
+  .cap[data-weight='primary'] {
+    background: var(--red-fill);
+    color: var(--on-red);
+  }
+
+  .cap[data-weight='primary']:hover {
+    background: var(--red-fill-hover);
   }
 
   /* tell an agent */

@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { Session } from './convo-shape.ts';
-import { FOLLOW_FIRST_MS, FOLLOW_MOST_MS, axisOf, boardSub, clock, dur, flowSaid, flowSub, followAfter, groupOf, grouped, lanesOf, modelSaid, newRouteLine, relayLine, routeLine, routeShort, sizeLine, targetOf, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
+import type { MadePage } from './board.ts';
+import { FOLLOW_FIRST_MS, FOLLOW_MOST_MS, axisOf, boardSub, clock, dur, flowSaid, flowSub, followAfter, groupOf, grouped, lanesOf, modelSaid, newRouteLine, readWord, recapLine, recapOf, relayLine, routeLine, routeShort, sizeLine, targetOf, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 const Z = 'UTC';
@@ -215,4 +216,19 @@ test('where his messages are is asked soon after one moved and less often while 
   assert.equal(followAfter(40_000, false), 60_000);
   assert.equal(followAfter(60_000, false), FOLLOW_MOST_MS);
   assert.equal(followAfter(60_000, true), 5_000);
+});
+
+test('a session done with its turn offers the page it wrote since his last ask, and never an older one or another run’s', () => {
+  const page = (over: Partial<MadePage>): MadePage => ({ slug: 'kiln-week', title: 'Week of 30 Aug', kind: 'recap', by: 'S7', written: '2026-09-03T11:40:00Z', waits: 0, ...over });
+  const ready = s({ run: 'S7', state: 'ready', lastAsk: { at: '2026-09-03T11:00:00Z', text: 'Sum up the week' } });
+  const older = page({ slug: 'kiln-old', written: '2026-09-02T16:00:00Z' });
+  const newer = page({ slug: 'kiln-new', written: '2026-09-03T11:50:00Z', kind: 'plan' });
+  assert.equal(recapOf(ready, [older, page({}), newer, page({ slug: 'loom', by: 'S8', written: '2026-09-03T11:55:00Z' })])?.slug, 'kiln-new');
+  assert.equal(recapOf(ready, [older]), null);
+  assert.equal(recapOf({ ...ready, state: 'check' }, [page({})])?.slug, 'kiln-week');
+  assert.equal(recapOf({ ...ready, state: 'working' }, [page({})]), null);
+  assert.equal(recapOf({ ...ready, state: 'needs_you' }, [page({})]), null);
+  assert.deepEqual(['recap', 'plan', 'report'].map(readWord), ['Read the recap', 'Read the plan', 'Read the page']);
+  assert.equal(recapLine(page({ waits: 4 }), NOW, Z), 'Week of 30 Aug · written 11:40 · 4 things in it wait for you');
+  assert.equal(recapLine(page({ waits: 1, written: null }), NOW, Z), 'Week of 30 Aug · 1 thing in it waits for you');
 });
