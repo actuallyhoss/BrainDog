@@ -53,6 +53,7 @@
   import { addDays, dayOf, daySaid, nextMonday } from './board.ts';
   import { captureOf, contextOf, freshFields, projectSaid } from './capture.ts';
   import { TASKS } from './list.ts';
+  import { nextAfter, stepTo } from './cursor.ts';
   import Proj from './Proj.svelte';
   import SortSheet from './SortSheet.svelte';
   import TaskPanel from './TaskPanel.svelte';
@@ -525,28 +526,76 @@
 
   /* ── keys ─────────────────────────────────────────────────────────────── */
 
-  let cursor = $state<number | null>(null);
+  /* THE ROW CURSOR IS ONLY EVER A ROW YOU CAN SEE (`cursor.ts`): the row `j` or `k` reached, or one focus landed on by the
+     keyboard, and only while it holds the focus and is in view. A click elsewhere, a project chip, a view or focus
+     moving away lets it go, so `x` and Delete never act on a task that is not shown as selected. Plain: nothing draws it. */
+  let cursor: number | null = null;
+  const rowEl = (seq: number): HTMLElement | null => document.querySelector<HTMLElement>(`[data-work] [data-task="${seq}"]`);
+  const rowOf = (el: EventTarget | null): HTMLElement | null => (el instanceof Element ? el.closest<HTMLElement>('[data-work] [data-task]') : null);
+  const inView = (el: HTMLElement): boolean => {
+    const r = el.getBoundingClientRect();
+    return r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+  };
+  /* THE ROW'S OWN BUTTON: its title, a board's card itself, or the tick of a row whose title waits on its Undo. */
+  const focusRow = (seq: number): void => {
+    const el = rowEl(seq);
+    if (!el) return;
+    cursor = seq;
+    const to = el instanceof HTMLButtonElement ? el : (el.querySelector<HTMLElement>('.open:not(:disabled)') ?? el.querySelector<HTMLElement>('.chk'));
+    to?.focus();
+  };
+  function onfocusin(e: FocusEvent): void {
+    const row = rowOf(e.target);
+    const seq = row ? Number(row.dataset.task) : null;
+    if (seq !== null && seq === cursor) return;
+    cursor = seq !== null && (e.target as Element).matches(':focus-visible') ? seq : null;
+  }
+  function onpointerdown(e: PointerEvent): void {
+    pressing = true;
+    const row = rowOf(e.target);
+    if (row === null || Number(row.dataset.task) !== cursor) cursor = null;
+  }
+  $effect(() => {
+    void [pick, view, seg];
+    cursor = null;
+  });
+
   function onkey(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey || typing() || document.querySelector('dialog[open]:modal')) return;
-    const order = [...document.querySelectorAll<HTMLElement>('[data-work] [data-task]')].map((el) => Number(el.dataset.task));
-    const at = cursor === null ? -1 : order.indexOf(cursor);
-    const focus = (seq: number) => {
-      cursor = seq;
-      document.querySelector<HTMLElement>(`[data-work] [data-task="${seq}"] .open`)?.focus();
-    };
-    const t = cursor === null ? null : (rows.find((r) => r.seq === cursor) ?? null);
-    if (e.key === 'j' && order.length > 0) focus(order[Math.min(order.length - 1, at + 1)]!);
-    else if (e.key === 'k' && order.length > 0) focus(order[Math.max(0, at - 1)]!);
-    else if (e.key === 'x' && t && shape && sectionOf(t, shape, ctx) !== 'agents' && sectionOf(t, shape, ctx) !== 'waiting') tickTask(t);
-    else if ((e.key === 'e' || e.key === 'd' || e.key === 'm') && t) openTask(t.seq);
+    const drawn = [...document.querySelectorAll<HTMLElement>('[data-work] [data-task]')];
+    const order = drawn.map((el) => Number(el.dataset.task));
+    /* SELECTED: drawn, in view, and holding the focus. */
+    const el = cursor === null ? null : rowEl(cursor);
+    const at = el && inView(el) && el.contains(document.activeElement) ? cursor : null;
+    const t = at === null ? null : (rows.find((r) => r.seq === at) ?? null);
+    /* WHERE THE CURSOR GOES ONCE THE ROW HAS MOVED: its own button again, or the next row where it left the view. */
+    const after = (seq: number): void =>
+      void tick().then(() => {
+        const next = rowEl(seq) ? seq : nextAfter(order, seq);
+        if (next !== null) focusRow(next);
+      });
+    if (e.key === 'j' || e.key === 'k') {
+      const to = stepTo(
+        order,
+        at,
+        e.key === 'j',
+        drawn.filter(inView).map((r) => Number(r.dataset.task)),
+      );
+      if (to === null) return;
+      focusRow(to);
+    } else if (e.key === 'x' && t && shape && sectionOf(t, shape, ctx) !== 'agents' && sectionOf(t, shape, ctx) !== 'waiting') {
+      /* HELD DOWN IT WOULD TICK AND UNTICK IN TURN: one press, one tick. */
+      if (!e.repeat) (tickTask(t), after(t.seq));
+    } else if ((e.key === 'e' || e.key === 'd' || e.key === 'm') && t) openTask(t.seq);
     else if (e.key === 'n') addInput?.focus();
-    else if (e.key === 'Delete' && t && shape?.state && dropOf(shape) !== null) write(t, { [shape.state]: dropOf(shape)! }, `Dropped: ${titleOf(t)}`);
-    else return;
+    else if (e.key === 'Delete' && t && shape?.state && dropOf(shape) !== null) {
+      if (!e.repeat) (write(t, { [shape.state]: dropOf(shape)! }, `Dropped: ${titleOf(t)}`), after(t.seq));
+    } else return;
     e.preventDefault();
   }
 </script>
 
-<svelte:window onkeydown={onkey} onpointerdown={() => (pressing = true)} onpointerup={() => (pressing = false)} onpointercancel={() => (pressing = false)} />
+<svelte:window onkeydown={onkey} {onfocusin} {onpointerdown} onpointerup={() => (pressing = false)} onpointercancel={() => (pressing = false)} />
 
 <svelte:head><title>Work</title></svelte:head>
 
