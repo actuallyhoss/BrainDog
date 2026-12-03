@@ -10,6 +10,8 @@
 
 import { fromLegacy, pathOnly, split } from './at.ts';
 import { pinTargets, type PinProject } from './shell/pin-match.ts';
+import { slotOf } from 'braindog-render';
+import { isGlyph, markNow } from './ui/icons.ts';
 
 /**
  * What the Mac app says: `slash` opens Ask (⌥Space, ⌘J), `search` opens the search (⌘K), `goto` moves the window, and
@@ -32,7 +34,8 @@ export type Haptic = 'press' | 'success' | 'warning' | 'select';
  * One of the web's places as native takes it (`tabsOf` in `lib/nav.ts`): plain JSON, an address in the record (Work and
  * More are Today's with a word, `/?work`, `/?menu`), the glyph the web draws it with (`placeGlyph`), the addresses it is
  * lit on (`near`, so an address from outside opens in the tab the web would light), and what its tab wears as
- * `TabBar.svelte` draws it: what needs you on Work in the red, who is at work on Agents in the green.
+ * `TabBar.svelte` draws it: what needs you on Work in the red, who is at work on Agents in the green. A pinned project
+ * also says the mark the sidebar draws it with (`pinPlaces`): its glyph, its letter and its colour slot.
  */
 export type ShellPlace = {
   key: string;
@@ -42,6 +45,9 @@ export type ShellPlace = {
   near?: readonly string[];
   count?: number;
   tone?: 'needs' | 'live';
+  glyph?: string;
+  letter?: string;
+  slot?: string;
 };
 
 /** How native shows a screen the web asks for (M2): pushed, in place, as a sheet, or as a tab. */
@@ -406,6 +412,9 @@ const plainPlace = (p: ShellPlace): ShellPlace => ({
   icon: p.icon,
   ...(p.near === undefined ? {} : { near: p.near.filter((h) => typeof h === 'string' && h.startsWith('/')).slice(0, 64) }),
   ...(p.tone === undefined ? {} : { tone: p.tone, count: Math.max(0, Math.floor(p.count ?? 0)) }),
+  ...(typeof p.glyph === 'string' && /^[A-Za-z][A-Za-z0-9-]{0,63}$/u.test(p.glyph) ? { glyph: p.glyph } : {}),
+  ...(typeof p.letter === 'string' && p.letter !== '' ? { letter: [...p.letter][0] } : {}),
+  ...(typeof p.slot === 'string' && /^[a-z]{1,16}$/u.test(p.slot) ? { slot: p.slot } : {}),
 });
 
 /**
@@ -425,19 +434,33 @@ export function shellPlaces(tabs: readonly ShellPlace[], all: readonly ShellPlac
   s.places(places, every, pinned);
 }
 
+/** A project as the sidebar lists it, with the mark and colour it is drawn in (`SideRow`). */
+export type PinnedProject = PinProject & { mark?: string | null; hue?: number | null };
+
+/**
+ * A project's mark as `ProjectPic` draws it, for native to draw the same: the glyph its mark names (`markNow`), else its
+ * letter, in its colour slot (`slotOf`). The letter rides along with a glyph too, for a glyph native does not hold.
+ */
+export function projectMark(p: { name: string; mark?: string | null; hue?: number | null }): { glyph?: string; letter: string; slot: string } {
+  const said = markNow(p.mark ?? '', p.name);
+  const glyph = said !== null && said.length > 1 && isGlyph(said) ? said : null;
+  const letter = (said !== null && said.length === 1 ? said : p.name.trim().charAt(0)).toUpperCase() || '·';
+  return { ...(glyph === null ? {} : { glyph }), letter, slot: slotOf(p.hue ?? null) };
+}
+
 /**
  * HIS PINNED PROJECTS AS PLACES (`nav.pins`), in the order he pinned them, each by the project it points at among the
- * sidebar's projects (`pinTargets`, the sidebar's own match): its name and the address it opens on. A pin that points
- * at no project is left out, as the sidebar leaves it.
+ * sidebar's projects (`pinTargets`, the sidebar's own match): its name, the address it opens on and the mark the sidebar
+ * draws it with (`projectMark`). A pin that points at no project is left out, as the sidebar leaves it.
  */
-export function pinPlaces(pins: readonly string[], projects: readonly PinProject[]): ShellPlace[] {
+export function pinPlaces(pins: readonly string[], projects: readonly PinnedProject[]): ShellPlace[] {
   const to = pinTargets(pins, projects);
   const seen = new Set<string>();
   return to.flatMap((key) => {
     const p = key === null || seen.has(key) ? undefined : projects.find((x) => x.key === key);
     if (!p) return [];
     seen.add(p.key);
-    return [{ key: `pin:${p.key}`, href: p.href, label: p.name, icon: 'projects' }];
+    return [{ key: `pin:${p.key}`, href: p.href, label: p.name, icon: 'projects', ...projectMark(p) }];
   });
 }
 

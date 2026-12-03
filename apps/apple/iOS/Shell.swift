@@ -11,6 +11,7 @@ import UIKit
 /// its bar. Not a tab: iOS holds five, and a sixth folded More and Search into a More of its own.
 struct Shell: View {
     @State private var app = AppModel.shared
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         TabView(selection: $app.selected) {
@@ -90,7 +91,15 @@ struct Shell: View {
                     }
             }
         } label: {
-            Label { Text(place.label) } icon: { Glyph.named(place.icon).tabImage }
+            Label { Text(place.label) } icon: {
+                /* A PIN WEARS ITS PROJECT'S MARK in its own colours, as the web's sidebar draws it. */
+                if place.pin == true {
+                    Image(uiImage: ProjectMark.image(glyph: place.glyph, letter: place.letter ?? place.label, slot: place.slot, dark: scheme == .dark))
+                        .renderingMode(.original)
+                } else {
+                    Glyph.named(place.icon).tabImage
+                }
+            }
         }
         .badge(app.worn(place).count)
     }

@@ -18,6 +18,12 @@
  * AND EVERY GLYPH THE WEB DRAWS A PLACE WITH (`placeGlyph` in `apps/web/src/lib/shell/place-glyph.ts`) that its own set
  * does not hold: Pages is drawn with the icon set's `files`, read from `packages/render/src/glyphs/set.ts` (Lucide's,
  * ISC; its notice is beside that file), one `d` each.
+ *
+ * AND THE ICONS A PROJECT MAY WEAR, for the iPad sidebar's pins (`ProjectMark`): every glyph of the bundled core and set
+ * (`core.ts`, `set.ts`) as `icon.<name>`, at 1.75 only, and `Glyph.marks`, the web's name of each glyph a mark may name
+ * to the image the app draws it with, in the web's order (`shapesOf` in icons.ts): the app's own shape first, then the
+ * core's, then the set's. A name only the library holds is not here, and the pin wears its letter, as the web's does
+ * until the library's shard arrives.
  */
 
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -30,6 +36,7 @@ const apple = join(import.meta.dirname, '..');
 const root = join(apple, '..', '..');
 const source = join(root, 'apps', 'web', 'src', 'lib', 'ui', 'icons.ts');
 const setSource = join(root, 'packages', 'render', 'src', 'glyphs', 'set.ts');
+const coreSource = join(root, 'packages', 'render', 'src', 'glyphs', 'core.ts');
 /** The icon set's glyphs a place is drawn with on the web, which the app's own set does not hold. */
 const FROM_SET = ['files'];
 const catalog = join(apple, 'Packages', 'BrainDogKit', 'Sources', 'BrainDogKit', 'Resources', 'Icons.xcassets');
@@ -66,13 +73,21 @@ const assetName = (name) => `glyph.${name.replace(/[A-Z]/g, (c) => `-${c.toLower
 
 async function outputs() {
   const text = await readFile(source, 'utf8');
-  const set = new Map(entries(await readFile(setSource, 'utf8'), 'SET'));
+  const setEntries = entries(await readFile(setSource, 'utf8'), 'SET');
+  const set = new Map(setEntries);
   const picked = FROM_SET.map((name) => {
     const d = set.get(name);
     if (d === undefined) throw new Error(`set.ts has no ${name}; a place is drawn with it.`);
     return [name, `<path d="${d}"/>`];
   });
   const glyphs = [...entries(text, 'PATHS'), ...entries(text, 'HAND'), ...picked];
+  const marks = new Map(glyphs.map(([name]) => [name, assetName(name)]));
+  const icons = [];
+  for (const [name, d] of [...entries(await readFile(coreSource, 'utf8'), 'CORE'), ...setEntries]) {
+    if (marks.has(name)) continue;
+    marks.set(name, `icon.${name}`);
+    icons.push([name, d]);
+  }
   const out = new Map();
   out.set(join(catalog, 'Contents.json'), json({ info: { author: 'xcode', version: 1 } }));
   for (const [name, markup] of glyphs) {
@@ -82,6 +97,11 @@ async function outputs() {
     const tab = `${asset}.tab`;
     out.set(join(catalog, `${tab}.imageset`, `${tab}.svg`), svg(markup, 1.5));
     out.set(join(catalog, `${tab}.imageset`, 'Contents.json'), imageSet(`${tab}.svg`));
+  }
+
+  for (const [name, d] of icons) {
+    out.set(join(catalog, `icon.${name}.imageset`, `icon.${name}.svg`), svg(`<path d="${d}"/>`, 1.75));
+    out.set(join(catalog, `icon.${name}.imageset`, 'Contents.json'), imageSet(`icon.${name}.svg`));
   }
 
   /* AND THE MARK, as a template too, so Sign in draws it in `Palette.redFill` and never carries a colour of its own. */
@@ -107,11 +127,22 @@ ${cases.join('\n')}
     public var image: Image { Image(rawValue, bundle: .module).renderingMode(.template) }
     /// The same shape at 1.5, for a tab bar, beside the system's own lighter tab glyphs.
     public var tabImage: Image { Image(rawValue + ".tab", bundle: .module).renderingMode(.template) }
+
+    /// Each glyph a project's mark may name, by the web's name, to the image the app draws it with: its own shape first,
+    /// then the icon set's, as the web draws them. A name only the library holds is not here.
+    public static let marks: [String: String] = [
+${[...marks].map(([name, asset]) => `        "${name}": "${asset}",`).join('\n')}
+    ]
 }
 `,
   );
+  glyphCount = glyphs.length;
+  iconCount = icons.length;
   return out;
 }
+
+let glyphCount = 0;
+let iconCount = 0;
 
 async function read(path) {
   try {
@@ -140,5 +171,5 @@ if (argv.includes('--check')) {
     await mkdir(dirname(path), { recursive: true });
     if ((await read(path)) !== text) await writeFile(path, text);
   }
-  console.log(`wrote ${(wanted.size - 4) / 4} glyphs, each at 1.75 and at 1.5 for a tab, and Glyph.generated.swift`);
+  console.log(`wrote ${glyphCount} glyphs, each at 1.75 and at 1.5 for a tab, ${iconCount} icons a project may wear, and Glyph.generated.swift`);
 }

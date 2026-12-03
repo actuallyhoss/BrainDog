@@ -20,6 +20,11 @@ struct Place: Codable, Hashable, Identifiable {
 
     /// One of his pinned projects, under the places in the iPad's sidebar.
     var pin: Bool? = nil
+    /// A pin's mark, as the web's sidebar draws it (`ProjectPic`): the glyph its mark names, the letter it wears where
+    /// the app holds no such glyph, and its colour slot.
+    var glyph: String? = nil
+    var letter: String? = nil
+    var slot: String? = nil
 
     /// What the tab bar draws of it: a change here waits for the next launch (`settlePlaces`); one in what it wears does not.
     var look: [String] { [key, href, label, icon] }

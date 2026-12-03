@@ -69,11 +69,34 @@ test('a pin is named by the project it points at, in the order pinned, each once
     { key: 'things#5', href: '/p/things%235', name: 'Garden site' },
   ];
   const places = pinPlaces(['/p/things%235', '/p/kiln', '/r/things/2', '/p/nowhere'], projects);
-  assert.deepEqual(places, [
-    { key: 'pin:things#5', href: '/p/things%235', label: 'Garden site', icon: 'projects' },
-    { key: 'pin:things#2', href: '/p/kiln', label: 'Kiln', icon: 'projects' },
-  ]);
+  assert.deepEqual(
+    places.map(({ key, href, label, icon }) => ({ key, href, label, icon })),
+    [
+      { key: 'pin:things#5', href: '/p/things%235', label: 'Garden site', icon: 'projects' },
+      { key: 'pin:things#2', href: '/p/kiln', label: 'Kiln', icon: 'projects' },
+    ],
+  );
   assert.deepEqual(pinPlaces([], projects), []);
+});
+
+test('a pin says the mark the sidebar draws it with: its glyph, its letter and its colour, or its letter alone', () => {
+  const projects = [
+    { key: 'things#2', href: '/p/kiln', name: 'Kiln', mark: 'rocket', hue: 265 },
+    { key: 'things#5', href: '/p/garden', name: 'garden site', mark: '', hue: null },
+    { key: 'things#7', href: '/p/shed', name: 'Shed', mark: 'cube', hue: 185 },
+  ];
+  const [kiln, garden, shed] = pinPlaces(['/p/kiln', '/p/garden', '/p/shed'], projects);
+  assert.deepEqual(kiln, { key: 'pin:things#2', href: '/p/kiln', label: 'Kiln', icon: 'projects', glyph: 'rocket', letter: 'K', slot: 'blue' });
+  assert.deepEqual(garden, { key: 'pin:things#5', href: '/p/garden', label: 'garden site', icon: 'projects', letter: 'G', slot: 'slate' });
+  /* A NAME THE SET KNOWS BY ANOTHER is said as the set names it, the one native holds. */
+  assert.equal(shed?.glyph, 'box');
+  assert.equal(shed?.slot, 'teal');
+  /* ONLY WHAT NATIVE READS RIDES ALONG: one letter, a glyph's name, a slot's. */
+  shellPlaces([today, work], [today, work], [{ ...kiln!, letter: 'Kx', glyph: '<svg>', slot: 'Blue!' }]);
+  const [, , pins] = said.at(-1) as [unknown, unknown, Record<string, unknown>[]];
+  assert.equal(pins[0]?.letter, 'K');
+  assert.equal(pins[0]?.glyph, undefined);
+  assert.equal(pins[0]?.slot, undefined);
 });
 
 test("the Mac's Toggle Sidebar is heard as `side`", () => {
