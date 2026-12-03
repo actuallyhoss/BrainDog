@@ -1006,6 +1006,11 @@
     .pg-bt {
       display: none;
     }
+    /* PAPER IS NOT PRESSED: Agree, Change, Undo and every other answer button stay on screen. */
+    .pg-doc :global(button.pg-cap),
+    .pg-doc :global(.pg-ca) {
+      display: none;
+    }
     /* THE FRAME LETS THE PAGE RUN ON. On screen the app is one window high and the work scrolls inside it, so a print
        of it was the first screen and no more: printed, the window and the frame are as long as the page, without the
        rail, the bars or the skip link. */
