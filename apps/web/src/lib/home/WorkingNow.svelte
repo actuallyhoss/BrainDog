@@ -237,10 +237,13 @@
     text-decoration: none;
   }
 
-  .r-open::after {
+  /* THE WHOLE ROW, AND A THUMB'S 44 AT THE LEAST (13 §7): a row of one line is 22 tall, so its press reaches past it,
+     unseen, as `.tap`'s does. */
+  .r-open::before {
     content: '';
     position: absolute;
-    inset: 0;
+    inset-block: min(0px, calc((100% - var(--tap)) / 2));
+    inset-inline: 0;
     border-radius: var(--r-ctl);
   }
 

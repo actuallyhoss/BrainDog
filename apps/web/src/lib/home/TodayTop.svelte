@@ -180,7 +180,7 @@
     <Icon name={icon as never} />
     <h2>{title}</h2>
     {#if n !== null}<span class="n">{n}</span>{/if}
-    {#if link}<a class="lk" href={inApp(link.href)}>{#if typeof link.said === 'string'}{link.said}{:else}{@render link.said()}{/if}<Icon name="chevron" size="s" /></a>{/if}
+    {#if link}<a class="lk tap" href={inApp(link.href)}>{#if typeof link.said === 'string'}{link.said}{:else}{@render link.said()}{/if}<Icon name="chevron" size="s" /></a>{/if}
   </header>
 {/snippet}
 
@@ -197,12 +197,12 @@
       {@render v.rows()}
       <!-- NOT READ IS NOT NOTHING: never "Nothing needs you" over a read that failed. -->
       {#if v.failed !== null}<p class="quiet">{v.failed === 'all' ? 'What needs you could not be read just now.' : 'Your tasks could not be read just now.'}</p>{/if}
-      {#if v.more > 0}<a class="morel" href={inApp(WORK)}>{v.more} more in Work<Icon name="chevron" size="s" /></a>{/if}
-      {#if signs}<a class="signs" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
+      {#if v.more > 0}<a class="morel tap" href={inApp(WORK)}>{v.more} more in Work<Icon name="chevron" size="s" /></a>{/if}
+      {#if signs}<a class="signs tap" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
       {#if foot}<div class="needs-foot-in">{@render foot(false)}</div>{/if}
     </section>
   {:else}
-    {#if signs}<a class="signs alone" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
+    {#if signs}<a class="signs alone tap" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
     {#if foot}{@render foot(true)}{/if}
   {/if}
 {/snippet}
@@ -257,7 +257,7 @@
               <section class="tile" aria-label="Your day">
                 {@render head('today', 'Your day', d.n - d.late > 0 ? d.n - d.late : null, { said: workSaid, href: WORK })}
                 {@render d.rows()}
-                {#if d.n > d.drawn}<a class="morel" href={inApp(WORK)}>{d.n - d.drawn} more in Work{#if d.late > 0}, {d.late} past {d.late === 1 ? 'its' : 'their'} day in all{/if}<Icon name="chevron" size="s" /></a>{/if}
+                {#if d.n > d.drawn}<a class="morel tap" href={inApp(WORK)}>{d.n - d.drawn} more in Work{#if d.late > 0}, {d.late} past {d.late === 1 ? 'its' : 'their'} day in all{/if}<Icon name="chevron" size="s" /></a>{/if}
               </section>
             {/if}
           {/snippet}
@@ -282,7 +282,7 @@
               </a>
             {/each}
           </div>
-          {#if sessions.length > AGENTS}<a class="morel" href={inApp(agentsAt)}>{sessions.length - AGENTS} more in Agents<Icon name="chevron" size="s" /></a>{/if}
+          {#if sessions.length > AGENTS}<a class="morel tap" href={inApp(agentsAt)}>{sessions.length - AGENTS} more in Agents<Icon name="chevron" size="s" /></a>{/if}
           {#if sent}<p class="quiet sent">{sent}</p>{/if}
         </section>
       {/if}
