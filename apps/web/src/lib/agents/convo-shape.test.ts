@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { LiveRun, Thread } from '../record/instruct.ts';
-import { boardFromToday, boardOf, conversationFromToday, conversationOf, hostName, relayOf, restartSaid, sessionOf } from './convo-shape.ts';
+import { boardFromToday, boardOf, conversationFromToday, conversationOf, hostName, relayOf, restartSaid, runNameOf, sessionOf } from './convo-shape.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 
@@ -366,4 +366,14 @@ test('A MESSAGE TO A SESSION THAT WAS NOT THERE SAYS HOW IT STANDS, and a shape 
   assert.equal(relayOf({ ...base, restart: { state: 'asleep', text: 'x' } })?.restart, null);
   assert.equal(relayOf(base)?.restart, null);
   assert.equal(restartSaid({ state: 'started', at: '2026-09-03T10:02:00Z', text: 'Started it again' }, () => '10:02'), 'Started it again 10:02');
+});
+
+test('A RUN WITH NO PROJECT IS NAMED BY A SHORT TITLE, else by its folder, never by a home folder', () => {
+  assert.equal(runNameOf('Claude on MacBook 2', '/Users/someone'), 'Claude on MacBook 2');
+  assert.equal(runNameOf('Refining the plan page: new plan, checks and the rest', '/Users/someone/Developer/kite-wars'), 'kite-wars');
+  assert.equal(runNameOf('Refining the plan page: new plan, checks and the rest', 'C:\\Users\\someone\\code\\kite'), 'kite');
+  assert.equal(runNameOf('Refining the plan page: new plan, checks and the rest', '/Users/someone'), 'Refining the plan page: new plan, checks and the rest');
+  assert.equal(runNameOf(null, '/home/someone/'), 'A session');
+  assert.equal(sessionOf({ run: 'S4', name: 'A long title the client wrote for the work it did', where: { cwd: '/srv/kite' } })?.name, 'kite');
+  assert.equal(sessionOf({ run: 'S4', name: 'A long title the client wrote for the work it did', project: { id: 'projects#1', name: 'Kite' } })?.name, 'Kite');
 });

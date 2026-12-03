@@ -211,6 +211,19 @@ export function leftOf(v: unknown): Left | null {
   }
 }
 
+/** The longest a run's own title is kept as its name. */
+export const RUN_NAME_MOST = 28;
+
+/** A home folder, whose last part is a person's name and not a piece of work. */
+const HOME = /^(?:~|\/(?:Users|home)\/[^/]+|\/root|[A-Za-z]:[\\/]Users[\\/][^\\/]+)[\\/]?$/u;
+
+/** A run with no project by its own title while that is short, else the folder it runs in (not a home), else the title. */
+export function runNameOf(title: string | null, cwd: string | null): string {
+  if (title !== null && title.length <= RUN_NAME_MOST) return title;
+  const folder = cwd !== null && !HOME.test(cwd.trim()) ? folderOf(cwd) : null;
+  return folder ?? title ?? 'A session';
+}
+
 /** One session as the record answered it, or `null` for one with no run. */
 export function sessionOf(v: unknown): Session | null {
   const o = obj(v);
@@ -220,8 +233,10 @@ export function sessionOf(v: unknown): Session | null {
   const where = obj(o.where);
   return {
     run,
-    /* THE PROJECT'S NAME FIRST, as the board is read ("Portage"); the run's own ("Claude in Portage") where it has none. */
-    name: projectOf(o.project)?.name ?? text(o.name) ?? 'A session',
+    /* THE PROJECT'S NAME FIRST, as the board is read ("Portage"); the run's own ("Claude in Portage") where it has none,
+       while it is a name. A title that is a sentence (a client's own summary of the work) gives way to the folder the run
+       is in, as a chip and a row's head hold a name, not a line. */
+    name: projectOf(o.project)?.name ?? runNameOf(text(o.name), text(where?.cwd)),
     project: projectOf(o.project),
     state: stateOf(o.state),
     word: words(o.word),
