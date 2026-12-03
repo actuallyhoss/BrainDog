@@ -72,3 +72,25 @@ test('A PROJECT MADE THROUGH THE RECORD WEARS ITS ICON, beside its hue', async (
   assert.equal((await made('clubs', { name: 'Dog walking' })).mark ?? null, null, 'only the projects');
   sql.close();
 });
+
+test('AN AGENT THAT MAKES A PROJECT SETS ITS OWN ICON IN ITS NEXT CALL, over the one it was given, and never over his', async () => {
+  const sql = openSqlite();
+  const api = await createRecordApi({ sql, clock });
+  const projects = { id: 'register.things', kind: 'register' as const, body: { id: 'things', name: 'things', title: 'name', scopes: { repos: 'repos' }, identity: { mark: 'mark', accent: 'hue' }, fields: FIELDS } as never };
+  assert.ok((await api.kernel.install([projects])).ok);
+  const agent: CallContext = {
+    principal: { kind: 'token', id: 'tok_1', scope: 'write', person: 'p_1', level: 'owner' },
+    session: { host: 'kiln-mbp', repo: 'bakery', agent: 'claude', client_id: 'c-maker' },
+  };
+  const out = (r: unknown) => r as { ok: boolean; value?: { seq: number; fields: Record<string, unknown> }; refusal?: { code: string } };
+  const made = out(await api.create({ register: 'things', fields: { name: 'Bakery', about: 'cakes and bread' } } as never, agent));
+  assert.ok(made.ok && made.value!.fields.mark === iconFor('Bakery', 'cakes and bread'), 'given its icon at create');
+  const own = out(await api.update({ register: 'things', seq: made.value!.seq, patch: { mark: 'flame' } } as never, agent));
+  assert.ok(own.ok, JSON.stringify(own.refusal));
+  assert.equal(own.value!.fields.mark, 'flame');
+  assert.equal(out(await api.update({ register: 'things', seq: made.value!.seq, patch: { mark: 'gift' } } as never, agent)).refusal?.code, 'MARK_IS_FROZEN', 'then it is held');
+  /* ONE HE MADE, its icon given the same way, is not the agent's to change. */
+  const his = out(await api.create({ register: 'things', fields: { name: 'Bakery two', about: 'cakes and bread' } } as never, owner));
+  assert.equal(out(await api.update({ register: 'things', seq: his.value!.seq, patch: { mark: 'flame' } } as never, agent)).refusal?.code, 'MARK_IS_FROZEN');
+  sql.close();
+});

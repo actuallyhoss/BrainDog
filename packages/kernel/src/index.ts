@@ -5434,7 +5434,7 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
            on the profile picture"): a write that is no key's is his, made where the mark is drawn. */
         if (current && w.principal?.kind === 'token' && (decl as { identity?: { mark?: unknown } }).identity?.mark === key) {
           const frozen = markFrozen(current.fields[key], value);
-          if (frozen) return no<Entry>(frozen.code, frozen.fix, { at: key });
+          if (frozen && !markLeftByRun(current, w)) return no<Entry>(frozen.code, frozen.fix, { at: key });
         }
         touched.push(key);
         if (value === null) {
@@ -6401,6 +6401,23 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
     const last = sql.one<{ actor: string }>("SELECT actor FROM event WHERE target = ? AND field = 'next' ORDER BY rowid DESC LIMIT 1", `entry:${project.id}`);
     if (!mayRefreshNext(now.fields.next, last?.actor ?? null, prefix)) return;
     writing(projects.id, project.id, { next: text }, { actor: `${prefix}${String(newest.seq)}`, cascade: false, note: 'Followed the newest next step a run left here.' });
+  }
+
+  /**
+   * WHETHER THE ROW IS STILL AS THIS RUN'S OWN CREATE LEFT IT: made by the run this token writes as, and not written
+   * since (its first version). Its mark is then the icon the record gave the project the moment the agent made it,
+   * which the agent never chose, so its next call may still set its own; once set, or once anybody wrote the row, the
+   * mark is held as `markFrozen` holds it. A row a person made, or another run, is never this.
+   *
+   * BY THE VERSION AND NOT THE LOG'S EDITS: the creator's own edits in a row's first minutes fold into its create line
+   * (the grace window), so the log alone cannot tell a mark set a minute later from one given at create.
+   */
+  function markLeftByRun(current: Entry, w: WriteContext): boolean {
+    if (current.version !== 1) return false;
+    const at = locateRun(w);
+    if (!at.found || at.found.foreign) return false;
+    const made = sql.one<{ actor: string }>("SELECT actor FROM event WHERE target = ? AND kind = 'create' ORDER BY rowid LIMIT 1", `entry:${current.id}`)?.actor;
+    return made === `${registers.get(SESSION)?.seq_prefix ?? 'S'}${at.found.seq}`;
   }
 
   function attribute(w: WriteContext, at: Located, target: string | null, now: string): { actor: string; own: boolean } {

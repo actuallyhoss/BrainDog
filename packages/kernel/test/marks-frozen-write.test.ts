@@ -74,6 +74,28 @@ test('A WORD THAT DRAWS NOTHING TAKES ONE MORE WRITE, and is held once it names 
   sql.close();
 });
 
+test('A RUN THAT MADE THE ROW SETS ITS OWN MARK ONCE over the one it was given, and never over a person\'s', async () => {
+  const sql = openSqlite();
+  const k = await openRecord(sql, fixedClock(NOW));
+  value(await k.install([PROJECTS]));
+  const RUN = { ...KEY, session: { host: 'kiln-mbp', repo: 'kiln', agent: 'claude', client_id: 'c-made' } };
+  /* THE ICON THE RECORD GAVE AT CREATE (`markedOf`), which the agent never chose. */
+  const own = value<{ id: string }>(k.create('things', { name: 'Kiln', mark: 'rocket' }, RUN));
+  assert.equal(value<{ fields: Record<string, unknown> }>(k.update('things', own.id, { mark: 'flame' }, RUN)).fields.mark, 'flame', 'its next call sets its own');
+  assert.equal((k.update('things', own.id, { mark: 'cake' }, RUN) as Out<unknown>).refusal?.code, MARK_IS_FROZEN, 'and then it is held');
+  /* ANOTHER RUN'S KEY never changes it. */
+  const other = { ...KEY, principal: { kind: 'token' as const, token: 'tok_2' }, session: { host: 'loom-pc', repo: 'kiln', agent: 'claude', client_id: 'c-other' } };
+  const theirs = value<{ id: string }>(k.create('things', { name: 'Loom', mark: 'rocket' }, RUN));
+  assert.equal((k.update('things', theirs.id, { mark: 'cake' }, other) as Out<unknown>).refusal?.code, MARK_IS_FROZEN);
+  /* A MARK THE OWNER SET, after the run made the row, stays his. */
+  value(k.update('things', theirs.id, { mark: 'gift' }, W));
+  assert.equal((k.update('things', theirs.id, { mark: 'cake' }, RUN) as Out<unknown>).refusal?.code, MARK_IS_FROZEN);
+  /* AND A ROW HE MADE, with its mark, is never the run's to change. */
+  const his = value<{ id: string }>(k.create('things', { name: 'Driftwood', mark: 'rocket' }, W));
+  assert.equal((k.update('things', his.id, { mark: 'cake' }, RUN) as Out<unknown>).refusal?.code, MARK_IS_FROZEN);
+  sql.close();
+});
+
 test('MARKS-UNKNOWN IS READ BY THE RECORD ITSELF, as a stat block reads it', async () => {
   const sql = openSqlite();
   const k = await openRecord(sql, fixedClock(NOW));
