@@ -177,16 +177,17 @@ test('the foot says only what the record says: the sessions read, and the last t
   assert.equal(footSaid(null, null), null, 'nothing to say, no line');
   assert.equal(footSaid(0, null), null);
   assert.equal(footSaid(1, null), 'Built from your record and 1 open session.');
-  assert.equal(footSaid(4, { at: '12 min ago', who: 'Claude', n: 6, to: 'Tasks' }), 'Built from your record and 4 open sessions. Claude added 6 to Tasks 12 min ago.');
-  assert.equal(footSaid(null, { at: '2h ago', who: 'Priya', n: 1, to: 'Notes' }), 'Built from your record. Priya added one to Notes 2h ago.');
+  assert.equal(footSaid(4, { at: '12 min ago', who: 'Claude', n: 6, to: 'Tasks' }), 'Built from your record and 4 open sessions. Last change 12 min ago: Claude wrote 6 lines to Tasks.');
+  assert.equal(footSaid(null, { at: '2h ago', who: 'Priya', n: 1, to: 'Notes' }), 'Built from your record. Last change 2h ago: Priya wrote 1 line to Notes.', 'the time first');
 });
 
-test("Money's cash says how old it is, and from a week on it reads as old", () => {
-  assert.deepEqual(ageOf('2026-03-20', '2026-03-20'), { said: 'today', old: false });
-  assert.deepEqual(ageOf('2026-03-19', '2026-03-20'), { said: 'yesterday', old: false });
-  assert.deepEqual(ageOf('2026-03-15', '2026-03-20'), { said: '5 days ago', old: false });
-  assert.deepEqual(ageOf('2026-03-01', '2026-03-20'), { said: '1 Mar', old: true });
-  assert.deepEqual(ageOf('2025-12-30', '2026-03-20'), { said: '30 Dec 2025', old: true });
+test("Money's cash says how old it is as an age, never a bare date, and from a week on it reads as old", () => {
+  assert.deepEqual(ageOf('2026-03-20', '2026-03-20'), { said: 'Counted today', old: false });
+  assert.deepEqual(ageOf('2026-03-19', '2026-03-20'), { said: 'Counted yesterday', old: false });
+  assert.deepEqual(ageOf('2026-03-15', '2026-03-20'), { said: 'Counted 5 days ago', old: false });
+  assert.deepEqual(ageOf('2026-03-13', '2026-03-20'), { said: 'Counted 7 days ago', old: true });
+  assert.deepEqual(ageOf('2025-12-30', '2026-03-20'), { said: 'Counted 80 days ago', old: true });
+  assert.deepEqual(ageOf('2026-03-21', '2026-03-20'), { said: 'Counted today', old: false }, 'a day ahead of the wall is today');
   assert.equal(ageOf(null, '2026-03-20'), null);
   assert.equal(ageOf('March', '2026-03-20'), null);
 });

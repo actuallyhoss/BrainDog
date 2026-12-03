@@ -310,14 +310,15 @@ export function comingRows(entries: readonly unknown[], today: string, most = CO
 export type LastChange = { at: string; who: string; n: number; to: string };
 
 /**
- * "Built from your record and 4 open sessions. Claude added 6 to Tasks 12 min ago." Only what the record says: the
- * sessions where they were read, and the newest thing that landed since he last looked, where something did; with
- * neither, no line.
+ * "Built from your record and 4 open sessions. Last change 12 min ago: Claude wrote 6 lines to Tasks." The mockup's
+ * line, saying only what the record says: the sessions where they were read, and the newest thing that landed since he
+ * last looked, where something did, its time first; with neither, no line.
  */
 export function footSaid(sessions: number | null, last: LastChange | null): string | null {
   if ((sessions === null || sessions === 0) && last === null) return null;
   const open = sessions !== null && sessions > 0 ? ` and ${sessions === 1 ? '1 open session' : `${String(sessions)} open sessions`}` : '';
-  const landed = last ? ` ${last.who} added ${last.n === 1 ? 'one' : last.n.toLocaleString('en-GB')} to ${last.to} ${last.at}.` : '';
+  const lines = last ? (last.n === 1 ? '1 line' : `${last.n.toLocaleString('en-GB')} lines`) : '';
+  const landed = last ? ` Last change ${last.at}: ${last.who} wrote ${lines} to ${last.to}.` : '';
   return `Built from your record${open}.${landed}`;
 }
 
@@ -325,14 +326,12 @@ export function footSaid(sessions: number | null, last: LastChange | null): stri
 export const monthSaid = (key: string): string => MONTHS[Number(key.slice(5, 7)) - 1] ?? key;
 
 /**
- * HOW OLD A FIGURE IS, said short: `today`, `yesterday`, `3 days ago`, and from a week on its day, which then reads as old.
- * Money's cash, from the oldest balance it counts (`asOf`).
+ * HOW OLD MONEY'S CASH IS, from the oldest balance it counts (`asOf`), said as an age and never a bare date: "Counted
+ * today", "Counted 3 days ago", and from a week on it reads as old ("Counted 66 days ago", in the warning ink).
  */
 export function ageOf(asOf: string | null, today: string): { said: string; old: boolean } | null {
   if (asOf === null || !DAY_ONLY.test(asOf) || !DAY_ONLY.test(today)) return null;
-  const days = daysFrom(asOf, today);
-  if (days <= 0) return { said: 'today', old: false };
-  if (days === 1) return { said: 'yesterday', old: false };
-  if (days < 7) return { said: `${String(days)} days ago`, old: false };
-  return { said: daySaid(asOf, today), old: true };
+  const days = Math.max(0, daysFrom(asOf, today));
+  const ago = days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days.toLocaleString('en-GB')} days ago`;
+  return { said: `Counted ${ago}`, old: days >= 7 };
 }
