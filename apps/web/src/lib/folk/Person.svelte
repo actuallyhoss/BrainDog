@@ -161,7 +161,7 @@
     {#if found.length > 0}
       <div>
         <dt>{words.found}</dt>
-        <dd class="found">{#each found as c, i (`${c.text}${i}`)}{#if i > 0}<span class="dot" aria-hidden="true">·</span>{/if}{#if c.href}<a class="lk" href={c.href} target="_blank" rel="noreferrer">{c.text}</a>{:else}<span>{c.text}</span>{/if}{/each}</dd>
+        <dd class="found">{#each found as c, i (`${c.text}${i}`)}{#if i > 0}<span class="dot" aria-hidden="true">{'·'}</span>{/if}{#if c.href}<a class="lk" href={c.href} target="_blank" rel="noreferrer">{c.text}</a>{:else}<span>{c.text}</span>{/if}{/each}</dd>
       </div>
     {/if}
   </dl>
