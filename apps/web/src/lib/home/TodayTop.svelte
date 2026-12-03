@@ -113,7 +113,7 @@
     boardAsked = true;
     if (out?.ok) board = out.value;
   }
-  const sessions = $derived(board ? agentRows(board, (run) => inApp(`/agents/${run}`)) : []);
+  const sessions = $derived(board ? agentRows(board, (run) => `/agents/${run}`) : []);
   /* THE AGENTS PLACE, where the record holds its page, else where agents are set up (`agentsPlace`): the bare address is
      no page. */
   const agentsAt = $derived(agentsPlace((page.data as { pages?: readonly string[] } | undefined)?.pages));
@@ -248,7 +248,7 @@
           {@render head('session', 'Agents now', sessions.length, { said: 'Agents', href: agentsAt })}
           <div class="rows">
             {#each sessions.slice(0, AGENTS) as s (s.run)}
-              <a class="row" href={s.href}>
+              <a class="row" href={inApp(s.href)}>
                 <SessionMark project={s.project} size={28} />
                 <span class="rmain"><span class="rt">{s.name}</span>{#if s.now}<span class="rs" dir="auto">{s.now}</span>{/if}</span>
                 <StateWord tone={s.tone} word={s.word} />
