@@ -1,6 +1,7 @@
 <!--
   THE LINE HE TYPES TO AN AGENT IN (the Agents board and a conversation, 2 Dec): one rounded field with the red send
-  button at its end. Enter sends; an empty line sends nothing and keeps the focus where it is. 40 tall under a thumb.
+  button at its end. Enter sends; an empty line sends nothing and keeps the focus where it is. Under a thumb the field
+  and the button are 44 (13 §7), the button's red 40 of it, so the pill is 48 as it was.
 -->
 <script lang="ts">
   import Icon from '../ui/Icon.svelte';
@@ -94,17 +95,19 @@
 
   @media (width < 900px) {
     .composer {
-      padding: 4px 4px 4px 16px;
+      padding: 2px 2px 2px 16px;
     }
 
     input {
-      block-size: 40px;
+      block-size: 44px;
       font-size: var(--fs-row);
     }
 
     .send {
-      inline-size: 40px;
-      block-size: 40px;
+      inline-size: 44px;
+      block-size: 44px;
+      padding: 2px;
+      background-clip: content-box;
     }
   }
 </style>

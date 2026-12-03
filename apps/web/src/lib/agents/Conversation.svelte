@@ -355,7 +355,7 @@
 
 {#snippet levels()}
   <div class="mseg" role="group" aria-label={words.levels}>
-    {#each LEVELS as l (l.key)}<button type="button" aria-pressed={level === l.key} onclick={() => (level = l.key)}>{l.label}</button>{/each}
+    {#each LEVELS as l (l.key)}<button type="button" aria-pressed={level === l.key} onclick={() => (level = l.key)}><span class="ml">{l.label}</span></button>{/each}
   </div>
 {/snippet}
 
@@ -413,8 +413,8 @@
       <span class="routet"><Icon name="laptop" /><span class="rfull">{route}</span><span class="rshort">{short}</span></span>
       {#if busy}
         <div class="mseg" role="group" aria-label={words.when}>
-          <button type="button" aria-pressed={!queued} onclick={() => (queued = false)}>{words.sendNow}</button>
-          <button type="button" aria-pressed={queued} onclick={() => (queued = true)}>{words.queue}</button>
+          <button type="button" aria-pressed={!queued} onclick={() => (queued = false)}><span class="ml">{words.sendNow}</span></button>
+          <button type="button" aria-pressed={queued} onclick={() => (queued = true)}><span class="ml">{words.queue}</span></button>
         </div>
       {/if}
     </div>
@@ -580,6 +580,15 @@
     color: var(--ink);
     font-weight: var(--fw-semi);
     box-shadow: var(--shadow-raised);
+  }
+
+  /* A WAY THE PHONE HAS NO ROOM FOR IS CUT, never pushed past the screen's edge: "Queue for its next stop" reached 259px
+     on a 240px one. In the label and not the button, which would cut its press to the size it is drawn. */
+  .ml {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .cap {
@@ -1161,7 +1170,22 @@
   .ptop .mseg button,
   .pfoot .mseg button {
     flex: 1;
+    min-inline-size: 0;
     block-size: 36px;
+  }
+
+  /* A THUMB'S 44 (13 §7): the round buttons, the ways to send and the answer keep the size they are drawn at, and take
+     the rest of 44 round them unseen, as `.tap` does. */
+  .ph :is(.circ, .cap, .mseg button),
+  .cv-wait .circ {
+    position: relative;
+  }
+
+  .ph :is(.circ, .cap, .mseg button)::before,
+  .cv-wait .circ::before {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((100% - var(--tap)) / 2));
   }
 
   .ph .doc {
@@ -1251,8 +1275,15 @@
     }
 
     .zh .circ {
+      position: relative;
       inline-size: 40px;
       block-size: 40px;
+    }
+
+    .zh .circ::before {
+      content: '';
+      position: absolute;
+      inset: -2px;
     }
   }
 </style>
