@@ -110,12 +110,16 @@ test('THE WAIT: 45 seconds unless said, 0 is off, and never past the hook entryâ
   assert.equal(permitWait({ BRAINDOG_PERMIT_WAIT: 'soon' }), PERMIT_WAIT_S);
 });
 
-test('THE KEY IS THE ASK: the same tool and input from any session is one card, anything else another', () => {
-  const a = permitKey('Bash', { command: 'make test-made-up' });
+test('THE KEY IS THE ASK HE SEES: the same tool and input in another run, session or folder is another card', () => {
+  const here = { run: 'S7', session: ID, cwd: '/w/made-up' };
+  const a = permitKey('Bash', { command: 'make test-made-up' }, here);
   assert.match(a, /^[0-9a-f]{32}$/u);
-  assert.equal(permitKey('Bash', { command: 'make test-made-up' }), a);
-  assert.notEqual(permitKey('Bash', { command: 'make lint-made-up' }), a);
-  assert.notEqual(permitKey('PowerShell', { command: 'make test-made-up' }), a);
+  assert.equal(permitKey('Bash', { command: 'make test-made-up' }, { ...here }), a);
+  assert.notEqual(permitKey('Bash', { command: 'make lint-made-up' }, here), a);
+  assert.notEqual(permitKey('PowerShell', { command: 'make test-made-up' }, here), a);
+  assert.notEqual(permitKey('Bash', { command: 'make test-made-up' }, { ...here, run: 'S8' }), a);
+  assert.notEqual(permitKey('Bash', { command: 'make test-made-up' }, { ...here, session: 'another-made-up-session' }), a);
+  assert.notEqual(permitKey('Bash', { command: 'make test-made-up' }, { ...here, cwd: '/w/made-up-too' }), a);
 });
 
 test('THE LABEL ASKS IN PLAIN WORDS, from the conversationâ€™s own short step', () => {
@@ -195,6 +199,9 @@ test('ASKED, ANSWERED: the ask carries a label and a hash, never the command, an
   assert.deepEqual(Object.keys(ask.body).sort(), ['always', 'key', 'label', 'tool']);
   assert.equal(ask.body.tool, 'Bash');
   assert.equal(ask.body.always, true);
+  /* KEYED BY THIS RUN, THIS SESSION AND THIS FOLDER, as well as the command. */
+  const input = (JSON.parse(event(m.cwd)) as { tool_input: unknown }).tool_input;
+  assert.equal(ask.body.key, permitKey('Bash', input, { run: 'S7', session: ID, cwd: m.cwd }));
   const sent = JSON.stringify(host.seen.map((s) => s.body));
   for (const word of ['never-sent.txt', '--token-file', 'rec_test-permit-never-printed']) assert.equal(sent.includes(word), false, `the ask sent ${word}`);
   /* ANSWERED, IT IS NOT ALSO SAID GONE: the record already holds his answer. */

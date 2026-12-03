@@ -1,8 +1,9 @@
 /**
  * Tool permissions a session asks for, answered by him in BrainDog (`methods/permits.ts`). Every word here is made up.
  *
- * WHAT IS HELD: a session's hook asks for its own run and polls its own ask; the same ask from two sessions is one card,
- * and one answer reaches both; only a person in a browser answers, never a token and never an agent on his word; an
+ * WHAT IS HELD: a session's hook asks for its own run and polls its own ask; an answer lands on the ask he saw and on
+ * no other session's, even one asking the same thing, and an ask keyed before the key held the session is still
+ * answered for its own run alone; only a person in a browser answers, never a token and never an agent on his word; an
  * ask the hook gave up on leaves Needs you; "always" is refused where the session offered no rule; a member's agent
  * asks nothing of him.
  */
@@ -52,12 +53,13 @@ const opened = async (api: Api, ctx: CallContext): Promise<string> => value<{ sp
 const KEY = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const ask = { tool: 'Bash', label: 'Run pnpm test', key: KEY, always: true };
 
-test('ONE ASK FROM TWO SESSIONS IS ONE CARD, and his one answer reaches both', async () => {
+test('AN ANSWER IS FOR THE ASK HE SAW: two sessions asking the same thing are two cards, and his answer reaches one', async () => {
   const { api, clock } = await record();
   const a = agent('c-one');
   const b = agent('c-two');
   const runA = await opened(api, a);
   const runB = await opened(api, b);
+  /* THE SAME KEY FROM BOTH, as a hook keyed by the tool and its input alone sent it before the key held the session. */
   const first = value<PermitAsked>(await api.permitAsk(ask, a));
   clock.advance(5_000);
   const second = value<PermitAsked>(await api.permitAsk(ask, b));
@@ -66,25 +68,52 @@ test('ONE ASK FROM TWO SESSIONS IS ONE CARD, and his one answer reaches both', a
   assert.deepEqual(value<PermitHeard>(await api.permitAnswer({ id: first.id }, a)), { answer: null, text: null, gone: false });
 
   const open = value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open;
-  assert.equal(open.length, 1);
+  assert.equal(open.length, 2);
   assert.equal(open[0]!.label, 'Run pnpm test');
   assert.equal(open[0]!.why, null);
   assert.deepEqual(
-    open[0]!.runs.map((r) => r.run),
-    [runA, runB],
+    open.map((c) => [c.key, c.runs.map((r) => r.run)]),
+    [
+      [first.id, [runA]],
+      [second.id, [runB]],
+    ],
   );
 
-  assert.equal(value<{ answered: number }>(await api.permitDecide({ key: KEY, answer: 'once' }, owner)).answered, 2);
-  for (const [id, ctx] of [
-    [first.id, a],
-    [second.id, b],
-  ] as const)
-    assert.equal(value<PermitHeard>(await api.permitAnswer({ id }, ctx)).answer, 'once');
-  assert.equal(value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open.length, 0, 'an answered card stays on Needs you');
-  /* A NEW ASK AFTER IT IS ASKED AGAIN: the old answer is not this one's. */
+  /* HIS ANSWER TO THE FIRST CARD reaches the first session alone; the second still waits on its own card. */
+  assert.equal(value<{ answered: number }>(await api.permitDecide({ key: open[0]!.key, answer: 'once' }, owner)).answered, 1);
+  assert.equal(value<PermitHeard>(await api.permitAnswer({ id: first.id }, a)).answer, 'once');
+  assert.equal(value<PermitHeard>(await api.permitAnswer({ id: second.id }, b)).answer, null);
+  assert.deepEqual(
+    value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open.map((c) => c.key),
+    [second.id],
+    'an answered card stays on Needs you, or the other one left with it',
+  );
+  /* THE OLD KEY, the hook's hash, names no card. */
+  assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'once' }, owner)).code, 'ROW_UNKNOWN');
+  /* A NEW ASK AFTER IT IS ASKED AGAIN: the old answer is not this one's, and a click on the old card is not either. */
   clock.advance(5_000);
   const again = value<PermitAsked>(await api.permitAsk(ask, a));
   assert.equal(value<PermitHeard>(await api.permitAnswer({ id: again.id }, a)).answer, null);
+  assert.equal(refusal(await api.permitDecide({ key: first.id, answer: 'deny' }, owner)).code, 'ROW_UNKNOWN');
+  assert.equal(value<PermitHeard>(await api.permitAnswer({ id: again.id }, a)).answer, null);
+});
+
+test('ONE SESSION ASKING THE SAME THING TWICE AT ONCE is one card, and one answer reaches both its asks', async () => {
+  const { api, clock } = await record();
+  const a = agent('c-twice');
+  await opened(api, a);
+  const one = value<PermitAsked>(await api.permitAsk(ask, a));
+  clock.advance(1_000);
+  const two = value<PermitAsked>(await api.permitAsk(ask, a));
+  const other = value<PermitAsked>(await api.permitAsk({ ...ask, key: 'b1b2c3d4e5f60718293a4b5c6d7e8f90', label: 'Run pnpm lint' }, a));
+  const open = value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open;
+  assert.deepEqual(
+    open.map((c) => c.key),
+    [one.id, other.id],
+  );
+  assert.equal(value<{ answered: number }>(await api.permitDecide({ key: one.id, answer: 'deny' }, owner)).answered, 2);
+  for (const id of [one.id, two.id]) assert.equal(value<PermitHeard>(await api.permitAnswer({ id }, a)).answer, 'deny');
+  assert.equal(value<PermitHeard>(await api.permitAnswer({ id: other.id }, a)).answer, null);
 });
 
 test('ONLY HE ANSWERS: no token, no agent on his word, and no session polls another’s ask', async () => {
@@ -92,8 +121,8 @@ test('ONLY HE ANSWERS: no token, no agent on his word, and no session polls anot
   const a = agent('c-only');
   await opened(api, a);
   const asked = value<PermitAsked>(await api.permitAsk(ask, a));
-  assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'once' }, a)).code, 'NEEDS_BROWSER_SESSION');
-  refusal(await api.permitDecide({ key: KEY, answer: 'once' }, { ...owner, onWord: { said: 'yes' } } as unknown as CallContext));
+  assert.equal(refusal(await api.permitDecide({ key: asked.id, answer: 'once' }, a)).code, 'NEEDS_BROWSER_SESSION');
+  refusal(await api.permitDecide({ key: asked.id, answer: 'once' }, { ...owner, onWord: { said: 'yes' } } as unknown as CallContext));
   refusal(await api.permitsOpen({}, a));
   const other = agent('c-other');
   await opened(api, other);
@@ -110,9 +139,9 @@ test('TELL IT WHAT TO DO carries his words back; always needs a rule; an empty r
   const card = value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open[0]!;
   assert.equal(card.always, false);
   assert.equal(card.why, ONCE_ONLY);
-  assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'always' }, owner)).fix, ONCE_ONLY);
-  assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'say', text: '  ' }, owner)).at, 'text');
-  value(await api.permitDecide({ key: KEY, answer: 'say', text: 'Run only the unit tests, not the whole suite.' }, owner));
+  assert.equal(refusal(await api.permitDecide({ key: card.key, answer: 'always' }, owner)).fix, ONCE_ONLY);
+  assert.equal(refusal(await api.permitDecide({ key: card.key, answer: 'say', text: '  ' }, owner)).at, 'text');
+  value(await api.permitDecide({ key: card.key, answer: 'say', text: 'Run only the unit tests, not the whole suite.' }, owner));
   assert.deepEqual(value<PermitHeard>(await api.permitAnswer({ id: asked.id }, a)), { answer: 'say', text: 'Run only the unit tests, not the whole suite.', gone: false });
 });
 
@@ -123,7 +152,7 @@ test('AN ASK THE HOOK GAVE UP ON LEAVES NEEDS YOU, and an answer to it is refuse
   const asked = value<PermitAsked>(await api.permitAsk(ask, a));
   value(await api.permitGone({ id: asked.id }, a));
   assert.equal(value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open.length, 0);
-  assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'deny' }, owner)).code, 'ROW_UNKNOWN');
+  assert.equal(refusal(await api.permitDecide({ key: asked.id, answer: 'deny' }, owner)).code, 'ROW_UNKNOWN');
   assert.equal(value<PermitHeard>(await api.permitAnswer({ id: asked.id }, a)).gone, true);
 });
 

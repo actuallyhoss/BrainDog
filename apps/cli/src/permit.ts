@@ -22,8 +22,11 @@
  * (`always: false`), so the card offers only what an answer does.
  *
  * NOTHING IS SENT BUT THE TOOL'S NAME, A SHORT LABEL AND A HASH. The label is the conversation's own (`stepOf`, already
- * cut of keys, addresses and phone numbers); what the tool was handed goes only as the hash that makes the same ask from
- * two sessions one card.
+ * cut of keys, addresses and phone numbers); what the tool was handed goes only as the hash that names the ask.
+ *
+ * AN ANSWER IS FOR THE ASK HE SAW (`permitKey`): the hash is of the run, the session, the folder, the tool and what it
+ * was handed, so the same command asked by another session, or in another folder, is another card and never takes his
+ * answer to this one. The record keys its cards by the asking run as well.
  */
 
 import { createHash } from 'node:crypto';
@@ -59,10 +62,13 @@ export function permitWait(env: Readonly<Record<string, string | undefined>>): n
   return Number.isFinite(n) && n >= 0 ? Math.min(n, PERMIT_WAIT_MOST_S) : PERMIT_WAIT_S;
 }
 
-/** The same tool handed the same thing has the same key, from any session. */
-export function permitKey(tool: string, input: unknown): string {
+/** Where an ask is made: the run, Claude Code's session and the folder it works in. */
+export type PermitWhere = { run: string; session: string | null; cwd: string };
+
+/** One ask's key: the same tool handed the same thing in the same run, session and folder, and nowhere else. */
+export function permitKey(tool: string, input: unknown, where: PermitWhere): string {
   return createHash('sha256')
-    .update(`${tool}\n${JSON.stringify(input ?? null)}`)
+    .update(JSON.stringify([tool, input ?? null, where.run, where.session, where.cwd]))
     .digest('hex')
     .slice(0, 32);
 }
@@ -168,7 +174,7 @@ export async function hookPermit(io: PermitIo): Promise<'decided' | 'terminal' |
   const asked = await call('permitAsk', {
     tool,
     label: permitLabel(tool, input, event.cwd),
-    key: permitKey(tool, input),
+    key: permitKey(tool, input, { run: run.spoken, session: run.client_id ?? null, cwd: event.cwd }),
     always: keptRules(tool, suggestions).length > 0,
   }).catch(() => null);
   const ask = asked !== null && asked.ok && isObj(asked.value) && typeof asked.value.id === 'string' ? asked.value.id : null;

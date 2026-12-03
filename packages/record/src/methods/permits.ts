@@ -10,8 +10,10 @@
  * of what it would do, already cut by the hook; his answer is a note line beside it (`ANSWER_FIELD`); a hook that gave up
  * waiting, or a terminal that was answered first, leaves one more (`GONE_FIELD`). No migration.
  *
- * THE SAME ASK FROM SEVERAL SESSIONS IS ONE CARD: asks are keyed by the tool and what it was handed (the hook's `key`),
- * and one answer lands on every open ask with that key.
+ * AN ANSWER IS FOR THE ASK HE SAW: a card is one run's ask (the run's row and the hook's `key`, a hash of the tool, what
+ * it was handed, the session and its folder), named by the ask's own id, and his answer lands on that run's open asks
+ * with that key and on no other session's. An ask a hook keyed by tool and input alone, before the key held the session,
+ * is still one run's card and still answered.
  *
  * ONLY HIS ANSWER COUNTS. `permitDecide` is the owner's, in a browser, and never an agent's on his word; the poll
  * (`permitAnswer`) reads only lines a person wrote. A message one agent sends another (`relay`) can never write one.
@@ -51,6 +53,7 @@ const LABEL_MOST = 160;
 export type PermitAsked = { id: string | null; run: string | null };
 export type PermitHeard = { answer: PermitAnswer | null; text: string | null; gone: boolean };
 export type PermitOpen = {
+  /** The card's name, which `permitDecide` takes back: the id of the run's first open ask with this key. */
   key: string;
   tool: string;
   label: string;
@@ -60,7 +63,7 @@ export type PermitOpen = {
   why: string | null;
   /** The first ask, as an instant. */
   at: string;
-  /** Each session asking, by its spoken id and name, and its project as the run says it. */
+  /** The session asking, by its spoken id and name, and its project as the run says it: one, as a card is one run's. */
   runs: { run: string; name: string; project: string | null }[];
 };
 
@@ -133,6 +136,9 @@ export function methods(deps: RecordDeps) {
     return out;
   };
 
+  /** A card is one run's asks with one key. */
+  const cardOf = (a: AskLine & Asked): string => `${a.target}\n${a.key}`;
+
   const runOfTarget = (target: string): Entry | null => {
     const id = target.startsWith('entry:') ? target.slice(6) : '';
     const e = id === '' ? null : kernel.get(kernel.nameOf(id));
@@ -202,7 +208,7 @@ export function methods(deps: RecordDeps) {
       return tail(ok({ gone: true }));
     },
 
-    /** The asks open now, one per key, the sessions asking under each: his, in a browser. */
+    /** The asks open now, one card per run and key: his, in a browser. */
     async permitsOpen(args: Record<string, never> | undefined, ctx: CallContext): Promise<Result<{ open: PermitOpen[] }>> {
       const stop = admin(ctx, 'read what his sessions ask') ?? personOnly(ctx);
       if (stop) return { ok: false, refusal: stop };
@@ -213,17 +219,17 @@ export function methods(deps: RecordDeps) {
         const e = runOfTarget(a.target);
         if (e === null) continue;
         const spoken = `${RUN.seq_prefix}${String(e.seq)}`;
-        const card = byKey.get(a.key) ?? { key: a.key, tool: a.tool, label: a.label, always: a.always, why: null, at: a.ts, runs: [] };
+        const card = byKey.get(cardOf(a)) ?? { key: a.id, tool: a.tool, label: a.label, always: a.always, why: null, at: a.ts, runs: [] };
         if (a.ts < card.at) card.at = a.ts;
         card.always &&= a.always;
         card.why = card.always ? null : ONCE_ONLY;
         if (!card.runs.some((r) => r.run === spoken)) card.runs.push({ run: spoken, name: textOf(e, RUN.title) ?? spoken, project: textOf(e, 'project') });
-        byKey.set(a.key, card);
+        byKey.set(cardOf(a), card);
       }
       return ok({ open: [...byKey.values()].sort((x, y) => x.at.localeCompare(y.at)).slice(0, OPEN_MOST) });
     },
 
-    /** His answer to one card: on every open ask with its key, so each session asking it hears it at its next poll. */
+    /** His answer to one card: on its run's open asks with its key, which hear it at their next poll, and on no other. */
     async permitDecide(args: { key?: unknown; answer?: unknown; text?: unknown } | undefined, ctx: CallContext): Promise<Result<{ answered: number }>> {
       const stop = admin(ctx, 'answer what his sessions ask') ?? personOnly(ctx);
       if (stop) return { ok: false, refusal: stop };
@@ -233,15 +239,14 @@ export function methods(deps: RecordDeps) {
       const said = typeof args?.text === 'string' ? args.text.trim() : '';
       if (answer === 'say' && said === '') return no('REQUIRED_MISSING', 'Say what it should do instead.', { at: 'text' });
       if ([...said].length > PERMIT_SAID_MOST) return no('OUT_OF_BOUNDS', `Say it in at most ${String(PERMIT_SAID_MOST)} characters.`, { at: 'text' });
-      const asks = openAsks().filter((a) => a.key === key);
-      if (asks.length === 0) return no('ROW_UNKNOWN', 'That ask is gone: the session was answered in its terminal or stopped waiting.', { at: 'key' });
+      const open = openAsks();
+      const seen = open.find((a) => a.id === key);
+      if (seen === undefined) return no('ROW_UNKNOWN', 'That ask is gone: the session was answered in its terminal or stopped waiting.', { at: 'key' });
+      const asks = open.filter((a) => cardOf(a) === cardOf(seen));
       if (answer === 'always' && !asks.every((a) => a.always)) return no('VALUE_MALFORMED', ONCE_ONLY, { at: 'answer' });
-      const now = new Date(clock.now()).toISOString();
-      const to_v = JSON.stringify({ k: key, a: answer, ...(answer === 'say' ? { s: said } : {}) });
+      const to_v = JSON.stringify({ k: seen.key, a: answer, ...(answer === 'say' ? { s: said } : {}) });
       const note = answer === 'deny' ? 'Said no.' : answer === 'say' ? 'Said no, and what to do instead.' : answer === 'always' ? 'Allowed it in this project.' : 'Allowed it once.';
-      sql.transactionSync(() => {
-        for (const target of new Set(asks.map((a) => a.target))) sql.exec(line, mint(), now, ctx.principal.id, target, ANSWER_FIELD, to_v, note);
-      });
+      sql.exec(line, mint(), new Date(clock.now()).toISOString(), ctx.principal.id, seen.target, ANSWER_FIELD, to_v, note);
       return tail(ok({ answered: asks.length }));
     },
   };
