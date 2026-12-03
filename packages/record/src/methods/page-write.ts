@@ -30,6 +30,7 @@ import { CUSTOM_MOST, DOC_KINDS, KIND_KEYS, PICTURE_MIMES, RECAP_KINDS, digest, 
 /* A PLAN'S OWN KINDS (`kernel/src/kinds/plan.ts`): checked as a recap's are, and its decisions held to the live version. */
 import { PLAN_KINDS, planAgainst, planFaults } from '@braindog/kernel';
 
+import { madeName } from './page-made.ts';
 import type { CallContext, PrefKey } from '../index.ts';
 import type { RecordDeps } from './index.ts';
 
@@ -508,6 +509,8 @@ export function methods(deps: RecordDeps) {
       const from = given === undefined ? null : typeof given === 'string' ? CURSOR.exec(given) : null;
       if (given !== undefined && from === null) return no('VALUE_MALFORMED', 'cursor: is the next a docPages list ended with, as it gave it.', { at: 'cursor' });
       const seen = new Set(kernel.pages().filter((p) => opens(ctx, p)).map((p) => p.slug));
+      /* THE RUN THAT WROTE EACH, BY ITS NAME, IS THE OWNER'S TO READ (`page-made.ts`). */
+      const owner = ownerCalls(ctx);
       const rows = sql.all<{ version: number; body: string; created_at: string }>(
         "SELECT version, body, created_at FROM declaration WHERE kind = 'page' AND superseded_at IS NULL AND retired = 0 AND json_extract(body, '$.doc') IS NOT NULL",
       );
@@ -531,7 +534,7 @@ export function methods(deps: RecordDeps) {
             project: project === null ? null : String(project.name),
             project_ref: project !== null && typeof project.ref === 'string' ? project.ref : null,
             by: typeof doc.by === 'string' && RUN.test(doc.by) ? doc.by : null,
-            who: made !== null && typeof made.name === 'string' ? made.name : null,
+            who: madeName(made, owner),
             version: r.version,
             written: typeof doc.written === 'string' ? doc.written : r.created_at,
             period,

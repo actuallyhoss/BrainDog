@@ -252,6 +252,7 @@ import { shelfFault, shelfKept, type ShelfItem } from './shelf.ts';
 import { JOB_PREFIX, REPORT_BYTES_MOST, REPORT_FIXED_MOST, REPORT_NAME_MOST, REPORT_PREFIX, REPORT_ROWS_MOST, REPORT_ROWS_PER_MINUTE, REPORT_WINDOW_MS, reportBindingOf, reportedFields, reportedRows, reportLabel, type ReportBinding } from './report.ts';
 import type { Directory } from './directory.ts';
 import { methods, type RecordDeps as MethodDeps } from './methods/index.ts';
+import { heldDoc } from './methods/page-made.ts';
 import { narrowBeyond } from './methods/own-tokens.ts';
 import { markedOf } from './methods/marked.ts';
 import { askedHere } from './methods/page-write.ts';
@@ -15022,7 +15023,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       /* THE ROWS A BLOCK SHE IS SHOWN DRAWS COME LESS THE FIELDS HIDDEN FROM HER (`sight.mask`). The shape's parts were
          each held by their own method already. */
       const sent = sight.mask(ctx, {
-        ...out.value,
+        ...heldDoc(out.value, allows(ctx, 'owner') === null),
         ...(declared ? { declared_version: declared.version } : {}),
         ...(filters ? { filters: filters.map((f) => (unseen(f) ? { ...f, chosen: null, values: [], reads: [] } : f)) } : {}),
         ...(look === undefined ? {} : { look: lookAt === undefined ? look : { ...look, at: lookAt } }),
