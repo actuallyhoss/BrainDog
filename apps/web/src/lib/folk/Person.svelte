@@ -572,16 +572,13 @@
   }
 
   @media (width < 640px) {
+    /* DRAFT A MESSAGE STAYS TOP RIGHT, beside the name, which wraps in the room left. */
     .pn-h {
-      flex-wrap: wrap;
-    }
-
-    .pn-t {
-      flex-basis: calc(100% - 60px);
+      gap: 10px;
     }
 
     .gcap {
-      margin-inline-start: 46px;
+      padding: 0 10px;
     }
 
     .fl > div {
