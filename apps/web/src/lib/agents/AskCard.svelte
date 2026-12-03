@@ -23,6 +23,7 @@
     session = null,
     at = '',
     reason = '',
+    bare = false,
     onanswered,
   }: {
     asking: Asking;
@@ -30,6 +31,8 @@
     session?: Pick<Session, 'run' | 'name' | 'state' | 'where'> | null;
     at?: string;
     reason?: string;
+    /** Drawn under the question it answers (the sheet's Waits on you): what a yes does and the answers, no card. */
+    bare?: boolean;
     onanswered?: (() => void) | undefined;
   } = $props();
 
@@ -121,9 +124,11 @@
     {#if done.reply}<button type="button" class="undo" disabled={busy} onclick={() => void undo()}>{words.undo}</button>{/if}
   </div>
 {:else}
-  <div class="call" aria-busy={busy ? 'true' : undefined}>
-    <div class="callk"><Icon name="ask" /><span>{at ? words.asksAt(at) : words.asks}</span>{#if reason}<span class="cally">{reason}</span>{/if}</div>
-    <p class="callq" dir="auto">{asking.q}</p>
+  <div class="call" data-bare={bare ? '' : undefined} aria-busy={busy ? 'true' : undefined}>
+    {#if !bare}
+      <div class="callk"><Icon name="ask" /><span>{at ? words.asksAt(at) : words.asks}</span>{#if reason}<span class="cally">{reason}</span>{/if}</div>
+      <p class="callq" dir="auto">{asking.q}</p>
+    {/if}
     {#if asking.effect}<p class="calle" dir="auto">{asking.effect}</p>{/if}
     {#if asking.options.length > 0}
       <div class="callb">
@@ -153,6 +158,13 @@
     border-radius: 14px;
     background: var(--tile-2);
     border: 1px solid var(--sep);
+  }
+
+  .call[data-bare] {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
   }
 
   .callk {

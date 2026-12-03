@@ -28,6 +28,7 @@
     home,
     onturn,
     onchanged,
+    asks = 'open',
   }: {
     convo: Conversation;
     now: number;
@@ -37,6 +38,11 @@
     home: string;
     /** Go to the turn a builder was started under. */
     onturn: (n: number) => void;
+    /**
+     * Its question whole (`open`), or one line that opens to its answers (`folded`): beside the conversation, whose last
+     * turn draws it whole, the sheet says it once more only as a line.
+     */
+    asks?: 'open' | 'folded';
     /** Read the conversation again: a question answered, the run paused or stopped. */
     onchanged: () => void;
   } = $props();
@@ -80,6 +86,7 @@
   } as const;
 
   const s = $derived(convo.session);
+  let askOpen = $state(false);
   const sheet = $derived(convo.sheet);
   const busy = $derived(s.state === 'working');
   const ended = $derived(s.state === 'ended');
@@ -150,7 +157,12 @@
 {#if s.asking && owner}
   <section class="sec">
     {@render head('ask', words.waits, Math.max(1, sheet.waits))}
-    <AskCard asking={s.asking} session={s} onanswered={onchanged} />
+    {#if asks === 'open'}
+      <AskCard asking={s.asking} session={s} onanswered={onchanged} />
+    {:else}
+      <button type="button" class="wq" aria-expanded={askOpen} onclick={() => (askOpen = !askOpen)}><span dir="auto">{s.asking.q}</span><Icon name={askOpen ? 'chevron-up' : 'chevron-down'} size="s" /></button>
+      {#if askOpen}<div class="wb"><AskCard asking={s.asking} session={s} bare onanswered={onchanged} /></div>{/if}
+    {/if}
   </section>
 {/if}
 
@@ -307,6 +319,37 @@
     margin-inline-start: auto;
     font-size: var(--fs-meta);
     color: var(--ink-3);
+  }
+
+  /* HIS QUESTION AS ONE ROW, opening to what a yes does and the answers. */
+  .wq {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    inline-size: calc(100% + 16px);
+    margin: 0 -8px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: var(--ink);
+    font: var(--fw-medium) var(--fs-body) / 1.4 var(--font-ui);
+    text-align: start;
+  }
+
+  .wq:hover {
+    background: var(--soft-fill);
+  }
+
+  .wq > :global(.icon) {
+    flex: none;
+    margin-block-start: 3px;
+    color: var(--ink-3);
+  }
+
+  .wb {
+    padding-block: 4px 2px;
   }
 
   .sn1 {

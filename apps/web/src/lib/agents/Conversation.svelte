@@ -341,13 +341,13 @@
   const needsLine = $derived(s && s.asking && !busy ? s.asking : null);
 
   function goAsk(): void {
-    if (!wide.current && s?.asking) {
-      sheetOpen = true;
-      return;
-    }
-    /* THE QUESTION IS AT THE FOOT OF HIS LAST ASK, where the session asked it. */
-    const el = lastTurn ? doc?.querySelector<HTMLElement>(`#ask-${lastTurn.n}`) : null;
-    el?.scrollIntoView({ block: 'end', behavior: smooth() });
+    /* THE QUESTION IS AT THE FOOT OF HIS LAST ASK, where the session asked it; folded away there (Asks only), the sheet
+       holds it on a phone. */
+    const turn = lastTurn ? doc?.querySelector<HTMLElement>(`#ask-${lastTurn.n}`) : null;
+    const card = turn?.querySelector<HTMLElement>('.call') ?? null;
+    if (card) card.scrollIntoView({ block: 'center', behavior: smooth() });
+    else if (!wide.current && s?.asking) sheetOpen = true;
+    else turn?.scrollIntoView({ block: 'end', behavior: smooth() });
   }
 </script>
 
@@ -404,7 +404,7 @@
 {#snippet foot(cv: Conversation)}
   {#if nowLine}
     <div class="nowbar"><span class="sdot" data-dot="working" aria-hidden="true"></span><span class="nowt"><b>{nowLine.label}</b> <span dir="auto">{nowLine.text}</span></span><span class="when">{nowLine.meta}</span></div>
-  {:else if needsLine && owner}
+  {:else if needsLine && owner && !wide.current}
     <div class="nowbar"><span class="sdot" data-dot="asks" aria-hidden="true"></span><span class="nowt"><b>{words.needs}</b> <span dir="auto">{needsLine.q}</span></span><button type="button" class="cap" onclick={goAsk}>{words.answer}</button></div>
   {/if}
   {#if owner}
@@ -460,7 +460,7 @@
       <div class="cfoot">{@render foot(c)}</div>
     </div>
     <aside class="cside" aria-label={words.sheet}>
-      <div class="sidein"><SessionSheet convo={c} {now} {owner} {model} {home} onturn={(n) => goTurn(turns.findIndex((t) => t.n === n))} onchanged={() => void convo.reread()} /></div>
+      <div class="sidein"><SessionSheet convo={c} {now} {owner} {model} {home} asks="folded" onturn={(n) => goTurn(turns.findIndex((t) => t.n === n))} onchanged={() => void convo.reread()} /></div>
     </aside>
   </div>
 {:else}
