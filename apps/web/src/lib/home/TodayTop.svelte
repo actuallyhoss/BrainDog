@@ -13,13 +13,21 @@
   the whole tile.
 
   AGENTS NOW is every session still open, each with its state word, opening its conversation, and the day's count of
-  what was sent and what it took. NEW TO READ is the recaps and plans not yet read, newest first.
+  what was sent and what it took. NEW TO READ is the recaps and plans not yet read, newest first. COMING UP is what
+  Today's own Coming up read, the next 30 days; MONEY is cash and the months as Money's page works them out.
+
+  TWO STACKS AT A DESK, ONE COLUMN ON A PHONE (the mockup's Today, 3 Dec): Needs you, Your day and Coming up on the left,
+  Agents now, New to read and Money on the right, and on a phone in the order of what matters first. A tile still
+  reading stands at the height it last drew at, and one that drew nothing last time takes no room, so nothing moves as
+  the reads land. What the set draws is not drawn again under it (`today-set.ts`, `setDraws`).
 -->
 <script module lang="ts">
   /* NEEDS YOU'S FOOT RIDES WITH THE TOP, out of the first load: Home draws it here and, on a page kept by hand, on its board. */
   import NeedsFootPart from './NeedsFoot.svelte';
   import { todayNeeds } from './today-tiles.ts';
   export const NeedsFoot = NeedsFootPart;
+  /* WHAT THE SET DRAWS, so Home leaves it out of the board under it: rides with the top, out of the first load. */
+  export { toppedOf } from './today-set-read.ts';
 
   /* NEEDS YOU'S CODE, ONCE A TAB: a fetch that failed is not kept, so the next top asks again. */
   let needsCode: ReturnType<typeof todayNeeds> | null = null;
@@ -33,32 +41,36 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { createClient } from '@braindog/client';
+  import { KPIS_KIND, moneyWhole, writeAmount } from 'braindog-render';
   import { apiBase, at as inApp } from '$lib/at.ts';
   import { copy } from '$lib/copy.ts';
   import { listen } from '$lib/page/listen.svelte.ts';
   import { ownerRead } from './owner-read.svelte.ts';
+  import { learnBoard, offerSaid } from './today-set-read.ts';
   import { isNew } from '$lib/page/doc-seen.ts';
   import { storeOf } from '$lib/page/byline.ts';
   import { kpiHref } from '$lib/page/kpis-in.ts';
   import { readBoard } from '$lib/record/conversation-live.ts';
-  import { recordZone } from '$lib/record/zone.ts';
+  import { recordToday, recordZone } from '$lib/record/zone.ts';
   import { writtenWords } from '$lib/page/doc.ts';
   import Button from '$lib/ui/Button.svelte';
   import Icon from '$lib/ui/Icon.svelte';
   import SkeletonCard from '$lib/ui/SkeletonCard.svelte';
+  import { isGlyph } from '$lib/ui/icons.ts';
+  import { cardShape, keepCard, shapeKey } from '$lib/ui/shape.ts';
   import { toasts } from '$lib/ui/toast.svelte.ts';
   import { WORK } from '$lib/nav.ts';
-  import { agentsPlace } from '$lib/nav/rail.ts';
+  import { agentsPlace, heldPage } from '$lib/nav/rail.ts';
   import { page } from '$app/state';
   import { staleFixOf } from '$lib/kpis/stale-fix.ts';
   import SessionMark from '$lib/agents/SessionMark.svelte';
   import StateWord from '$lib/agents/StateWord.svelte';
   import type { Board } from '$lib/agents/convo-shape.ts';
   import type { DayView, NeedsView } from './today-tiles.ts';
-  import { agentRows, dayLine, readRows, tilesOf, todayKpiOf, type NumberTile, type TodayKpi } from './today-top.ts';
+  import type { TodayMoney } from './today-money.ts';
+  import { ageOf, agentRows, comingRows, dayLine, daySaid, footSaid, monthSaid, readRows, tilesOf, todayKpiOf, type LastChange, type NumberTile, type TodayKpi } from './today-top.ts';
 
   let {
-    kpis,
     owner,
     drewOwner = false,
     now,
@@ -66,9 +78,10 @@
     signs = null,
     foot,
     beside,
+    blocks,
+    last,
+    onlearnt,
   }: {
-    /** The board's Today numbers, as the record answered them. */
-    kpis: readonly unknown[];
     /** The record's owner: who tells agents, and who alone reads the sessions. */
     owner: boolean;
     /** The shell was drawn from the kept copy for the owner, and the live `boot` has not said it again yet. */
@@ -82,15 +95,51 @@
     foot?: Snippet<[boolean]> | undefined;
     /** What Home asks in the same request as the top's own reads (the page's suggestion). */
     beside?: (() => void) | undefined;
+    /** Today's board as the record read it, `null` while that read is out: the numbers are its Today numbers, and
+        Coming up the rows its own `deadlines` widget read. */
+    blocks: readonly { kind: string; key?: string | undefined; source?: string | undefined }[] | null;
+    /** The newest thing that landed since he last looked (`landed.ts`), for the foot. */
+    last?: { at: string; who: string; to: string | null; rows?: readonly unknown[] } | undefined;
+    /** The lists the board reads are learnt (`learnBoard`), so Home can say which of its widgets the set draws. */
+    onlearnt: () => void;
   } = $props();
 
   const NEEDS = 3;
   const AGENTS = 4;
   const PAGES = 3;
+  /** What the shell says of the record: its pages and its lists. */
+  const shell = $derived(page.data as { pages?: readonly string[]; lists?: readonly { id: string; kernel?: true; pack?: string }[] } | undefined);
+  /** Today's own read is out: the numbers and Coming up wait for it, the rest reads for itself. */
+  const waiting = $derived(blocks === null);
+  /* THE BOARD'S TODAY NUMBERS, and the lists its widgets read learnt once, for Home's board under the set. */
+  const kpis = $derived((blocks?.find((b) => b.kind === KPIS_KIND && (b as { for?: unknown }).for === 'today') as { kpis?: unknown[] } | undefined)?.kpis ?? []);
+  let learning = false;
+  $effect(() => {
+    if (learning || !blocks?.length) return;
+    learning = true;
+    void learnBoard(apiBase(), blocks).then(() => onlearnt());
+  });
+
+  /* ── each tile's last height (`ui/shape.ts`): a tile still reading stands at it, and one that drew nothing takes none ── */
+
+  const SHAPES = shapeKey(`today-top|${apiBase()}`);
+  const keptH = (id: string): number => cardShape(SHAPES, id)?.h ?? 0;
+  /** Keeps a drawn tile's height as it settles, for the next open's wait. */
+  const kept = (id: string, rows?: number) => (el: HTMLElement) => {
+    const ro = new ResizeObserver(() => {
+      const h = Math.round(el.getBoundingClientRect().height);
+      keepCard(SHAPES, id, { h: h >= 40 ? h : 0, ...(rows === undefined ? {} : { rows }) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  };
+  /** A tile that drew nothing this time: the next open waits for it in no space. */
+  const gone = (id: string) => () => keepCard(SHAPES, id, { h: 0 });
 
   /* ── the numbers ── */
 
   const tiles = $derived(tilesOf(kpis.map(todayKpiOf).filter((k): k is TodayKpi => k !== null), now, home));
+  const keptNums = cardShape(SHAPES, 'nums');
   const hrefOf = (t: NumberTile): string | null => kpiHref(t.kpi);
   let asking = $state(false);
 
@@ -115,18 +164,24 @@
   /* ── needs you: Work's own read (`TodayNeeds`), loaded with the top ── */
 
   let needsKit = $state.raw<Awaited<ReturnType<typeof todayNeeds>> | null>(null);
-  /* ONE REQUEST WITH NEEDS YOU'S READ: the sessions, the pages and what Home asks beside them are asked as its code
-     lands, in the turn Needs you mounts and asks its own, where asked at once they went a request ahead of it. A code
-     that fails to land holds nothing back. */
+  /* ONE REQUEST WITH NEEDS YOU'S READ: the sessions and the pages are asked as its code lands, in the turn Needs you
+     mounts and asks its own, where asked at once they went a request ahead of it. A code that fails to land holds
+     nothing back. */
   let landed = $state(false);
   void needsCodeOf()
     .then((m) => (needsKit = m), () => null)
     .then(() => {
       landed = true;
       void loadPages();
-      beside?.();
     });
   const TodayNeeds = $derived(needsKit?.default ?? null);
+  /* WHAT HOME ASKS BESIDE THEM (the page's suggestion) reads Today's page, so it goes once that is in too. */
+  let besideAsked = false;
+  $effect(() => {
+    if (besideAsked || !landed || waiting) return;
+    besideAsked = true;
+    beside?.();
+  });
 
   /* ── agents now: the owner's alone ── */
 
@@ -137,8 +192,11 @@
   const sessions = $derived(board ? agentRows(board, (run) => `/agents/${run}`) : []);
   /* THE AGENTS PLACE, where the record holds its page, else where agents are set up (`agentsPlace`): the bare address is
      no page. */
-  const agentsAt = $derived(agentsPlace((page.data as { pages?: readonly string[] } | undefined)?.pages));
+  const agentsAt = $derived(agentsPlace(shell?.pages));
   const sent = $derived(board ? dayLine(board.today) : null);
+  /** The sessions still to be read for the owner, or one the copy drew for the owner before `boot` said so again; only
+      where the tile drew last time, so no wait is drawn and then taken away. */
+  const agentsWait = $derived((owner || drewOwner) && board === null && !agents.asked && keptH('agents') > 0);
 
   /* ── new to read ── */
 
@@ -156,6 +214,51 @@
   const reads = $derived(docs ? readRows(docs, fresh, (p) => (p.written ? writtenWords(p.written, opts) : ''), PAGES) : []);
   const unread = $derived(docs ? docs.filter(fresh).length : 0);
 
+  /* ── coming up: what Today's own Coming up read, the next 30 days ── */
+
+  const today = $derived(recordToday(now));
+  /* THE DAYS AHEAD WITH THEIR MONEY, as Today's own Coming up read them; the late ones are Needs you's foot. */
+  const coming = $derived(blocks?.find((b) => b.source === 'deadlines' && b.kind !== 'spec'));
+  const ahead = $derived(comingRows((coming as { entries?: readonly unknown[] } | undefined)?.entries ?? [], today));
+  /** A list's own glyph, as the shell names it, for the row it is in. */
+  const listIcon = (list: string | null): string => {
+    const icon = (page.data as { index?: { registers?: readonly { id: string; icon?: string }[] } } | undefined)?.index?.registers?.find((r) => r.id === list)?.icon;
+    return icon && isGlyph(icon) ? icon : 'calendar';
+  };
+
+  /* ── money: cash now and the first book's months, as Money works them out (`today-money.ts`) ── */
+
+  /* ONLY WHERE THE RECORD HAS A MONEY PAGE, the lists its ledger is found among. */
+  const money = $derived(heldPage(shell?.pages, 'money') ? (shell?.lists ?? []) : null);
+  let cash = $state.raw<TodayMoney | null | undefined>(undefined);
+  let moneyAsked = false;
+  $effect(() => {
+    if (moneyAsked || !landed || !money) return;
+    moneyAsked = true;
+    const lists = money;
+    void import('./today-money.ts')
+      .then((m) => m.readTodayMoney(apiBase(), lists))
+      .then(
+        (v) => (cash = v),
+        () => (cash = null),
+      );
+  });
+  const moneyWait = $derived(Boolean(money) && cash === undefined);
+  const month = $derived(cash?.months ?? null);
+  const monthMost = $derived(month ? Math.max(1, ...month.months.flatMap((m) => [m.in, m.out])) : 1);
+  const cashAge = $derived(ageOf(cash?.cash?.asOf ?? null, today));
+  /** An amount by the one writer every figure is (`braindog-render`): whole as a display figure, else to the cent. */
+  const said = (minor: number, currency: string, at: string | null, exact = false): string =>
+    (exact ? writeAmount({ minor, currency }, at, 'exact') : moneyWhole(minor, currency, at))?.text ?? '';
+
+  /* SLASH OFFERS NOTHING THE SET DRAWS while it is on screen (`today-read.ts` `offerBeside`): its tiles are read to the
+     record as a board's, and an offer of one is passed over. */
+  $effect(() => {
+    const said = offerSaid(shell?.lists ?? []);
+    void import('./today-read.ts').then((t) => t.offerBeside(said));
+    return () => void import('./today-read.ts').then((t) => t.offerBeside(null));
+  });
+
   /* THE RECORD MOVED: who is working is read again (what waits, by `TodayNeeds`); a page written lands at the next open. */
   let busy = 0;
   listen(
@@ -169,6 +272,10 @@
     },
     () => busy > 0,
   );
+
+  /** The foot, once Today's own read is in: the sessions read for the owner, and what landed last. */
+  const lastChange = $derived<LastChange | null>(last?.to ? { at: last.at, who: last.who, n: last.rows?.length ?? 1, to: last.to } : null);
+  const footLine = $derived(waiting ? null : footSaid(owner && agents.asked ? sessions.length : null, lastChange));
 
   const pageIcon = (kind: string): 'history' | 'flag' | 'doc' => (kind === 'recap' ? 'history' : kind === 'plan' ? 'flag' : 'doc');
 </script>
@@ -185,12 +292,19 @@
 <!-- THE SCREEN'S NAME AS WORDS ON THE PAGE, as the sidebar says it. -->
 {#snippet workSaid()}Work{/snippet}
 
+<!-- A TILE STILL READING, at the height it last drew at, so nothing under it moves when it lands. -->
+{#snippet waits(id: string, icon: string, title: string, rows: number, at: string, h: number)}
+  <section class="tile {at}" aria-busy="true" aria-label={title} style:block-size={h > 0 ? `${h}px` : undefined}>{@render head(icon, title, null, null)}<SkeletonCard fill kind="lines" {rows} /></section>
+{/snippet}
+
 {#snippet needsTile(v: NeedsView)}
   {#if v.reading}
-    <!-- HELD WHILE WORK IS READ, at about the height it lands at, so the board under it does not jump. -->
-    <section class="tile" aria-busy="true" aria-label="Needs you">{@render head('inbox', 'Needs you', null, null)}<SkeletonCard fill kind="lines" rows={3} /></section>
+    <!-- HELD WHILE WORK IS READ, at the height it landed at, and Your day under it where it drew last time. A device that
+         never drew it waits in the first frame's outline (`shell/first-frame.ts`), so no second shape stands over it. -->
+    {#if keptH('needs') > 0}{@render waits('needs', 'inbox', 'Needs you', 3, 'o1', keptH('needs'))}{/if}
+    {#if keptH('day') > 0}{@render waits('day', 'today', 'Your day', 4, 'o3', keptH('day'))}{/if}
   {:else if v.drawn > 0 || v.failed !== null}
-    <section class="tile needs" aria-label="Needs you">
+    <section class="tile needs o1" aria-label="Needs you" {@attach kept('needs')}>
       {@render head('inbox', 'Needs you', v.drawn > 0 ? v.total : null, { said: workSaid, href: WORK })}
       {@render v.rows()}
       <!-- NOT READ IS NOT NOTHING: never "Nothing needs you" over a read that failed. -->
@@ -200,8 +314,10 @@
       {#if foot}<div class="needs-foot-in">{@render foot(false)}</div>{/if}
     </section>
   {:else}
-    {#if signs}<a class="signs alone tap" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
-    {#if foot}{@render foot(true)}{/if}
+    <div class="alone o1" {@attach kept('needs')}>
+      {#if signs}<a class="signs tap" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
+      {#if foot}{@render foot(true)}{/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -221,8 +337,14 @@
 
 <!-- `data-home-top`: the page's row cursor walks the rows here before the board's (`PageBody`). -->
 <div class="top" data-home-top>
-  {#if tiles.length > 0}
-    <div class="nums" aria-label="Your numbers">
+  {#if waiting}
+    {#if keptNums && keptNums.h > 0 && (keptNums.rows ?? 0) > 0}
+      <div class="nums" aria-busy="true" aria-label="Your numbers">
+        {#each { length: Math.min(keptNums.rows ?? 0, 6) }, i (i)}<div class="tile nt" style:min-block-size="{keptNums.h}px"><SkeletonCard fill kind="figure" rows={1} seed={i} /></div>{/each}
+      </div>
+    {/if}
+  {:else if tiles.length > 0}
+    <div class="nums" aria-label="Your numbers" {@attach kept('nums', tiles.length)}>
       {#each tiles as t (t.key)}
         {@const href = hrefOf(t)}
         <div class="tile nt" data-stale={t.stale ? '' : undefined}>
@@ -243,8 +365,12 @@
         </div>
       {/each}
     </div>
+  {:else}
+    <i hidden {@attach gone('nums')}></i>
   {/if}
 
+  <!-- TWO STACKS AT A DESK, ONE COLUMN ON A PHONE in the order each tile says (`o1` to `o6`): what needs him, who is
+       working, his day, what is new to read, what is coming, and the money. -->
   <div class="cols">
     <div class="stack">
       {#if TodayNeeds}
@@ -252,24 +378,47 @@
           {#snippet children(v: NeedsView)}{@render needsTile(v)}{/snippet}
           {#snippet day(d: DayView)}
             {#if d.drawn > 0}
-              <section class="tile" aria-label="Your day">
-                {@render head('today', 'Your day', d.n - d.late > 0 ? d.n - d.late : null, { said: workSaid, href: WORK })}
+              <!-- THE COUNT IS WHAT THE TILE IS ABOUT: today's and those past their day, not ticked, as the line under says. -->
+              <section class="tile o3" aria-label="Your day" {@attach kept('day')}>
+                {@render head('today', 'Your day', d.n, { said: workSaid, href: WORK })}
                 {@render d.rows()}
                 {#if d.n > d.drawn}<a class="morel tap" href={inApp(WORK)}>{d.n - d.drawn} more in Work{#if d.late > 0}, {d.late} past {d.late === 1 ? 'its' : 'their'} day in all{/if}<Icon name="chevron" size="s" /></a>{/if}
               </section>
+            {:else}
+              <i hidden {@attach gone('day')}></i>
             {/if}
           {/snippet}
         </TodayNeeds>
       {:else}
         {@render needsTile({ reading: true, failed: null, total: 0, drawn: 0, more: 0, rows: workSaid })}
       {/if}
+
+      {#if waiting}
+        {#if keptH('coming') > 0}{@render waits('coming', 'calendar', 'Coming up', 5, 'o5', keptH('coming'))}{/if}
+      {:else if ahead.length > 0}
+        <section class="tile o5" aria-label="Coming up" {@attach kept('coming')}>
+          {@render head('calendar', 'Coming up', null, { said: 'Dates', href: `${WORK}&view=dates` })}
+          <div class="rows">
+            {#each ahead as c (c.key)}
+              <svelte:element this={c.href ? 'a' : 'div'} class="row" href={c.href ? inApp(c.href) : undefined}>
+                <span class="date">{c.day}</span>
+                <span class="pic"><Icon name={listIcon(c.list) as never} size="s" /></span>
+                <span class="rmain"><span class="rt" dir="auto">{c.title}</span></span>
+                {#if c.amount}<span class="amt" class:in={!c.out}>{c.out ? '−' : '+'}{said(c.amount.minor, c.amount.currency, home, true)}</span>{/if}
+              </svelte:element>
+            {/each}
+          </div>
+        </section>
+      {:else}
+        <i hidden {@attach gone('coming')}></i>
+      {/if}
     </div>
 
     <div class="stack">
-      {#if (owner || drewOwner) && board === null && !agents.asked}
-        <section class="tile" aria-busy="true" aria-label="Agents now">{@render head('session', 'Agents now', null, null)}<SkeletonCard fill kind="lines" rows={3} /></section>
+      {#if agentsWait}
+        {@render waits('agents', 'session', 'Agents now', 3, 'o2', keptH('agents'))}
       {:else if owner && sessions.length > 0}
-        <section class="tile" aria-label="Agents now">
+        <section class="tile o2" aria-label="Agents now" {@attach kept('agents')}>
           {@render head('session', 'Agents now', sessions.length, { said: 'Agents', href: agentsAt })}
           <div class="rows">
             {#each sessions.slice(0, AGENTS) as s (s.run)}
@@ -283,12 +432,15 @@
           {#if sessions.length > AGENTS}<a class="morel tap" href={inApp(agentsAt)}>{sessions.length - AGENTS} more in Agents<Icon name="chevron" size="s" /></a>{/if}
           {#if sent}<p class="quiet sent">{sent}</p>{/if}
         </section>
+      {:else if agents.asked}
+        <i hidden {@attach gone('agents')}></i>
       {/if}
 
       {#if docs === null}
-        <section class="tile" aria-busy="true" aria-label="New to read">{@render head('doc', 'New to read', null, null)}<SkeletonCard fill kind="lines" rows={2} /></section>
+        <!-- NO BARS THAT THEN GO: only where it drew last time, at that height. -->
+        {#if keptH('read') > 0}{@render waits('read', 'doc', 'New to read', 3, 'o4', keptH('read'))}{/if}
       {:else if reads.length > 0}
-        <section class="tile" aria-label="New to read">
+        <section class="tile o4" aria-label="New to read" {@attach kept('read')}>
           {@render head('doc', 'New to read', unread, { said: 'Pages', href: '/pages' })}
           <div class="rows">
             {#each reads as p (p.slug)}
@@ -300,9 +452,51 @@
             {/each}
           </div>
         </section>
+      {:else}
+        <i hidden {@attach gone('read')}></i>
+      {/if}
+
+      {#if moneyWait}
+        {#if keptH('money') > 0}{@render waits('money', 'money', 'Money', 4, 'o6', keptH('money'))}{/if}
+      {:else if cash}
+        <section class="tile o6" aria-label="Money" {@attach kept('money')}>
+          {@render head('money', 'Money', null, { said: 'Money', href: '/p/money' })}
+          <div class="mtop">
+            {#if cash.cash}
+              <div>
+                <span class="rs">{cash.cash.label}</span>
+                <span class="big">{said(cash.cash.now.minor, cash.cash.now.currency, cash.cash.now.currency)}</span>
+                {#if cashAge}<span class="age" class:old={cashAge.old}><i></i>{cashAge.said}</span>{/if}
+              </div>
+            {/if}
+            {#if month?.now}
+              <div class="since">
+                <span class="rs">{cash.book ? `${cash.book}, since` : 'Since'} 1 {monthSaid(month.now.key)}</span>
+                <!-- NO SIGN ON NOTHING: "+0 in" reads as money that came. -->
+                <span class="amt" class:in={month.now.in > 0}>{month.now.in > 0 ? '+' : ''}{said(month.now.in, month.unit, month.unit)} in</span>
+                <span class="amt">{month.now.out > 0 ? '−' : ''}{said(month.now.out, month.unit, month.unit)} out</span>
+              </div>
+            {/if}
+          </div>
+          {#if month}
+            <div class="bars" role="img" aria-label={month.months.map((x) => `${monthSaid(x.key)}: in ${said(x.in, month.unit, month.unit)}, out ${said(x.out, month.unit, month.unit)}`).join('; ')}>
+              {#each month.months as x (x.key)}
+                <div class="bm">
+                  <div class="bp"><i style:block-size="{((x.in / monthMost) * 100).toFixed(1)}%"></i><i class="o" style:block-size="{((x.out / monthMost) * 100).toFixed(1)}%"></i></div>
+                  <span class="bl">{monthSaid(x.key)}</span>
+                </div>
+              {/each}
+            </div>
+            <div class="lg"><span><i></i>In</span><span><i class="o"></i>Out</span>{#if month.now}<span>{monthSaid(month.now.key)} runs to {daySaid(today, today)}</span>{/if}</div>
+          {/if}
+        </section>
+      {:else if money}
+        <i hidden {@attach gone('money')}></i>
       {/if}
     </div>
   </div>
+
+  {#if footLine}<p class="foot"><Icon name="refresh" size="s" />{footLine}</p>{/if}
 </div>
 
 <style>
@@ -320,6 +514,11 @@
     border-radius: var(--r-tile);
     background: var(--tile);
     box-shadow: var(--card);
+  }
+
+  /* A TILE STILL READING STANDS AT ITS LAST HEIGHT, its lines cut there. */
+  .tile[aria-busy='true'] {
+    overflow: clip;
   }
 
   /* ── the numbers ── */
@@ -640,6 +839,170 @@
     white-space: nowrap;
   }
 
+  /* ── coming up ── */
+
+  .date {
+    flex: none;
+    inline-size: 54px;
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semi);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .pic {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 22px;
+    block-size: 22px;
+    border-radius: 6px;
+    background: var(--soft-fill);
+    color: var(--ink-2);
+  }
+
+  .amt {
+    flex: none;
+    font-size: var(--fs-ctl);
+    font-weight: var(--fw-medium);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .amt.in {
+    color: var(--good);
+  }
+
+  /* ── money ── */
+
+  .mtop {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .mtop .rs {
+    white-space: normal;
+  }
+
+  .big {
+    display: block;
+    font-size: var(--fs-page);
+    font-weight: var(--fw-semi);
+    line-height: 32px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .age {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: var(--fs-cap);
+    color: var(--ink-3);
+  }
+
+  .age i {
+    inline-size: 6px;
+    block-size: 6px;
+    border-radius: 50%;
+    background: var(--good);
+  }
+
+  .age.old i {
+    background: var(--warn);
+  }
+
+  /* AT THE RIGHT, ON A LINE OF ITS OWN TOO where a long figure takes the first. */
+  .since {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    margin-inline-start: auto;
+    text-align: end;
+  }
+
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    block-size: 92px;
+    margin-block-start: 14px;
+  }
+
+  .bm {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  .bp {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 3px;
+    inline-size: 100%;
+    block-size: 70px;
+  }
+
+  .bp i,
+  .lg i {
+    display: block;
+    border-radius: 4px 4px 2px 2px;
+    background: var(--cat-teal);
+  }
+
+  .bp i {
+    inline-size: min(14px, 38%);
+    min-block-size: 2px;
+  }
+
+  .bp i.o,
+  .lg i.o {
+    background: var(--rule-strong);
+  }
+
+  .bl {
+    font-size: var(--fs-cap);
+    color: var(--ink-3);
+  }
+
+  .lg {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin-block-start: 8px;
+    font-size: var(--fs-cap);
+    color: var(--ink-3);
+  }
+
+  .lg span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lg i {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 2px;
+  }
+
+  /* ── the foot ── */
+
+  .foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .row:hover,
     .lk:hover {
@@ -656,9 +1019,34 @@
       padding: 16px 16px 14px;
     }
 
-    /* ON A PHONE THE TWO COLUMNS ARE ONE, read in the board's order: what needs him, who is working, what to read. */
+    /* ON A PHONE THE TWO COLUMNS ARE ONE, in the order each tile says: what needs him, who is working, his day, what is
+       new to read, what is coming, and the money. */
     .stack {
       display: contents;
+    }
+
+    .o1 {
+      order: 1;
+    }
+
+    .o2 {
+      order: 2;
+    }
+
+    .o3 {
+      order: 3;
+    }
+
+    .o4 {
+      order: 4;
+    }
+
+    .o5 {
+      order: 5;
+    }
+
+    .o6 {
+      order: 6;
     }
   }
 

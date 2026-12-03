@@ -61,7 +61,7 @@
   import { pageWithout } from '$lib/record/answers-out.ts';
   import { movedSinceToday, noteToday } from '$lib/record/wrote-mark.ts';
   import { madeOf } from '$lib/home/made-counts.ts';
-  import { KPIS_KIND, stillShown, type WidgetSize } from 'braindog-render';
+  import { stillShown, type WidgetSize } from 'braindog-render';
   import { recordToday, recordZone } from '$lib/record/zone.ts';
   import { partsOf } from '$lib/shell/headline.ts';
   import { everyAsked, onAppendOnly, recordNow, type Shell } from '$lib/record/boot-live.ts';
@@ -1173,6 +1173,9 @@
       shaped.blocks.map((b, n): Desked<LiveBlock> => {
         /* A BLOCK HELD FROM THIS READER TAKES NO CELL, whichever way the page reached the tab (kept or read). */
         if ((b as { held?: true }).held === true) return { ...b, drawn: false };
+        /* WHAT TODAY'S TOP DRAWS (`topped`) IS NOT DRAWN AGAIN UNDER IT, not as the late tile, not as a card still
+           arriving: still in his board, where Edit Today finds it. */
+        if (b.key !== undefined && topped.has(b.key)) return { ...b, drawn: false };
         /* A CARD STILL ARRIVING KEEPS ITS CELL (`today-partial.ts`): it is not empty, it is not in yet. */
         /* ONLY WHERE THIS DEVICE LAST DREW A CARD (`skelShape`): one that was empty or hidden then waits unseen, so the
            board stands as it last stood and the answer lands without moving it. */
@@ -1181,8 +1184,6 @@
         if (lateAt.includes(n) || (bandAt.includes(n) && lateTile !== undefined)) return { ...b, drawn: false };
         /* WHAT ARRIVED IS HOME'S OWN READING (`Landed.svelte`), drawn in the place of the feed it stands for. */
         if (board && b.key === 'arrivals') return { ...b, drawn: false };
-        /* WHAT TODAY'S TOP DRAWS (`topped`) IS NOT DRAWN AGAIN UNDER IT: still in his board, where Edit Today finds it. */
-        if (b.key !== undefined && topped.has(b.key)) return { ...b, drawn: false };
         /* A VITAL SIGN READING RED IS SAID UNDER WHAT NEEDS YOU, in its tile (`signsSaid`), not as a tile of its own. */
         if (board && (b.key === 'signs' || b.key === 'signs-many')) return { ...b, drawn: false };
         /* A WIDGET FROM THE SHEET WITH NOTHING TO SHOW SAYS ITS OWN EMPTY LINE in its frame (`widget-empty.ts`). */
@@ -1493,7 +1494,7 @@
   });
   let bodyEl = $state<HTMLElement | null>(null);
   $effect(() => {
-    if (!board || !settled || fromCopy || got?.from !== 'live' || data.refused || boardModel.editing || boardModel.settling) return;
+    if (!board || headed || !settled || fromCopy || got?.from !== 'live' || data.refused || boardModel.editing || boardModel.settling) return;
     void drawn;
     void boardModel.shown;
     const cols = skelCols;
@@ -1821,10 +1822,16 @@
    */
   const headed = $derived(board && !tell && !data.refused && !empty);
 
-  /* THE TOP OF TODAY (`TodayTop.svelte`, the rewrite of 2 Dec): his Today numbers as tiles and what needs him, over
-     the board. Their widgets stay in his board as he set them (`topped`), drawn once, up here. */
-  const topNumbers = $derived(headed && live ? live.page.blocks.find((b) => b.kind === KPIS_KIND && (b as { for?: unknown }).for === 'today') : undefined);
-  const topped = $derived.by((): ReadonlySet<string> => (headed ? new Set(['needs-you', ...(topNumbers?.key ? [topNumbers.key] : [])]) : new Set()));
+  /* THE TOP OF TODAY (`TodayTop.svelte`, the rewrite of 2 Dec): the mockup's set over the board. WHAT THE SET DRAWS
+     IS NOT DRAWN AGAIN UNDER IT, nor what is Money's (`today-set.ts`, after-live 3 Dec): read by what each widget reads,
+     never by its name, and only left out, his saved board kept as it is (`topped`). Until the top's code and the lists
+     behind the board are in (the top learns them, `onlearnt`), nothing under it draws: drawn and then taken away is
+     the page jumping. */
+  let boardLearnt = $state(false);
+  const topped = $derived.by((): ReadonlySet<string> => {
+    const blocks = live?.page.blocks ?? [];
+    return !headed ? new Set() : topKit ? topKit.toppedOf(blocks, data.lists, boardLearnt) : new Set(blocks.flatMap((b) => b.key ?? []));
+  });
 
   /* THE BAR SAYS "TODAY", AS EVERY PAGE'S BAR SAYS ITS PLACE (plan F5, 1 Nov): it said "Good afternoon", the one page
      whose name was not where it is. The greeting is the page's own first line, its sentence row, said once there. */
@@ -2004,7 +2011,9 @@
 <!-- THE READER, the one for a board and for a page laid out by hand. -->
 {#snippet readerPart()}
   {#if boardWaits}
-    <TodaySkeleton shape={skelShape} />
+    <!-- UNDER THE SET AT THE TOP, NO BARS (after-live, 3 Dec): the whole board's shape stood under the set's tiles and
+         then went. The set's tiles stand for themselves, and what is left of his board lands under them, last. -->
+    {#if !headed}<TodaySkeleton shape={skelShape} />{/if}
   {:else if reader && PageView}
     {#if board}
       <PageView bind:this={view} {slug} got={drawn} mode="home" {reread} between={amid} {placed} {inside} />
@@ -2094,8 +2103,19 @@
 
     <!-- TODAY OPENS ON HIS NUMBERS, WHAT NEEDS HIM, WHO IS WORKING AND WHAT IS NEW TO READ (the rewrite of 2 Dec), and
          his board under them as he laid it out. -->
-    {#if headed && TodayTop && got?.from === 'live'}
-      <TodayTop kpis={(topNumbers as { kpis?: unknown[] } | undefined)?.kpis ?? []} owner={data.me?.owner === true} drewOwner={data.me?.drewOwner === true} now={recordNow()} home={homeCurrency()} signs={signsSaid} foot={needsFoot} beside={askTopSlot} />
+    {#if headed && TodayTop}
+      <TodayTop
+        blocks={live?.page.blocks ?? (settled ? [] : null)}
+        owner={data.me?.owner === true}
+        drewOwner={data.me?.drewOwner === true}
+        now={recordNow()}
+        home={homeCurrency()}
+        signs={signsSaid}
+        foot={needsFoot}
+        beside={askTopSlot}
+        last={landedKit?.arrivalsOf(landed)[0]}
+        onlearnt={() => (boardLearnt = true)}
+      />
     {/if}
 
     <!--
@@ -2123,7 +2143,8 @@
             onremove={inspectedWidget.key === 'needs-you' || inspectedWidget.key === 'late' ? undefined : (key) => boardModel.hide(key)}
           />{/await}
         {/if}
-        {#if mayArrange && !boardModel.editing && settled && shaped && drawsAny(shaped.blocks) && drawers.ready}
+        <!-- NOT UNDER THE SET: Reshape at the top is the same press (after-live, 3 Dec). -->
+        {#if mayArrange && !headed && !boardModel.editing && settled && shaped && drawsAny(shaped.blocks) && drawers.ready}
           <div class="board-foot"><Button weight="quiet" size="sm" onclick={() => boardModel.enter()}>{boardWords.editToday}</Button></div>
         {/if}
       {:else}
