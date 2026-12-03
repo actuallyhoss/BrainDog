@@ -17,7 +17,8 @@
   Today's own Coming up read, the next 30 days; MONEY is cash and the months as Money's page works them out.
 
   TWO STACKS AT A DESK, ONE COLUMN ON A PHONE (the mockup's Today, 3 Dec): Needs you, Your day and Coming up on the left,
-  Agents now, New to read and Money on the right, and on a phone in the order of what matters first. A tile still
+  Agents now, New to read and Money on the right, and on a phone in the order of what matters first. Where New to read
+  has nothing, Coming up stands at the foot of the right instead, so the left is not three tiles over a hole. A tile still
   reading stands at the height it last drew at, and one that drew nothing last time takes no room, so nothing moves as
   the reads land. What the set draws is not drawn again under it (`today-set.ts`, `setDraws`).
 -->
@@ -213,6 +214,9 @@
   const fresh = (p: Doc): boolean => isNew(p, store, now);
   const reads = $derived(docs ? readRows(docs, fresh, (p) => (p.written ? writtenWords(p.written, opts) : ''), PAGES) : []);
   const unread = $derived(docs ? docs.filter(fresh).length : 0);
+  /** COMING UP STANDS AT THE FOOT OF THE RIGHT where New to read has nothing (still reading, where it drew nothing last
+      time): the left was three tiles over a hole. A plain rule, nothing measured; on a phone the order is the same. */
+  const comingRight = $derived(docs === null ? keptH('read') === 0 : reads.length === 0);
 
   /* ── coming up: what Today's own Coming up read, the next 30 days ── */
 
@@ -295,6 +299,29 @@
 <!-- A TILE STILL READING, at the height it last drew at, so nothing under it moves when it lands. -->
 {#snippet waits(id: string, icon: string, title: string, rows: number, at: string, h: number)}
   <section class="tile {at}" aria-busy="true" aria-label={title} style:block-size={h > 0 ? `${h}px` : undefined}>{@render head(icon, title, null, null)}<SkeletonCard fill kind="lines" {rows} /></section>
+{/snippet}
+
+<!-- COMING UP, on the left, or at the foot of the right where New to read has nothing (`comingRight`). -->
+{#snippet comingTile()}
+  {#if waiting}
+    {#if keptH('coming') > 0}{@render waits('coming', 'calendar', 'Coming up', 5, 'o5', keptH('coming'))}{/if}
+  {:else if ahead.length > 0}
+    <section class="tile o5" aria-label="Coming up" {@attach kept('coming')}>
+      {@render head('calendar', 'Coming up', null, { said: 'Dates', href: `${WORK}&view=dates` })}
+      <div class="rows">
+        {#each ahead as c (c.key)}
+          <svelte:element this={c.href ? 'a' : 'div'} class="row" href={c.href ? inApp(c.href) : undefined}>
+            <span class="date">{c.day}</span>
+            <span class="pic"><Icon name={listIcon(c.list) as never} size="s" /></span>
+            <span class="rmain"><span class="rt" dir="auto">{c.title}</span></span>
+            {#if c.amount}<span class="amt" class:in={!c.out}>{c.out ? '−' : '+'}{said(c.amount.minor, c.amount.currency, home, true)}</span>{/if}
+          </svelte:element>
+        {/each}
+      </div>
+    </section>
+  {:else}
+    <i hidden {@attach gone('coming')}></i>
+  {/if}
 {/snippet}
 
 {#snippet needsTile(v: NeedsView)}
@@ -393,25 +420,7 @@
         {@render needsTile({ reading: true, failed: null, total: 0, drawn: 0, more: 0, rows: workSaid })}
       {/if}
 
-      {#if waiting}
-        {#if keptH('coming') > 0}{@render waits('coming', 'calendar', 'Coming up', 5, 'o5', keptH('coming'))}{/if}
-      {:else if ahead.length > 0}
-        <section class="tile o5" aria-label="Coming up" {@attach kept('coming')}>
-          {@render head('calendar', 'Coming up', null, { said: 'Dates', href: `${WORK}&view=dates` })}
-          <div class="rows">
-            {#each ahead as c (c.key)}
-              <svelte:element this={c.href ? 'a' : 'div'} class="row" href={c.href ? inApp(c.href) : undefined}>
-                <span class="date">{c.day}</span>
-                <span class="pic"><Icon name={listIcon(c.list) as never} size="s" /></span>
-                <span class="rmain"><span class="rt" dir="auto">{c.title}</span></span>
-                {#if c.amount}<span class="amt" class:in={!c.out}>{c.out ? '−' : '+'}{said(c.amount.minor, c.amount.currency, home, true)}</span>{/if}
-              </svelte:element>
-            {/each}
-          </div>
-        </section>
-      {:else}
-        <i hidden {@attach gone('coming')}></i>
-      {/if}
+      {#if !comingRight}{@render comingTile()}{/if}
     </div>
 
     <div class="stack">
@@ -493,6 +502,8 @@
       {:else if money}
         <i hidden {@attach gone('money')}></i>
       {/if}
+
+      {#if comingRight}{@render comingTile()}{/if}
     </div>
   </div>
 
@@ -908,6 +919,10 @@
     block-size: 6px;
     border-radius: 50%;
     background: var(--good);
+  }
+
+  .age.old {
+    color: var(--warn);
   }
 
   .age.old i {
