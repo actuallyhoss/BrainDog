@@ -46,10 +46,13 @@ screen's own control calls; a Release build has none of it.
 - **Tabs**, as the design draws them: Today, Work, Agents and Pages (the web's four, `places` from `tabsOf`), then More
   (the web's `/?menu`), kept for the next launch. **On an iPad they are a sidebar** (`.sidebarAdaptable`): every place
   the web's sidebar lists, in its order, then his pinned projects under Pinned (`shellPlaces`' second and third
-  arguments; each pin named by `pinPlaces` from what the sidebar read). Tell and Search stay on the line at the page's
-  foot. A pin made or taken off shows at once; any other change in the places waits for the next launch, as the
-  phone's tabs do. In dark, while the sidebar is out (`SideWatch`), the place in front sits on grey, since the ink is
-  near white and the system writes its name in white. Each is a native stack of web screens. Work wears the web's count in
+  arguments; each pin named by `pinPlaces` from what the sidebar read, with the glyph, letter and colour slot the web
+  draws it with, drawn by `ProjectMark` from the icon set `tools/icons.mjs` writes). Tell and Search stay on the line at
+  the page's foot. A pin made or taken off shows at once; any other change in the places waits for the next launch, as
+  the phone's tabs do. The page sits beside the sidebar, not under it (`SideWatch` measures what it covers), so its
+  ground is plain. Its rows wear Work's and Agents' counts as the bar does (`SideCounts`). In dark, while the sidebar is
+  out, the place in front sits on grey, since the ink is near white and the system writes its name in white. Each is a
+  native stack of web screens. Work wears the web's count in
   red, Agents who is at work in green, both as the web sends them (`count`, `tone`). An address is matched on its place,
   `?work` and `?menu` included (`Address.swift`, tested by `apps/desktop/test/apple-address.test.mjs`).
 - **Search or go to** is the magnifier at the end of the line over the tab bar, the web's round search beside its bar.
