@@ -121,7 +121,8 @@
         const w = await writer.update(TASKS, t.seq, t.was, version);
         return w.ok ? { ok: true as const, value: w.entry } : { ok: false as const, fix: w.fix };
       },
-      settle: () => onanswered?.(null),
+      /* THE ROW AS PUT BACK, handed to the screen, so it is drawn to answer again at its own version. */
+      settle: (value: unknown) => onanswered?.(null, value as Entry),
     });
     void run<Entry>({
       apply: () => (given = a),
