@@ -13,6 +13,8 @@ import { addDays, daySaid, daysBetween, weekdayOf } from '../work/board.ts';
 /** WHAT NEEDS YOU ON TODAY'S TOP IS WORK'S OWN READ (`TodayNeeds.svelte`), loaded with the top and never in the first load. */
 export const todayNeeds = () => import('../work/TodayNeeds.svelte');
 export type { DayView, NeedsView } from '../work/needs.ts';
+/** THE LIST NEEDS YOU AND YOUR DAY DRAW, Work's, for what the set leaves out under it (`today-set-read.ts`). */
+export { TASKS } from '../work/list.ts';
 import { exponentOf, slotOf, writeAmount } from 'braindog-render';
 
 import { homeCurrency } from '../record/api.ts';

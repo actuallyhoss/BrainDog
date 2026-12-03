@@ -9,8 +9,8 @@ import { createClient } from '@braindog/client';
 import { FIGURES_KNOWN } from '../record/figures-known.ts';
 import { REGISTERS } from '../record/held.ts';
 import { learn } from '../record/remote.ts';
-import { TASKS } from '../work/list.ts';
 import type { BoardRead, SetSaid } from './today-read.ts';
+import { TASKS } from './today-tiles.ts';
 import { factsOf, setDraws, type SetBlock, type SetRecord } from './today-set.ts';
 
 /** A list as the shell names it. */

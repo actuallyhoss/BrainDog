@@ -12,6 +12,8 @@
  * PURE, so `node --test` holds each rule (`today-set.test.ts`).
  */
 
+import { PLACES } from '../nav/rail.ts';
+
 /** The part of the set that draws a widget's rows, or what makes it money's. */
 export type SetPart = 'needs' | 'numbers' | 'day' | 'coming' | 'agents' | 'projects' | 'money';
 
@@ -63,9 +65,6 @@ export type SetRecord = {
   format: (metric: string) => string | null;
 };
 
-/** The places a list's add-on can be named for (`nav/rail.ts` `PLACES`): `money-core` is Money's, `shop` the Shop's. */
-const PLACES = ['work', 'orders', 'shop', 'agents', 'projects', 'people', 'money'] as const;
-
 /** Today's own tiles of money, by the key this code gives them (`default-home.ts`), for a figure not learnt yet. */
 const MONEY_KEYS: ReadonlySet<string> = new Set(['cash', 'worth', 'week-money', 'told-money', 'overdue-money']);
 
@@ -90,7 +89,7 @@ export function factsOf(d: ListDecl, projects: string | null): ListFacts {
   };
 }
 
-/** The place an add-on is named for, by the words of its name (`money-core`), or `null`. */
+/** The place an add-on is named for, by the words of its name and the shell's places (`nav/rail.ts`), or `null`. */
 const placeOf = (pack: string | undefined): string | null => {
   const words = (pack ?? '').toLowerCase().split(/[^a-z0-9]+/u);
   return PLACES.find((p) => words.includes(p)) ?? null;
