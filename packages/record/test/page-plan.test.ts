@@ -156,3 +156,72 @@ test('AN ANSWER IS KEPT ON THE PAGE, AND A CHANGE GOES TO THE SESSION THAT WROTE
   assert.equal(refused(await api.planAnswer({ page: 'plan-reader', n: 1, word: 'change' }, owner)).at, 'said');
   assert.equal(refused(await api.planAnswer({ page: 'plan-reader', n: 1, word: 'agree' }, agent)).code, 'NEEDS_BROWSER_SESSION');
 });
+
+test('UNDO TAKES AN ANSWER BACK ONLY WHILE NO RUN HOLDS ITS CHANGE, and says so first when asked dry', async () => {
+  const { api, put } = await record();
+  const sha = put(png(10, 10));
+  value(await api.writePage({ page: 'plan-reader', title: 'The reading app', doc: { kind: 'plan' }, blocks: plan(sha, '2027-01-30', [decision(1, 'Web first'), decision(2, 'One price')]) } as never, agent));
+  type Answered = { answer: { sent: { id: string; run: string } }; decided?: string };
+  const answers = async () => value<Plan>(await api.pagePlan({ page: 'plan-reader' }, owner)).answers;
+
+  /* THE DECISION WORK WROTE IS KEPT WITH THE ANSWER, and a dry undo answers it and changes nothing. */
+  const two = value<Answered>(await api.planAnswer({ page: 'plan-reader', n: 2, word: 'change', said: 'Two prices, one for schools.', decided: 'D7' }, owner));
+  const dry = value<Answered>(await api.planAnswer({ page: 'plan-reader', n: 2, undo: true, dry: true }, owner));
+  assert.equal(dry.decided, 'D7');
+  assert.equal(api.kernel.instruction(two.answer.sent.id)!.state, 'sent');
+  assert.equal((await answers())['2']!.word, 'change');
+
+  /* A RUN TOOK THE CHANGE: the answer stands, dry or not, and the refusal says who is making it. */
+  value(api.kernel.takeInstruction(two.answer.sent.id, two.answer.sent.run));
+  for (const dryRun of [true, false]) {
+    const held = refused(await api.planAnswer({ page: 'plan-reader', n: 2, undo: true, ...(dryRun ? { dry: true } : {}) }, owner));
+    assert.match(held.fix, new RegExp(`^${two.answer.sent.run} is already making that change, so the answer stands\\.`, 'u'));
+  }
+  assert.equal((await answers())['2']!.word, 'change', 'the answer is never deleted while the change runs');
+  assert.equal(api.kernel.instruction(two.answer.sent.id)!.state, 'working');
+
+  /* A CHANGE NOBODY TOOK goes with the answer. */
+  const one = value<Answered>(await api.planAnswer({ page: 'plan-reader', n: 1, word: 'change', said: 'Phone first.' }, owner));
+  value(await api.planAnswer({ page: 'plan-reader', n: 1, undo: true }, owner));
+  assert.equal(api.kernel.instruction(one.answer.sent.id)!.state, 'withdrawn');
+  assert.deepEqual(Object.keys(await answers()), ['2']);
+  assert.equal(refused(await api.planAnswer({ page: 'plan-reader', n: 1, word: 'agree', dry: true }, owner)).at, 'dry');
+  assert.equal(refused(await api.planAnswer({ page: 'plan-reader', n: 1, word: 'agree', decided: 'SG4' }, owner)).at, 'decided');
+});
+
+test('TWO DECISIONS BLOCKS THAT NUMBER A DECISION THE SAME ARE ANSWERED APART', async () => {
+  const { api, put } = await record();
+  const sha = put(png(10, 10));
+  const blocks = plan(sha, '2027-01-30', [decision(1, 'Web first')]);
+  blocks.splice(2, 0, { kind: 'decisions', key: 'more', heading: 'More decisions', parts: [decision(1, 'Night mode')] });
+  /* INSTALLED AS A PAGE KEPT BEFORE THE RULE, so its picture is not filled from the store: the stages go without it. */
+  blocks.splice(3, 1);
+  const installed = await api.kernel.install([{ id: 'page.plan-twice', kind: 'page', body: { page: 'plan-twice', title: 'Twice', doc: { kind: 'plan' }, blocks } } as never]);
+  assert.ok(installed.ok, JSON.stringify(installed));
+  value(await api.planAnswer({ page: 'plan-twice', n: 1, block: 2, word: 'agree' }, owner));
+  assert.deepEqual(Object.keys(value<Plan>(await api.pagePlan({ page: 'plan-twice' }, owner)).answers), ['2:1'], 'the second block keeps its own');
+  value(await api.planAnswer({ page: 'plan-twice', n: 1, word: 'agree' }, owner));
+  assert.deepEqual(Object.keys(value<Plan>(await api.pagePlan({ page: 'plan-twice' }, owner)).answers).sort(), ['1', '2:1']);
+  value(await api.planAnswer({ page: 'plan-twice', n: 1, block: 2, undo: true }, owner));
+  assert.deepEqual(Object.keys(value<Plan>(await api.pagePlan({ page: 'plan-twice' }, owner)).answers), ['1'], 'taking one back leaves the other');
+  assert.equal(refused(await api.planAnswer({ page: 'plan-twice', n: 1, block: 0, word: 'agree' }, owner)).at, 'block');
+});
+
+test('WHO WROTE A PAGE: the owner reads the run, its model and client; anybody else the kind of agent', async () => {
+  const { api, put } = await record();
+  const sha = put(png(10, 10));
+  const named: CallContext = { ...agent, session: { agent: 'claude', client_id: 'c-made', doing: 'Drafting the school prices', model: 'model-x', client: 'client-y' } } as CallContext;
+  value(await api.writePage({ page: 'plan-reader', title: 'The reading app', doc: { kind: 'plan' }, blocks: plan(sha, '2027-01-30', [decision(1, 'Web first')]) } as never, named));
+  value(await api.invite({ person: 'p_view', name: 'Wren', level: 'read' } as never, owner));
+  const held = api.kernel.access('p_view')!;
+  const viewer: CallContext = { principal: { kind: 'person', id: 'p_view', level: held.level }, registers: held.registers ?? '*', levels: held.levels } as CallContext;
+  type Made = { doc: { by?: string; made?: Record<string, unknown> } };
+  const mine = value<Made>(await api.page({ slug: 'plan-reader' } as never, owner)).doc.made!;
+  assert.equal(mine.name, 'Drafting the school prices');
+  assert.deepEqual(Object.keys(mine).sort(), ['agent', 'client', 'name'], JSON.stringify(mine));
+  const theirs = value<Made>(await api.page({ slug: 'plan-reader' } as never, viewer)).doc.made!;
+  assert.deepEqual(theirs, { agent: mine.agent }, 'the kind of agent, and no run, model or client');
+  type Listed = { pages: { slug: string; who: string | null }[] };
+  assert.equal(value<Listed>(await api.docPages({}, owner)).pages.find((p) => p.slug === 'plan-reader')!.who, 'Drafting the school prices');
+  assert.equal(value<Listed>(await api.docPages({}, viewer)).pages.find((p) => p.slug === 'plan-reader')!.who, null);
+});
