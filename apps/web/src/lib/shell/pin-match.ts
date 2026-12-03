@@ -5,9 +5,10 @@
  * matched the one it drew and the row's screen only, so a pin kept in any other form was kept and never shown.
  *
  * A PIN POINTS AT A PROJECT when it names the project's row in any of those forms, the page the project opens on now, or
- * the page the record would make of its name (`slugOfName`, the record's own rule). Each pin points at one project or at
- * none: a name two projects share points at neither, and a pin kept under a name the project no longer has points at
- * none and is left as it is.
+ * the page the record would make of its name (`slugOfName`, the record's own rule), or of a name its row's history says
+ * it had (`was`, read by `pin-was.ts`): a pin kept under a project's former address. Each pin points at one project or
+ * at none: a name two projects share, now or before, points at neither, a name a project has now is never another's by
+ * its past, and a pin kept under a name no row ever had points at none and is left as it is.
  *
  * A PIN IS KEPT AT THE PROJECT'S ROW AS A PAGE (`pinAddress`), which neither a rename nor the record's choice of pages
  * moves.
@@ -15,8 +16,11 @@
  * PURE, so `pin-match.test.ts` holds it without a record.
  */
 
-/** A project as a pin is matched against: its spoken id (`things#2`), the address it opens on, and its name. */
-export type PinProject = { key: string; href: string; name: string };
+/**
+ * A project as a pin is matched against: its spoken id (`things#2`), the address it opens on, its name, and the names
+ * its row had before, where they were read.
+ */
+export type PinProject = { key: string; href: string; name: string; was?: readonly string[] | undefined };
 
 /** A name as the record makes a page's address of it (`slugify` in `packages/kernel/src/pages.ts`, the same rule). */
 export const slugOfName = (text: string): string =>
@@ -67,16 +71,27 @@ export function pinTargets(pins: readonly string[], projects: readonly PinProjec
     const own = pinSlug(p.href);
     if (own !== null && !exact.has(own)) exact.set(own, p.key);
   }
-  const named = new Map<string, string | null>();
-  for (const p of projects) {
-    const base = slugOfName(p.name);
-    if (base === '') continue;
-    const seq = seqOf(p.key);
-    for (const form of [base, ...(seq === null ? [] : [`${base}-${seq}`])]) named.set(form, named.has(form) && named.get(form) !== p.key ? null : p.key);
-  }
+  const namedBy = (names: (p: PinProject) => readonly string[]): Map<string, string | null> => {
+    const out = new Map<string, string | null>();
+    for (const p of projects) {
+      const seq = seqOf(p.key);
+      for (const name of names(p)) {
+        const base = slugOfName(name);
+        if (base === '') continue;
+        for (const form of [base, ...(seq === null ? [] : [`${base}-${seq}`])]) out.set(form, out.has(form) && out.get(form) !== p.key ? null : p.key);
+      }
+    }
+    return out;
+  };
+  const named = namedBy((p) => [p.name]);
+  /* THEN THE NAMES ITS ROW HAD (`was`), only where no project has the name now. */
+  const former = namedBy((p) => p.was ?? []);
   return pins.map((pin) => {
     const slug = pinSlug(pin);
-    return slug === null ? null : (exact.get(slug) ?? named.get(slug) ?? null);
+    if (slug === null) return null;
+    const own = exact.get(slug);
+    if (own !== undefined) return own;
+    return named.has(slug) ? (named.get(slug) ?? null) : (former.get(slug) ?? null);
   });
 }
 

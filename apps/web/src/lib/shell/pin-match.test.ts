@@ -69,3 +69,20 @@ test('the kept pins are tidied once: one form a project, where it was first pinn
   assert.equal(tidyPins(['/p/things%232', '/p/old-name'], all), null, 'already tidy: nothing to write');
   assert.equal(tidyPins([], all), null);
 });
+
+test('a pin kept under a name the project’s row had before points at it, and the tidy keeps it at its address', () => {
+  const potter: PinProject = { ...glaze, was: ['Glaze', 'Old name'] };
+  const projects = [kiln, potter, clay, tideA, tideB];
+  assert.deepEqual(pinTargets(['/p/old-name', '/p/glaze', '/p/old-name-5'], projects), ['things#5', 'things#5', 'things#5']);
+  assert.deepEqual(tidyPins(['/p/kiln', '/p/old-name'], projects), ['/p/things%232', '/p/things%235']);
+  assert.deepEqual(pinsWith(['/p/old-name'], potter, false, projects), [], 'unpinned in that form too');
+});
+
+test('a name a project has now is never another’s by its past, and a former name two rows had is neither’s', () => {
+  const renamed: PinProject = { key: 'things#20', href: '/p/things%2320', name: 'Furnace', was: ['Kiln'] };
+  assert.deepEqual(pinTargets(['/p/kiln'], [kiln, renamed]), ['things#2']);
+  const a: PinProject = { key: 'things#21', href: '/p/things%2321', name: 'North', was: ['Studio'] };
+  const b: PinProject = { key: 'things#22', href: '/p/things%2322', name: 'South', was: ['Studio'] };
+  assert.deepEqual(pinTargets(['/p/studio', '/p/studio-22'], [a, b]), [null, 'things#22']);
+  assert.deepEqual(pinTargets(['/p/tidewater'], [{ ...tideA, was: ['Harbour'] }, tideB, { key: 'things#30', href: '/p/things%2330', name: 'Bay', was: ['Tidewater'] }]), [null], 'shared now, so no past name decides it');
+});

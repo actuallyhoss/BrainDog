@@ -37,7 +37,7 @@
   import { navPrefs } from '../nav-prefs.svelte.ts';
   import { knowPinProjects, tidyPinsOnce } from './pin-project.ts';
   import { countNow, folkKey, liveNow } from './live-count.svelte.ts';
-  import { pinnedKeys, type PinProject } from './pin-match.ts';
+  import { pinnedKeys, pinTargets, type PinProject } from './pin-match.ts';
   import { frame } from './frame.svelte.ts';
   import { REGISTERS } from '../record/held.ts';
   import Brand from './Brand.svelte';
@@ -177,14 +177,48 @@
   /* THE PINS ARE THE PERSON'S (`nav.pins`, kept by the record and on every device), and ONLY A PINNED PROJECT IS LISTED
      (the owner, 3 Nov: "only the starred/pinned ones, everything else is under projects page"). */
   const pins = $derived(navPrefs.pins);
-  /* A PIN IN ANY FORM ITS PROJECT HAS HAD (`pin-match.ts`): its row, the page it opens on, the page made of its name. */
-  const pinFor = $derived<PinProject[]>(read ? read.rows.map((r) => ({ key: r.key, href: r.href, name: r.name })) : []);
+  /* A PIN IN ANY FORM ITS PROJECT HAS HAD (`pin-match.ts`): its row, the page it opens on, the page made of its name, or
+     of a name its row had before (`pin-was.ts`). */
+  let wasNames = $state.raw<Map<string, string[]>>(new Map());
+  const pinFor = $derived<PinProject[]>(read ? read.rows.map((r) => ({ key: r.key, href: r.href, name: r.name, was: wasNames.get(r.key) })) : []);
   const pinnedNow = $derived(pinnedKeys(pins, pinFor));
   $effect(() => knowPinProjects(pinFor));
   /* THE KEPT PINS TIDIED ONCE, when the record's pins and its projects are both heard: each project once, at its row's
-     address, and a pin no project is known by left as it is. One write, and none when they are tidy already. */
+     address, and a pin no project is known by left as it is. One write, and none when they are tidy already. WHILE A PIN
+     POINTS AT NOTHING, the names the projects' rows had are read first (`pin-was.ts`), once, after the screen's own reads,
+     so a pin kept under a project's former address is tidied to the project. */
+  let wasLook = $state<'no' | 'reading' | 'done'>('no');
   $effect(() => {
-    if (navPrefs.heard && heardRows) untrack(() => tidyPinsOnce(base, pinFor));
+    if (!heardRows || wasLook === 'reading') return;
+    if (wasLook === 'no') {
+      /* LOOKED FOR IN THE PINS THIS DEVICE KEEPS until the record's are heard: a read, so it need not wait for them. */
+      if (!navPrefs.heard && pins.length === 0) return;
+      const b = base;
+      const got = untrack(() => read);
+      const kept = untrack(() => pins);
+      const projects = untrack(() => pinFor);
+      const loose = pinTargets(kept, projects).some((k, i) => k === null && kept[i]!.startsWith('/p/'));
+      if (!loose || got === null) {
+        wasLook = 'done';
+        return;
+      }
+      wasLook = 'reading';
+      void (async () => {
+        const m = await import('./pin-was.ts');
+        const pages = ((page.data as { pages?: readonly { slug: string }[] } | undefined)?.pages ?? []).map((p) => p.slug);
+        const orphans = m.orphansOf(kept, projects, pages);
+        if (orphans.length === 0 || m.lookedFor(b, orphans)) return;
+        await rested();
+        const was = await m.readWas(b, got.list, REGISTERS[got.list]?.title ?? 'name', got.rows, orphans).catch(() => null);
+        if (was === null || b !== untrack(() => base)) return;
+        m.lookFor(b, orphans);
+        wasNames = was;
+      })()
+        .catch(() => undefined)
+        .finally(() => (wasLook = 'done'));
+      return;
+    }
+    if (navPrefs.heard) untrack(() => tidyPinsOnce(base, pinFor));
   });
   const busy = $derived(new Set(working.filter((w): w is string => typeof w === 'string' && w !== '')));
   const full = (r: SideRow): SideProject => ({ ...r, late: 0, moved: false, working: busy.has(r.name), pinned: pinnedNow.has(r.key) });
