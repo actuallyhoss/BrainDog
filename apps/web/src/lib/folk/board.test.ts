@@ -19,6 +19,7 @@ import {
   metOf,
   names,
   namesFor,
+  nextOf,
   peopleOf,
   personOf,
   shownOf,
@@ -131,12 +132,16 @@ test('what is open between you: theirs is what they hold or what waits on them, 
   assert.equal(b[1]!.when, 'since 14 Nov');
   assert.equal(standSaid(b), 'You owe them 2, 1 this week. They owe you 2, the oldest since 14 Nov.');
   assert.equal(standSaid([]), 'Nothing is open between you.');
+  /* NEXT IS THE SOONEST DATED FROM TODAY ON, never a late one. */
+  assert.deepEqual(nextOf(b, '2026-12-02'), { seq: b[0]!.seq, title: 'Send Cyril the invoice', when: 'today' });
+  assert.deepEqual(nextOf(b, '2026-12-05')?.title, 'Call Cyril back');
+  assert.equal(nextOf(b, '2026-12-21'), null);
 });
 
 test('the draft is his to send: a greeting, what he owes them and what he waits on, by title', () => {
   const d = draftOf('Cyril', [
-    { seq: 1, from: 'you', title: 'Send the invoice', when: 'today', section: 'today', late: false, since: '2026-11-30' },
-    { seq: 2, from: 'them', title: 'Review the contract', when: 'since 14 Nov', section: 'waiting', late: false, since: '2026-11-14' },
+    { seq: 1, from: 'you', title: 'Send the invoice', when: 'today', section: 'today', late: false, since: '2026-11-30', due: '2026-12-02' },
+    { seq: 2, from: 'them', title: 'Review the contract', when: 'since 14 Nov', section: 'waiting', late: false, since: '2026-11-14', due: '' },
   ]);
   assert.equal(d, 'Hi Cyril,\n\nAn update on what I owe you:\n- Send the invoice\n\nAnd where are we on:\n- Review the contract\n');
 });

@@ -37,7 +37,7 @@ const PLAIN_NAME = /\s*\([^)]*\)\s*/gu;
 const plainName = (name: string): string => name.replace(PLAIN_NAME, ' ').replace(/\s+/gu, ' ').trim() || name.trim();
 
 /** One task between you and them: whose move it is, its short title, when, and the section Work draws it in. */
-export type Between = { seq: number; from: 'you' | 'them'; title: string; when: string; section: Section; late: boolean; since: string };
+export type Between = { seq: number; from: 'you' | 'them'; title: string; when: string; section: Section; late: boolean; since: string; due: string };
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
@@ -80,7 +80,7 @@ export function names(title: string, said: readonly string[]): boolean {
  * inside each the soonest due first, then what has waited longest, as Work chases it.
  */
 export function betweenOf(tasks: readonly TaskRow[], s: Shape, ctx: WhoseContext, person: number, said: readonly string[]): Between[] {
-  const out: (Between & { due: string })[] = [];
+  const out: Between[] = [];
   for (const t of tasks) {
     const section = sectionOf(t, s, ctx);
     if (section === null) continue;
@@ -104,7 +104,17 @@ export function betweenOf(tasks: readonly TaskRow[], s: Shape, ctx: WhoseContext
   const rank = (b: Between): number => SECTIONS.indexOf(b.section);
   const byDue = (a: { due: string }, b: { due: string }): number => (a.due === b.due ? 0 : a.due === '' ? 1 : b.due === '' ? -1 : a.due < b.due ? -1 : 1);
   out.sort((a, b) => rank(a) - rank(b) || byDue(a, b) || a.since.localeCompare(b.since) || a.seq - b.seq);
-  return out.map(({ due: _due, ...b }) => b);
+  return out;
+}
+
+/**
+ * WHAT COMES NEXT BETWEEN YOU: the open task due soonest from today on, either way, with its day ("Send the deck,
+ * tomorrow"). `null` when nothing between you is dated ahead: a late task is late, not next.
+ */
+export function nextOf(between: readonly Between[], today: string): { seq: number; title: string; when: string } | null {
+  const ahead = between.filter((b) => b.due !== '' && b.due >= today).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  const b = ahead[0];
+  return b ? { seq: b.seq, title: b.title, when: whenSaid(b.due, today) } : null;
 }
 
 /** Whether a task is due by the end of the week, by the section Work draws it in. */

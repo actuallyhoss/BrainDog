@@ -13,7 +13,7 @@
   import Icon from '../ui/Icon.svelte';
   import SessionMark from '../agents/SessionMark.svelte';
   import type { FoundChip } from '../record/folk.ts';
-  import { dateSaid, draftOf, headLine, metOf, standSaid, touchSaid, type Between, type Person } from './board.ts';
+  import { dateSaid, draftOf, headLine, metOf, nextOf, standSaid, touchSaid, type Between, type Person } from './board.ts';
 
   let {
     person,
@@ -46,6 +46,7 @@
     projects: 'Projects',
     lives: 'Lives in',
     touch: 'Last in touch',
+    next: 'Next',
     email: 'Email',
     found: 'Found on',
     told: 'What an agent reads about them',
@@ -70,6 +71,7 @@
   const touch = $derived(touchSaid(person.day, met, today));
   const head = $derived(headLine(person));
   const stand = $derived(standSaid(between));
+  const next = $derived(worked ? nextOf(between, today) : null);
 
   let drafting = $state(false);
   let draft = $state('');
@@ -153,6 +155,7 @@
     {/if}
     {#if person.place}<div><dt>{words.lives}</dt><dd>{person.place}</dd></div>{/if}
     {#if touch}<div><dt>{words.touch}</dt><dd>{touch}</dd></div>{/if}
+    {#if next}<div><dt>{words.next}</dt><dd><a class="lk next" href={at(`${WORK}&task=${next.seq}`)}>{next.title}, {next.when}</a></dd></div>{/if}
     {#if person.email}<div><dt>{words.email}</dt><dd class="one"><a class="lk" href="mailto:{person.email}" title={person.email}>{person.email}</a></dd></div>{/if}
     {#if found.length > 0}
       <div>
@@ -390,6 +393,10 @@
 
   .lk:hover {
     text-decoration: underline;
+  }
+
+  .next {
+    color: var(--info);
   }
 
   .pj {

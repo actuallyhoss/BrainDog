@@ -18,9 +18,9 @@
 import { lastDayOf, meetsOf, mergedAway, orgRoleOf, roleFieldOf, type Meets } from '../record/folk.ts';
 import type { Names } from '../record/remote.ts';
 import type { Entry, FieldDecl, Fields, RegisterDecl } from '../record/schema.ts';
-import { betweenOf, dateSaid, names, namesFor, readWork, refNo, shortOf, standSaid, type Between, type WorkRead } from './between.ts';
+import { betweenOf, dateSaid, names, namesFor, nextOf, readWork, refNo, shortOf, standSaid, type Between, type WorkRead } from './between.ts';
 
-export { betweenOf, dateSaid, names, namesFor, readWork, standSaid };
+export { betweenOf, dateSaid, names, namesFor, nextOf, readWork, standSaid };
 export type { Between, WorkRead };
 
 /* ── the fields a card reads ─────────────────────────────────────────────── */
