@@ -1006,5 +1006,22 @@
     .pg-bt {
       display: none;
     }
+    /* THE FRAME LETS THE PAGE RUN ON. On screen the app is one window high and the work scrolls inside it, so a print
+       of it was the first screen and no more: printed, the window and the frame are as long as the page, without the
+       rail, the bars or the skip link. */
+    :global(html:has(.pg-doc)),
+    :global(html:has(.pg-doc) body),
+    :global(html:has(.pg-doc) .shell),
+    :global(html:has(.pg-doc) .shell > main) {
+      display: block;
+      block-size: auto;
+      overflow: visible;
+    }
+    :global(html:has(.pg-doc) .side-slot),
+    :global(html:has(.pg-doc) .bar-slot),
+    :global(html:has(.pg-doc) .tab-slot),
+    :global(html:has(.pg-doc) .skip) {
+      display: none;
+    }
   }
 </style>
