@@ -14,15 +14,14 @@
  * SEEDED ONCE A TAB, as Today's copy is looked in (`Home.svelte`), so a tile finds it before it draws.
  */
 
-import type { AskItem } from '../work/ask.ts';
 import type { Identity } from '../record/api.ts';
 import type { AgentRow } from './today-top.ts';
 import type { TodayMoney } from './today-money.ts';
 
 /** A project as a row names it. */
 export type KeptProject = { name: string; identity: Identity | null } | null;
-/** Needs you as drawn: its first rows, the count it said and how many more were in Work. */
-export type KeptNeeds = { rows: { key: string; id: string; item: AskItem; project: KeptProject }[]; total: number; more: number };
+/** Needs you as drawn: its first rows, each its item as the tile asked it, the count it said and how many more there were. */
+export type KeptNeeds<I = unknown> = { rows: { key: string; id: string; item: I; project: KeptProject }[]; total: number; more: number };
 /** Your day as drawn: its first rows, how many in all and how many of them late. */
 export type KeptDay = { rows: { seq: number; title: string; due: string; project: KeptProject }[]; n: number; late: number };
 /** Agents now as drawn. */

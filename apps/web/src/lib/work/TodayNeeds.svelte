@@ -24,7 +24,7 @@
   import type { AskItem } from './ask.ts';
   import AskRow from './AskRow.svelte';
   import { holdIn } from '$lib/data/held.svelte.ts';
-  import { keepTiles, seedTiles, tilesHeld, type KeptTiles } from '$lib/home/tiles-kept.ts';
+  import { keepTiles, seedTiles, tilesHeld, type KeptNeeds, type KeptTiles } from '$lib/home/tiles-kept.ts';
   import { dayOf } from './board.ts';
   import { WORK_KEPT, needsOf, needsTotal, type DayView, type NeedsView } from './needs.ts';
   import { run, type Change } from '$lib/data/optimistic.svelte.ts';
@@ -175,7 +175,7 @@
   const kept = $derived(read === null && !asked && was?.needs !== undefined ? was : null);
   type NeedRow = { key: string; id: string; item: AskItem; project: { name: string; identity: Identity | null } | null };
   type DayRow = { seq: number; title: string; due: string; project: { name: string; identity: Identity | null } | null; entry: Entry | null };
-  const needRows = $derived<NeedRow[]>(read ? drawn.map((n) => ({ key: n.key, id: n.id, item: n.item, project: proj(n.project) })) : (kept?.needs?.rows ?? []));
+  const needRows = $derived<NeedRow[]>(read ? drawn.map((n) => ({ key: n.key, id: n.id, item: n.item, project: proj(n.project) })) : ((kept?.needs as KeptNeeds<AskItem> | null | undefined)?.rows ?? []));
   const dayShown = $derived<DayRow[]>(
     read
       ? dayDrawn.map((t) => ({ seq: t.seq, title: titleOf(t), due: dueOf(t), project: proj(projectOfTask(t, read!.shape)), entry: t }))
