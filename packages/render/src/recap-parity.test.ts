@@ -321,6 +321,35 @@ test('A PLACE SAID TWICE IN A KEPT PAGE IS MADE ITS OWN, so no keyed each meets 
     }
 });
 
+test('A MOMENT KEPT WITHOUT A ZONE READS AS THE RECORD\'S OWN TIME on every clock: Cairo, London and Los Angeles draw the same words', () => {
+  const was = process.env.TZ;
+  const kept = { kind: 'shipped', heading: 'Search', since: '2026-12-01 16:00', refs: ['#1'], chart: { bars: [{ label: 'Before', value: 4 }], source: 'the log', read_at: '2026-12-02T16:00' } };
+  const steps = { kind: 'next', parts: [{ title: 'Soon', who: 'you', parts: [{ text: 'Read it', due: '2026-12-03T23:30' }] }] };
+  const drawn: string[] = [];
+  try {
+    for (const clock of ['Africa/Cairo', 'Europe/London', 'America/Los_Angeles']) {
+      process.env.TZ = clock;
+      const opts = { ...BASE, zone: 'Africa/Cairo' };
+      drawn.push([kept, steps].map((b) => `${toHTML([seg(b)], opts)}${render(Block, { props: { block: seg(b), opts } }).body}`).join(''));
+    }
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+  assert.equal(drawn[1], drawn[0], 'London draws what Cairo draws');
+  assert.equal(drawn[2], drawn[0], 'Los Angeles draws what Cairo draws');
+  assert.match(drawn[0]!, /yesterday, 16:00/u, 'the time as written, in the record\'s zone');
+  assert.ok(!/18:00|02:00|14:00/u.test(drawn[0]!), drawn[0]);
+  assert.match(drawn[0]!, /Thu 3 Dec|tomorrow/u, 'a due moment late in the record\'s day stays on that day');
+});
+
+test('A DUE DAY THAT IS NO DAY IS NOT SAID, and the steps still draw', () => {
+  const p = nextPlan({ kind: 'next', parts: [{ title: 'Soon', parts: ['tasks#1'] }], resolved: { 'tasks#1': { kind: 'task', ref: 'tasks#1', title: 'Post it', state: 'open', done: false, due: 'next week', row: { register: 'tasks', seq: 1, version: 1 } } } }, BASE);
+  const step = p.groups[0]!.steps[0]!;
+  assert.equal(step.kind === 'task' && step.due, null);
+  assert.ok(toHTML([seg({ kind: 'next', parts: [{ title: 'Soon', parts: [{ text: 'Later', due: 'someday' }] }] })], BASE).includes('Later'));
+});
+
 test('the comparison is not vacuous: every kind draws something past its frame', () => {
   for (const k of RECAP_DRAWN) {
     const html = toHTML([seg(RECAP_SENT[k] as Record<string, unknown>)], BASE);

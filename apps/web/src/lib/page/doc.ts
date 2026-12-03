@@ -8,7 +8,7 @@
  * draw, what waits on the reader, and what the agent sent, block by block, for "Show what the agent wrote".
  */
 
-import { RECAP_DRAWN, dayWords, isPlanKind, jumpTo, openAsks, planOpenAsks, readWords, type RecapOptions } from 'braindog-render';
+import { RECAP_DRAWN, dayWords, isPlanKind, jumpTo, momentMs, openAsks, planOpenAsks, readWords, type RecapOptions } from 'braindog-render';
 
 type Raw = Readonly<Record<string, unknown>>;
 
@@ -145,7 +145,8 @@ export const DOC_WORDS = {
 
 /** `Mon 30 Nov`: a day said plainly, never "today", for the dates a page covers. */
 export function plainDay(iso: string, zone?: string): string {
-  const ms = Date.parse(/^\d{4}-\d{2}-\d{2}$/u.test(iso) ? `${iso}T12:00:00Z` : iso);
+  /* A MOMENT KEPT WITHOUT A ZONE IS THE RECORD'S OWN TIME, as the renderer reads it (`momentMs`), never this device's. */
+  const ms = momentMs(iso, zone === undefined ? {} : { zone });
   if (Number.isNaN(ms)) return iso;
   const f = new Intl.DateTimeFormat('en-GB', { timeZone: /^\d{4}-\d{2}-\d{2}$/u.test(iso) ? 'UTC' : zone, weekday: 'short', day: 'numeric', month: 'short' });
   const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));

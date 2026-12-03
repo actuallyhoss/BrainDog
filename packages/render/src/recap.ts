@@ -135,11 +135,43 @@ export function valueNumber(v: unknown, o: InlineOptions): number | null {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
-const msOf = (iso: string): number => Date.parse(DAY.test(iso) ? `${iso}T12:00:00Z` : iso);
+/** A moment written without a zone: `2026-12-03T16:00`, `2026-12-03 16:00:30.5`. */
+const WALL = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$/u;
+
+/** How far `zone`'s clock is ahead of UTC at `ms`, in ms. */
+function aheadOf(ms: number, zone: string): number {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));
+  return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - Math.floor(ms / 1000) * 1000;
+}
+
+/**
+ * THE INSTANT A DAY OR A MOMENT ON A PAGE NAMES, the same on every reader's clock. A day is its noon in UTC; a moment
+ * with its zone is that instant. A MOMENT KEPT WITHOUT ONE (the kernel refuses them now, and a page kept before may hold
+ * one) is the record's own time, `o.zone`, as everything else on the page is drawn in, and never the browser's: the same
+ * "16:00" read as three hours on clocks in Cairo, London and Los Angeles.
+ */
+export function momentMs(iso: string, o: Pick<InlineOptions, 'zone'>): number {
+  if (DAY.test(iso)) return Date.parse(`${iso}T12:00:00Z`);
+  const m = WALL.exec(iso);
+  if (m === null) return Date.parse(iso);
+  const wall = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6] ?? 0));
+  const day = new Date(wall);
+  if (day.getUTCDate() !== Number(m[3]) || Number(m[4]) > 23 || Number(m[5]) > 59) return Number.NaN;
+  try {
+    const zone = o.zone ?? 'UTC';
+    const first = wall - aheadOf(wall, zone);
+    return wall - aheadOf(first, zone);
+  } catch {
+    return wall;
+  }
+}
+
+const msOf = (iso: string, o: InlineOptions): number => momentMs(iso, o);
 const zoneFor = (iso: string, o: InlineOptions): string => (DAY.test(iso) ? 'UTC' : (o.zone ?? 'UTC'));
 
 function partsOf(iso: string, o: InlineOptions): Record<string, string> | null {
-  const ms = msOf(iso);
+  const ms = msOf(iso, o);
   if (Number.isNaN(ms)) return null;
   const f = new Intl.DateTimeFormat('en-GB', {
     timeZone: zoneFor(iso, o),
@@ -157,7 +189,7 @@ function partsOf(iso: string, o: InlineOptions): Record<string, string> | null {
 /** The day a moment falls on in the reader's zone, `2026-12-02`. */
 function dayKey(at: string | number, o: InlineOptions): string {
   const zone = typeof at === 'string' ? zoneFor(at, o) : (o.zone ?? 'UTC');
-  const ms = typeof at === 'number' ? at : msOf(at);
+  const ms = typeof at === 'number' ? at : msOf(at, o);
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
 }
 
@@ -468,7 +500,8 @@ export type NextPlan = { head: RecapHead; whos: { who: Who; label: string; count
 /** When a step falls due, said short (`today`, `Fri 4 Dec`), and whether that day has passed. */
 function dueOf(due: unknown, o: InlineOptions): { due: string | null; late: boolean } {
   const d = str(due);
-  if (d === null) return { due: null, late: false };
+  /* WHAT DOES NOT READ AS A DAY IS NO DUE DAY: "next week" in a field marked as a deadline would throw on the way to one. */
+  if (d === null || Number.isNaN(msOf(d, o))) return { due: null, late: false };
   const today = todayKey(o);
   return { due: dayWords(d, o), late: today !== null && dayKey(d, o) < today };
 }
