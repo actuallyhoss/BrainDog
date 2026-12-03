@@ -69,7 +69,18 @@ export const DOC_WORDS = {
   writtenByRecord: 'Written by BrainDog',
   recordMade: 'From the record, with no model',
   version: (n: number): string => `Version ${n}`,
-  readFrom: (where: string | null, at: string): string => `Read from ${where ?? 'the record'} at ${at}`,
+  /**
+   * When the page's figures were read, as said in a sentence: "Read yesterday at 21:28", "Read today at 09:12", "Read
+   * from Stripe on Mon 30 Nov at 09:12". `at` is the moment as `readWords` says it: the time alone today, else the day,
+   * a comma and the time.
+   */
+  readFrom: (where: string | null, at: string): string => {
+    const cut = at.lastIndexOf(', ');
+    const day = cut === -1 ? 'today' : at.slice(0, cut);
+    const time = cut === -1 ? at : at.slice(cut + 2);
+    const on = day === 'today' || day === 'yesterday' ? day : `on ${day}`;
+    return `Read${where ? ` from ${where}` : ''} ${on} at ${time}`;
+  },
   onThisPage: 'On this page',
   waitOnYou: (n: number): string => (n === 1 ? 'waits on you' : 'wait on you'),
   nothingWaits: 'Nothing here waits on you',

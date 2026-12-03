@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { areasUnder, docOf, jsonOf, kindsSent, laidOut, outlineOf, periodWords, placeOf, plainDay, provenanceOf, sentOf, waitsOf, writtenWords, byRecord } from './doc.ts';
+import { DOC_WORDS, areasUnder, docOf, jsonOf, kindsSent, laidOut, outlineOf, periodWords, placeOf, plainDay, provenanceOf, sentOf, waitsOf, writtenWords, byRecord } from './doc.ts';
 
 const ASK = (ref: string, open = true) => ({ kind: 'ask', ref, title: 'Ship it?', effect: null, asks: null, open, at: null, options: [] });
 
@@ -104,4 +104,10 @@ test('A KEY THAT NAMES ANOTHER BLOCK\'S PLACE IS MADE ITS OWN, so the page never
   const anchors = laid.map((b) => b.anchor);
   assert.equal(new Set(anchors).size, anchors.length, anchors.join(' '));
   assert.equal(anchors[2], 'note-2', 'a key the record gave keeps its place');
+});
+
+test('WHEN A PAGE WAS READ IS SAID AS A SENTENCE, never "at yesterday"', () => {
+  assert.equal(DOC_WORDS.readFrom(null, 'yesterday, 21:28'), 'Read yesterday at 21:28');
+  assert.equal(DOC_WORDS.readFrom(null, '09:12'), 'Read today at 09:12');
+  assert.equal(DOC_WORDS.readFrom('Stripe', 'Mon 30 Nov, 09:12'), 'Read from Stripe on Mon 30 Nov at 09:12');
 });
