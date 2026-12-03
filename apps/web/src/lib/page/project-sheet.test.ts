@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { sheeted } from './project-parts.ts';
-import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, moneyRowsOf, noteStands, numberIcon, standsOf, subOf } from './project-sheet.ts';
+import { bylineOf, didOf, dueSaid, feedsOf, filesOf, healthInOf, healthLineOf, moneyRowsOf, noteStands, numberIcon, standsOf, subOf, workHrefOf } from './project-sheet.ts';
 import type { FactService, SessionLine } from './project-facts.ts';
 
 const TODAY = '2026-03-20';
@@ -212,4 +212,10 @@ test('THE SENTENCE AFTER THE WORD SAYS WHY: the feed and since when, the questio
   assert.equal(healthLineOf('Waits on you', 'x.', { feeds: [], asks: 1, lead, today: TODAY }), '1 question waits on you here. x.');
   assert.equal(healthLineOf('Growing', 'An agent worked on it this morning for three hours, and the session stopped without a note left for anyone to read.', { feeds: [], asks: 0, lead, today: TODAY }), 'Orders: 310, up 4%.');
   assert.equal(healthLineOf('Late', '2 tasks are late.', { feeds, asks: 0, lead, today: TODAY }), '2 tasks are late.');
+});
+
+test('ITS WORK OPENS NARROWED BY ITS NUMBER, so a name with a comma never opens every task', () => {
+  assert.equal(workHrefOf('tasks', 'project', 12), '/r/tasks?f=project:is:12');
+  const chip = new URLSearchParams(workHrefOf('tasks', 'project', 12).split('?')[1]).getAll('f')[0]!;
+  assert.deepEqual(chip.split(':'), ['project', 'is', '12']);
 });

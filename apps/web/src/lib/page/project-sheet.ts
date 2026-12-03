@@ -58,6 +58,12 @@ export function subOf(about: string, lane: string): string {
   return [first, lane].filter((x) => x !== '').join(' · ');
 }
 
+/**
+ * WHERE ITS WORK OPENS: the work list narrowed to it by its number, `?f=project:is:3`, which the list reads back as that
+ * row whatever it is called. By its name, a name holding a comma could be no chip, and All, N more and + opened every task.
+ */
+export const workHrefOf = (work: string, field: string, seq: number): string => `/r/${work}?f=${field}:is:${seq}`;
+
 /** Where it lives: its first domain, its first folder, and how many repos. */
 export function placesOf(fields: Readonly<Record<string, unknown>>): { domain: string | null; folder: string | null; repos: number } {
   const list = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.map(text).filter((x) => x !== ''))] : text(v) === '' ? [] : [text(v)]);

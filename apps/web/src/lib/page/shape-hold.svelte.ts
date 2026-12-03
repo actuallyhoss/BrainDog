@@ -28,7 +28,6 @@ import { recordToday } from '../record/zone.ts';
 import { symbolText } from '$lib/record/money.ts';
 import { rowScreen } from '$lib/record/row-href.ts';
 import { pictureOf } from '$lib/picture/picture.ts';
-import { registerHref } from '$lib/record/where.ts';
 import { actor } from '$lib/record/names.ts';
 import { shapeFrom, type ShapeRead, type WorkRow } from './shape-answer.ts';
 import { settle } from '$lib/ui/same.ts';
@@ -43,6 +42,7 @@ import { money as moneyOf, monthShort } from 'braindog-render';
 import { moneyShown, partsLaid, type PartsHave } from './project-parts.ts';
 import { rowHref } from '$lib/record/row-href.ts';
 import { updateRow } from '../record/page-write.ts';
+import { workHrefOf } from './project-sheet.ts';
 import { checklistOf, datesOf, happenedOf, heroFactsOf, numbersOf, runSaid, runsOnOf, sessionsOf, sideOf, type FactKpi, type FactTask, type FactsIn, type KpiAt } from './project-facts.ts';
 
 /**
@@ -301,7 +301,7 @@ export class ShapeHold {
     };
     return { agents: agents.map(agentRow), yours: yours.map(yourRow), total: open.length, late: read.open?.late ?? 0 };
   });
-  workHref = $derived(this.read?.work && this.read.via && this.name ? registerHref(this.read.work, `${this.read.via.field} is ${this.name}`) : null);
+  workHref = $derived(this.read?.work && this.read.via && this.seq > 0 ? workHrefOf(this.read.work, this.read.via.field, this.seq) : null);
   /** Where a task of its work opens: its row. */
   stopHref = (s: number | null): string | null => (s !== null && this.read?.work ? rowScreen(this.read.work, s) : null);
 
