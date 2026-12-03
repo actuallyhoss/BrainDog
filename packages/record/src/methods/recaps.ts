@@ -293,10 +293,19 @@ export function recaps(deps: RecordDeps) {
     };
   };
 
+  /**
+   * What tells one project's address from every other's (`recapSlug`): its row number on the projects list, the list
+   * that declares `scopes:`, and its row's own id on any other, since a number is only one list's.
+   */
+  const markOf = (row: Entry): string => {
+    const home = [...kernel.registers()].find(([, r]) => r.scopes !== undefined)?.[0] ?? null;
+    return row.register === home && row.seq !== null ? String(row.seq) : row.id.toLowerCase();
+  };
+
   /** One project's page for one week written, as the record. Answers its address, or why nothing was written. */
   const writeFor = async (p: { id: string; ref: string; name: string; row: Entry }, facts: RecapFacts): Promise<{ slug: string; version: number } | string> => {
     const page = composeRecap(facts);
-    const slug = recapSlug(p.name, facts.week);
+    const slug = recapSlug(p.name, markOf(p.row), facts.week);
     const out = await write({ page: slug, title: page.title, doc: { kind: 'recap', project: p.ref, period: page.period }, blocks: page.blocks } as never, self);
     if (!out.ok) return 'refusal' in out ? out.refusal.fix : 'the page changed while it was written';
     return { slug, version: out.value.version };

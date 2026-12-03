@@ -97,20 +97,28 @@ export function weekTitle(monday: string): string {
 }
 
 /**
- * The address of a project's page for one week: `recap-<project>-week-<monday>`, at most 63 characters. THE WORD `week` IS
- * WHAT KEEPS IT APART FROM A SESSION'S OWN: the page tool names an agent's recap `recap-<project>-<day>`, so an agent
- * writing on a Monday would otherwise take the record's address for that week, and neither writes over the other.
+ * The address of a project's page for one week: `recap-<name>-<mark>-week-<monday>`, at most 63 characters, such as
+ * `recap-marlow-co-2-week-2026-08-31`. THE WORD `week` IS WHAT KEEPS IT APART FROM A SESSION'S OWN: the page tool names an
+ * agent's recap `recap-<project>-<day>`, so an agent writing on a Monday would otherwise take the record's address for
+ * that week, and neither writes over the other.
+ *
+ * `mark` IS THE PROJECT ITSELF, never its name: its row number on the projects list, or its row's id when it lives on
+ * another (`recaps.ts`). Two projects whose names read alike, cut alike at forty letters, differ only by case or
+ * punctuation, or are written in a script the address has no letters for, were one address and one page. The name
+ * stays for the reader, cut to the room the mark leaves; the mark holds no dash, so the address says which project
+ * it is whatever the name holds.
  */
-export function recapSlug(project: string, monday: string): string {
+export function recapSlug(project: string, mark: string, monday: string): string {
+  const room = Math.max(1, 63 - 'recap-'.length - '-week-'.length - monday.length - mark.length - 1);
   const stem =
     project
       .normalize('NFKD')
       .toLowerCase()
       .replace(/[^a-z0-9]+/gu, '-')
       .replace(/^-+|-+$/gu, '')
-      .slice(0, 40)
-      .replace(/-+$/u, '') || 'project';
-  return `recap-${stem}-week-${monday}`;
+      .slice(0, Math.min(40, room))
+      .replace(/-+$/u, '') || 'project'.slice(0, room);
+  return `recap-${stem}-${mark}-week-${monday}`;
 }
 
 /* ── unread ────────────────────────────────────────────────────────────── */

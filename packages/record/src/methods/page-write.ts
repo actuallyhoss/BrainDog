@@ -257,13 +257,22 @@ export function methods(deps: RecordDeps) {
     return live === null || !Array.isArray(live.body.blocks) ? [] : planAgainst(live.body.blocks, blocks).map((f) => `blocks: ${f.fix}`);
   };
 
-  /** Why this caller may not write over the page at an address, or `null` when it is new or theirs. */
-  const notTheirs = (ctx: CallContext, slug: string, run: string | null): string | null => {
+  /**
+   * Why this caller may not write over the page at an address, or `null` when it is new or theirs. The record writes over
+   * a page it wrote itself, and only ONE OF THE SAME PROJECT: a recap is written to its project's own address, and a
+   * page the record wrote for another project is not this one's to replace, whatever its address says.
+   */
+  const notTheirs = (ctx: CallContext, slug: string, run: string | null, project: { ref?: string; name: string } | null): string | null => {
     const live = liveAt(slug);
     if (live === null) return null;
     const doc = live.body.doc;
     if (!isObject(doc)) return `page: ${slug} is a page of the record, not a recap, plan or report, so this tool does not write over it. Name a new page:.`;
-    if (recordWrites(ctx)) return doc.by === undefined && isObject(doc.made) && doc.made.record === true ? null : `page: ${slug} was not written by BrainDog, so BrainDog does not write over it.`;
+    if (recordWrites(ctx)) {
+      if (doc.by !== undefined || !isObject(doc.made) || doc.made.record !== true) return `page: ${slug} was not written by BrainDog, so BrainDog does not write over it.`;
+      const was = isObject(doc.project) && typeof doc.project.ref === 'string' ? doc.project.ref : null;
+      const same = project === null ? doc.project === undefined : project.ref !== undefined && was === project.ref;
+      return same ? null : `page: ${slug} is BrainDog's page for another project, so BrainDog does not write over it.`;
+    }
     if (ownerCalls(ctx) && ctx.principal.kind === 'person') return null;
     if (run !== null && doc.by === run) return null;
     return `page: ${slug} was written by ${typeof doc.by === 'string' ? doc.by : 'somebody else'}, so this run does not write over it. Name a new page:, or leave page: out.`;
@@ -384,7 +393,7 @@ export function methods(deps: RecordDeps) {
 
       const run = runOf(ctx);
       if (slug !== null) {
-        const theirs = notTheirs(ctx, slug, run?.spoken ?? null);
+        const theirs = notTheirs(ctx, slug, run?.spoken ?? null, project);
         if (theirs) fault('page', theirs);
         else for (const f of against(slug, blocks)) fault('blocks', f);
       }
@@ -406,7 +415,7 @@ export function methods(deps: RecordDeps) {
         const stem = slugify(`${kind}-${project === null ? 'all' : project.name}-${nowIso.slice(0, 10)}`).slice(0, 56).replace(/-+$/u, '');
         for (let n = 1; n <= 50 && slug === null; n++) {
           const tried = n === 1 ? stem : `${stem}-${n}`;
-          if (notTheirs(ctx, tried, run?.spoken ?? null) === null) slug = tried;
+          if (notTheirs(ctx, tried, run?.spoken ?? null, project) === null) slug = tried;
         }
         if (slug === null) return no('OUT_OF_BOUNDS', 'Fifty pages of this kind were written for this project today. Name the page with page:.', { at: 'page' });
         /* A PAGE MADE FOR THE DAY MAY BE THIS RUN'S OWN OF THE MORNING, so its decisions are held to it too. */
