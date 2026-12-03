@@ -145,13 +145,13 @@
     const u = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) if (v !== null) u.set(k, v);
     const s = u.toString();
-    return at(`${home}${s ? `?${s}` : ''}`);
+    return `${home}${s ? `?${s}` : ''}`;
   }
   const personHref = (seq: number): string => addressFor({ person: String(seq) });
   const companyHref = (seq: number): string => addressFor({ seg: COMPANIES, company: String(seq) });
 
   function pickSeg(to: Seg) {
-    void goto(addressFor({ seg: to === COMPANIES ? COMPANIES : null }), { replaceState: true, noScroll: true, keepFocus: true });
+    void goto(at(addressFor({ seg: to === COMPANIES ? COMPANIES : null })), { replaceState: true, noScroll: true, keepFocus: true });
   }
 
   const sentence = $derived(data ? countSaid(people.length, comp.companies.length) : undefined);
@@ -167,7 +167,7 @@
 {/snippet}
 
 {#snippet personRow(p: Someone)}
-  <a class="row" href={personHref(p.seq)} data-on={chosen?.seq === p.seq ? '' : undefined} aria-current={chosen?.seq === p.seq ? 'true' : undefined}>
+  <a class="row" href={at(personHref(p.seq))} data-on={chosen?.seq === p.seq ? '' : undefined} aria-current={chosen?.seq === p.seq ? 'true' : undefined}>
     <Face name={p.name} kind="person" size="l" picture={p.picture} />
     <span class="rtx"><span class="rt">{p.name}</span>{#if p.line}<span class="rs">{p.line}</span>{/if}</span>
     {#if p.projects[0]}<span class="rp" title={p.projects[0].name}><SessionMark project={p.projects[0]} size={20} /></span>{/if}
@@ -175,7 +175,7 @@
 {/snippet}
 
 {#snippet companyRow(c: Company)}
-  <a class="row" href={companyHref(c.seq)} data-on={company?.seq === c.seq ? '' : undefined} aria-current={company?.seq === c.seq ? 'true' : undefined}>
+  <a class="row" href={at(companyHref(c.seq))} data-on={company?.seq === c.seq ? '' : undefined} aria-current={company?.seq === c.seq ? 'true' : undefined}>
     <Face name={c.name} of="record" size="l" />
     <span class="rtx"><span class="rt">{c.name}</span>{#if c.line}<span class="rs">{c.line}</span>{/if}</span>
     {#if c.projects[0]}<span class="rp" title={c.projects[0].name}><SessionMark project={c.projects[0]} size={20} /></span>{/if}

@@ -109,7 +109,8 @@
     }
   }
 
-  const mailHref = $derived(person.email ? `mailto:${person.email}?body=${encodeURIComponent(draft)}` : null);
+  /* THE ADDRESS IN A `mailto:` IS ENCODED AS A URL'S PATH, its `@` kept, so a `?` or `&` in it cannot start the body. */
+  const mailbox = $derived(person.email ? encodeURIComponent(person.email).replace(/%40/gu, '@') : null);
   const shownMet = $derived(allMet ? met : met.slice(0, 6));
 </script>
 
@@ -128,7 +129,7 @@
       <textarea bind:value={draft} rows="7" aria-label={words.draft}></textarea>
       <div class="draft-acts">
         <button type="button" class="cap pri" onclick={() => void copyDraft()}>{copied ? words.copied : words.copy}</button>
-        {#if mailHref}<a class="cap" href={mailHref}>{words.mail}</a>{/if}
+        {#if mailbox}<a class="cap" href="mailto:{mailbox}?body={encodeURIComponent(draft)}">{words.mail}</a>{/if}
         {#each found.filter((c) => c.href) as c (c.href)}<a class="cap" href={c.href} target="_blank" rel="noreferrer">{c.text}</a>{/each}
         <button type="button" class="cap quiet" onclick={() => (drafting = false)}>{words.close}</button>
       </div>
@@ -156,7 +157,7 @@
     {#if person.place}<div><dt>{words.lives}</dt><dd>{person.place}</dd></div>{/if}
     {#if touch}<div><dt>{words.touch}</dt><dd>{touch}</dd></div>{/if}
     {#if next}<div><dt>{words.next}</dt><dd><a class="lk next" href={at(`${WORK}&task=${next.seq}`)}>{next.title}, {next.when}</a></dd></div>{/if}
-    {#if person.email}<div><dt>{words.email}</dt><dd class="one"><a class="lk" href="mailto:{person.email}" title={person.email}>{person.email}</a></dd></div>{/if}
+    {#if person.email}<div><dt>{words.email}</dt><dd class="one"><a class="lk" href="mailto:{mailbox}" title={person.email}>{person.email}</a></dd></div>{/if}
     {#if found.length > 0}
       <div>
         <dt>{words.found}</dt>
