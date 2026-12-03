@@ -491,9 +491,21 @@
       gap: 10px;
       min-block-size: 58px;
     }
-    /* TWO LINES A ROW, as the mockup: the title on one, what it is, whose and when on the other. */
+    /* TWO LINES A ROW, as the mockup: the title on one, what it is, whose and when on the other, beside a small mark. */
     .pl-rs {
       white-space: normal;
+    }
+    .pl-lt {
+      gap: 10px;
+    }
+    .pl-lt .pl-lwell :global(.well[data-size]) {
+      inline-size: 28px;
+      block-size: 28px;
+      font-size: var(--fs-meta);
+    }
+    .pl-lt .pl-lwell :global(.well[data-size] .icon[data-size]) {
+      inline-size: var(--icon-m);
+      block-size: var(--icon-m);
     }
     .pl-lib {
       padding: 6px;
