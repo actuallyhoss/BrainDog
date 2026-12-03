@@ -24,7 +24,7 @@ import { apiBase } from '$lib/at.ts';
 import { workingNow } from '$lib/home/waits.svelte.ts';
 import { decl as fieldDecl, homeCurrency, labelOf } from '$lib/record/api.ts';
 import { REGISTERS } from '$lib/record/held.ts';
-import { localDay } from '../../routes/r/[register]/[seq]/said.ts';
+import { recordToday } from '../record/zone.ts';
 import { symbolText } from '$lib/record/money.ts';
 import { rowScreen } from '$lib/record/row-href.ts';
 import { pictureOf } from '$lib/picture/picture.ts';
@@ -253,7 +253,7 @@ export class ShapeHold {
     const read = this.read;
     if (!read?.via) return null;
     const via = read.via;
-    const today = localDay(read.now);
+    const today = recordToday(read.now);
     const titleOf = (f: Readonly<Record<string, unknown>>): string => String(f[this.workDecl?.title ?? 'what'] ?? '').trim();
     const lateOf = (f: Readonly<Record<string, unknown>>): number => {
       const d = via.deadline ? f[via.deadline] : undefined;
@@ -312,7 +312,7 @@ export class ShapeHold {
     if (!read?.via || !workDecl) return null;
     const via = read.via;
     const doneOn = workDecl.fields.find((x) => x.type === 'day' && /done|finish/u.test(x.id))?.id ?? null;
-    return pathOf(read.rows, { title: workDecl.title ?? 'what', state: via.state.id, done: via.done, deadline: via.deadline, agent: via.agent, waits: WAITS, doneOn }, localDay(read.now));
+    return pathOf(read.rows, { title: workDecl.title ?? 'what', state: via.state.id, done: via.done, deadline: via.deadline, agent: via.agent, waits: WAITS, doneOn }, recordToday(read.now));
   });
   trend = $derived(this.read && this.decl ? trendOf({ fields: this.read.fields, decl: this.decl as Parameters<typeof trendOf>[0]['decl'] }) : null);
   money = $derived(this.shape?.facts.money ?? []);
@@ -401,7 +401,7 @@ export class ShapeHold {
       history: read.history,
       money: { out: money(read.money.out), owed: money(read.money.owed) },
       now: read.now,
-      today: localDay(read.now),
+      today: recordToday(read.now),
       format: this.said,
       hrefs: { feed: FEED_SETUP, work: this.workHref },
       called: calledOf(this.workDecl),

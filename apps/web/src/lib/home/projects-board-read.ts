@@ -27,7 +27,7 @@ import { rowHref } from '../record/row-href.ts';
 import { pictureOf } from '../picture/picture.ts';
 import { registerHref } from '../record/where.ts';
 import { viaOf } from '../../routes/r/[register]/[seq]/figures.ts';
-import { localDay } from '../../routes/r/[register]/[seq]/said.ts';
+import { recordToday } from '../record/zone.ts';
 import { cardKpiOf, isForecast, type KpiAnswered } from './card-kpi.ts';
 import { readLeads } from './card-kpis.ts';
 import { HEARD, runsListFor } from './card-life.ts';
@@ -220,7 +220,7 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
   const projects = projectsFrom(list, entries);
   if (projects.length === 0) return null;
   const now = recordNow();
-  const today = localDay(now);
+  const today = recordToday(now);
   const home = homeCurrency();
   const format = (minor: number, currency: string): string => symbolText(moneyOf(minor, currency), home, true);
 
@@ -281,7 +281,7 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
                   state: text(f.state),
                   closedAs: text(f.closed_as),
                   handed: text(f.next) !== '' || (Array.isArray(f.notes) && f.notes.length > 0),
-                  day: Number.isFinite(Date.parse(at)) ? localDay(Date.parse(at)) : undefined,
+                  day: Number.isFinite(Date.parse(at)) ? recordToday(Date.parse(at)) : undefined,
                 },
               ]
             : [];
