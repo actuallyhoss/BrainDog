@@ -176,7 +176,9 @@
   const healthLine = $derived(health && hold.heroFacts ? healthLineOf(health.word, hold.heroFacts.headline, { feeds, asks: needs.length, lead: nums?.cells[0] ?? null, today }) : '');
   const heard = $derived(feeds[0] ? { said: `${feeds[0].source} read ${heardSaid(feeds[0].at, read?.now ?? Date.now(), today)}`, quiet: feeds[0].quiet } : null);
   const askHref = $derived(ref ? askAboutHref([ref]) : null);
-  const addHref = $derived(hold.workHref ? `${hold.workHref}${hold.workHref.includes('?') ? '&' : '?'}new=1` : null);
+  /* A NEW TASK FILED UNDER IT: its work list narrowed to it, which the new-row form starts the task under (`add-start.ts`),
+     and only for a reader who may add to that list. */
+  const addHref = $derived(hold.workHref && read?.work && may(shell, 'append', read.work) ? `${hold.workHref}${hold.workHref.includes('?') ? '&' : '?'}new=1` : null);
   /* THE PAGE'S SHARE AND "⋯", lent to the hero's end from 900px (`page-buttons.svelte.ts`). */
   const lent = pageButtons();
 

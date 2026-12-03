@@ -8,14 +8,21 @@
   THE ADD IS THE PAGE'S. What the form holds (`taken`) and what it would refuse (`problems`) are
   bound to the page's state, because the page writes the row (`addTypedRow`) and a link can ask for
   the form (`?new=1`), which the page reads and `closeCreate` clears.
+
+  A LIST NARROWED TO ONE LINKED ROW STARTS THE NEW ONE UNDER IT (`add-start.ts`): a project's "New task" opens Tasks
+  narrowed to the project by its number, and the task is filed under it.
 -->
 <script lang="ts">
+  import { page } from '$app/state';
   import { copy } from '$lib/copy.ts';
+  import { chipsOf } from '$lib/record/api.ts';
+  import { REGISTERS } from '$lib/record/held.ts';
   import { said } from '$lib/voice.svelte.ts';
   import type { Fields } from '$lib/record/schema.ts';
   import Button from '$lib/ui/Button.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
   import RowForm from '$lib/ui/RowForm.svelte';
+  import { startOf } from './add-start.ts';
 
   let {
     open = $bindable(false),
@@ -46,6 +53,10 @@
   } = $props();
 
   let unnamed = $state<string | null>(null);
+  /* WHAT THE NARROWED LIST SAYS FIRST, then what the add line typed over it. Held as its words, so the form is made
+     again only when they change and never when the address moves for anything else. */
+  const narrowed = $derived(JSON.stringify(startOf(REGISTERS[register], chipsOf(page.url.searchParams))));
+  const start = $derived(narrowed === '{}' ? values : { ...(JSON.parse(narrowed) as Record<string, string>), ...values });
 </script>
 
 <Sheet bind:open onclose={closeCreate} title="{said('new_row')} {one}">
@@ -65,7 +76,7 @@
       addTypedRow();
     }}
   >
-    {#key values}<RowForm {register} {refused} {values} bind:unnamed bind:problems bind:taken />{/key}
+    {#key start}<RowForm {register} {refused} values={start} bind:unnamed bind:problems bind:taken />{/key}
   </form>
   {#snippet footer()}
     <!-- A DISABLED CONTROL SAYS WHY IT IS DISABLED, which is `/decide`'s answer to the same
