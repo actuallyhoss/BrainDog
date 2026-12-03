@@ -434,7 +434,7 @@ test('THE LISTS A LIST POINTS AT ARE WALKED TOGETHER, so their reads go out at o
 
 test('AND OF TWO LINKED LISTS REFUSED, THE SCREEN SAYS THE ONE DECLARED FIRST, whichever answered first', async () => {
   const no = (code: string) => json(503, { ok: false, refusal: { code, fix: 'Try again.' } });
-  tab((name, params) => (name === 'list' && params.get('register') === 'people' ? no('RECORD_UNAVAILABLE') : name === 'list' && params.get('register') === 'things' ? no('RECORD_BUSY') : record(name, params)));
+  tab((name, params) => (name === 'list' && params.get('register') === 'people' ? no('RECORD_UNAVAILABLE') : name === 'list' && params.get('register') === 'things' ? no('RATE_LIMITED') : record(name, params)));
   const source = await open();
   const out = await source.page('obligations', EMPTY, null);
   assert.equal(refused(out, 'the page').code, 'RECORD_UNAVAILABLE', 'a later list’s refusal was said over the first one’s');
