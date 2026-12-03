@@ -233,7 +233,10 @@ export async function askToday(
     if (apart) {
       const declared = kept === null ? body : (got.value.page as { declared?: unknown }).declared;
       boardAt = { base, board: boardReadOf(declared !== null && typeof declared === 'object' ? (declared as Record<string, unknown>) : {}, got.value.page, left) };
-    } else hearOffer((got.value as { widget?: unknown }).widget);
+    } else {
+      const widget = (got.value as { widget?: unknown }).widget;
+      hearOffer(offerOut(widget) ? undefined : widget);
+    }
     if (got.value.behind === true) behindAt = base;
     else if (behindAt === base) behindAt = null;
     return { ...got, value: got.value.page };
@@ -256,14 +259,31 @@ export async function askToday(
 }
 
 /**
+ * WHAT TODAY'S SET DRAWS ITSELF (`today-set.ts`), told by Home once the set's code has landed (after-live, 3 Dec): Slash
+ * offered "Agents at work" over Agents now. Its tiles are read to the record as on the board, so it offers another, and
+ * an offer the set already draws is never made.
+ */
+export type SetSaid = { reads: readonly BoardRead[]; draws: (block: unknown) => boolean };
+let setSaid: SetSaid | null = null;
+export function offerBeside(said: SetSaid | null): void {
+  setSaid = said;
+}
+/** The first offer the set does not draw. */
+const offerOut = (offer: unknown): boolean => {
+  const block = offer !== null && typeof offer === 'object' ? (offer as { block?: unknown }).block : undefined;
+  return setSaid !== null && block !== undefined && setSaid.draws(block);
+};
+
+/**
  * THE BOARD'S LAST CELL, asked apart once Today has drawn: what Slash would add from use, for the board Today was last
  * drawn with from `base`. Nothing where the record carried it in Today's read, or Today has not been read from it.
  */
 export async function askOffer(client: Pick<Client, 'call'>, base: string): Promise<void> {
   const at = boardAt;
   if (at === null || at.base !== base || offerIn.has(base)) return;
-  const out = await client.call<{ offers?: unknown[] }>('widgetSuggest', { board: at.board, cell: true });
-  if (out.ok) hearOffer(Array.isArray(out.value.offers) ? out.value.offers[0] : undefined);
+  const set = setSaid?.reads.filter((r) => !at.board.some((b) => b.key === r.key)) ?? [];
+  const out = await client.call<{ offers?: unknown[] }>('widgetSuggest', { board: [...at.board, ...set], cell: true });
+  if (out.ok) hearOffer(Array.isArray(out.value.offers) ? out.value.offers.find((o) => !offerOut(o)) : undefined);
 }
 
 /**

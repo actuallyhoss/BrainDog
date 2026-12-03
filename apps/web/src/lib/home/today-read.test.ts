@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { heardLocal } from '../data/local-tab.ts';
 import { forgetToday } from './today-kept.ts';
-import { askOffer, askToday, boardReadOf, cardsHeld, todayHeld, wasBehind, type TodayAnswer } from './today-read.ts';
+import { askOffer, askToday, boardReadOf, cardsHeld, offerBeside, todayHeld, wasBehind, type TodayAnswer } from './today-read.ts';
 import { onOfferHeard } from '../board/offer-heard.ts';
 
 const BASE = 'https://x.test/api';
@@ -109,6 +109,43 @@ test("THE BOARD'S OFFER IS LEFT OUT OF TODAY'S READ AND ASKED APART, over the bo
   assert.deepEqual(heard, [offer]);
   await askOffer(old as never, 'https://old.test/api');
   assert.deepEqual(older, ['today', 'today']);
+});
+
+test('NO OFFER OF WHAT THE SET AT THE TOP DRAWS: its tiles are read to the record as on the board, and its offer passed over', async () => {
+  forgetToday();
+  heardLocal(5);
+  const OWN = 'https://set.test/api';
+  const heard: unknown[] = [];
+  onOfferHeard((v) => heard.push(v));
+  heard.length = 0;
+  const sent: { name: string; args: Record<string, unknown> }[] = [];
+  const working = { key: 'agents-working', widget: 'agents-working', title: 'Agents at work', why: 'Used.', size: 'small', block: { kind: 'table', source: 'sessions.working' } };
+  const recipes = { key: 'recipes', widget: 'recipes', title: 'Recipes', why: 'Used.', size: 'small', block: { kind: 'table', source: 'register.recipes' } };
+  const client = {
+    call: async (name: string, args: Record<string, unknown> = {}): Promise<never> => {
+      sent.push({ name, args });
+      if (name === 'today') return { ok: true, value: { ...ANSWER, page: { ...ANSWER.page, blocks: [{ rows: [{}] }] } } } as never;
+      return { ok: true, value: { offers: [working, recipes] } } as never;
+    },
+  };
+  offerBeside({
+    reads: [
+      { key: 'late', source: 'register.tasks', empty: false },
+      { key: 'working', source: 'sessions.working', empty: false },
+    ],
+    draws: (b) => (b as { source?: unknown }).source === 'sessions.working',
+  });
+  try {
+    await askToday(client as never, OWN, { ...BODY, blocks: [{ kind: 'todo', key: 'late', source: 'register.tasks' }] }, false, null, []);
+    await askOffer(client as never, OWN);
+    assert.deepEqual(sent[1]!.args.board, [
+      { key: 'late', source: 'register.tasks', empty: false },
+      { key: 'working', source: 'sessions.working', empty: false },
+    ], 'a tile the board holds already is read once');
+    assert.deepEqual(heard, [recipes]);
+  } finally {
+    offerBeside(null);
+  }
 });
 
 test('A WIDGET THAT DREW NOTHING IS EMPTY TO THE OFFER, as the record reads it', () => {
