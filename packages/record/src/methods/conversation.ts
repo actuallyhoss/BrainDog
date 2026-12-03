@@ -48,8 +48,13 @@ const RUN = sessionDeclaration().body as unknown as { id: string; seq_prefix: st
 export const TURNS_MOST = 40;
 /** The most sessions the board names. */
 export const BOARD_MOST = 40;
-/** The most lines of one session the board reads to say its state. */
+/** The most lines of one session the board reads to say its state, and of its day to draw its lane. */
 export const BOARD_LINES = 2_000;
+/**
+ * The most lines one read of a conversation takes, the latest: a session's every line was read and parsed on each open,
+ * up to the kernel's twenty thousand. Turns before these are said as earlier lines not shown.
+ */
+export const CONVERSATION_LINES = 5_000;
 
 const ADD_TAKES = ['lines'] as const;
 const READ_TAKES = ['run', 'from', 'to'] as const;
@@ -93,14 +98,17 @@ export function methods(deps: RecordDeps) {
     return { id: kernel.nameOf(e.id), name: kernel.titleOfRow(e.id) ?? said, mark: text(f, 'mark') ?? text(f, 'icon') ?? text(f, 'glyph'), hue };
   };
 
-  /** What he told the runs, and what one run handed the next, since `since`; for one run, only its own. */
+  /**
+   * What he told the runs, and what one run handed the next, since `since`; for one run, only its own. The instructions a
+   * run wrote are read in one pass over its own creates (`event_actor`), not by a read of the log for each instruction.
+   */
   const restart = restarts(deps);
   const relaysOf = (ctx: CallContext, since: string, run: string | null, heard: readonly RunnerHeard[]): Relay[] => {
     const rows = sql.all<{ id: string }>(
       `SELECT e.id FROM entry e WHERE e.register = ? AND e.deleted_at IS NULL AND e.created_at >= ? AND (? IS NULL
          OR json_extract(e.fields, '$.to_run') = ? OR json_extract(e.fields, '$.taken_by') = ? OR json_extract(e.fields, '$.seen_by') = ?
          OR e.id IN (SELECT instruction FROM instruction_seen WHERE run = ?) OR e.id IN (SELECT instruction FROM instruction_delivered WHERE run = ?)
-         OR (SELECT actor FROM event WHERE target = 'entry:' || e.id AND kind = 'create' ORDER BY ts LIMIT 1) = ?)
+         OR e.id IN (SELECT substr(target, 7) FROM event WHERE actor = ? AND kind = 'create' AND target LIKE 'entry:%'))
        ORDER BY e.created_at DESC LIMIT 100`,
       INSTRUCTIONS,
       since,
@@ -246,20 +254,27 @@ export function methods(deps: RecordDeps) {
       for (const id of ids) {
         const e = kernel.get(id);
         if (!e || e.register !== RUN.id) continue;
-        const lines = convoOf(sql, e.id, { from: since });
+        /* ITS DAY COUNTED IN ONE READ OF THE TABLE, every line of it, and drawn from its latest `BOARD_LINES`: a session's
+           whole day was read and parsed for every session on every look at the board. */
+        const day = sql.one<{ n: number; asks: number; steps: number; builders: number; tokens: number | null }>(
+          `SELECT count(*) AS n, coalesce(sum(kind = 'ask'), 0) AS asks, coalesce(sum(kind = 'step' AND coalesce(json_type(body, '$.a'), '') <> 'text'), 0) AS steps,
+             coalesce(sum(kind = 'bstart'), 0) AS builders, sum(CASE WHEN json_type(body, '$.btok') IN ('integer', 'real') THEN json_extract(body, '$.btok') END) AS tokens
+           FROM convo_line WHERE run = ? AND at >= ?`,
+          e.id,
+          since,
+        ) ?? { n: 0, asks: 0, steps: 0, builders: 0, tokens: null };
+        const lines = day.n > 0 ? convoOf(sql, e.id, { from: since, most: BOARD_LINES }) : [];
         /* ITS STATE FROM ITS LATEST LINES, a long session's first ones left to its own page. */
         const all = lines.length > 0 ? convoOf(sql, e.id, { most: BOARD_LINES }) : lines;
         const facts = factsOf(ctx, e, asked, now);
         const mine = relays.filter((r) => r.from.run === facts.run || r.to?.run === facts.run);
         const turns = turnsOf(all, mine);
         const session = sessionOf(facts, all, turns, now);
-        if (lines.length > 0) today.sessions++;
-        for (const l of lines) {
-          if (l.kind === 'ask') today.asks++;
-          if (l.kind === 'step' && typeof l.body.a !== 'string') today.steps++;
-          if (l.kind === 'bstart') today.builders++;
-          if (typeof l.body.btok === 'number') today.tokens = (today.tokens ?? 0) + l.body.btok;
-        }
+        if (day.n > 0) today.sessions++;
+        today.asks += Number(day.asks);
+        today.steps += Number(day.steps);
+        today.builders += Number(day.builders);
+        if (day.tokens !== null) today.tokens = (today.tokens ?? 0) + Number(day.tokens);
         shown.push({ session, lane: laneOf(facts.run, turnsOf(lines, mine), lines, mine, since, nowIso) });
       }
       shown.sort((a, z) => STATE_ORDER[a.session.state] - STATE_ORDER[z.session.state] || String(z.session.lastAt).localeCompare(String(a.session.lastAt)));
@@ -285,7 +300,7 @@ export function methods(deps: RecordDeps) {
       if (!e || e.register !== RUN.id) return no('REF_UNKNOWN', 'Name a session by its run, such as S12.', { at: 'run' });
       const now = clock.now();
       const facts = factsOf(ctx, e, askedBy(), now);
-      const lines: KeptLine[] = convoOf(sql, e.id);
+      const lines: KeptLine[] = convoOf(sql, e.id, { most: CONVERSATION_LINES });
       const relays = relaysOf(ctx, lines[0]?.at ?? e.created_at, facts.run, await kernel.jobs.heard(AWAKE_MS));
       const earlier = lines.length > 0 && sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line WHERE run = ? AND seq < ?', e.id, lines[0]!.seq)?.n !== 0;
       const turns = turnsOf(lines, relays, earlier);

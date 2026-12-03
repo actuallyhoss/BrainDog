@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRecordApi, type CallContext } from '../src/index.ts';
-import type { AgentsBoard, Conversation, ConversationAdded } from '../src/methods/conversation.ts';
+import { CONVERSATION_LINES, type AgentsBoard, type Conversation, type ConversationAdded } from '../src/methods/conversation.ts';
 import { sessionOf, turnsOf, type RunFacts } from '../src/methods/conversation-turns.ts';
 import type { Pulse } from '../src/methods/agents.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
@@ -240,4 +240,30 @@ test('THE STATE IS WORKED OUT FROM THE LINES: stopped on an error, ended, and a 
   assert.equal(sessionOf(facts, ended, turnsOf(ended), NOW + 60_000).state, 'ended');
   const resumed = kept([[0, 'start', { src: 'resume' }], [1, 'ask', { text: 'Go on' }]]);
   assert.deepEqual(turnsOf(resumed)[0]!.markers.map((m) => m.kind), ['gap']);
+});
+
+test('A READ IS HELD TO ITS LATEST LINES: a long session reads CONVERSATION_LINES and says the rest are earlier; the board counts the whole day', async () => {
+  const { api, sql, clock } = await record();
+  const ctx = agent('c-long');
+  const run = await opened(api, ctx);
+  const id = api.kernel.get(run)!.id;
+  const t0 = clock.now();
+  const more = CONVERSATION_LINES + 10;
+  for (let i = 0; i < more; i++)
+    sql.exec(
+      'INSERT INTO convo_line (run, lid, at, kind, body) VALUES (?, ?, ?, ?, ?)',
+      id,
+      `ln_long_${String(i).padStart(6, '0')}`,
+      new Date(t0 + i).toISOString(),
+      i % 2 === 0 ? 'ask' : 'step',
+      i % 2 === 0 ? JSON.stringify({ text: `Ask ${i}` }) : JSON.stringify({ tool: 'Read', label: 'Read a file', g: 'read', ok: true }),
+    );
+  clock.advance(MIN);
+  const read = value<Conversation>(await api.conversation({ run }, owner));
+  const first = await api.conversation({ run, from: 1, to: 1 }, owner);
+  assert.ok(JSON.stringify(value(first)).includes('Earlier lines are not shown.'), 'the lines before the latest are said, not read');
+  assert.ok(read.total > 0);
+  const board = value<AgentsBoard>(await api.agentsBoard({}, owner));
+  assert.equal(board.today.asks, more / 2, 'every ask of the day counted, past what is drawn');
+  assert.equal(board.today.steps, more / 2);
 });
