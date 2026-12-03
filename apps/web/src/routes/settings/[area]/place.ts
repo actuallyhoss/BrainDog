@@ -86,7 +86,7 @@ export const DEFAULT_GROUPS: readonly AreaGroup[] = [
     icon: 'user',
     areas: [
       area('/settings/signing-in', 'Signing in', 'key', 'Passkeys, devices'),
-      area('/settings/notifications', 'Notifications', 'bell', 'Quiet hours, summaries'),
+      area('/settings/notifications', 'Notifications', 'bell', 'Questions, sessions, quiet hours'),
       area('/settings/keyboard', 'Keyboard', 'keyboard', 'Shortcuts'),
     ],
   },

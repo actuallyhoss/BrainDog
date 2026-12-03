@@ -28,7 +28,7 @@ struct SettingsRoot: View {
     private let groups: [Group] = [
         Group(title: "You", areas: [
             Area(label: "Signing in", line: "Passkeys, devices", glyph: .key, path: "/settings/signing-in"),
-            Area(label: "Notifications", line: "Quiet hours, summaries", glyph: .bell, path: "/settings/notifications"),
+            Area(label: "Notifications", line: "Questions, sessions, quiet hours", glyph: .bell, path: "/settings/notifications"),
         ]),
         Group(title: "How it looks", areas: [
             Area(label: "Appearance", line: "Theme, density, phone bar", glyph: .sun, path: "/settings/appearance"),

@@ -47,14 +47,18 @@ export function pushLine(kind: PushKind | null, path: string | null, why: PushWh
   return 'Something in your BrainDog needs you';
 }
 
-/** Settings > Notifications' words for the switches. */
+/**
+ * Settings > Notifications' words for the switches: what each kind rings for now (3 Dec). A session's push says which of
+ * three it is (`PushWhy`), and the phone answers two of them from the notification: Reply to a question, Allow or Deny a
+ * tool. The questions' own row names what it rings for, not the tab it used to open.
+ */
 export const KINDS = {
   title: 'What rings your phone',
   how: 'Each is for every phone you turned notifications on. Quiet hours still hold them all.',
   rows: [
-    { kind: 'needs', icon: 'decide', title: 'Needs you', line: 'A question waiting on you, or something urgent' },
+    { kind: 'needs', icon: 'decide', title: 'Questions', line: 'A question waiting on you, or something urgent' },
     { kind: 'people', icon: 'people', title: 'People', line: 'Someone hands you something, mentions you, or joins from your invitation' },
-    { kind: 'agents', icon: 'message-circle', title: 'Agents', line: 'An agent asks you something, or finishes what you gave it' },
+    { kind: 'agents', icon: 'message-circle', title: 'Agents', line: 'A session asks you something, wants your OK for a tool, or is done' },
     { kind: 'money', icon: 'receipt-text', title: 'Bills due', line: 'A bill or an instalment coming due' },
     { kind: 'summary', icon: 'sun', title: 'Summaries', line: 'The morning and evening summary' },
   ] as const satisfies readonly { kind: PushKind; icon: string; title: string; line: string }[],

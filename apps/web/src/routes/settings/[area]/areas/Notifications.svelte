@@ -48,7 +48,7 @@
     /* A SELF-HOST RINGS NO PHONE AND NO BROWSER (selfhost lane, 2 Nov): push goes out through BrainDog Cloud's keys, so this
        area drew nothing at all there and a colleague waited for a ring that never came. Said once, with where news lands. */
     /* ONE LINE (ui pass, 3 Nov): it was two, a paragraph explaining the server before saying where news waits. */
-    selfPushLine: 'This server can’t ring phones or browsers. What’s for you waits in the bell and in Needs you.',
+    selfPushLine: 'This server can’t ring phones or browsers. What’s for you waits in the bell and in Work.',
   } as const;
 
   /**
