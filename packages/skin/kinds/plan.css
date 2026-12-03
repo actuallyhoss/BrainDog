@@ -616,14 +616,14 @@
     place-items: center;
     inline-size: 16px;
     block-size: 16px;
-    border: 1.75px solid var(--rule-strong);
     border-radius: var(--r-round);
+    box-shadow: inset 0 0 0 1.75px var(--rule-strong);
   }
 
   .pg-mkc[data-on] {
-    border-color: transparent;
     background: var(--good);
     color: var(--tile);
+    box-shadow: none;
   }
 
   .pg-mkc svg {
