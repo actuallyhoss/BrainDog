@@ -505,6 +505,10 @@
   const laterRows = $derived(sorted ? shown(sorted.later) : []);
   const notTicked = (list: readonly Entry[]): number => list.filter((r) => ticked[r.seq] === undefined).length;
   const laterGroups = $derived(shape ? laterOf(laterRows, shape, names) : []);
+  /* THE COUNTS OVER ROWS ARE THE ROWS' OWN: under a project chip they count that project, and Yours counts what needs you
+     with your own tasks, as its column and its segment draw them. */
+  const needsN = $derived(needsShown.length + (pick === null ? needsUnread : 0));
+  const yoursN = $derived(needsN + notTicked(todayRows) + notTicked(weekRows));
   /* LATER OPENS ITSELF WHERE THE COLUMN BESIDE IT RUNS ON: folded under a short right column, the board kept a hole
      beside a long Today. A press either way is kept. */
   let laterPressed = $state<boolean | null>(null);
@@ -562,9 +566,9 @@
   {:else if read && shape && sorted && counts}
     {#if phone}
       <Segmented full role="group" aria-label="Whose move">
-        <button type="button" class="segment" data-on={seg === 'yours' ? '' : undefined} aria-pressed={seg === 'yours'} onclick={() => (seg = 'yours')}>Yours · {counts.yours}</button>
-        <button type="button" class="segment" data-on={seg === 'moving' ? '' : undefined} aria-pressed={seg === 'moving'} onclick={() => (seg = 'moving')}>Moving · {counts.agents + counts.waiting}</button>
-        <button type="button" class="segment" data-on={seg === 'later' ? '' : undefined} aria-pressed={seg === 'later'} onclick={() => (seg = 'later')}>Later · {counts.later}</button>
+        <button type="button" class="segment" data-on={seg === 'yours' ? '' : undefined} aria-pressed={seg === 'yours'} onclick={() => (seg = 'yours')}>Yours · {yoursN}</button>
+        <button type="button" class="segment" data-on={seg === 'moving' ? '' : undefined} aria-pressed={seg === 'moving'} onclick={() => (seg = 'moving')}>Moving · {agentRows.length + waitRows.length}</button>
+        <button type="button" class="segment" data-on={seg === 'later' ? '' : undefined} aria-pressed={seg === 'later'} onclick={() => (seg = 'later')}>Later · {laterRows.length}</button>
       </Segmented>
     {/if}
 
@@ -692,7 +696,7 @@
   {#if needsShown.length > 0 || needsUnread > 0}
     <section class="tile needs" aria-label="Needs you">
       <header class="wh">
-        {@render tileHead('inbox', 'Needs you', needsShown.length + (pick === null ? needsUnread : 0))}
+        {@render tileHead('inbox', 'Needs you', needsN)}
         {#if !phone}<span class="quiet rank">ranked by what each one holds up</span>{/if}
         {#if needsRest.length > 0}
           <button type="button" class="lk" onclick={() => (moreNeeds = true)}
@@ -897,7 +901,7 @@
         </div>
       {/each}
     {/snippet}
-    {@render column('Yours', counts?.yours ?? 0, yours, Math.max(0, needsShown.length - asks.length) + (mine.length - mineShown.length))}
+    {@render column('Yours', yoursN, yours, needsN - asks.length + (mine.length - mineShown.length))}
     {@render column('With agents', agentRows.length, agentsCol, agentRows.length - Math.min(CARDS, agentRows.length))}
     {@render column('Waiting on others', waitRows.length, othersCol, waitRows.length - Math.min(CARDS, waitRows.length))}
     {@render column('Done this week', doneRows.length, doneCol, doneRows.length - Math.min(CARDS, doneRows.length))}
