@@ -101,6 +101,7 @@ import { methods as attachmentsMethods } from './attachments.ts';
 import { methods as conversationMethods } from './conversation.ts';
 import { methods as permitsMethods } from './permits.ts';
 import { methods as relayMethods } from './relay.ts';
+import { methods as pageWriteMethods } from './page-write.ts';
 /* END METHODS */
 
 /**
@@ -359,6 +360,7 @@ export function methods(deps: RecordDeps) {
     ...conversationMethods(deps),
     ...permitsMethods(deps),
     ...relayMethods(deps),
+    ...pageWriteMethods(deps),
     /* END METHODS */
   };
 }

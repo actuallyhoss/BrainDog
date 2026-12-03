@@ -3,8 +3,9 @@
  * `AskRow` answers in place. Work draws all of it across its top; Today draws the first three, so the two never
  * disagree on what waits or in which order (the rewrite of 2 Dec: one store and one name for what waits on you).
  *
- * THREE KINDS: the questions and decisions the record holds (`governance.open`), what an agent sent back that needs the
- * reader, and tasks handed back to check or blocked on them (`whose.ts` `sectionOf` puts those in `needs`).
+ * FOUR KINDS: the questions and decisions the record holds (`governance.open`), the tool permissions a session waits on,
+ * what an agent sent back that needs the reader, and tasks handed back to check or blocked on them (`whose.ts`
+ * `sectionOf` puts those in `needs`).
  *
  * PURE, AND NO SVELTE, so `node --test` reads it.
  */
@@ -14,6 +15,7 @@ import type { QueueQuestion } from '@braindog/kernel';
 import { askerOf } from '../decide/card.ts';
 import { toldNeedOf } from '../record/told-live.ts';
 import { askOfMessage, askOfQuestion, askOfTask, type AskItem } from './ask.ts';
+import { askOfPermit } from './permit.ts';
 import { TASKS } from './list.ts';
 import { projectOfHandle, taskOfQuestion, type WorkRead } from './read.ts';
 import { shortOf, projectOfTask } from './view.ts';
@@ -51,6 +53,14 @@ export function needsOf<T extends TaskRow>(read: WorkRead, rows: readonly T[], s
     const session = q.run?.id ? (ctx.sessions.find((x) => x.run === q.run?.id) ?? null) : null;
     const project = on ? projectOfTask(on, s) : (session?.project ?? null);
     asks.push({ key, kind: 'asked', at: q.at, run: q.run?.id ?? null, task, project, make: (held) => ({ key, id: q.id, item: askOfQuestion(q as QueueQuestion, ctx.sessions, project, held, askerOf(q).name), project }) });
+  }
+  /* A TOOL PERMISSION A SESSION WAITS ON (`permit.ts`): its own kind, answered to the session's hook. */
+  for (const p of read.permits ?? []) {
+    const key = `p:${p.key}:${p.at}`;
+    if (skip(key)) continue;
+    const run = p.runs[0]?.run ?? null;
+    const project = run === null ? null : (ctx.sessions.find((x) => x.run === run)?.project ?? null);
+    asks.push({ key, kind: 'permit', at: p.at, run, task: null, project, make: () => ({ key, id: p.key, item: askOfPermit(p, project), project }) });
   }
   for (const t of read.told?.needs ?? []) {
     const key = `m:${t.id}`;
