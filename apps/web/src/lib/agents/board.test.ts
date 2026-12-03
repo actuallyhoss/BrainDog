@@ -84,12 +84,16 @@ test('a model id reads as its family and version', () => {
 });
 
 test('the route says which machine and when it is read, honestly for each state', () => {
-  assert.equal(routeLine(s()), 'The Kiln session on Studio Mac. It is open and waiting, so it reads this at once.');
+  assert.equal(routeLine(s()), 'The Kiln session on the Studio Mac. It is open and waiting, so it reads this at once.');
+  /* A HOST NAME IS SAID AS ITS KIND, never as the name the machine gave itself. */
+  assert.equal(routeLine(s({ where: { host: 'Maras-MacBook-Pro.local', cwd: null } })), 'The Kiln session on the MacBook Pro. It is open and waiting, so it reads this at once.');
+  assert.match(routeLine(s({ where: { host: 'Maras-MacBook-Pro.local', cwd: null } }), ['Maras-MacBook-Pro.local', 'Kiln-MacBook-Pro.local']), /on the Maras MacBook Pro\./);
+  assert.match(routeLine(s({ where: { host: 'Orchard', cwd: null } })), /^The Kiln session on Orchard\./);
   assert.match(routeLine(s({ state: 'working' })), /Send now and it reads this between two steps\.$/);
   assert.match(routeLine(s({ state: 'stopped' })), /when it starts again/);
   assert.match(routeLine(s({ state: 'silent', where: { host: null, cwd: null } })), /on its machine\. It has gone quiet/);
-  assert.equal(routeShort(s({ state: 'working' })), 'To Studio Mac. It is mid-task: send now, or queue.');
-  assert.match(newRouteLine('Kiln', 'mac', 'Studio Mac'), /^A new session on Kiln, started on Studio Mac/);
+  assert.equal(routeShort(s({ state: 'working' })), 'To the Studio Mac. It is mid-task: send now, or queue.');
+  assert.match(newRouteLine('Kiln', 'mac', 'Studio Mac'), /^A new session on Kiln, started on the Studio Mac/);
   assert.match(newRouteLine('Kiln', 'next', null), /next one that opens on Kiln reads this first/);
   assert.match(newRouteLine('Kiln', null, null, false), /finding where it can start/);
   assert.match(newRouteLine('Kiln', null, null), /next one that opens on Kiln reads this first/);
@@ -112,7 +116,7 @@ test('who the Tell box sends to is fixed once he picks or types, and never moves
   const after = targetOf('S2', [kiln, ended], [kiln], loom);
   assert.equal(after !== 'new' && after.run, 'S2');
   assert.equal(after !== 'new' && after.state, 'ended');
-  assert.match(routeLine(after as Session), /^The Loom session on Studio Mac\. It has ended\./);
+  assert.match(routeLine(after as Session), /^The Loom session on the Studio Mac\. It has ended\./);
   /* AND GONE FROM THE READ ALTOGETHER: still Loom, as last seen. */
   assert.equal(targetOf('S2', [kiln], [kiln], loom), loom);
   /* NEVER SEEN: still that run, said as gone quiet, never the first open one. */
@@ -130,7 +134,7 @@ test('a sent message passes Sent, Delivered, Replied, with Read only where the r
   const sent = trackOf({ sent: '2026-09-03T11:00:00Z', delivered: null, read: null, answered: null }, o);
   assert.deepEqual(sent.steps.map((x) => x.label), ['Sent', 'Delivered', 'Replied']);
   assert.deepEqual(sent.steps.map((x) => x.state), ['on', 'next', 'off']);
-  assert.equal(sent.note, 'On its way to Studio Mac.');
+  assert.equal(sent.note, 'On its way to the Studio Mac.');
   const held = trackOf({ sent: '2026-09-03T11:00:00Z', delivered: '2026-09-03T11:00:02Z', read: null, answered: null }, { ...o, queued: true });
   assert.equal(held.held, true);
   assert.deepEqual(held.steps.map((x) => x.state), ['on', 'on', 'off']);

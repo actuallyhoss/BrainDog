@@ -66,7 +66,7 @@
     trackOf,
     wordOf,
   } from './board.ts';
-  import { restartSaid, type Board, type Session } from './convo-shape.ts';
+  import { hostName, restartSaid, type Board, type Session } from './convo-shape.ts';
   import { sendNowInstead, startOf, tellNew, tellSession, type Start } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
 
@@ -157,7 +157,9 @@
   const project = $derived(projects.find((p) => p.key === projectKey) ?? null);
   const start = $derived(projectKey === null ? null : (starts.get(projectKey) ?? null));
   const startAsked = $derived(projectKey === null || starts.has(projectKey));
-  const route = $derived(target === 'new' ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null, startAsked) : routeLine(target));
+  /* EVERY MACHINE ON THE BOARD, so two of one kind are told apart wherever one is named (`hostName`). */
+  const hosts = $derived(sessions.map((s) => s.where.host));
+  const route = $derived(target === 'new' ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null, startAsked) : routeLine(target, hosts));
 
   /** Fix who the message goes to: a session he picked, the one shown when he began typing, or a new one. */
   function pin(at: Session | 'new'): void {
@@ -312,7 +314,7 @@
   const machines = $derived.by(() => {
     const by = new Map<string, number>();
     for (const s of open) if (s.where.host) by.set(s.where.host, (by.get(s.where.host) ?? 0) + 1);
-    return [...by.entries()].slice(0, 2);
+    return [...by.entries()].slice(0, 2).map(([host, n]) => [hostName(host, hosts) ?? host, n] as const);
   });
 
   let earlier = $state(false);
@@ -434,7 +436,7 @@
             <AgentTile flush label={EARLIER_TITLE}>
               {#each groups.earlier as s (s.run)}
                 <a class="oldr" href={at(`/agents/${s.run}`)}>
-                  <span class="sh"><span class="sn">{s.name}</span>{#if s.where.host}<span class="quiet">{s.where.host}</span>{/if}<StateWord tone="mute" word={wordOf(s)} /></span>
+                  <span class="sh"><span class="sn">{s.name}</span>{#if s.where.host}<span class="quiet">{hostName(s.where.host, hosts)}</span>{/if}<StateWord tone="mute" word={wordOf(s)} /></span>
                   {#if s.now || s.lastAsk}<span class="snow"><span dir="auto">{s.now || `“${s.lastAsk?.text ?? ''}”`}</span></span>{/if}
                 </a>
               {/each}

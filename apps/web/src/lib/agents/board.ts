@@ -6,7 +6,7 @@
  * PURE, every line read by `board.test.ts`. The shapes are `convo-shape.ts`; the screen is `Board.svelte`.
  */
 
-import { restartSaid, type Lane, type Relay, type Session, type SessionState, type Today } from './convo-shape.ts';
+import { hostName, restartSaid, type Lane, type Relay, type Session, type SessionState, type Today } from './convo-shape.ts';
 
 /* ── numbers and time, said ─────────────────────────────────────────────── */
 
@@ -174,8 +174,17 @@ export function modelSaid(model: string | null): string | null {
 
 /* ── where a message goes ───────────────────────────────────────────────── */
 
-/** The machine a session is on, as he says it: its name, else "this Mac". */
-export const hostSaid = (host: string | null): string => host?.trim() || 'its machine';
+/** A name that says a kind of machine, which a sentence gives "the": "the MacBook Pro", "the Studio Mac". */
+const KIND = /\b(?:MacBook|Mac|iMac|PC|Windows|Linux|Ubuntu|Debian|Fedora|Arch|NixOS|Mint|Pop!_OS|Pi|laptop|desktop|machine|server|box)\b/iu;
+
+/**
+ * The machine a session is on, in a sentence: "the MacBook Pro", "the Studio Mac", a name with no kind in it as written,
+ * else "its machine". Never the host name it gave itself (`hostName`).
+ */
+export function hostSaid(host: string | null, among: readonly (string | null)[] = []): string {
+  const n = hostName(host, among);
+  return n === null ? 'its machine' : KIND.test(n) ? `the ${n}` : n;
+}
 
 /** Whether a message to this session now lands between two of its steps rather than at once. */
 export const isBusy = (s: Pick<Session, 'state'>): boolean => s.state === 'working';
@@ -185,8 +194,8 @@ export const isBusy = (s: Pick<Session, 'state'>): boolean => s.state === 'worki
  * between two steps; one waiting on him or done with its turn reads it at once; a quiet one when it is next heard from;
  * a stopped or ended one not until it starts again.
  */
-export function routeLine(s: Pick<Session, 'name' | 'state' | 'where' | 'asking' | 'resumes'>): string {
-  const to = `The ${s.name} session on ${hostSaid(s.where.host)}.`;
+export function routeLine(s: Pick<Session, 'name' | 'state' | 'where' | 'asking' | 'resumes'>, among: readonly (string | null)[] = []): string {
+  const to = `The ${s.name} session on ${hostSaid(s.where.host, among)}.`;
   switch (s.state) {
     case 'working':
       return `${to} It is working on your last ask. Send now and it reads this between two steps.`;
@@ -206,8 +215,8 @@ export function routeLine(s: Pick<Session, 'name' | 'state' | 'where' | 'asking'
 }
 
 /** The same, short, for a phone's footer. */
-export function routeShort(s: Pick<Session, 'state' | 'where'>): string {
-  const to = `To ${hostSaid(s.where.host)}.`;
+export function routeShort(s: Pick<Session, 'state' | 'where'>, among: readonly (string | null)[] = []): string {
+  const to = `To ${hostSaid(s.where.host, among)}.`;
   if (s.state === 'working') return `${to} It is mid-task: send now, or queue.`;
   if (s.state === 'silent') return `${to} It reads this when next heard from.`;
   if (s.state === 'stopped' || s.state === 'ended') return `${to} It reads this when it starts again.`;

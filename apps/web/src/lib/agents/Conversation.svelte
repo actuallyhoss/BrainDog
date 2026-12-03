@@ -31,7 +31,7 @@
   import StateWord from './StateWord.svelte';
   import TrackLine from './TrackLine.svelte';
   import TurnView from './TurnView.svelte';
-  import { FOLLOW_FIRST_MS, clock, dur, followAfter, hm, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
+  import { FOLLOW_FIRST_MS, clock, dur, followAfter, hm, hostSaid, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
   import { restartSaid, type Conversation } from './convo-shape.ts';
   import { sendNowInstead, tellNew, tellSession } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
@@ -70,7 +70,7 @@
     before: 'Already at work before your first ask here.',
     earlier: (n: number, of: number) => (n === of ? `Show the ${pl(n, 'earlier turn')}` : `Show ${pl(n, 'earlier turn')} of ${of.toLocaleString('en-US')}`),
     endedNew: (project: string) => `It has ended, so this starts a new session on ${project}: the next one that opens there reads it first.`,
-    endedAgain: (host: string | null) => `It has ended. Your message starts it again${host ? ` on ${host}` : ''}, or waits until that machine wakes.`,
+    endedAgain: (host: string | null) => `It has ended. Your message starts it again${host ? ` on ${hostSaid(host)}` : ''}, or waits until that machine wakes.`,
   } as const;
 
   const owner = $derived((page.data as { me?: { owner?: boolean } } | undefined)?.me?.owner === true);

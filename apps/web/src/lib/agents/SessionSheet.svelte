@@ -17,7 +17,7 @@
   import AskCard from './AskCard.svelte';
   import StateWord from './StateWord.svelte';
   import { clock, dur, minsBetween, num, pl, relayLine, toneOf, wordOf } from './board.ts';
-  import type { Conversation } from './convo-shape.ts';
+  import { hostName, type Conversation } from './convo-shape.ts';
   import { sizeRows } from './talk.ts';
 
   let {
@@ -88,7 +88,7 @@
   const at_ = (iso: string | null): string => clock(iso, now, zone);
   const size = $derived(sizeRows(s, convo.turns, model, (iso) => clock(iso, now, zone)));
   const runPage = $derived(rowHref(`session#${s.run.slice(1)}`) ?? `/r/session/${s.run.slice(1)}`);
-  const where = $derived([s.where.host, s.where.cwd ? s.where.cwd.split(/[\\/]/u).filter(Boolean).pop() : null].filter((x): x is string => !!x).join(' · '));
+  const where = $derived([hostName(s.where.host), s.where.cwd ? s.where.cwd.split(/[\\/]/u).filter(Boolean).pop() : null].filter((x): x is string => !!x).join(' · '));
 
   /* WHICH BUILDERS ARE NAMED: the four with the most steps, or all once he asks. */
   let allBuilders = $state(false);

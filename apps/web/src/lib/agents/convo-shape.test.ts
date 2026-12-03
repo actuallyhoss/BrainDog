@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { LiveRun, Thread } from '../record/instruct.ts';
-import { boardFromToday, boardOf, conversationFromToday, conversationOf, relayOf, restartSaid, sessionOf } from './convo-shape.ts';
+import { boardFromToday, boardOf, conversationFromToday, conversationOf, hostName, relayOf, restartSaid, sessionOf } from './convo-shape.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
 
@@ -180,6 +180,9 @@ test('sessions that share a name are told apart: by profile where it differs, el
   /* THE ONE OPENED FIRST KEEPS THE PLAIN NAME, whichever order the record lists them in. */
   const byAge = boardFromToday([inFolder({ run: 'S2', for_s: opened('2026-09-03T10:30:00Z') }), inFolder({ run: 'S1', for_s: opened('2026-09-03T09:00:00Z') })], [], projects, NOW, null);
   assert.deepEqual(byAge.sessions.map((s) => [s.run, s.name]), [['S1', 'work'], ['S2', 'work 2']]);
+  /* TWO MACHINES TELL THEM APART BY WHAT THEY ARE, never by the host names they gave themselves. */
+  const byMachine = boardFromToday([inFolder({ run: 'S1', machine: 'Maras-MacBook-Pro.local' }), inFolder({ run: 'S2', machine: 'DESKTOP-7KQ2M9R' })], [], projects, NOW, null);
+  assert.deepEqual(byMachine.sessions.map((s) => s.name).sort(), ['work (MacBook Pro)', 'work (Windows PC)']);
   const same = { ...session, project: null, name: 'Notes', where: { host: 'Studio Mac', cwd: '/work' } };
   const b = boardOf({ today: {}, sessions: [{ ...same, run: 'S1' }, { ...same, run: 'S2' }], lanes: [], relay: [{ id: 'R1', from: { run: 'S2', name: 'Notes' }, to: { run: 'S1', name: 'Notes' }, kind: 'told', at: '2026-09-03T11:00:00Z', text: 'Over to you' }] });
   assert.deepEqual(b?.sessions.map((s) => s.name), ['Notes', 'Notes 2']);
@@ -197,6 +200,16 @@ test('a fallback session wears the time it last moved, by the record, never the 
   const none = run({ state: 'waiting', heard_s: 1 });
   delete none.quiet_s;
   assert.equal(boardFromToday([none], [], projects, NOW, null).sessions[0]?.lastAt, null);
+});
+
+test('a machine is named as people name it: its kind from the name it gave itself, a name a person gave it as written', () => {
+  assert.equal(hostName('Maras-MacBook-Pro.local'), 'MacBook Pro');
+  assert.equal(hostName('DESKTOP-7KQ2M9R'), 'Windows PC');
+  assert.equal(hostName('Studio Mac'), 'Studio Mac');
+  assert.equal(hostName(null), null);
+  /* TWO OF ONE KIND KEEP THE WORDS THEIR OWNERS GAVE THEM. */
+  const among = ['Maras-MacBook-Pro.local', 'Kiln-MacBook-Pro.local'];
+  assert.deepEqual(among.map((h) => hostName(h, among)), ['Maras MacBook Pro', 'Kiln MacBook Pro']);
 });
 
 test('a thread waiting on him puts its session under Needs you, with the question on one line', () => {

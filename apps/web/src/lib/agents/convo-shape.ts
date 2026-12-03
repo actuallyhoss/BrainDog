@@ -11,6 +11,7 @@
  */
 
 import { isAtWork, isSilent, type LiveRun, type Project, type Thread } from '../record/instruct.ts';
+import { machineSaid } from '../record/machine-name.ts';
 import { asksYesNo, lastQuestion, nowOf, oneLine, threadState, threadsOf } from './threads.ts';
 
 /* ── the contract ───────────────────────────────────────────────────────── */
@@ -269,6 +270,21 @@ const some = <T>(list: unknown, of: (v: unknown) => T | null): T[] => arr(list).
 
 const folderOf = (cwd: string | null): string | null => cwd?.split(/[\\/]/u).filter(Boolean).at(-1) ?? null;
 
+/** A name its machine gave itself: one word, or a network name ("Maras-MacBook-Pro.local"), never a name with spaces. */
+const selfNamed = (h: string): boolean => !/\s/u.test(h) || /\.(?:local|lan|home|localdomain|internal)$/iu.test(h);
+
+/**
+ * A MACHINE AS PEOPLE NAME IT: "MacBook Pro", "Mac mini", "Windows PC" read off the name it gave itself
+ * ("Maras-MacBook-Pro.local"), never that name; a name a person gave it ("Studio Mac", spaces and all) as written.
+ * `among` is the machines named beside it, so two of one kind keep what tells them apart. `null` for none.
+ */
+export function hostName(host: string | null | undefined, among: readonly (string | null)[] = []): string | null {
+  const h = host?.trim();
+  if (!h) return null;
+  if (!selfNamed(h)) return h;
+  return machineSaid(h, among.filter((o): o is string => !!o?.trim() && selfNamed(o.trim())));
+}
+
 /**
  * NO TWO SESSIONS ON THE BOARD WEAR ONE NAME. Four sessions opened in one folder were four "Developer" pills, and which
  * one a message went to was a guess. Where names meet, each takes what tells them apart, the first of these that differs
@@ -281,7 +297,8 @@ export function namesApart(board: Board, hints: ReadonlyMap<string, readonly (st
   const named = new Map<string, string>();
   for (const [name, group] of groups) {
     if (group.length < 2) continue;
-    const asides = group.map((s) => [s.where.host, folderOf(s.where.cwd), ...(hints.get(s.run) ?? [])]);
+    const hosts = group.map((s) => s.where.host);
+    const asides = group.map((s) => [hostName(s.where.host, hosts), folderOf(s.where.cwd), ...(hints.get(s.run) ?? [])]);
     const most = Math.max(...asides.map((a) => a.length));
     let k = -1;
     for (let i = 0; i < most && k < 0; i++) {
