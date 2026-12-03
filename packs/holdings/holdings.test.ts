@@ -142,7 +142,7 @@ const SPREAD_MS = 15 * 60_000;
 test('THE FILE IS 2.0.0, Investments and gold, and every field and kind 1.4.2 held is still there as it was', () => {
   const doc = file();
   const old = v142();
-  assert.deepEqual([doc.pack, doc.version, doc.title], ['holdings', '3.8.2', 'Investments and gold']);
+  assert.deepEqual([doc.pack, doc.version, doc.title], ['holdings', '3.8.3', 'Investments and gold']);
   assert.equal(old.version, '1.4.2', 'the frozen 1.4.2 moved');
   assert.equal(v100().version, '1.0.0', 'the frozen 1.0.0 moved');
   assert.deepEqual(doc.requires, old.requires);
@@ -233,13 +233,13 @@ test('INSTALLED FROM THE FILE: three lists, five rules, three scripts, twenty-tw
   assert.deepEqual(diff.conflicts, []);
   assert.deepEqual(diff.adds.map((a) => a.id).sort(), ADDS);
   said(await put(api, file()));
-  assert.equal(api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.2');
+  assert.equal(api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.3');
   close();
 });
 
 test('THE SAME FILE PASSES AS AN ADD-ON SOMEBODY OPENS FROM DISK', async () => {
   const opened = said<{ pack: { manifest: { pack: string; version: string } } }>(await readPackFile(readFileSync(PACK_FILE, 'utf8')));
-  assert.deepEqual([opened.pack.manifest.pack, opened.pack.manifest.version], ['holdings', '3.8.2']);
+  assert.deepEqual([opened.pack.manifest.pack, opened.pack.manifest.version], ['holdings', '3.8.3']);
 });
 
 test('NO FILE OF THIS ADD-ON NAMES A CURRENCY IN A FORMAT, so every amount reads in the money somebody chose', () => {
@@ -571,15 +571,17 @@ test('THE PAGE READS LIKE THE MOCK: a line, what you hold with its gain, the gol
   assert.equal(tiles.length, 1, 'the tile was drawn twice');
   const cell = (m: string): Reading => tiles[0]!.readings!.find((r) => r.metric === m)!.reading;
   /* 30 g OF 21k AT 4,550 (136,500), 10 g OF 24k AT 5,200 (52,000), 100 SHARES AT 320 (32,000), THE CERTIFICATE AT 100,000. */
-  /* WORTH NOW LEAVES OUT WHAT HAS NO COST, SINCE 3.6.0 (1767124b5), and all four here have one, so it is the whole. */
-  assert.deepEqual([cell('holdings-worth-costed').value, cell('holdings-worth-costed').unit], [32_050_000, 'EGP']);
+  /* WORTH NOW IS EVERY HOLDING AT WHAT IT IS WORTH NOW, SINCE 3.8.3, as Where it sits is (3.6.0 to 3.8.2 left out what
+     had no cost, so the tile and the split said two totals); all four here have a cost, so the gain says nothing more. */
+  assert.deepEqual([cell('holdings-value').value, cell('holdings-value').unit], [32_050_000, 'EGP']);
   /* PAID: 76,400 AND 42,000 FOR THE 21k, 48,000 FOR THE BAR, 25,000 FOR THE FUND, 100,000 FOR THE CERTIFICATE. */
   assert.equal(cell('holdings-cost').value, 29_140_000);
   /* THE GAIN IS OVER WHAT SOMETHING PRICED, the certificate left out: 136,500 - 118,400, 52,000 - 48,000, 32,000 - 25,000. */
   assert.equal(cell('holdings-gain').value, 1_810_000 + 400_000 + 700_000);
   assert.equal(Math.round(cell('holdings-gain-pct').value! * 1000) / 1000, Math.round((2_910_000 / 19_140_000) * 1000) / 1000);
-  const note = tiles[0]!.readings!.find((r) => r.metric === 'holdings-worth-costed')!.note!.replace(/\{\{([a-z-]+)\}\}/gu, (_, id: string) => String(tiles[0]!.values?.[id]));
+  const note = tiles[0]!.readings!.find((r) => r.metric === 'holdings-value')!.note!.replace(/\{\{([a-z-]+)\}\}/gu, (_, id: string) => String(tiles[0]!.values?.[id]));
   assert.equal(note, '1 of 4 at what they cost');
+  assert.equal(tiles[0]!.readings!.find((r) => r.metric === 'holdings-gain')!.note, undefined, 'the gain said how many it is on when all have a cost');
 
   /* THE GOLD PRICE, SINCE 3.8.2 A CHART OF 24k A GRAM where it was a row a karat: one rate is one reading, said as its
      figure until a second day makes a line. */
@@ -625,6 +627,38 @@ test('THE PAGE READS LIKE THE MOCK: a line, what you hold with its gain, the gol
   /* ITS BUYS, NEWEST FIRST, with the columns of every buy but the holding's name. */
   assert.deepEqual(((mine as { columns?: Col[] }).columns ?? []).map((c) => c.label), ['Bought on', 'Grams or shares', 'Price each', 'Paid', 'Worth now', 'Gain', 'Kept at']);
   assert.deepEqual(mine.rows!.map((r) => [r.fields.bought_on, r.fields.value]), [['2026-04-11', egp(4_550_000)], ['2025-10-02', egp(9_100_000)]]);
+  close();
+});
+
+test('WORTH NOW IS EVERY HOLDING, SINCE 3.8.3, and a holding with no cost leaves only Paid in and the gain, which say on how many', async () => {
+  const { api, ids, close } = await portfolio();
+  /* A SECOND FUND PRICED BY HAND AND NEVER BOUGHT HERE: 50 shares at 100.00 is worth 5,000.00, and nothing says what it cost. */
+  const loose = hold(api, { label: 'Pension fund', kind: 'fund', unit: 'share', qty: 50, price: egp(10_000), priced_on: '2026-09-20' });
+  await settle(api);
+  assert.deepEqual([fields(api, loose).value, fields(api, loose).cost ?? null], [egp(500_000), null], 'the fund was not worth its price with no cost');
+  const on = (await pageOf(api)).blocks.filter(drawn);
+  const tiles = on.filter((b) => b.heading === 'What you hold');
+  assert.equal(tiles.length, 1, 'the tile was drawn twice, or not at all');
+  const read = (m: string) => tiles[0]!.readings!.find((r) => r.metric === m)!;
+  const said = (m: string): string => read(m).note!.replace(/\{\{([a-z-]+)\}\}/gu, (_, id: string) => String(tiles[0]!.values?.[id]));
+  /* WORTH NOW IS THE FOUR AND THE FUND, THE SAME TOTAL WHERE IT SITS SPLITS (one currency, so one sum). */
+  assert.equal(read('holdings-value').reading.value, 32_050_000 + 500_000);
+  const split = on.find((b) => b.kind === 'split')!;
+  assert.equal(split.readings![0]!.reading.groups!.reduce((n, g) => n + g.value, 0), read('holdings-value').reading.value, 'the tile and the split say two totals');
+  /* PAID IN AND THE GAIN ARE OVER THE FOUR WITH A COST, as before, and the gain says so. */
+  assert.equal(read('holdings-cost').reading.value, 29_140_000);
+  assert.equal(read('holdings-gain').reading.value, 1_810_000 + 400_000 + 700_000);
+  assert.equal(said('holdings-gain'), 'on 4 of 5');
+  assert.equal(said('holdings-value'), '1 of 5 at what they cost');
+  assert.ok(on.some((b) => b.kind === 'note' && b.body === '1 holding has no cost yet, so Paid in and the gain leave it out until you say what you paid.'));
+  /* AND ONCE IT HAS A COST, THE GAIN IS ON ALL OF THEM AND SAYS NOTHING MORE. */
+  edit(api, 'holdings', loose, { unit_cost: egp(8_000) });
+  await settle(api);
+  const after = (await pageOf(api)).blocks.filter(drawn).filter((b) => b.heading === 'What you hold');
+  assert.equal(after.length, 1);
+  assert.equal(after[0]!.readings!.find((r) => r.metric === 'holdings-gain')!.note, undefined);
+  assert.equal(after[0]!.readings!.find((r) => r.metric === 'holdings-cost')!.reading.value, 29_140_000 + 400_000);
+  void ids;
   close();
 });
 
@@ -729,7 +763,7 @@ async function upgraded(doc: Doc, rows: readonly Body[] = HELD): Promise<Awaited
   const diff = await planOf(made.api, file());
   assert.deepEqual(diff.conflicts, [], 'the update met a conflict');
   said(await put(made.api, file()));
-  assert.equal(made.api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.2');
+  assert.equal(made.api.kernel.packs().find((p) => p.id === 'holdings')?.version, '3.8.3');
   return { ...made, ids, before };
 }
 

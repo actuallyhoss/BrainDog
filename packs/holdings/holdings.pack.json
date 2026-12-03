@@ -1,10 +1,10 @@
 {
   "pack": "holdings",
-  "version": "3.8.2",
+  "version": "3.8.3",
   "icon": "chart-pie",
   "title": "Investments and gold",
   "summary": "What you own beyond cash: funds, shares, certificates, policies and gold by karat and gram. Each buy with its day, count, price and fees; what each holding is worth now from a price you give or the gold rate; and what it has gained, with how it splits by kind.",
-  "changes": "Gold price is a chart: today's 24k rate a gram, how much it moved against a month ago (a week ago until a month of rates is kept), and its line over the last 90 days, on Today and on Investments and gold.",
+  "changes": "Worth now counts every holding at what it is worth now, as Where it sits does. Paid in and the gain stay over the holdings with a cost, and the gain says on how many of them when some have no cost yet.",
   "author": "BrainDog",
   "license": "MIT",
   "requires": {
@@ -1053,7 +1053,46 @@
           "span": 12,
           "cells": [
             {
-              "metric": "holdings-worth-costed",
+              "metric": "holdings-value",
+              "label": "Worth now",
+              "note": "{{holdings-at-cost}} of {{holdings-count}} at what they cost"
+            },
+            {
+              "metric": "holdings-cost",
+              "label": "Paid in"
+            },
+            {
+              "metric": "holdings-gain",
+              "label": "Gain",
+              "note": "on {{holdings-costed}} of {{holdings-count}}"
+            },
+            {
+              "metric": "holdings-gain-pct",
+              "label": "Gain on what was paid"
+            }
+          ],
+          "when": {
+            "all": [
+              {
+                "metric": "holdings-at-cost",
+                "gt": 0
+              },
+              {
+                "metric": "holdings-uncosted",
+                "gt": 0
+              }
+            ]
+          }
+        },
+        {
+          "kind": "stat",
+          "lead": true,
+          "heading": "What you hold",
+          "icon": "chart-pie",
+          "span": 12,
+          "cells": [
+            {
+              "metric": "holdings-value",
               "label": "Worth now",
               "note": "{{holdings-at-cost}} of {{holdings-count}} at what they cost"
             },
@@ -1071,8 +1110,16 @@
             }
           ],
           "when": {
-            "metric": "holdings-at-cost",
-            "gt": 0
+            "all": [
+              {
+                "metric": "holdings-at-cost",
+                "gt": 0
+              },
+              {
+                "metric": "holdings-uncosted",
+                "is": 0
+              }
+            ]
           }
         },
         {
@@ -1083,7 +1130,45 @@
           "span": 12,
           "cells": [
             {
-              "metric": "holdings-worth-costed",
+              "metric": "holdings-value",
+              "label": "Worth now"
+            },
+            {
+              "metric": "holdings-cost",
+              "label": "Paid in"
+            },
+            {
+              "metric": "holdings-gain",
+              "label": "Gain",
+              "note": "on {{holdings-costed}} of {{holdings-count}}"
+            },
+            {
+              "metric": "holdings-gain-pct",
+              "label": "Gain on what was paid"
+            }
+          ],
+          "when": {
+            "all": [
+              {
+                "metric": "holdings-at-cost",
+                "is": 0
+              },
+              {
+                "metric": "holdings-uncosted",
+                "gt": 0
+              }
+            ]
+          }
+        },
+        {
+          "kind": "stat",
+          "lead": true,
+          "heading": "What you hold",
+          "icon": "chart-pie",
+          "span": 12,
+          "cells": [
+            {
+              "metric": "holdings-value",
               "label": "Worth now"
             },
             {
@@ -1100,8 +1185,16 @@
             }
           ],
           "when": {
-            "metric": "holdings-at-cost",
-            "is": 0
+            "all": [
+              {
+                "metric": "holdings-at-cost",
+                "is": 0
+              },
+              {
+                "metric": "holdings-uncosted",
+                "is": 0
+              }
+            ]
           }
         },
         {
@@ -1125,7 +1218,7 @@
         {
           "kind": "note",
           "span": 12,
-          "body": "1 holding has no cost yet, so it is left out of these until you say what you paid.",
+          "body": "1 holding has no cost yet, so Paid in and the gain leave it out until you say what you paid.",
           "when": {
             "metric": "holdings-uncosted",
             "is": 1
@@ -1134,7 +1227,7 @@
         {
           "kind": "note",
           "span": 12,
-          "body": "{{holdings-uncosted}} holdings have no cost yet, so they are left out of these until you say what you paid.",
+          "body": "{{holdings-uncosted}} holdings have no cost yet, so Paid in and the gain leave them out until you say what you paid.",
           "when": {
             "metric": "holdings-uncosted",
             "gt": 1
