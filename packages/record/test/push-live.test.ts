@@ -127,7 +127,7 @@ test('EACH STEP ONCE, IN ORDER, CONTENT-FREE: Delivered, Read, then Answered, wh
   value(await r.api.pulse({}, ctx));
   assert.deepEqual(
     r.moves().map((m) => m.state),
-    ['delivered'],
+    [1],
   );
   /* READ: the session takes it. */
   r.clock.advance(20_000);
@@ -141,9 +141,9 @@ test('EACH STEP ONCE, IN ORDER, CONTENT-FREE: Delivered, Read, then Answered, wh
   assert.deepEqual(
     moves.map((m) => [m.state, m.end]),
     [
-      ['delivered', false],
-      ['read', false],
-      ['answered', true],
+      [1, false],
+      [2, false],
+      [3, true],
     ],
   );
   const last = moves.at(-1)!;
@@ -169,7 +169,7 @@ test('A TOKEN THAT COMES LATE HEARS WHERE ITS MESSAGE IS AT ONCE, and a message 
   value(await r.api.subscribePush({ endpoint: live(run, said) }, owner));
   assert.deepEqual(
     r.moves().map((m) => m.state),
-    ['delivered'],
+    [1],
   );
 
   /* TAKEN BACK BEFORE IT WAS READ: the activity ends where it stood. */
@@ -232,12 +232,12 @@ test('A ROW GOES AFTER TWELVE HOURS, and when its message is gone; the same toke
 test('A STEP IS READ AS THE WEB READS IT: Read is the take where nothing saw it first, Delivered is Read where no bridge took it', () => {
   const at = '2026-10-24T12:00:00.000Z';
   const base = { at, state: 'sent' as const, delivered_at: null, seen_at: null, taken_at: null, replied_at: null };
-  assert.equal(liveMoveOf(base, 'S1').state, 'sent');
+  assert.equal(liveMoveOf(base, 'S1').state, 0);
   const taken = liveMoveOf({ ...base, state: 'working', taken_at: '2026-10-24T12:01:00.000Z' }, 'S1');
-  assert.equal(taken.state, 'read');
+  assert.equal(taken.state, 2);
   assert.equal(taken.delivered, taken.read);
   const expired = liveMoveOf({ ...base, state: 'expired' }, 'S1');
-  assert.deepEqual([expired.state, expired.end], ['sent', true]);
+  assert.deepEqual([expired.state, expired.end], [0, true]);
   const declined = liveMoveOf({ ...base, state: 'declined', taken_at: at, replied_at: '2026-10-24T12:03:00.000Z' }, 'S1');
-  assert.deepEqual([declined.state, declined.end], ['answered', true]);
+  assert.deepEqual([declined.state, declined.end], [3, true]);
 });

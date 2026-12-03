@@ -13,8 +13,8 @@ import Foundation
 nonisolated public struct SessionActivity: ActivityAttributes {
     public typealias ContentState = Steps
 
-    /// The steps a message moves through, in order.
-    nonisolated public enum Step: String, Codable, Hashable, Sendable, CaseIterable {
+    /// The steps a message moves through, in order, by the number the record sends (`LiveStep`): 0 Sent to 3 Answered.
+    nonisolated public enum Step: Int, Codable, Hashable, Sendable, CaseIterable {
         case sent, delivered, read, answered
 
         @MainActor public var said: String {
@@ -59,7 +59,7 @@ nonisolated public struct SessionActivity: ActivityAttributes {
 
         /// Whether a step is reached: the step itself, or one after it.
         public func reached(_ step: Step) -> Bool {
-            (Step.allCases.firstIndex(of: state) ?? 0) >= (Step.allCases.firstIndex(of: step) ?? 0)
+            state.rawValue >= step.rawValue
         }
     }
 

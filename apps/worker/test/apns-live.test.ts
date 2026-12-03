@@ -26,7 +26,7 @@ const LIVE = `apnslive://sandbox/dog.brain.app/S12/IN34/${HEX}`;
 const PHONE = `apns://sandbox/dog.brain.app/${'ab'.repeat(32)}`;
 
 async function key(): Promise<Apns> {
-  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])) as { privateKey: Apns['key'] };
   return { keyId: 'ABC123DEFG', teamId: 'TEAM123456', key: pair.privateKey };
 }
 
@@ -41,13 +41,15 @@ test('AN ACTIVITY’S TOKEN IS ITS OWN ADDRESS, under the app’s live-activity 
 });
 
 test('A MOVE IS READ FIELD BY FIELD: the handle, the step, the times and the end, and nothing that rides beside them', () => {
-  const move = { run: 'S12', state: 'read', sent: S, delivered: S + 4, read: S + 30, answered: null, end: false };
+  const move = { run: 'S12', state: 2, sent: S, delivered: S + 4, read: S + 30, answered: null, end: false };
   assert.deepEqual(liveMoveIn({ ...move, said: 'Ship it', name: 'Release notes', project: 'things#2' }), move);
   for (const bad of [
     null,
     'read',
     { ...move, run: 'Release notes' },
-    { ...move, state: 'working' },
+    { ...move, state: 'read' },
+    { ...move, state: 4 },
+    { ...move, state: 1.5 },
     { ...move, sent: 'yesterday' },
     { ...move, sent: S + 0.5 },
     { ...move, read: 'soon' },
@@ -57,16 +59,16 @@ test('A MOVE IS READ FIELD BY FIELD: the handle, the step, the times and the end
 });
 
 test('WHAT APPLE IS HANDED: an update, an answered end that stays an hour, an unanswered end that goes at once', () => {
-  const read: LiveMove = { run: 'S12', state: 'read', sent: S, delivered: S + 4, read: S + 30, answered: null, end: false };
+  const read: LiveMove = { run: 'S12', state: 2, sent: S, delivered: S + 4, read: S + 30, answered: null, end: false };
   const update = livePayload(read, NOW + 60_000);
   assert.deepEqual(update, {
-    aps: { timestamp: S + 30, event: 'update', 'content-state': { run: 'S12', state: 'read', sent: S, delivered: S + 4, read: S + 30, answered: null } },
+    aps: { timestamp: S + 30, event: 'update', 'content-state': { run: 'S12', state: 2, sent: S, delivered: S + 4, read: S + 30, answered: null } },
   });
-  const answered = livePayload({ ...read, state: 'answered', answered: S + 90, end: true }, NOW + 100_000);
+  const answered = livePayload({ ...read, state: 3, answered: S + 90, end: true }, NOW + 100_000);
   assert.equal((answered.aps as { event: string }).event, 'end');
   assert.equal((answered.aps as { timestamp: number }).timestamp, S + 90);
   assert.equal((answered.aps as { 'dismissal-date': number })['dismissal-date'], S + 100 + LIVE_DISMISS_S);
-  const withdrawn = livePayload({ ...read, state: 'sent', delivered: null, read: null, end: true }, NOW + 200_000);
+  const withdrawn = livePayload({ ...read, state: 0, delivered: null, read: null, end: true }, NOW + 200_000);
   assert.equal((withdrawn.aps as { 'dismissal-date': number })['dismissal-date'], S + 200);
   assert.equal((withdrawn.aps as { timestamp: number }).timestamp, S + 200, 'an end stamped before the step it ends was dropped by Apple');
   assert.equal(JSON.stringify(update).includes('alert'), false, 'an activity’s move carried an alert');
@@ -77,9 +79,9 @@ test('THE HEADERS: liveactivity under the live topic, the answer at once and the
   const sent: { url: string; headers: Record<string, string> }[] = [];
   let status = 200;
   const send = async (url: string, headers: Record<string, string>) => (sent.push({ url, headers }), { status, ...(status === 410 ? { reason: 'Unregistered' } : {}) });
-  const read: LiveMove = { run: 'S12', state: 'read', sent: S, delivered: S + 4, read: S + 30, answered: null, end: false };
+  const read: LiveMove = { run: 'S12', state: 2, sent: S, delivered: S + 4, read: S + 30, answered: null, end: false };
   assert.equal(await sendApnsLive(apns, send, LIVE, livePayload(read, NOW), NOW), 'sent');
-  assert.equal(await sendApnsLive(apns, send, LIVE, livePayload({ ...read, state: 'answered', answered: S + 60, end: true }, NOW), NOW), 'sent');
+  assert.equal(await sendApnsLive(apns, send, LIVE, livePayload({ ...read, state: 3, answered: S + 60, end: true }, NOW), NOW), 'sent');
   assert.equal(sent[0]!.url, `https://api.sandbox.push.apple.com/3/device/${HEX}`);
   assert.equal(sent[0]!.headers['apns-push-type'], 'liveactivity');
   assert.equal(sent[0]!.headers['apns-topic'], 'dog.brain.app.push-type.liveactivity');
@@ -148,17 +150,17 @@ test('END TO END: a message he sent moves its activity Delivered, Read and Answe
   const toActivity = apple.filter((a) => a.headers['apns-push-type'] === 'liveactivity');
   const toPhone = apple.filter((a) => a.headers['apns-push-type'] === 'alert');
   assert.deepEqual(
-    toActivity.map((a) => [(a.body.aps as { event: string }).event, (a.body.aps as { 'content-state': { state: string } })['content-state'].state]),
+    toActivity.map((a) => [(a.body.aps as { event: string }).event, (a.body.aps as { 'content-state': { state: number } })['content-state'].state]),
     [
-      ['update', 'delivered'],
-      ['update', 'read'],
-      ['end', 'answered'],
+      ['update', 1],
+      ['update', 2],
+      ['end', 3],
     ],
   );
   assert.ok(toActivity.every((a) => a.url.endsWith(`/3/device/${HEX}`)));
   assert.deepEqual((toActivity[2]!.body.aps as { 'content-state': unknown })['content-state'], {
     run,
-    state: 'answered',
+    state: 3,
     sent: S,
     delivered: S + 4,
     read: S + 30,

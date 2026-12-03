@@ -288,9 +288,10 @@ export function apnsLiveAddress(endpoint: string): { host: string; topic: string
   return { host, topic: `${m[2]!}.push-type.liveactivity`, token: m[3]! };
 }
 
-/** The steps a message moves through (`LIVE_STEPS` in the record). */
-export const LIVE_STEPS = ['sent', 'delivered', 'read', 'answered'] as const;
-export type LiveStep = (typeof LIVE_STEPS)[number];
+/** The step a message reached, by number (`LiveStep` in the record): 0 Sent, 1 Delivered, 2 Read, 3 Answered. */
+export type LiveStep = 0 | 1 | 2 | 3;
+export const LIVE_ANSWERED: LiveStep = 3;
+const isLiveStep = (v: unknown): v is LiveStep => v === 0 || v === 1 || v === 2 || v === 3;
 
 /** One move of an activity: the session's handle, the step, each step's time in seconds since 1970, and whether it ends. */
 export type LiveMove = { run: string; state: LiveStep; sent: number; delivered: number | null; read: number | null; answered: number | null; end: boolean };
@@ -307,15 +308,15 @@ export function liveMoveIn(v: unknown): LiveMove | null {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   if (typeof o.run !== 'string' || !/^S[1-9][0-9]{0,8}$/u.test(o.run)) return null;
-  if (!(LIVE_STEPS as readonly unknown[]).includes(o.state)) return null;
+  if (!isLiveStep(o.state)) return null;
   const sent = secondsIn(o.sent);
   if (sent === null) return null;
-  const at = (k: 'delivered' | 'read' | 'answered'): number | null | undefined => (o[k] === null || o[k] === undefined ? null : (secondsIn(o[k]) ?? undefined));
-  const delivered = at('delivered');
-  const read = at('read');
-  const answered = at('answered');
+  const at = (v: unknown): number | null | undefined => (v === null || v === undefined ? null : (secondsIn(v) ?? undefined));
+  const delivered = at(o.delivered);
+  const read = at(o.read);
+  const answered = at(o.answered);
   if (delivered === undefined || read === undefined || answered === undefined) return null;
-  return { run: o.run, state: o.state as LiveStep, sent, delivered, read, answered, end: o.end === true };
+  return { run: o.run, state: o.state, sent, delivered, read, answered, end: o.end === true };
 }
 
 /** How long an activity's answer stays on the Lock Screen once it ends: long enough to see it, then out of the way. */
@@ -354,7 +355,7 @@ export async function sendApnsLive(apns: Apns, send: ApnsSend, endpoint: string,
   const at = apnsLiveAddress(endpoint);
   if (!at) throw new Error('a Live Activity push goes to a token the app registered for one, and this address is not one');
   const aps = (payload.aps ?? {}) as { event?: unknown; 'content-state'?: { state?: unknown } };
-  const urgent = aps.event === 'end' || aps['content-state']?.state === 'answered';
+  const urgent = aps.event === 'end' || aps['content-state']?.state === LIVE_ANSWERED;
   const headers: Record<string, string> = {
     authorization: `bearer ${await providerToken(apns, nowMs)}`,
     'apns-topic': at.topic,

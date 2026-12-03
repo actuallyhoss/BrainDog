@@ -328,11 +328,13 @@ export function tellPermit(deps: FinishDeps, ask: { card: string; run: string },
 /* ── a Live Activity for a message he sent a session ─────────────────────── */
 
 /**
- * THE STEPS A MESSAGE MOVES THROUGH, as the Agents screens say them (`sent.svelte.ts` in the web) and the iPhone's Live
- * Activity draws them: Sent, Delivered (the session's bridge took it), Read (the session saw or took it), Answered.
+ * THE STEPS A MESSAGE MOVES THROUGH, as the Agents screens count them (`reached` in the web's `board.ts`) and the iPhone's
+ * Live Activity draws them: 0 Sent, 1 Delivered (the session's bridge took it), 2 Read (the session saw or took it),
+ * 3 Answered. A step goes as its number, as `reached` counts it: the app says its word, and a push carries none.
  */
-export const LIVE_STEPS = ['sent', 'delivered', 'read', 'answered'] as const;
-export type LiveStep = (typeof LIVE_STEPS)[number];
+export type LiveStep = 0 | 1 | 2 | 3;
+export const LIVE_SENT: LiveStep = 0;
+export const LIVE_ANSWERED: LiveStep = 3;
 
 /**
  * WHAT ONE PUSH TO AN ACTIVITY SAYS, AND ALL IT SAYS: the session's handle, the step, each step's time in seconds since
@@ -374,8 +376,8 @@ export function liveMoveOf(i: Pick<Instr, 'at' | 'state' | 'delivered_at' | 'see
   const read = seconds(i.seen_at ?? i.taken_at);
   const delivered = seconds(i.delivered_at) ?? read ?? answered;
   const sent = seconds(i.at) ?? 0;
-  const state: LiveStep = answered !== null ? 'answered' : read !== null ? 'read' : delivered !== null ? 'delivered' : 'sent';
-  return { run, state, sent, delivered, read, answered, end: state === 'answered' || OVER_UNANSWERED.has(i.state) };
+  const state: LiveStep = answered !== null ? LIVE_ANSWERED : read !== null ? 2 : delivered !== null ? 1 : LIVE_SENT;
+  return { run, state, sent, delivered, read, answered, end: state === LIVE_ANSWERED || OVER_UNANSWERED.has(i.state) };
 }
 
 /** What a row keeps of the move last sent to it, so a step is sent once (`auth`, which an Apple token has no use for). */
@@ -421,7 +423,7 @@ export function followLive(deps: LiveDeps): number {
     const key = moveKey(move);
     if (key === row.auth) continue;
     deps.sql.exec('UPDATE push_sub SET auth = ? WHERE id = ?', key, row.id);
-    if (row.auth === '' && move.state === 'sent' && !move.end) continue;
+    if (row.auth === '' && move.state === LIVE_SENT && !move.end) continue;
     deps.outbox('notify.push', { sub: { id: row.id }, live: move });
     queued++;
   }
