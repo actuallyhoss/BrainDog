@@ -69,6 +69,26 @@ export const FAULTS_SAID = 12;
 /** The most pages `docPages` lists. */
 export const DOC_PAGES_MOST = 200;
 
+/**
+ * The most pages one `docPages` reads whole for the questions still waiting on them (`waitsOn`): a page is read as its
+ * reader reads it, every block, so two hundred in one call was two hundred page reads. Only a page naming a question
+ * still open is read at all; past this many, the list stops there and says where to go on from (`next`).
+ */
+export const DOC_PAGES_READ = 25;
+
+/** Where a `docPages` list goes on from: the last page it listed, by when it was written and its address. */
+const CURSOR = /^([^|]*)\|([a-z][a-z0-9-]{0,62})$/u;
+const QUESTION = /^SG[1-9][0-9]*$/u;
+
+/** Every question a page's blocks name by its id, wherever they name it. */
+function questionsIn(v: unknown, out: Set<string>): Set<string> {
+  if (typeof v === 'string') {
+    if (QUESTION.test(v)) out.add(v);
+  } else if (Array.isArray(v)) for (const x of v) questionsIn(x, out);
+  else if (v !== null && typeof v === 'object') for (const x of Object.values(v)) questionsIn(x, out);
+  return out;
+}
+
 /** What `writePage` takes. */
 export type WritePageArgs = {
   /** The page's address, `recap-kiln-2026-12-02`. Absent, one is made from the kind, the project and the day. */
@@ -479,15 +499,19 @@ export function methods(deps: RecordDeps) {
       return tail(ok({ page: slug, version, url, blocks: blocks.length, waits: waitsOn(ctx, slug) }));
     },
 
-    async docPages(args: Raw | undefined, ctx: CallContext): Promise<Result<{ pages: DocPage[] }>> {
+    async docPages(args: Raw | undefined, ctx: CallContext): Promise<Result<{ pages: DocPage[]; next?: string }>> {
       const stop = guard(ctx, 'read');
       if (stop) return { ok: false, refusal: stop };
-      const stray = Object.keys(isObject(args) ? args : {})[0];
-      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something docPages takes. It takes nothing.`, { at: stray });
+      const stray = Object.keys(isObject(args) ? args : {}).find((k) => k !== 'cursor');
+      if (stray !== undefined) return no('FIELD_UNKNOWN', `${stray} is not something docPages takes. It takes cursor:, the next a list ended with, or nothing.`, { at: stray });
+      const given = isObject(args) ? args.cursor : undefined;
+      const from = given === undefined ? null : typeof given === 'string' ? CURSOR.exec(given) : null;
+      if (given !== undefined && from === null) return no('VALUE_MALFORMED', 'cursor: is the next a docPages list ended with, as it gave it.', { at: 'cursor' });
       const seen = new Set(kernel.pages().filter((p) => opens(ctx, p)).map((p) => p.slug));
       const rows = sql.all<{ version: number; body: string; created_at: string }>(
         "SELECT version, body, created_at FROM declaration WHERE kind = 'page' AND superseded_at IS NULL AND retired = 0 AND json_extract(body, '$.doc') IS NOT NULL",
       );
+      const named = new Map<string, Set<string>>();
       const pages: DocPage[] = rows.flatMap((r) => {
         const body = JSON.parse(r.body) as Raw;
         const doc = body.doc;
@@ -498,6 +522,7 @@ export function methods(deps: RecordDeps) {
         const lede = Array.isArray(body.blocks) ? body.blocks.find((b) => isObject(b) && b.kind === 'lede') : undefined;
         const said = Array.isArray(body.blocks) ? [...body.blocks].reverse().find((b) => isObject(b) && b.kind === 'provenance') : undefined;
         const made = isObject(doc.made) ? doc.made : null;
+        named.set(slug, questionsIn(body.blocks, new Set()));
         return [
           {
             slug,
@@ -517,9 +542,27 @@ export function methods(deps: RecordDeps) {
         ];
       });
       pages.sort((x, y) => (y.written ?? '').localeCompare(x.written ?? '') || x.slug.localeCompare(y.slug));
-      const listed = pages.slice(0, DOC_PAGES_MOST);
-      for (const p of listed) p.waits = waitsOn(ctx, p.slug);
-      return ok({ pages: listed });
+      const after = from === null ? pages : pages.filter((p) => (p.written ?? '') < from[1]! || ((p.written ?? '') === from[1] && p.slug > from[2]!));
+      /* WHAT WAITS IS READ ONLY WHERE SOMETHING CAN: a question waits on a page only if the page names it and it is still
+         open, so a page naming none still open waits on nothing, whoever reads it, and is not read. The rest are read as
+         their reader reads them, at most `DOC_PAGES_READ` a call. */
+      const asked = [...new Set([...named.values()].flatMap((q) => [...q]))];
+      const open = new Set(
+        asked.length === 0 ? [] : sql.all<{ id: string }>("SELECT id FROM suggestion WHERE status = 'open' AND id IN (SELECT value FROM json_each(?))", JSON.stringify(asked)).map((r) => r.id),
+      );
+      const listed: DocPage[] = [];
+      let read = 0;
+      for (const p of after) {
+        if (listed.length >= DOC_PAGES_MOST) break;
+        if ([...(named.get(p.slug) ?? [])].some((q) => open.has(q))) {
+          if (read >= DOC_PAGES_READ) break;
+          read += 1;
+          p.waits = waitsOn(ctx, p.slug);
+        }
+        listed.push(p);
+      }
+      const last = listed.at(-1);
+      return ok({ pages: listed, ...(listed.length < after.length && last !== undefined ? { next: `${last.written ?? ''}|${last.slug}` } : {}) });
     },
   };
 }

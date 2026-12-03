@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import { createRecordApi, type CallContext, type VisualStore } from '../src/index.ts';
-import { pictureSize } from '../src/methods/page-write.ts';
+import { DOC_PAGES_READ, pictureSize } from '../src/methods/page-write.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
 import { testSigner } from '../../kernel/test/signer.ts';
 
@@ -227,4 +227,31 @@ test("A FILE AN AGENT PUTS BACK SIGNS NO PAGE THE RECORD NEVER HELD; his own fil
   assert.ok(to.api.kernel.declarations().some((d) => d.id === 'page.week-one'));
   from.sql.close();
   to.sql.close();
+});
+
+test('DOCPAGES READS A PAGE WHOLE ONLY WHEN IT NAMES A QUESTION STILL OPEN, at most DOC_PAGES_READ a call, and goes on from next', async () => {
+  const { sql, api, question } = await record();
+  const asking = [{ kind: 'lede', body: 'One call waits on you.' }, { kind: 'asks', parts: [question] }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }];
+  const quiet = [{ kind: 'lede', body: 'Nothing waits.' }, { kind: 'provenance', read: ['Nothing'], read_at: '2026-12-02T11:00:00Z' }];
+  const more = DOC_PAGES_READ + 5;
+  for (let i = 0; i < more; i++) value(await api.writePage({ page: `quiet-${String(i).padStart(2, '0')}`, title: `Quiet ${i}`, doc: { kind: 'report' }, blocks: quiet } as never, owner));
+  type Listed = { pages: { slug: string; waits: number }[]; next?: string };
+  const all = value<Listed>(await api.docPages(undefined, owner));
+  assert.equal(all.pages.length, more, 'pages that name no open question are listed without a read');
+  assert.equal(all.next, undefined);
+
+  for (let i = 0; i < more; i++) value(await api.writePage({ page: `asks-${String(i).padStart(2, '0')}`, title: `Asks ${i}`, doc: { kind: 'report' }, blocks: asking } as never, owner));
+  const first = value<Listed>(await api.docPages(undefined, owner));
+  const read = first.pages.filter((p) => p.slug.startsWith('asks-'));
+  assert.equal(read.length, DOC_PAGES_READ, 'no more pages read whole than that');
+  assert.ok(read.every((p) => p.waits === 1));
+  assert.ok(typeof first.next === 'string');
+  const rest = value<Listed>(await api.docPages({ cursor: first.next } as never, owner));
+  assert.equal(rest.next, undefined);
+  const seen = [...first.pages, ...rest.pages].map((p) => p.slug);
+  assert.equal(new Set(seen).size, seen.length, 'nothing listed twice');
+  assert.equal(seen.length, more * 2, 'and nothing left out');
+  assert.ok(rest.pages.filter((p) => p.slug.startsWith('asks-')).every((p) => p.waits === 1));
+  assert.equal(refused(await api.docPages({ cursor: 'nonsense' } as never, owner)).at, 'cursor');
+  sql.close();
 });
