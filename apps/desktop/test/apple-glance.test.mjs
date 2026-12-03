@@ -119,6 +119,13 @@ check(Reads.agentsSaid(Array(a.prefix(2)), now: now) == "Invoices: needs you, 2 
 check(Reads.agentsSaid([], now: now) == "No agent is open now.", "none open")
 check(Reads.agents(json("{}")).isEmpty, "a board with no sessions")
 
+// ── Tell an agent: which session he named, and when it reads it ──
+check(Reads.sessions(a, matching: " GARDEN ").map(\.run) == ["S1"], "his words in its name, case aside")
+check(Reads.sessions(a, matching: "invóices").map(\.run) == ["S3"], "accents aside")
+check(Reads.sessions(a, matching: "").count == a.count && Reads.sessions(a, matching: "nobody").isEmpty, "no words offers all; no match offers none")
+check(Reads.held(a[1], queued: true) && !Reads.held(a[1], queued: false), "a working session holds it for its next stop only when asked")
+check(!Reads.held(a[4], queued: true) && !Reads.held(a[0], queued: true), "a session not at work reads it at once")
+
 // ── New to read ──
 let pages = json("""
 [

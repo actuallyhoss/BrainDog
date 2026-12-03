@@ -493,6 +493,20 @@ nonisolated public enum Reads {
         }.joined(separator: " ") + (agents.count > 5 ? " And \(agents.count - 5) more." : "")
     }
 
+    /// The sessions Siri and Shortcuts offer for what he said ("Tell garden…"): each whose name holds his words, case
+    /// and accents aside; all of them for no words.
+    public static func sessions(_ open: [Glance.Agent], matching words: String) -> [Glance.Agent] {
+        let said = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !said.isEmpty else { return open }
+        return open.filter { $0.name.range(of: said, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    /// Whether a message waits for the session's next stop (`when: next`): only when he asked for that and it is working;
+    /// a session not at work reads it at once, as the web's `tellSession` sends it.
+    public static func held(_ agent: Glance.Agent, queued: Bool) -> Bool {
+        queued && agent.tone == .info
+    }
+
     // MARK: new to read
 
     /// How long a page never opened counts as new (`NEW_FOR_MS`).

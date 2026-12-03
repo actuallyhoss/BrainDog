@@ -48,7 +48,7 @@ public final class AgentTellModel {
         say(nil)
         defer { sending = false }
         do {
-            let held = queue && agent.tone == .info
+            let held = Reads.held(agent, queued: queue)
             try await Calls.tell(agent, words, when: held ? .next : .now)
             Haptic.success.play()
             sent = Words.sent(agent.name, held: held)

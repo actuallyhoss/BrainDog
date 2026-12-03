@@ -7,7 +7,7 @@ import WidgetKit
 /// tile says: Needs you (Work's count and what waits first), Key numbers (Today's top row, each with its age), Coming up,
 /// a Today number picked, Agents now, New to read, and Tell. All plain: the tile's colour, a Plus Jakarta Sans figure and
 /// words, red only for what waits on him. Each reads the glance the app kept in the App Group, and reads it again from
-/// the record itself when its timeline is asked for. THE KINDS NEVER CHANGE: a widget on a Home Screen is found by its.
+/// the record itself when its timeline is asked for. THE KINDS NEVER CHANGE: a widget on a Home Screen is found by its kind.
 @main
 struct BrainDogWidgets: WidgetBundle {
     init() {

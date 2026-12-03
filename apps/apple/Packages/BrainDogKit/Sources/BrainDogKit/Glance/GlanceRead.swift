@@ -72,7 +72,7 @@ public extension Calls {
     /// Tell a session something, as the web's `tellSession` does: an instruction to that run, now or held for its next
     /// stop. Held only while it is working; a session not at work reads it at once.
     static func tell(_ agent: Glance.Agent, _ said: String, when: When) async throws(CallFailure) {
-        let held = when == .next && agent.tone == .info
+        let held = Reads.held(agent, queued: when == .next)
         let _: JSONValue = try await Client.shared.call("instruct", [
             "said": .string(said), "kind": "tell", "to": "run", "to_run": .string(agent.run), "when": .string(held ? "next" : "now"),
         ])

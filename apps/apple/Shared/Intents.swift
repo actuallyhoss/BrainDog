@@ -156,7 +156,7 @@ struct TellAgentIntent: AppIntent {
             guard let agent = open.first(where: { $0.run == session.id }) else {
                 return .result(dialog: IntentDialog(stringLiteral: Words.noSessionOpen))
             }
-            let held = when == .next && agent.tone == .info
+            let held = Reads.held(agent, queued: when == .next)
             try await Calls.tell(agent, said, when: held ? .next : .now)
             return .result(dialog: IntentDialog(stringLiteral: Words.sent(agent.name, held: held)))
         } catch {

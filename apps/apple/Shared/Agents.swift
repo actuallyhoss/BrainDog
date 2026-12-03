@@ -39,8 +39,7 @@ struct SessionQuery: EntityStringQuery {
 
     @MainActor
     func entities(matching string: String) async throws -> [SessionEntity] {
-        let words = string.lowercased()
-        return await Self.open().filter { $0.name.lowercased().contains(words) }.map(SessionEntity.init)
+        Reads.sessions(await Self.open(), matching: string).map(SessionEntity.init)
     }
 
     @MainActor
