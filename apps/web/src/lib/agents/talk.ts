@@ -9,6 +9,7 @@
 import type { IconName } from '../ui/icons.ts';
 import { dur, messagesSaid, pl, num, sameDay } from './board.ts';
 import type { Conversation, Session, StepGroup, Turn } from './convo-shape.ts';
+import { plainLine } from './plain-line.ts';
 
 export type Level = 'asks' | 'worked' | 'all';
 
@@ -248,7 +249,7 @@ export function spansOf(text: string): Span[] {
 
 /** An answer on one line, for Asks only and the list of asks. */
 export function outcomeOf(t: Turn): string {
-  const a = t.answer?.text.replace(/\s+/gu, ' ').trim() ?? '';
+  const a = plainLine(t.answer?.text ?? '');
   if (a === '') return 'No answer yet.';
   const first = a.split(/(?<=[.!?])\s/u)[0] ?? a;
   return first.length > 140 ? `${first.slice(0, 139).replace(/\s+\S*$/u, '')}…` : first;

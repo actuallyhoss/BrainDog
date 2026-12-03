@@ -13,6 +13,7 @@
 import { isAtWork, isSilent, type LiveRun, type Project, type Thread } from '../record/instruct.ts';
 import { machineSaid } from '../record/machine-name.ts';
 import { asksYesNo, lastQuestion, nowOf, oneLine, threadState, threadsOf } from './threads.ts';
+import { plainLine } from './plain-line.ts';
 
 /* ── the contract ───────────────────────────────────────────────────────── */
 
@@ -240,8 +241,9 @@ export function sessionOf(v: unknown): Session | null {
     project: projectOf(o.project),
     state: stateOf(o.state),
     word: words(o.word),
-    now: words(o.now),
-    lastAsk: last && text(last.text) !== null ? { at: iso(last.at) ?? '', text: words(last.text) } : null,
+    /* A LINE, NEVER MARKDOWN (`plain-line.ts`): every screen cuts these to a line and draws them as text. */
+    now: plainLine(words(o.now)),
+    lastAsk: last && text(last.text) !== null ? { at: iso(last.at) ?? '', text: plainLine(words(last.text)) } : null,
     model: text(o.model),
     asks: count(o.asks),
     steps: count(o.steps),
@@ -486,7 +488,7 @@ function sheetOf(v: unknown): Sheet {
   if (o === null) return EMPTY_SHEET;
   const size = obj(o.size);
   return {
-    now: words(o.now),
+    now: plainLine(words(o.now)),
     waits: text(o.waits) !== null ? 1 : whole(o.waits),
     plan: arr(o.plan)
       .map(obj)
@@ -593,8 +595,8 @@ function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: Read
     project: p ? { id: p.key, name: p.name, mark: p.mark ?? null, hue: p.hue } : null,
     state,
     word,
-    now: (asking ? `Asks: ${asking.q}` : nowOf(r)) ?? '',
-    lastAsk: last ? { at: last.at, text: last.said } : null,
+    now: plainLine((asking ? `Asks: ${asking.q}` : nowOf(r)) ?? ''),
+    lastAsk: last ? { at: last.at, text: plainLine(last.said) } : null,
     model: null,
     asks: mine.length > 0 ? mine.length : null,
     steps: null,
@@ -652,7 +654,7 @@ export function conversationFromToday(run: string, row: LiveRun | null, threads:
         state: 'ended',
         word: 'Ended',
         now: '',
-        lastAsk: mine.at(-1) ? { at: mine.at(-1)!.at, text: mine.at(-1)!.said } : null,
+        lastAsk: mine.at(-1) ? { at: mine.at(-1)!.at, text: plainLine(mine.at(-1)!.said) } : null,
         model: null,
         asks: mine.length,
         steps: null,

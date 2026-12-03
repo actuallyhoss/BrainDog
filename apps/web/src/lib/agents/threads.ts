@@ -14,6 +14,7 @@
  */
 
 import { agentNamed, clockSaid, plural, projectName, type LiveRun, type Project, type RunKnown, type Thread } from '../record/instruct.ts';
+import { plainLine } from './plain-line.ts';
 
 /* ── threads ────────────────────────────────────────────────────────────── */
 
@@ -103,9 +104,9 @@ export type ThreadCard = {
 
 export type CardContext = { now: number; zone?: string; runs: ReadonlyMap<string, RunKnown>; projects: ReadonlyMap<string, Project> };
 
-/** His words on one line, cut at a word where they run long. */
+/** His words on one line, as plain words (`plain-line.ts`), cut at a word where they run long. */
 export function oneLine(said: string, most = 90): string {
-  const one = said.replace(/\s+/gu, ' ').trim();
+  const one = plainLine(said);
   if (one.length <= most) return one;
   const cut = one.slice(0, most);
   const at = cut.lastIndexOf(' ');
