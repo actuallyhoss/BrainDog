@@ -16,7 +16,9 @@
   EACH PROJECT WEARS ITS MARK, and for a reader who may change the projects the mark is the picture changer's button
   (4 Nov). Its verbs, pinning among them, are at the pointer: a right-click or a held thumb on the row.
 
-  While the reads are out the page holds its place, so what stands under it does not jump (`BlockSlot.svelte`).
+  While the reads are out the page holds its place, so what stands under it does not jump (`BlockSlot.svelte`). ONE READ
+  OUT AT A TIME, and the record's moves read it again at most once a quiet period (`projects-reads.ts`). A READ THAT
+  FAILED SAYS SO, with Try again, where the page stood blank under its head.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';
@@ -35,10 +37,13 @@
   import PageHead from '$lib/ui/PageHead.svelte';
   import ProjectWell from '$lib/ui/ProjectWell.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
+  import Button from '$lib/ui/Button.svelte';
+  import Empty from '$lib/ui/Empty.svelte';
   import { slotStyle } from './project-cards.ts';
   import { trailOf, type Board, type BoardRow, type Parked } from './projects-board.ts';
   import { ageOf, healthOf, lineOf, rightOf } from './projects-rows.ts';
   import { readBoard } from './projects-board-read.ts';
+  import { BOARD_QUIET_MS, coalesced } from './projects-reads.ts';
   import { renames } from '$lib/things/rename.ts';
 
   let {
@@ -59,24 +64,39 @@
     liveWord: 'live',
     add: 'New project',
     foot: 'Health is worked out from each project’s numbers, tasks and runs, then checked against its written status.',
+    failed: 'Your projects could not be read',
+    retry: 'Try again',
   } as const;
 
   let board = $state.raw<Board | null>(null);
   let failed = $state(false);
   const said = $derived(`${list}:${entries.map((e) => String(e.seq)).join(',')}`);
-  $effect(() => {
-    const key = said;
-    void live.version;
-    untrack(() => {
-      void readBoard(apiBase(), list, entries)
-        .then((got) => {
-          if (key !== said) return;
-          board = got;
-          failed = got === null;
-        })
-        .catch(() => (failed = true));
-    });
+  /* A READ THAT FAILED OVER A BOARD ALREADY DRAWN KEEPS IT: only a board never read says it could not be. */
+  const reads = coalesced<Board | null>({
+    read: () => readBoard(apiBase(), list, entries),
+    land: (got) => {
+      if (got !== null) board = got;
+      failed = got === null && board === null;
+    },
+    fail: () => (failed = board === null),
+    quiet: BOARD_QUIET_MS,
   });
+  $effect(() => {
+    void said;
+    untrack(() => reads.ask());
+  });
+  let heard = untrack(() => live.version);
+  $effect(() => {
+    const now = live.version;
+    if (now === heard) return;
+    heard = now;
+    untrack(() => reads.moved());
+  });
+  $effect(() => () => reads.stop());
+  function retry(): void {
+    failed = false;
+    reads.ask();
+  }
 
   /* THE SMALL CHART: 120 by 24, as the mockup's row draws it. */
   const W = 120;
@@ -212,7 +232,13 @@
 {:else if !failed}
   <!-- `data-board-reading`: what stands under the board on the page waits unseen until it lands (`BlockSlot.svelte`). -->
   <div class="b-reading" data-board-reading data-page={title !== undefined ? '' : undefined}><Waiting rows={6} /></div>
+{:else}
+  <div class="b-failed" data-page={title !== undefined ? '' : undefined}><Empty kind="error" compact title={words.failed} actions={again} /></div>
 {/if}
+
+{#snippet again()}
+  <Button weight="primary" onclick={retry}>{words.retry}</Button>
+{/snippet}
 
 <ItemMenu label={menuRow?.name ?? ''} bind:at={point} href={menuRow?.href} />
 
