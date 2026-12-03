@@ -8,6 +8,7 @@ import { test } from 'node:test';
 
 import type { Session } from './convo-shape.ts';
 import type { MadePage } from './board.ts';
+import { boardHeard, boardName, heardBoard, namedAs } from './board-names.ts';
 import { FOLLOW_FIRST_MS, FOLLOW_MOST_MS, axisOf, boardSub, clock, dur, flowSaid, flowSub, followAfter, groupOf, grouped, lanesOf, modelSaid, newRouteLine, readWord, recapLine, recapOf, relayLine, routeLine, routeShort, sizeLine, targetOf, tokensSaid, toneOf, toRow, trackOf, wordOf } from './board.ts';
 
 const NOW = Date.parse('2026-09-03T12:00:00Z');
@@ -231,4 +232,15 @@ test('a session done with its turn offers the page it wrote since his last ask, 
   assert.deepEqual(['recap', 'plan', 'report'].map(readWord), ['Read the recap', 'Read the plan', 'Read the page']);
   assert.equal(recapLine(page({ waits: 4 }), NOW, Z), 'Week of 30 Aug · written 11:40 · 4 things in it wait for you');
   assert.equal(recapLine(page({ waits: 1, written: null }), NOW, Z), 'Week of 30 Aug · 1 thing in it waits for you');
+});
+
+test('a session’s page wears the name the board gave it, and keeps its own where the board gave none', () => {
+  assert.equal(boardHeard(), false);
+  const kiln = s({ run: 'S7', name: 'Kiln' });
+  heardBoard({ sessions: [{ ...kiln, name: 'Kiln (kiln-type)' }, s({ run: 'S8', name: 'Kiln (kiln-site)' })] });
+  assert.equal(boardHeard(), true);
+  const convo = { session: kiln, turns: [] };
+  assert.equal(namedAs(convo, boardName('S7'))?.session.name, 'Kiln (kiln-type)');
+  assert.equal(namedAs(convo, boardName('S9')), convo);
+  assert.equal(namedAs(null, 'Kiln'), null);
 });

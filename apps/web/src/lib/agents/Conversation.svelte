@@ -20,7 +20,7 @@
   import { read } from '$lib/data/read.svelte.ts';
   import { recordNow } from '$lib/record/boot-live.ts';
   import { recordZone } from '$lib/record/zone.ts';
-  import { readConversation } from '$lib/record/conversation-live.ts';
+  import { readBoard, readConversation } from '$lib/record/conversation-live.ts';
   import { control, told } from '$lib/record/instruct.ts';
   import Icon from '../ui/Icon.svelte';
   import ReadState from '../ui/ReadState.svelte';
@@ -33,6 +33,7 @@
   import TurnView from './TurnView.svelte';
   import { FOLLOW_FIRST_MS, clock, dur, followAfter, hm, hostSaid, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
   import { restartSaid, type Conversation } from './convo-shape.ts';
+  import { boardHeard, boardName, heardBoard, namedAs } from './board-names.ts';
   import { sendNowInstead, tellNew, tellSession } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
   import { LEVELS, beforeOf, introOf, outcomeOf, positionSaid, stepTo, type Level } from './talk.ts';
@@ -101,7 +102,13 @@
     return recordZone();
   });
 
-  const c = $derived(convo.value);
+  /* ONE NAME FOR A SESSION ON THE BOARD AND ON ITS PAGE (`board-names.ts`): the board's, where this tab has read it. */
+  let namesRead = $state(0);
+  const boardNamed = $derived.by(() => {
+    void namesRead;
+    return boardName(run);
+  });
+  const c = $derived(namedAs(convo.value, boardNamed));
   const s = $derived(c?.session ?? null);
   const turns = $derived(c?.turns ?? []);
   const model = $derived(modelSaid(s?.model ?? null));
@@ -298,6 +305,15 @@
   /* ── the page around it ─────────────────────────────────────────────── */
 
   onMount(() => {
+    /* OPENED BEFORE THE BOARD: the board is read once, for the names it gives its sessions. */
+    if (!boardHeard())
+      void readBoard(apiBase(), recordNow())
+        .then((out) => {
+          if (!out.ok) return;
+          heardBoard(out.value);
+          namesRead += 1;
+        })
+        .catch(() => {});
     /* NO TAB BAR UNDER A CONVERSATION ON A PHONE: its own bar and composer float there instead. */
     document.documentElement.dataset.convo = '';
     const offTold = told.on(() => void convo.reread());
