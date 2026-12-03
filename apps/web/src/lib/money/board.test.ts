@@ -8,6 +8,7 @@ import {
   cashOf,
   comingOf,
   daySaid,
+  holdingsOf,
   ladderOf,
   ladderSaid,
   listsOf,
@@ -15,6 +16,7 @@ import {
   overTimeOf,
   plansOf,
   rateSaid,
+  shareSaid,
   waitingSaid,
   type BlockLike,
 } from './board.ts';
@@ -273,4 +275,73 @@ test('a rate is said in the figures that count, so a small one is never rounded 
   assert.equal(rateSaid(0.0052137), '0.00521');
   assert.equal(rateSaid(1.2649), '1.26');
   assert.equal(rateSaid(152.3), '152.30');
+});
+
+/* A MADE-UP INVESTMENTS PAGE: two holdings in GBP, a price a gram over five days, and where it sits. */
+const days = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05'];
+const investments: BlockLike[] = [
+  { kind: 'stat', lead: true, drawn: false, readings: [] },
+  {
+    kind: 'stat',
+    lead: true,
+    readings: [
+      { label: 'Worth now', metric: 'w', reading: { value: 1_200_000, unit: 'GBP' } },
+      { label: 'Paid in', metric: 'c', reading: { value: 1_000_000, unit: 'GBP' } },
+      { label: 'Gain', metric: 'g', reading: { value: 200_000, unit: 'GBP' } },
+      { label: 'Gain on what was paid', metric: 'p', format: 'pct', reading: { value: 0.2 } },
+    ],
+  },
+  {
+    kind: 'lines',
+    heading: 'Price a gram',
+    against: 3,
+    measures: [{ name: 'price', unit: 'GBP', bucket: 'day', keys: days, now: [null, 50, 52.5, null, 55.25], was: [40, 41, 42, 43, 44], latest: { value: 55.25, at: '2026-11-05T09:00:00Z', day: '2026-11-05' } }],
+  },
+  {
+    kind: 'split',
+    heading: 'Where it sits',
+    readings: [{ metric: 's', reading: { value: 1_200_000, unit: 'GBP', groups: [{ key: 'bars', label: 'Bars', value: 900_000 }, { key: 'coins', value: 300_000 }, { key: 'none', label: 'None', value: 0 }] } }],
+  },
+];
+
+test('the investments page is read for its tile: worth, what stands beside it, the price and where it sits', () => {
+  const h = holdingsOf('Investments', investments);
+  assert.ok(h);
+  assert.equal(h.title, 'Investments');
+  assert.deepEqual(h.lead, { label: 'Worth now', amount: { minor: 1_200_000, currency: 'GBP' } });
+  assert.deepEqual(h.beside, [
+    { label: 'Paid in', amount: { minor: 1_000_000, currency: 'GBP' }, share: null },
+    { label: 'Gain', amount: { minor: 200_000, currency: 'GBP' }, share: null },
+    { label: 'Gain on what was paid', amount: null, share: 0.2 },
+  ]);
+  assert.ok(h.price);
+  assert.equal(h.price.label, 'Price a gram');
+  assert.deepEqual(h.price.trend, [50, 52.5, 55.25]);
+  assert.deepEqual(h.price.first, { day: '2026-11-02', amount: { minor: 5000, currency: 'GBP' } });
+  assert.deepEqual(h.price.last, { day: '2026-11-05', amount: { minor: 5525, currency: 'GBP' } });
+  /* THREE DAYS BACK FROM THE 5TH IS THE 2ND: 55.25 against 50. */
+  assert.equal(Math.round((h.price.change ?? 0) * 1000) / 1000, 0.105);
+  assert.equal(h.price.against, '3 days ago');
+  assert.deepEqual(h.split, {
+    label: 'Where it sits',
+    parts: [
+      { key: 'bars', label: 'Bars', amount: { minor: 900_000, currency: 'GBP' }, share: 0.75 },
+      { key: 'coins', label: 'coins', amount: { minor: 300_000, currency: 'GBP' }, share: 0.25 },
+    ],
+  });
+});
+
+test('an investments page that draws nothing yet gives no tile', () => {
+  assert.equal(holdingsOf('Investments', [{ kind: 'stat', lead: true, drawn: false, readings: [] }, { kind: 'note', body: 'Add one' }]), null);
+  assert.equal(holdingsOf('Investments', []), null);
+  const priceOnly = holdingsOf('Investments', [investments[2]!]);
+  assert.equal(priceOnly?.lead, null);
+  assert.equal(priceOnly?.price?.trend.length, 3);
+});
+
+test('a share is said short, with its sign where it moved', () => {
+  assert.equal(shareSaid(0.2), '20%');
+  assert.equal(shareSaid(0.032, true), '+3.2%');
+  assert.equal(shareSaid(-0.1234, true), '−12%');
+  assert.equal(shareSaid(0), '0%');
 });

@@ -4,7 +4,8 @@
   sentence beside it and the `label` a screen reader reads; the line draws no numbers of its own.
 -->
 <script lang="ts">
-  let { values, label, height = 56 }: { values: readonly number[]; label: string; height?: number } = $props();
+  /* `color` the line's own, where it is not the board's teal: a gold price's yellow (`--cat-yellow`). */
+  let { values, label, height = 56, color }: { values: readonly number[]; label: string; height?: number; color?: string | undefined } = $props();
 
   const W = 300;
   const shape = $derived.by(() => {
@@ -20,7 +21,7 @@
 </script>
 
 {#if shape}
-  <svg class="sparkline" viewBox="0 0 {W} {height}" preserveAspectRatio="none" role="img" aria-label={label} style:block-size="{height}px">
+  <svg class="sparkline" viewBox="0 0 {W} {height}" preserveAspectRatio="none" role="img" aria-label={label} style:block-size="{height}px" style:color={color}>
     <path class="area" d={shape.area} />
     <path class="stroke" d={shape.line} vector-effect="non-scaling-stroke" />
   </svg>

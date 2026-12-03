@@ -12,8 +12,9 @@
  * PURE, so `node --test` reads it; `board.test.ts` holds each rule.
  */
 
-import { inline, text, type Inline } from 'braindog-render';
+import { exponentOf, inline, text, type Inline } from 'braindog-render';
 
+import { agoOf, measureWords, type Measure } from '../record/measures.ts';
 import { namedResolverOf } from '../record/page-live.ts';
 
 /** An amount in one currency, in its minor units. */
@@ -375,6 +376,116 @@ export function besideOf(blocks: readonly BlockLike[], metric: string): Held[] {
     });
   }
   return [];
+}
+
+/* ── investments and gold ──────────────────────────────────────────────── */
+
+/**
+ * THE INVESTMENTS PAGE'S OWN ADDRESS, the holdings add-on's (as the money seed's `TO_HOLDINGS` names it): Money reads it
+ * beside its own only where the record holds that page (`board-read.ts`), and its tile opens it.
+ */
+export const HOLDINGS_PAGE = 'holdings';
+
+/** A figure the investments page leads with: an amount, or a share of one (`pct`), under the page's own label. */
+export type HeldFigure = { label: string; amount: Amount | null; share: number | null };
+
+/** A day of a price line and the price on it. */
+export type PricePoint = { day: string; amount: Amount };
+
+/**
+ * What the investments page worked out, as Money's tile draws it: what it is all worth now and the figures beside it, the
+ * price its line follows, and where it sits. Every figure the record's; one currency a figure, never added across two.
+ */
+export type Holdings = {
+  /** The page's own name, which the tile is called. */
+  title: string;
+  lead: { label: string; amount: Amount } | null;
+  beside: HeldFigure[];
+  /** The price line (a gold price a gram), its days' prices oldest first, and how it moved against some days back. */
+  price: { label: string; trend: number[]; first: PricePoint; last: PricePoint; change: number | null; against: string | null } | null;
+  /** Where it sits: each part's amount and share of the whole, in one currency. */
+  split: { label: string; parts: { key: string; label: string; amount: Amount; share: number }[] } | null;
+};
+
+/** Whether a block was drawn: a block whose condition was not met answers `drawn: false`, and says nothing. */
+const drawn = (b: BlockLike): boolean => b.drawn !== false;
+
+/** A price a measure answered, in its unit's major units, as minor units where its unit is a currency. */
+const priceOf = (value: number, unit: string): Amount | null => {
+  try {
+    return { minor: Math.round(value * 10 ** exponentOf(unit)), currency: unit };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * THE INVESTMENTS PAGE, READ FOR MONEY'S TILE, known by what its blocks are: the lead `stat` (its first amount is what it
+ * is all worth, the rest stand beside it), the `lines` of a price in a currency, and the `split` of where it sits. `null`
+ * where the page draws none of them (nothing held yet).
+ */
+export function holdingsOf(title: string, blocks: readonly BlockLike[]): Holdings | null {
+  const stat = blocks.find((b) => b.kind === 'stat' && b.lead === true && drawn(b) && readingsOf(b).length > 0);
+  const figures = stat
+    ? readingsOf(stat).flatMap((r): HeldFigure[] => {
+        const label = str(r.label) ?? '';
+        const v = num(readingOf(r).value);
+        if (v === null) return [];
+        if (r.format === 'pct') return [{ label, amount: null, share: v }];
+        const amount = amountOf(v, readingOf(r).unit);
+        return amount ? [{ label, amount, share: null }] : [];
+      })
+    : [];
+  const first = figures.findIndex((f) => f.amount !== null);
+  const lead = first < 0 ? null : { label: figures[first]!.label, amount: figures[first]!.amount! };
+  const beside = figures.filter((_, i) => i !== first);
+
+  const lines = blocks.find((b) => b.kind === 'lines' && drawn(b) && arr(b.measures).some(isObj));
+  const m = lines ? (arr(lines.measures).find(isObj) as (Obj & Measure) | undefined) : undefined;
+  let price: Holdings['price'] = null;
+  if (lines && m && Array.isArray(m.keys) && Array.isArray(m.now) && typeof m.unit === 'string') {
+    const points = m.now.flatMap((v, i): { day: string; value: number }[] => (num(v) !== null && typeof m.keys[i] === 'string' ? [{ day: m.keys[i] as string, value: v as number }] : []));
+    const at = (p: { day: string; value: number } | undefined): PricePoint | null => {
+      const amount = p ? priceOf(p.value, m.unit as string) : null;
+      return p && amount ? { day: p.day, amount } : null;
+    };
+    const from = at(points[0]);
+    const to = at(points.at(-1));
+    if (from && to && points.length > 0) {
+      const back = num(lines.against);
+      const ago = back !== null && Array.isArray(m.was) ? agoOf(m, back) : null;
+      const last = m.now.findLastIndex((v) => num(v) !== null);
+      const then = ago ? num(ago.cells[last]) : null;
+      const change = then !== null && then !== 0 ? (points.at(-1)!.value - then) / Math.abs(then) : null;
+      price = { label: str(lines.heading) ?? str(m.name) ?? '', trend: points.map((p) => p.value), first: from, last: to, change, against: change !== null && ago ? measureWords.ago(ago.days) : null };
+    }
+  }
+
+  const sb = blocks.find((b) => b.kind === 'split' && drawn(b) && readingsOf(b).length > 0);
+  const sr = sb ? readingOf(readingsOf(sb)[0]!) : null;
+  const unit = sr ? str(sr.unit) : null;
+  const groups = sr ? arr(sr.groups).filter(isObj) : [];
+  const total = groups.reduce((n, g) => n + Math.max(0, num(g.value) ?? 0), 0);
+  const parts =
+    unit && total > 0
+      ? groups.flatMap((g) => {
+          const v = num(g.value);
+          const key = str(g.key) ?? '';
+          return v !== null && v > 0 ? [{ key, label: str(g.label) ?? key, amount: { minor: v, currency: unit }, share: v / total }] : [];
+        })
+      : [];
+  const split = sb && parts.length > 0 ? { label: str(sb.heading) ?? '', parts } : null;
+
+  return lead === null && price === null && split === null ? null : { title, lead, beside, price, split };
+}
+
+/** A share as the tile says it: a sign where it moved, one place under ten. "+3.2%", "−12%". */
+export function shareSaid(share: number, signed = false): string {
+  const pct = share * 100;
+  const size = Math.abs(pct);
+  const n = (size < 10 ? Math.round(size * 10) / 10 : Math.round(size)).toLocaleString('en-GB', { maximumFractionDigits: 1 });
+  if (n === '0') return '0%';
+  return `${pct < 0 ? '−' : signed ? '+' : ''}${n}%`;
 }
 
 /* ── questions about money ─────────────────────────────────────────────── */

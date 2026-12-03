@@ -8,6 +8,8 @@
       lines. Two currencies are never added here. An account in no book is listed too, and with no books every account.
     - EACH BOOK BY MONTH: in and out as its own page draws them, one chart a currency.
     - CASH NOW AND AHEAD: the record's figure, its walk ahead, the lowest day ahead, and what it counts and converts at.
+    - INVESTMENTS AND GOLD, where the record holds that page: what it is worth now, what was paid and the gain on it, the
+      gold price's line, and where it sits, opening the page (the owner, 3 Dec).
     - COMING UP: the next six weeks of what is due in and out, each a link to the row it comes from.
     - WHAT YOU OWN: the figure drawn over time, what is held beyond cash, and each plan paid in parts.
 
@@ -44,6 +46,8 @@
     cashOf,
     comingOf,
     daySaid,
+    HOLDINGS_PAGE,
+    holdingsOf,
     ladderOf,
     ladderSaid,
     monthSaid,
@@ -51,6 +55,7 @@
     overTimeOf,
     plansOf,
     rateSaid,
+    shareSaid,
     waitingSaid,
     type Account,
     type Amount,
@@ -107,6 +112,10 @@
     all: (n: number) => (n === 2 ? 'Both' : 'All'),
     add: 'Add a movement',
     every: (name: string) => `Every ${name.toLowerCase()} line`,
+    open: 'Open',
+    openOf: (name: string) => `Open ${name}`,
+    on: (ago: string) => `on ${ago.toLowerCase()}`,
+    priceWalk: (label: string, from: string, to: string) => `${label}, ${from} to ${to}`,
   } as const;
 
   const shell = $derived(page.data as unknown as Shell);
@@ -114,9 +123,11 @@
   const mayAdd = $derived(may(shell, 'append', ledger.list));
   const bypass = $derived(bypassOn(shell.me?.prefs as Record<string, unknown> | undefined));
 
+  /* THE INVESTMENTS PAGE IS READ BESIDE MONEY'S ONLY WHERE THE RECORD HOLDS IT. */
+  const investments = $derived(shell.pages?.includes(HOLDINGS_PAGE) ? HOLDINGS_PAGE : null);
   const board = read<MoneyRead>(
-    () => `money-board:${apiBase()}:${ledger.list}`,
-    async () => readMoney(ledger, home.slice(home.lastIndexOf('/') + 1), got.page.requires),
+    () => `money-board:${apiBase()}:${ledger.list}:${investments ?? ''}`,
+    async () => readMoney(ledger, home.slice(home.lastIndexOf('/') + 1), got.page.requires, investments),
   );
   const data = $derived(board.value);
   const today = $derived(data?.today ?? '');
@@ -142,6 +153,8 @@
   const plans = $derived(plansOf(blocks));
   const over = $derived(overTimeOf(blocks));
   const coming = $derived(comingOf(data?.coming ?? aheadOf(blocks)));
+  const invest = $derived(data?.investments ? holdingsOf(data.investments.title, data.investments.blocks) : null);
+  const investHref = $derived(data?.investments ? `/p/${encodeURIComponent(data.investments.slug)}` : null);
   const perBook = $derived(
     shown.map((b) => {
       const bb = b.blocks ?? [];
@@ -320,6 +333,63 @@
               <p class="cl"><span class="k">{x.label}</span> <span class:in={!x.out}>{x.out ? '−' : '+'}<Money minor={x.amount.minor} currency={x.amount.currency} home={x.amount.currency} form="whole" /></span></p>
             {/each}
             <p class="src">{words.counts(cash.accounts, cash.asOf ? said(cash.asOf) : null)}{#each cash.rates as r (r.from)}{' · '}{words.rate(r.from, r.rate, cash.now.currency)}{/each}</p>
+          </AgentTile>
+        {/if}
+
+        {#if invest && investHref}
+          <AgentTile icon="chart-pie" title={invest.title}>
+            {#snippet aside()}<a class="open tap" href={at(investHref)} aria-label={words.openOf(invest.title)}>{words.open}<Icon name="chevron-right" size="s" /></a>{/snippet}
+            {#if invest.lead}
+              <div class="rs">{invest.lead.label}</div>
+              <div class="big"><Money minor={invest.lead.amount.minor} currency={invest.lead.amount.currency} home={invest.lead.amount.currency} form="whole" /></div>
+            {/if}
+            {#if invest.beside.length > 0}
+              <div class="kv">
+                {#each invest.beside as f (f.label)}
+                  {@const n = f.amount?.minor ?? f.share ?? 0}
+                  <div>
+                    <div class="k">{f.label}</div>
+                    <div class="v" class:bad={n < 0}>
+                      {#if f.amount}{n < 0 ? '−' : ''}<Money minor={Math.abs(f.amount.minor)} currency={f.amount.currency} home={f.amount.currency} form="whole" />{:else if f.share !== null}{shareSaid(f.share)}{/if}
+                    </div>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+            {#if invest.price}
+              {@const p = invest.price}
+              <div class="sec">
+                <div class="ph">
+                  <span class="rs">{p.label}</span>
+                  <span class="pnow"><Money minor={p.last.amount.minor} currency={p.last.amount.currency} home={p.last.amount.currency} form="whole" />{#if p.change !== null && p.against}{' '}<span class:bad={p.change < 0} class:in={p.change > 0}>{shareSaid(p.change, true)}</span> <span class="pk">{words.on(p.against)}</span>{/if}</span>
+                </div>
+                {#if p.trend.length > 1}
+                  <Sparkline values={p.trend} label={words.priceWalk(p.label, said(p.first.day), said(p.last.day))} color="var(--cat-yellow)" />
+                  <div class="sl">
+                    <span>{said(p.first.day)} · <Money minor={p.first.amount.minor} currency={p.first.amount.currency} home={p.first.amount.currency} form="whole" /></span>
+                    <span>{said(p.last.day)} · <Money minor={p.last.amount.minor} currency={p.last.amount.currency} home={p.last.amount.currency} form="whole" /></span>
+                  </div>
+                {/if}
+              </div>
+            {/if}
+            {#if invest.split}
+              {@const sp = invest.split}
+              <div class="sec">
+                <div class="rs">{sp.label}</div>
+                <div class="track" role="img" aria-label={sp.parts.map((x) => `${x.label} ${shareSaid(x.share)}`).join(', ')}>
+                  {#each sp.parts as x, i (x.key)}<i data-step={Math.min(i, 3)} style:inline-size="{(x.share * 100).toFixed(2)}%"></i>{/each}
+                </div>
+                <div class="parts">
+                  {#each sp.parts as x, i (x.key)}
+                    <div class="part">
+                      <i class="pd" data-step={Math.min(i, 3)}></i><span class="pl">{x.label}</span>
+                      <span class="amt"><Money minor={x.amount.minor} currency={x.amount.currency} home={x.amount.currency} form="whole" /></span>
+                      <span class="ps">{shareSaid(x.share)}</span>
+                    </div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
           </AgentTile>
         {/if}
       </div>
@@ -757,6 +827,117 @@
     font-size: var(--fs-meta);
     line-height: 18px;
     color: var(--ink-3);
+  }
+
+  /* ── investments and gold ── */
+  .open {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font: var(--fw-medium) var(--fs-ctl) / 20px var(--font-ui);
+    color: var(--link);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .sec {
+    margin-block-start: 18px;
+  }
+
+  .sec .ph {
+    align-items: baseline;
+    margin-block-end: 8px;
+  }
+
+  .pnow {
+    font: var(--fw-medium) var(--fs-ctl) / 18px var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    text-align: end;
+  }
+
+  .pk {
+    color: var(--ink-3);
+    font-weight: var(--fw-regular);
+  }
+
+  .sl {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block-start: 6px;
+    font-size: var(--fs-cap);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+  }
+
+  /* WHERE IT SITS: one track, each part in its step's colour as a split draws it (`blocks-charts.css`), then its legend. */
+  .track {
+    display: flex;
+    gap: 2px;
+    block-size: 10px;
+    margin: 8px 0 10px;
+    border-radius: var(--r-xs);
+    overflow: hidden;
+  }
+
+  .track i,
+  .pd {
+    display: block;
+    background: var(--chart-1);
+  }
+
+  .track i[data-step='1'],
+  .pd[data-step='1'] {
+    background: var(--cat-blue);
+  }
+
+  .track i[data-step='2'],
+  .pd[data-step='2'] {
+    background: var(--cat-teal);
+  }
+
+  .track i[data-step='3'],
+  .pd[data-step='3'] {
+    background: var(--chart-other);
+  }
+
+  .parts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .part {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto 40px;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--fs-ctl);
+    line-height: 20px;
+    color: var(--ink);
+  }
+
+  .pd {
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 2px;
+  }
+
+  .pl {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .part .amt {
+    font-size: var(--fs-ctl);
+  }
+
+  .ps {
+    text-align: end;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
   }
 
   .own {

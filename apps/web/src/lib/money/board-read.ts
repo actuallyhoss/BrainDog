@@ -39,6 +39,11 @@ export type MoneyRead = {
   coming: BlockLike | null;
   /** The kinds of change any agent does without asking first, in the record's words. */
   lifted: string[];
+  /**
+   * THE INVESTMENTS PAGE beside it, its name and blocks as the record answered them, where the record holds that page
+   * (`HOLDINGS_PAGE`); `null` where it holds none or it could not be read.
+   */
+  investments: { slug: string; title: string; blocks: BlockLike[] } | null;
   today: string;
 };
 
@@ -60,14 +65,17 @@ function furtherAhead(block: BlockLike): Record<string, unknown> {
   return { ...out, horizon: AHEAD_DAYS, limit: AHEAD_MOST };
 }
 
-/** A page's blocks as the record answers them, or `null` where it does not. */
-async function blocksOf(slug: string): Promise<BlockLike[] | null> {
+/** A page's name and blocks as the record answers them, or `null` where it does not. */
+async function pageOf(slug: string): Promise<{ title: string; blocks: BlockLike[] } | null> {
   const out = await createClient({ base: apiBase() })
     .page(slug)
     .catch(() => null);
   if (!out?.ok || !isObj(out.value) || !Array.isArray(out.value.blocks)) return null;
-  return out.value.blocks.filter(isObj) as BlockLike[];
+  return { title: typeof out.value.title === 'string' ? out.value.title : '', blocks: out.value.blocks.filter(isObj) as BlockLike[] };
 }
+
+/** A page's blocks as the record answers them, or `null` where it does not. */
+const blocksOf = async (slug: string): Promise<BlockLike[] | null> => (await pageOf(slug))?.blocks ?? null;
 
 async function preview(blocks: Record<string, unknown>[]): Promise<BlockLike[] | null> {
   const client = createClient({ base: apiBase() });
@@ -111,17 +119,21 @@ export function looseCard(ledger: Ledger, card: BlockLike | undefined, inBooks: 
   };
 }
 
-/** Money, read beside its page: `slug` is Money's own, `requires` what its page says it reads. */
-export async function readMoney(ledger: Ledger, slug: string, requires: readonly string[] | undefined): Promise<Out> {
+/**
+ * Money, read beside its page: `slug` is Money's own, `requires` what its page says it reads, and `investments` the
+ * investments page's slug where the record holds one, read beside it for its tile.
+ */
+export async function readMoney(ledger: Ledger, slug: string, requires: readonly string[] | undefined, investments: string | null = null): Promise<Out> {
   const base = apiBase();
   const today = recordToday(Date.now());
   const book = ledger.book ?? null;
 
-  const [home, listed, questions, trust] = await Promise.all([
+  const [home, listed, questions, trust, held] = await Promise.all([
     blocksOf(slug),
     book ? readBooks(base, book).catch(() => null) : Promise.resolve(null),
     questionsOf(listsOf(requires ?? [])).catch(() => null),
     readTrust(createClient({ base })).catch(() => null),
+    investments === null ? Promise.resolve(null) : pageOf(investments).catch(() => null),
   ]);
   if (home === null) return { ok: false, refusal: { code: 'SCHEMA_MISMATCH', fix: NOT_READ } };
 
@@ -148,7 +160,7 @@ export async function readMoney(ledger: Ledger, slug: string, requires: readonly
 
   const lifted = (trust?.agents ?? []).flatMap((a) => a.kinds.filter((k) => k.rung !== 'ask').map((k) => k.kind));
   const coming = further?.find((b) => b.kind === 'timeline') ?? null;
-  return { ok: true, value: { home, books, booksRead, loose, questions, coming, lifted, today } };
+  return { ok: true, value: { home, books, booksRead, loose, questions, coming, lifted, investments: held && investments ? { slug: investments, ...held } : null, today } };
 }
 
 /** What the board says where Money's own page could not be read. */
