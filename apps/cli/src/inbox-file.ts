@@ -65,6 +65,7 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { say } from './convo.ts';
+import { pruneConvo } from './convo-send.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -605,6 +606,8 @@ export function pruneInboxes(env: Env, now: number = Date.now()): void {
   } catch {
     /* A file left behind is a few bytes. */
   }
+  /* AND THE CONVERSATION'S, by its own age and a cap on them all. */
+  pruneConvo(sessionsDir(env), now);
 }
 
 /* ── what the start hook hands on ──────────────────────────────────────── */

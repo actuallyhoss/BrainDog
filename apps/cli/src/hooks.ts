@@ -29,8 +29,8 @@ import { budgetOf, clientFor, hostsPath, readHosts, sameHost, target, type Targe
 import { authoredIn, childHeads, commitsBy, joinedAt, listedBy, localRepo, LOG_FORMAT, meeter, meetingOf, MIN_COMMITS, ownerOf, readLayout, type Layout, type MeetCall, type Meeting, type Owner, type Reader } from './people.ts';
 import { mark } from './hook-trace.ts';
 import { fileId, markTurn, seedInbox, sessionsDir, toldAtStart, TURN_KEEP_MS, turnOf } from './inbox-file.ts';
-import { keptNone, spool, wherePath } from './convo.ts';
-import { flushConvo, sendBy, waiting } from './convo-send.ts';
+import { keptNone, ownSessionFile, sessionName, spool, wherePath } from './convo.ts';
+import { flushConvo, pruneConvo, sendBy, waiting } from './convo-send.ts';
 import { cliBuild, git, hostSessionOf, positionOf, sessionHeaders, type Parent, type Position } from './position.ts';
 import type { AgentIo } from './skills.ts';
 import { startOffer, startOwed, startWork, topOf, WORK_MS, WORK_STEP_MS } from './session-start.ts';
@@ -120,11 +120,7 @@ const hash = (text: string) => createHash('sha256').update(text).digest('hex').s
 
 /** The folder's file with no `id`, the last session started there; with one, that session's own in that folder. */
 export function sessionPath(env: Env, cwd: string, id?: string | null, platform: string = process.platform): string {
-  const folder = resolve(cwd);
-  /* Windows paths ignore case, and Claude Code and a shell do not always agree on a drive letter's. */
-  const key = platform === 'win32' ? folder.toLowerCase() : folder;
-  const name = id === undefined || id === null ? hash(key) : `${hash(key)}-${hash(id)}`;
-  return join(dirname(hostsPath(env, platform)), 'sessions', `${name}.json`);
+  return join(dirname(hostsPath(env, platform)), 'sessions', sessionName(cwd, id ?? null, platform));
 }
 
 /**
@@ -1073,16 +1069,20 @@ const within = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
  * `braindog hook flush`: every session on this machine with conversation lines waiting (`convo.ts`), sent to its own
  * run, each as the run its session file names on this host, inside `budgetMs`. A hook starts it in the background when
  * no bridge has sent the session's lines for a while. Says nothing; answers how many lines went.
+ *
+ * The conversation files of sessions long quiet are cleared first (`pruneConvo`).
  */
 export async function hookFlush(env: Env, budgetMs: number = 20_000): Promise<number> {
+  const dir = sessionsDir(env);
+  pruneConvo(dir);
   const to = reach(env);
   if (typeof to === 'string') return 0;
-  const dir = sessionsDir(env);
   const until = Date.now() + budgetMs;
   let sent = 0;
   for (const w of waiting(dir)) {
     if (Date.now() >= until) break;
-    const held = readSession(sessionPath(env, w.cwd, w.id)) ?? readSession(sessionPath(env, w.cwd));
+    const own = ownSessionFile(dir, w.id, w.cwd);
+    const held = (own === null ? null : readSession(own)) ?? readSession(sessionPath(env, w.cwd));
     if (!held || held.host !== to.key || (held.client_id !== undefined && held.client_id !== w.id)) continue;
     const at = await positionOf(w.cwd);
     const run = { spoken: held.spoken, client_id: w.id };

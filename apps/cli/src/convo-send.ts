@@ -42,6 +42,46 @@ export function batchesOf(lines: readonly Record<string, unknown>[]): Record<str
   if (cur.length > 0) out.push(cur);
   return out;
 }
+/** A session's conversation files with nothing newer than this are removed (`pruneConvo`): lines that waited three days were not going to be sent. */
+export const CONVO_KEEP_MS = 3 * 24 * 60 * 60_000;
+/** All sessions' conversation files together hold at most this (`pruneConvo`): past it, the sessions quiet longest go first. */
+export const CONVO_MOST = 32 * 1024 * 1024;
+
+/**
+ * THE CONVERSATION FILES NEVER PILE UP: every session's `.convo.*` files go once the newest of them is `CONVO_KEEP_MS`
+ * old, and past `CONVO_MOST` together, whole sessions go, the one quiet longest first. A spool waiting on a send that
+ * keeps failing is not rewritten (`flushConvo`), so its age is how long its lines have waited. Never throws.
+ */
+export function pruneConvo(dir: string, now: number = Date.now(), most: number = CONVO_MOST): void {
+  const byFid = new Map<string, { files: string[]; at: number; bytes: number }>();
+  try {
+    for (const name of readdirSync(dir)) {
+      const m = /^(.+)\.convo\.(?:jsonl|where|sent|dropped|claimed|lock)$/u.exec(name);
+      if (!m) continue;
+      const file = join(dir, name);
+      let st: { mtimeMs: number; size: number };
+      try {
+        st = statSync(file);
+      } catch {
+        continue;
+      }
+      const one = byFid.get(m[1]!) ?? { files: [], at: 0, bytes: 0 };
+      one.files.push(file);
+      one.at = Math.max(one.at, st.mtimeMs);
+      one.bytes += st.size;
+      byFid.set(m[1]!, one);
+    }
+  } catch {
+    return;
+  }
+  const sessions = [...byFid.values()].sort((a, b) => b.at - a.at);
+  let total = 0;
+  for (const one of sessions) {
+    total += one.bytes;
+    if (now - one.at > CONVO_KEEP_MS || total > most) for (const file of one.files) quiet(() => unlinkSync(file));
+  }
+}
+
 /** A lock older than this is a sender that died. */
 export const LOCK_MS = 60_000;
 /** A claimed file older than this is given up, and said as a gap. */
@@ -109,7 +149,11 @@ export async function flushConvo(dir: string, fid: string, send: Send, now: numb
     const claimed = claimedPath(dir, fid);
     let gap = 0;
     if (existsSync(claimed) && now - statSync(claimed).mtimeMs > STALE_MS) {
-      gap += readFileSync(claimed, 'utf8').split('\n').filter((l) => l.trim() !== '').length;
+      /* A GAP SAID BEFORE IS NOT SAID AGAIN: one that could not be sent either goes with the lines, or a session whose
+         lines will never be taken would keep a gap of one alive for good. */
+      gap += readFileSync(claimed, 'utf8')
+        .split('\n')
+        .filter((l) => l.trim() !== '' && !/^\{[^{}]*"k":"gap"/u.test(l)).length;
       quiet(() => unlinkSync(claimed));
     }
     if (!existsSync(claimed) && existsSync(spoolPath(dir, fid))) renameSync(spoolPath(dir, fid), claimed);
@@ -151,9 +195,11 @@ export async function flushConvo(dir: string, fid: string, send: Send, now: numb
           quiet(() => unlinkSync(claimed));
           return { sent, left: 0, off: true };
         }
-        /* WHAT WENT IS NOT SENT AGAIN: the claimed file keeps the rest, a gap line with them, so the count is not lost. */
+        /* WHAT WENT IS NOT SENT AGAIN: the claimed file keeps the rest, a gap line with them, so the count is not lost.
+           Untouched when nothing went and no gap was added, so its time still says how long the lines have waited
+           (`STALE_MS`, `pruneConvo`). */
         const rest = lines.slice(sent);
-        writeFileSync(claimed, rest.map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
+        if (sent > 0 || gap > 0) writeFileSync(claimed, rest.map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
         if (dropped > 0) quiet(() => unlinkSync(droppedPath(dir, fid)));
         return { sent, left: rest.length, off: false };
       }

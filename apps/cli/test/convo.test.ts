@@ -9,17 +9,18 @@
 
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // @ts-expect-error The gate is plain JavaScript with no declarations.
 import { transcriptReads } from '../../../tools/gates/no-transcript.mjs';
-import { commandWords, linesOf, offPath, say, sentPath, spool, spoolPath, stepOf, SPOOL_MOST } from '../src/convo.ts';
-import { batchesOf, flushConvo, SEND_BYTES, SEND_MOST, sendBy, type Sent } from '../src/convo-send.ts';
-import { fileId, sessionsDir } from '../src/inbox-file.ts';
+import { commandWords, linesOf, offPath, say, sentPath, spool, spoolPath, stepOf, SPOOL_MOST, wherePath } from '../src/convo.ts';
+import { batchesOf, CONVO_KEEP_MS, flushConvo, pruneConvo, SEND_BYTES, SEND_MOST, sendBy, STALE_MS, type Sent } from '../src/convo-send.ts';
+import { sessionPath, writeSession } from '../src/hooks.ts';
+import { fileId, pruneInboxes, sessionsDir } from '../src/inbox-file.ts';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = join(APP, '..', '..');
@@ -38,6 +39,16 @@ const CWD = '/work/portage';
 const TRANSCRIPT = folder('transcript');
 writeFileSync(join(TRANSCRIPT, 'words.txt'), 'never-in-a-line');
 const base = (name: string, more: Record<string, unknown> = {}) => ({ session_id: ID, transcript_path: TRANSCRIPT, cwd: CWD, permission_mode: 'default', hook_event_name: name, ...more });
+
+const HOST = 'https://record.example/made-up';
+const DAY = 24 * 60 * 60_000;
+/** A machine signed in to the made-up host, a login good for `days`, with session `id`'s file as the start hook writes it. */
+function signedIn(env: { XDG_CONFIG_HOME: string }, days = 30, id: string | null = ID, cwd = CWD) {
+  mkdirSync(join(env.XDG_CONFIG_HOME, 'braindog'), { recursive: true });
+  const expires = new Date(Date.now() + days * DAY).toISOString();
+  writeFileSync(join(env.XDG_CONFIG_HOME, 'braindog', 'hosts.json'), JSON.stringify({ default: HOST, hosts: { [HOST]: { token: { value: 'rec_made-up-never-sent', expires, label: 'test' } } } }));
+  if (id !== null) writeSession(sessionPath(env, cwd, id), { host: HOST, spoken: 'S7', client_id: id, head_at_start: null, at: new Date().toISOString() });
+}
 
 test('each event is one small line, from its own fields alone', () => {
   assert.deepEqual(linesOf(base('SessionStart', { source: 'startup', model: 'claude-test-1' })), [{ k: 'start', src: 'startup', model: 'claude-test-1' }]);
@@ -96,6 +107,7 @@ test('a step says what it was, and the card it left', () => {
 test('a hook writes its line cut, never the answer, never the transcript', () => {
   const dir = folder('sessions');
   const env = { XDG_CONFIG_HOME: dir };
+  signedIn(env);
   const where = sessionsDir(env);
   const said = (event: Record<string, unknown>) => say(JSON.stringify(event), env, where, fileId, undefined);
   assert.equal(said(base('UserPromptSubmit', { prompt: 'Deploy with STRIPE=sk_live_abcdefghijklmnop1234 and mail ana@example.org or ring +1 415 555 0134' })), 1);
@@ -113,6 +125,100 @@ test('a hook writes its line cut, never the answer, never the transcript', () =>
   assert.equal(say(JSON.stringify(base('UserPromptSubmit', { prompt: 'One more' })), { ...env, BRAINDOG_CONVERSATIONS: 'off' }, where, fileId, undefined), 0);
   assert.equal(said({ hook_event_name: 'Stop' }), 0, 'an event naming no session writes nothing');
   assert.equal(say('not json', env, where, fileId, undefined), 0);
+});
+
+test('NOTHING IS WRITTEN THAT CANNOT BE SENT: not signed in, signed out, or no session file for it', () => {
+  const env = { XDG_CONFIG_HOME: folder('unsent') };
+  const where = sessionsDir(env);
+  const ask = JSON.stringify(base('UserPromptSubmit', { prompt: 'Rename the button' }));
+  const files = () => (existsSync(where) ? readdirSync(where).filter((f) => f.includes('.convo.')) : []);
+  assert.equal(say(ask, env, where, fileId, undefined), 0, 'never signed in');
+  /* A SESSION FILE AND NO SIGN-IN, then a login that expired: signed out, either way. */
+  writeSession(sessionPath(env, CWD, ID), { host: HOST, spoken: 'S7', client_id: ID, head_at_start: null, at: new Date().toISOString() });
+  assert.equal(say(ask, env, where, fileId, undefined), 0, 'no hosts file');
+  signedIn(env, -1);
+  assert.equal(say(ask, env, where, fileId, undefined), 0, 'a login that expired');
+  assert.deepEqual(files(), []);
+  /* SIGNED IN, BUT ANOTHER SESSION: the start hook wrote no file for this one. */
+  signedIn(env, 30, null);
+  assert.equal(say(JSON.stringify({ ...base('UserPromptSubmit', { prompt: 'Hi' }), session_id: 'another-made-up-session' }), env, where, fileId, undefined), 0);
+  assert.deepEqual(files(), []);
+  /* ITS OWN FILE: written, and still when its shell moved to another folder. */
+  assert.equal(say(ask, env, where, fileId, undefined), 1);
+  assert.equal(say(JSON.stringify(base('UserPromptSubmit', { prompt: 'And the header', cwd: `${CWD}/apps/web` })), env, where, fileId, undefined), 1);
+  assert.deepEqual(files().sort(), [`${fileId(ID)}.convo.jsonl`, `${fileId(ID)}.convo.where`]);
+});
+
+test('A START WAITS FOR THE START HOOK to write the session file, and writes its line then', async () => {
+  const env = { XDG_CONFIG_HOME: folder('start') };
+  signedIn(env, 30, null);
+  const where = sessionsDir(env);
+  const file = sessionPath(env, CWD, ID);
+  mkdirSync(dirname(file), { recursive: true });
+  /* THE START HOOK, in a process of its own, as Claude Code runs it beside this one, writing the file 600 ms on. */
+  const body = JSON.stringify({ host: HOST, spoken: 'S7', client_id: ID, head_at_start: null, at: new Date().toISOString() });
+  const hook = spawn(process.execPath, ['-e', `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(file)}, ${JSON.stringify(body)}), 600)`], { stdio: 'ignore' });
+  const closed = new Promise((done) => hook.on('close', done));
+  const began = Date.now();
+  assert.equal(say(JSON.stringify(base('SessionStart', { source: 'startup' })), env, where, fileId, undefined), 1);
+  assert.ok(Date.now() - began >= 500, 'it did not wait');
+  await closed;
+});
+
+test('LINES NO SEND TAKES stay, aging, then go as a gap said once', async () => {
+  const theirs = sendBy(async () => ({ ok: false, refusal: { code: 'UNREACHABLE' } }));
+  const dir = folder('their-run');
+  const fid = fileId(ID);
+  const now = Date.now();
+  spool(dir, fid, [{ k: 'ask', text: 'One' }, { k: 'answer', text: 'Two' }], now);
+  assert.deepEqual(await flushConvo(dir, fid, theirs, now), { sent: 0, left: 2, off: false });
+  assert.equal(existsSync(sentPath(dir, fid)), false, 'said sent');
+  /* NOT REWRITTEN WHEN NOTHING WENT, so its time is how long the lines have waited. */
+  const claimed = join(dir, `${fid}.convo.claimed`);
+  const day = new Date(now - DAY);
+  utimesSync(claimed, day, day);
+  await flushConvo(dir, fid, theirs, now);
+  assert.equal(Math.round(statSync(claimed).mtimeMs / 1000), Math.round(day.getTime() / 1000));
+  /* PAST STALE_MS THEY GO AS ONE GAP; a gap no one takes either is not said again, and nothing is left waiting. */
+  const sent: Record<string, unknown>[][] = [];
+  const still: Parameters<typeof flushConvo>[2] = async (lines) => (sent.push(lines), theirs(lines));
+  const old = new Date(now - STALE_MS - 1000);
+  utimesSync(claimed, old, old);
+  await flushConvo(dir, fid, still, now);
+  assert.deepEqual(sent[0]!.map((l) => [l.k, l.n]), [['gap', 2]]);
+  utimesSync(claimed, old, old);
+  assert.deepEqual(await flushConvo(dir, fid, still, now), { sent: 0, left: 0, off: false });
+  assert.equal(sent.length, 1);
+  assert.equal(existsSync(claimed), false);
+});
+
+test('THE CONVERSATION FILES NEVER PILE UP: three days quiet, or past the cap, the quietest first', () => {
+  const env = { XDG_CONFIG_HOME: folder('prune') };
+  const dir = sessionsDir(env);
+  mkdirSync(dir, { recursive: true });
+  const now = Date.now();
+  const make = (fid: string, ago: number, bytes = 10) => {
+    for (const end of ['convo.jsonl', 'convo.where', 'convo.claimed']) {
+      const f = join(dir, `${fid}.${end}`);
+      writeFileSync(f, 'x'.repeat(bytes));
+      utimesSync(f, new Date(now - ago), new Date(now - ago));
+    }
+  };
+  make('quiet', CONVO_KEEP_MS + 60_000);
+  make('busy', 60_000);
+  /* ONE FILE TOUCHED LATELY KEEPS THE SESSION'S FILES. */
+  make('resumed', CONVO_KEEP_MS + 60_000);
+  writeFileSync(spoolPath(dir, 'resumed'), 'x');
+  writeFileSync(join(dir, 'abc.json'), '{}');
+  pruneInboxes(env, now);
+  const left = () => readdirSync(dir).sort();
+  assert.deepEqual(left(), ['abc.json', 'busy.convo.claimed', 'busy.convo.jsonl', 'busy.convo.where', 'resumed.convo.claimed', 'resumed.convo.jsonl', 'resumed.convo.where']);
+  /* PAST THE CAP: whole sessions, the one quiet longest first, until the rest fit. */
+  make('big', 120_000, 400);
+  pruneConvo(dir, now, 100);
+  assert.deepEqual(left(), ['abc.json', 'busy.convo.claimed', 'busy.convo.jsonl', 'busy.convo.where', 'resumed.convo.claimed', 'resumed.convo.jsonl', 'resumed.convo.where']);
+  pruneConvo(dir, now, 40);
+  assert.deepEqual(left(), ['abc.json', 'resumed.convo.claimed', 'resumed.convo.jsonl', 'resumed.convo.where']);
 });
 
 test('a send takes every line once; a host away keeps them; his switch off empties the spool and stops the hooks', async () => {
@@ -177,7 +283,8 @@ test('a refusal for good stops the sending, and one that passes keeps the lines'
 
 test('the hook script writes the line through the hook entry alone, and no file of the conversation names the transcript', () => {
   const dir = folder('script');
-  const env = { ...process.env, XDG_CONFIG_HOME: dir, APPDATA: '' };
+  const env = { PATH: process.env.PATH ?? '', HOME: dir, XDG_CONFIG_HOME: dir };
+  signedIn(env);
   const where = sessionsDir({ XDG_CONFIG_HOME: dir });
   mkdirSync(where, { recursive: true });
   /* SENT JUST NOW, so the hook starts no send of its own. */

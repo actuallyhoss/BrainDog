@@ -27,9 +27,10 @@
  * hook runs in the background (`async`), so a session never waits on it.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 
 import { clipText } from '@braindog/kernel/conversation-clean';
@@ -70,6 +71,70 @@ export const droppedPath = (dir: string, fid: string): string => join(dir, `${fi
 export const offPath = (dir: string): string => join(dir, 'convo.off');
 /** Touched when a hook last started a send, so a burst of events starts one. */
 export const startedPath = (dir: string): string => join(dir, 'convo.send');
+
+const hash12 = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12);
+
+/**
+ * The name of a session file the start hook writes beside these (`sessionPath` in `hooks.ts`, which takes it from
+ * here): the folder's with no `id`, else that session's own in that folder.
+ */
+export function sessionName(cwd: string, id: string | null, platform: string = process.platform): string {
+  const folder = resolve(cwd);
+  /* Windows paths ignore case, and Claude Code and a shell do not always agree on a drive letter's. */
+  const key = platform === 'win32' ? folder.toLowerCase() : folder;
+  return id === null ? `${hash12(key)}.json` : `${hash12(key)}-${hash12(id)}.json`;
+}
+
+/**
+ * The session file the start hook wrote for session `id` in the folder `dir`: its own in `cwd`, else its own in any
+ * folder, the newest, since a session's `cwd` moves with its shell; `null` when this machine holds none.
+ */
+export function ownSessionFile(dir: string, id: string, cwd: string): string | null {
+  const here = join(dir, sessionName(cwd, id));
+  if (existsSync(here)) return here;
+  const tail = `-${hash12(id)}.json`;
+  try {
+    const found = readdirSync(dir)
+      .filter((n) => n.endsWith(tail))
+      .map((n) => ({ file: join(dir, n), at: statSync(join(dir, n)).mtimeMs }));
+    return found.sort((a, b) => b.at - a.at)[0]?.file ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether session `id`'s lines can be sent from this machine: the start hook wrote its session file, for a host this
+ * machine is still signed in to. Lines that cannot be sent are never written, so no spool waits on a send that will
+ * never come. SIGNED IN is read as `target` would find a bearer (`http.ts`) without loading it into every hook: a
+ * `BRAINDOG_TOKEN`, or a login or an agent token in the hosts file beside this folder that has not expired. A host
+ * the file holds under another spelling than the session file's still counts, so no line is lost to a spelling; the
+ * flush, which reads the host as `target` does, skips the rest, and `pruneConvo` clears them.
+ */
+export function sendable(env: Env, dir: string, id: string, cwd: string, now: number): boolean {
+  const file = ownSessionFile(dir, id, cwd);
+  if (file === null) return false;
+  let held: unknown;
+  let hosts: unknown;
+  try {
+    held = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''));
+  } catch {
+    return false;
+  }
+  if (!isObject(held) || typeof held.host !== 'string' || (held.client_id !== undefined && held.client_id !== id)) return false;
+  if (text(env.BRAINDOG_TOKEN) !== null) return true;
+  try {
+    hosts = JSON.parse(readFileSync(join(dirname(dir), 'hosts.json'), 'utf8').replace(/^\uFEFF/u, ''));
+  } catch {
+    return false;
+  }
+  const live = (h: unknown): boolean => isObject(h) && text(h.value) !== null && Date.parse(String(h.expires)) > now;
+  const entries = isObject(hosts) && isObject(hosts.hosts) ? Object.values(hosts.hosts) : [];
+  return entries.some((e) => isObject(e) && (live(e.token) || (isObject(e.agents) && live(e.agents.claude))));
+}
+
+/** How long a session's start line waits for the start hook to write its session file, inside the hook's ten seconds. */
+export const START_WAIT_MS = 9_000;
 
 const ageOf = (file: string, now: number): number => {
   try {
@@ -412,12 +477,20 @@ export function say(stdin: string, env: Env, dir: string, fileIdOf: (id: string)
   }
   if (!isObject(event) || typeof event.session_id !== 'string' || event.session_id === '') return 0;
   if (env.BRAINDOG_CONVERSATIONS === 'off' || keptNone(dir, now)) return 0;
+  /* NOTHING WRITTEN THAT CANNOT BE SENT (`sendable`). The start hook writes the session file once its attach answers,
+     while this hook writes the start line beside it, so a start waits for it a while; any other event comes after. */
+  const cwd = typeof event.cwd === 'string' ? event.cwd : '';
+  const until = Date.now() + (event.hook_event_name === 'SessionStart' ? START_WAIT_MS : 0);
+  while (!sendable(env, dir, event.session_id, cwd, now)) {
+    if (Date.now() >= until) return 0;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  }
   const fid = fileIdOf(event.session_id);
   let added = 0;
   try {
     added = spool(dir, fid, linesOf(event), now);
     if (added > 0 && !existsSync(wherePath(dir, fid)))
-      writeFileSync(wherePath(dir, fid), JSON.stringify({ id: event.session_id, cwd: typeof event.cwd === 'string' ? event.cwd : '' }), { mode: 0o600 });
+      writeFileSync(wherePath(dir, fid), JSON.stringify({ id: event.session_id, cwd }), { mode: 0o600 });
   } catch {
     return 0;
   }
