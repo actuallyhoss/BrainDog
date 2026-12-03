@@ -39,13 +39,16 @@ const server = opt('server') ?? 'http://localhost:5183';
 const WALKS = {
   /* EVERY SCREEN ONCE, on Maya's demo record (`demo-record.mjs make`): what a polish pass looks at. */
   all: [
+    /* THE TABS AS THE DESIGN DRAWS THEM (the rewrite of 2 Dec): Today, Work, Agents, Pages, More, then Search. */
     ['today', 'go:tab:/', 9],
     ['today-end', 'go:tab:/;;end', 12],
-    ['needs', 'go:tab:/decide', 8],
-    ['card', 'go:tab:/decide;;openFirst', 13],
-    ['money', 'go:tab:/p/money', 9],
-    ['money-end', 'go:tab:/p/money;;end', 12],
+    ['work', 'go:tab:/?work', 10],
+    ['work-from-today', 'go:tab:/;;click:main a[href$="?work"]', 13],
     ['agents', 'go:tab:/p/agents', 9],
+    ['pages', 'go:tab:/pages', 9],
+    ['more', 'go:tab:/?menu', 9],
+    ['money', 'go:/p/money', 11],
+    ['money-end', 'go:/p/money;;end', 14],
     ['projects', 'go:/p/portfolio', 11],
     ['project', 'go:/p/tidepool', 11],
     ['people', 'go:/p/people', 11],
@@ -70,29 +73,28 @@ const WALKS = {
     ['attach', 'go:attach', 9],
     ['share-web', 'go:/p/tidepool;;click:.share-trigger', 14],
     ['send-web', 'go:/p/tidepool;;click:.sb-more', 14],
-    ['refreshing', 'go:tab:/p/money;;refreshing', 12],
+    ['refreshing', 'go:tab:/?work;;refreshing', 12],
     ['bounce', 'go:tab:/;;offset:-260', 12],
   ],
   m2: [
     ['today', 'go:tab:/', 9],
-    ['needs', 'go:tab:/decide', 8],
+    ['work', 'go:tab:/?work', 10],
     ['card', 'go:/decide/SG3', 11],
     ['pushed-list', 'go:tab:/;;click:main a[href*="/r/"]', 13],
-    ['money', 'go:tab:/p/money', 9],
+    ['money', 'go:/p/money', 11],
     ['search-empty', 'go:search:', 8],
     ['search-results', 'go:search:brand', 10],
     ['account', 'go:account', 8],
     ['settings', 'go:settings', 8],
     ['settings-sessions', 'go:/settings/signing-in;;see:.sessions', 15],
   ],
+  /* NEEDS YOU IS WORK'S NOW (the rewrite of 2 Dec), its answers the web's own: the native list and its swipes are gone. */
   m3: [
-    ['needs', 'go:tab:/decide', 8],
-    ['later', 'go:tab:/decide;;later', 10],
+    ['work', 'go:tab:/?work', 10],
     ['tell-empty', 'go:tell:', 7],
     ['tell-typed', 'go:tell:New project: autumn fair|Paid £120 for the domain renewal yesterday|Call Nadia tomorrow', 8],
     ['tell-ask', 'go:ask:What is due this week?', 7],
     ['tell-receipt', 'go:tell:New project: winter market|Call Nadia tomorrow;;tellAdd', 12],
-    ['answered', 'go:tab:/decide;;answer', 10],
   ],
   /* M5: the widgets and the share sheet are drawn by their own views in a Debug gallery over the app (`Gallery.swift`),
      since nobody can add a widget to a simulator's Home Screen or press Share in another app without a finger. */
@@ -110,15 +112,27 @@ const WALKS = {
     ['quick-tell', 'go:quick:tell', 8],
     ['quick-needs', 'go:quick:needs', 8],
     ['quick-search', 'go:quick:search', 8],
+    ['push-opens-question', 'go:push:/decide/SG1', 11],
+    ['push-opens-session', 'go:push:/agents/S1', 11],
     ['widgets-due-number', 'go:widgets2', 9],
   ],
 };
 
-/* Pushes for the walk, shown on the lock screen and as a banner over the app: what Apple would carry (`apns.ts`). */
+/* Pushes for the walk, shown on the lock screen and as a banner over the app: what Apple would carry (`apns.ts`), the
+   record's name before every path as the Worker puts it. `--record <slug>`: the signed-in record's (Maya's by default). */
+const record = opt('record') ?? 'maya-demo';
+const pushed = (open, kind, body, category, why) => ({
+  aps: { alert: { title: 'BrainDog', body }, sound: 'default', category, 'mutable-content': 1, 'thread-id': record },
+  open: `/${record}${open}`,
+  kind,
+  ...(why ? { why } : {}),
+  record,
+});
 const PUSHES = {
   ios4: [
-    ['push-question', { aps: { alert: { title: 'BrainDog', body: 'Something in your BrainDog needs you' }, sound: 'default', category: 'question', 'mutable-content': 1 }, open: '/decide/SG1', kind: 'needs' }],
-    ['push-mention', { aps: { alert: { title: 'BrainDog', body: 'Someone mentioned you in a comment' }, sound: 'default', category: 'open', 'mutable-content': 1 }, open: '/decide/SG2/thread', kind: 'people' }],
+    ['push-question', pushed('/decide/SG1', 'needs', 'Something in your BrainDog needs you', 'question')],
+    ['push-mention', pushed('/decide/SG2/thread', 'people', 'Someone mentioned you in a comment', 'open')],
+    ['push-session', pushed('/agents/S1', 'agents', 'An agent needs your answer', 'open', 'asks')],
   ],
 };
 
