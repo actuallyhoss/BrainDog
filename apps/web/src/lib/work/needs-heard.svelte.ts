@@ -2,7 +2,8 @@
  * WHAT NEEDS YOU, AS WORK COUNTS IT (`needs.ts` `needsTotal`), held for the shell: the sidebar's Work badge, the phone's
  * tab and the dock say this number, so they never say 1 while Needs you lists 7. Today's tile and Work tell it as they
  * draw; on any other screen the shell counts it once the page is quiet (`needs-count.ts`). `null` until one is counted,
- * and the badge says what `boot` counted until then.
+ * and no badge is drawn until then: `boot` counts the questions alone, and its number drawn first and then changed was
+ * a wrong number on screen (the owner, 3 Dec: "1, then 7").
  *
  * THE NEWEST WORD WINS, NEVER THE LAST TO ARRIVE. Each count says when what it counts was asked of the record; one asked
  * before the count held now is dropped, so a slow read never sets an older number, and the shell never undoes what Work or

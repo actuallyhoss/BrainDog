@@ -364,8 +364,15 @@
   /* AND ONCE WORK HAS COUNTED IT, WORK'S NUMBER (`needs-heard`): the questions with the tasks handed back to check, the
      permissions a session waits on and what agents asked back, the number Needs you lists. */
   const open = $derived(needsHeard() ?? needYouCount(waitsNow(), data.open, toldNow().needs.length));
+  /* WHAT A BADGE SAYS IS NEEDS YOU'S OWN COUNT OR NOTHING (the owner, 3 Dec: the badge said one number, then another). `boot` counts the
+     questions alone, so a cold load drew its number and then Work's: a count is drawn once Work or the shell has counted
+     it (`needs-heard`), and until then no badge. `open` above only says whether something waits, which shapes the bar. */
+  const counted = $derived(needsHeard());
+  const badge = $derived(counted ?? 0);
   /* THE DOCK BADGE FOLLOWS THE NEEDS YOU COUNT (the PWA badge in a browser that has one); 0 clears it. */
-  $effect(() => setBadge(open));
+  $effect(() => {
+    if (counted !== null) setBadge(counted);
+  });
   /* THE PHONE'S OWN WAYS ARE LOADED A MOMENT AFTER THE SHELL, so their chunk never holds up a first screen. */
   let phoneWays = $state(false);
   $effect(() => {
@@ -744,7 +751,7 @@
        `/decide` is one of Work's addresses. Agents carries who is at work, with the live dot. */
     const places: NavPlace[] = all
       .filter((i) => i !== projectsPlace && i.key !== 'activity' && (rail.places.includes(i) || i.key === agents))
-      .map((i) => (i.href === WORK ? { ...i, needs: open, near: [...i.near, '/decide'] } : i.key === agents ? { ...i, count: working, live: working > 0 } : i));
+      .map((i) => (i.href === WORK ? { ...i, needs: badge, near: [...i.near, '/decide'] } : i.key === agents ? { ...i, count: working, live: working > 0 } : i));
     const others: NavPlace[] = rail.rest.filter((i) => i !== projectsPlace && i.key !== 'activity' && i.key !== agents);
     return { at, places, others };
   });
@@ -1565,7 +1572,7 @@
     frame.actor = data.me.person;
     frame.open = (r) => void openOther(r);
     frame.news = data.whatsNew ?? [];
-    frame.asks = open;
+    frame.asks = badge;
     frame.upTo = data.upTo ?? null;
     /* NO TOP BAR ON THE SIDEBAR SHAPE (the rewrite of 2 Dec): each page's own head says its name. The one-button shape
        keeps its bar, which says the name there. */
@@ -1833,7 +1840,7 @@
            and the face. THE ONE-BUTTON SHAPE KEEPS ITS BAR, with no sidebar: where you are, search, the bell and
            the face, and the button opens every place as a panel. -->
       <div class="bar-slot" inert={overOn}>
-        <TopBar {crumb} onfind={openPalette} onmenu={() => void toggleSide()} menuOpen={overOn} waiting={open} />
+        <TopBar {crumb} onfind={openPalette} onmenu={() => void toggleSide()} menuOpen={overOn} waiting={badge} />
       </div>
       {/if}
       {#if overOn}
@@ -1908,14 +1915,14 @@
   <!-- NOT IN THE IPHONE APP: its tab bar is native's, made from the same four (`shellPlaces`). -->
   {#if !ios}
     <div class="tab-slot">
-      <TabBar tabs={phoneTabs} menu={MENU} needs={open} working={workingNow().length} nowhere={stray} />
+      <TabBar tabs={phoneTabs} menu={MENU} needs={badge} working={workingNow().length} nowhere={stray} />
     </div>
   {/if}
 
   <!-- THE PHONE'S OWN WAYS (`lib/phone/Phone.svelte`): the status bar's colour, the iPhone's launch pictures, back from the
        left edge in the Home Screen app, and the two asks. Its own chunk, a moment after the shell has drawn. -->
   {#if phoneWays}
-    {#await import('$lib/phone/Phone.svelte') then { default: Phone }}<Phone waiting={open} path={page.url.pathname} host={data.host} />{/await}
+    {#await import('$lib/phone/Phone.svelte') then { default: Phone }}<Phone waiting={badge} path={page.url.pathname} host={data.host} />{/await}
   {/if}
 
   {#if Palette}<Palette bind:open={palette.open} nav={operator.yes ? [...data.nav, adminEntry] : data.nav} places={goPlaces} />{/if}
