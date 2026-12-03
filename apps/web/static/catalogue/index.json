@@ -3470,8 +3470,60 @@
       "author": "BrainDog",
       "license": "MIT",
       "audience": "addon",
-      "latest": "3.8.2",
+      "latest": "3.8.3",
       "versions": [
+        {
+          "version": "3.8.3",
+          "checksum": "b204538158eeb2d55f82249dda15f25566687109b23412ab741a23f3bd11bbe3",
+          "bytes": 70765,
+          "published_at": "2026-12-03T12:50:24.568Z",
+          "bump": "patch",
+          "reach": {
+            "modules": [
+              "money-core"
+            ],
+            "lists": [
+              "Holdings",
+              "Buys",
+              "Gold rates"
+            ],
+            "pages": [
+              "Investments and gold",
+              "{{label}}"
+            ],
+            "rules": [
+              "holdings_cost",
+              "holdings_buy",
+              "holdings_rate",
+              "Say when a price is over 30 days old",
+              "Say when a gold rate is over 7 days old"
+            ],
+            "examples": 0,
+            "skills": [],
+            "calls_out": [
+              {
+                "host": "latest.currency-api.pages.dev",
+                "line": "CALLS OUT latest.currency-api.pages.dev, cdn.jsdelivr.net and api.gold-api.com · every 1d · no key",
+                "key": null
+              }
+            ],
+            "widgets": [
+              "Gold price"
+            ],
+            "uses": [
+              {
+                "id": "register.accounts",
+                "writes": true
+              },
+              {
+                "id": "register.fx",
+                "writes": false
+              }
+            ]
+          },
+          "notes": "Worth now counts every holding at what it is worth now, as Where it sits does. Paid in and the gain stay over the holdings with a cost, and the gain says on how many of them when some have no cost yet.",
+          "preview": true
+        },
         {
           "version": "3.8.2",
           "checksum": "ea0b5c94ec9401092d9e7e72d99617b1dd5d81714f1c05ba5bfa2ce71bdd3064",
