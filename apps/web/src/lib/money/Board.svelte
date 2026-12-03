@@ -84,7 +84,6 @@
     bypassOn: 'Today one switch lets your agents do anything you can, money included.',
     bypassOff: 'Today your agents ask before amounts of money, and file only what you let them.',
     settings: 'Settings › Agents',
-    noQuestions: 'No agent is waiting on your word about money.',
     questionsUnread: 'What agents wait on about money could not be read just now.',
     noAccounts: 'No accounts in this book yet.',
     noAccountsAll: 'No accounts yet.',
@@ -249,7 +248,7 @@
       {#if !questionsRead}
         <p class="none">{words.questionsUnread}</p>
       {:else if questions.length === 0}
-        <p class="none">{words.noQuestions}</p>
+        <!-- NOTHING WAITING IS THE PAGE'S OWN LINE ("Nothing waiting on your word") and this tile's 0: not said a third time. -->
       {:else}
         <div class="props">{#each questions as q, i (q.id)}<QueueAnswer question={q} n={i} onanswered={() => board.reread()} />{/each}</div>
       {/if}
@@ -1027,6 +1026,20 @@
   @media (width < 640px) {
     .kv {
       gap: 8px;
+    }
+
+    /* A NAME TAKES A SECOND LINE ON A PHONE, never cut ("Loan, part 10…") beside a long amount. */
+    .crow {
+      grid-template-columns: 72px minmax(0, 1fr) auto;
+    }
+
+    .ct {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .v {
