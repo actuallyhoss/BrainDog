@@ -31,7 +31,8 @@
   import { afterFirst } from '$lib/data/first-drawn.ts';
   import { THREADS_READ, earlyRuns, takeWorking, workingHeld } from './working-early.ts';
 
-  /* `all` is the list's door, said as the tile's last line so it sits inside the tile and not in the gap under it. */
+  /* `all` is the list's door, said as the tile's last line so it sits inside the tile and not in the gap under it. Its
+     `href` is the address inside the record, which the tile renders. */
   let { rows, all = null }: { rows: readonly WorkingRow[]; all?: { href: string; said: string } | null } = $props();
 
   const words = {
@@ -165,7 +166,7 @@
     </ol>
     {#if drawn.length > shown.length}<p class="r-more">{words.more(drawn.length - shown.length)}</p>{/if}
     {#each folds as f (f)}<p class="r-more">{f}</p>{/each}
-    {#if all}<a class="r-all tap" href={all.href}>{all.said}<Icon name="arrow" size="s" /></a>{/if}
+    {#if all}<a class="r-all tap" href={at(all.href)}>{all.said}<Icon name="arrow" size="s" /></a>{/if}
   </Tile>
 {/if}
 
