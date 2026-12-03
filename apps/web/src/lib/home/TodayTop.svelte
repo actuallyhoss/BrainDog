@@ -239,7 +239,7 @@
           {#snippet day(d: DayView)}
             {#if d.drawn > 0}
               <section class="tile" aria-label="Your day">
-                {@render head('today', 'Your day', d.n, { said: 'Work', href: WORK })}
+                {@render head('today', 'Your day', d.n, { said: workSaid, href: WORK })}
                 {@render d.rows()}
                 {#if d.n > d.drawn}<a class="morel" href={inApp(WORK)}>{d.n - d.drawn} more in Work<Icon name="chevron" size="s" /></a>{/if}
               </section>
