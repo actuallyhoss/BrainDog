@@ -6,8 +6,8 @@
   from the glyph picker the panel always used; or the picture taken off. Each writes one field (a glyph also takes a
   picture off, since a picture is drawn over it) with its receipt and Undo (`picture-write.ts`).
 
-  A PROJECT OPENS ON ITS ICONS (his word of 2 December: fitting icons rather than uploaded logos): the picker is open at
-  once with the icons that fit its name first, and a picture is the second way, one press away. A person and an
+  A PROJECT IS DRAWN BY ITS ICON ALONE (his word of 2 December: fitting icons rather than uploaded logos): the picker is
+  open at once with the icons that fit its name first, and no picture is offered, since none would be drawn. A person and an
   organisation open on their picture as before.
 
   SMALL BEFORE IT LEAVES THE BROWSER. What the frame shows is drawn at `PICTURE_SIDE` a side and sent as WebP, or PNG
@@ -71,7 +71,6 @@
   const keepsPicture = $derived(pictureFieldOf(target.register) !== null);
   /* A PROJECT IS DRAWN BY ITS ICON, so its icons come first and a picture is asked for. */
   const iconsFirst = $derived(keepsMark && projectList(target.register));
-  let pictures = $state(false);
 
   /* THE PICTURE BEING PLACED: decoded once, and where it lies under the frame. */
   type Picked = { image: CanvasImageSource; w: number; h: number; drop: () => void };
@@ -89,7 +88,6 @@
   function start(with_: File | null) {
     said = '';
     glyphs = false;
-    pictures = false;
     let_go();
     if (with_) void take(with_);
     /* WITH NO PICTURE TO KEEP, THE GLYPHS ARE ALL IT OFFERS, and a project's come first: either way they are open at once. */
@@ -323,9 +321,9 @@
       <!-- WHAT IT IS DRAWN BY NOW, and the ways to change it. -->
       <div class="ps-now">
         <span class="ps-well" data-round={target.round ? '' : undefined} data-slot={slot} aria-hidden="true">
-          {#if now}<img class="ps-img" src={pictureSrc(now)} alt="" width="64" height="64" decoding="async" />{:else if glyph}<Icon name={glyph} size="l" />{:else}{letters}{/if}
+          {#if now && !iconsFirst}<img class="ps-img" src={pictureSrc(now)} alt="" width="64" height="64" decoding="async" />{:else if glyph}<Icon name={glyph} size="l" />{:else}{letters}{/if}
         </span>
-        {#if keepsPicture && (!iconsFirst || pictures)}
+        {#if keepsPicture && !iconsFirst}
           <div class="ps-drop">
             <p class="ps-help">{W.drop}</p>
             <Button weight="ink" onclick={() => chooser?.click()}><Icon name="upload" size="s" />{W.choose}</Button>
@@ -333,7 +331,6 @@
         {:else if iconsFirst}
           <div class="ps-drop">
             <p class="ps-help">{W.iconHelp}</p>
-            {#if keepsPicture}<Button size="sm" onclick={() => (pictures = true)}><Icon name="image" size="s" />{W.usePicture}</Button>{/if}
           </div>
         {/if}
       </div>

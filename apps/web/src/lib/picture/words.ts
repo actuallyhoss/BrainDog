@@ -12,7 +12,6 @@ export const PICTURE_WORDS = {
   /** A project's, which is drawn by its icon first (his word of 2 December): the icons open, a picture second. */
   iconHeading: 'Change the icon',
   iconHelp: 'Pick an icon. The ones that fit come first.',
-  usePicture: 'Use a picture instead',
   noIcon: 'No icon',
   remove: 'Remove the picture',
   move: 'Drag to place it. Zoom to fit.',
