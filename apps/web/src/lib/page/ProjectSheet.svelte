@@ -611,6 +611,14 @@
     font-weight: var(--fw-semi);
   }
 
+  /* A WORD LONGER THAN THE LINE BREAKS where it must, never past the card: a folder's path reached 276px, and a name in
+     the health line 252px, on a 240px phone. */
+  .sh-health > span,
+  .sh-meta li > span {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
   .sh-health[data-tone='bad'] :global(.icon) {
     color: var(--red);
   }
