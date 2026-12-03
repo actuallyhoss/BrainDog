@@ -540,6 +540,10 @@
      row of zeros and empty bands. `index.registers` carries each list's count, which `data.lists` does not; the first
      task brings Work back, and until then the palette and Today's capture line both add one. */
   const holdsTasks = $derived(data.index.registers.some((r) => r.id === TASKS && r.count > 0));
+  /* AND WHILE SOMETHING WAITS ON HIM ALL THE SAME, or he is on it: there Work draws Needs you alone, so a question or a
+     permission on a record without tasks, or for a reader the tasks are not shared with, has a place with its count. */
+  const onWork = $derived(placeOf(here(page.url.pathname), page.url.searchParams) === WORK);
+  const workShown = $derived(holdsTasks || open > 0 || onWork);
   /* ON A SCREEN THAT DOES NOT COUNT IT ITSELF, Work's count once the page is quiet and again as the record moves
      (`needs-count.ts`, its own chunk), so the badge on every screen says what Needs you lists. AT MOST ONCE A MINUTE AND
      ONLY IN FRONT (`countWait`): a busy record moves every few seconds, and each count is Work's whole read. Each count
@@ -553,7 +557,7 @@
   });
   $effect(() => {
     const version = live.version;
-    if (!holdsTasks || needsDrawn() || !shown) return;
+    if (needsDrawn() || !shown) return;
     const t = setTimeout(() => {
       const asked = (countAsked = performance.now());
       void import('$lib/work/needs-count.ts')
@@ -569,7 +573,7 @@
      (RM10). From the shell's own index, never the facts read later, so the bar is drawn once and does not move after. */
   const counts = $derived(listCounts(data.index.registers));
   const flat = $derived(
-    flatNav(grouped, open, { today: copy.today, activity: copy.audit, decide: said('decide') }, { work: holdsTasks ? WORK : null, counts }),
+    flatNav(grouped, open, { today: copy.today, activity: copy.audit, decide: said('decide') }, { work: workShown ? WORK : null, counts }),
   );
   /**
    * THE RAIL'S PLACES (`railOf`): Today, Work, Agents, Pages, Projects, People, Money and the pages he lifted, each

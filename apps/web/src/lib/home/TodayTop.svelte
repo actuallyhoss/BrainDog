@@ -175,10 +175,12 @@
   {#if v.reading}
     <!-- HELD WHILE WORK IS READ, at about the height it lands at, so the board under it does not jump. -->
     <section class="tile" aria-busy="true" aria-label="Needs you">{@render head('inbox', 'Needs you', null, null)}<SkeletonCard fill kind="lines" rows={3} /></section>
-  {:else if v.drawn > 0}
+  {:else if v.drawn > 0 || v.failed !== null}
     <section class="tile needs" aria-label="Needs you">
-      {@render head('inbox', 'Needs you', v.total, { said: workSaid, href: WORK })}
+      {@render head('inbox', 'Needs you', v.drawn > 0 ? v.total : null, { said: workSaid, href: WORK })}
       {@render v.rows()}
+      <!-- NOT READ IS NOT NOTHING: never "Nothing needs you" over a read that failed. -->
+      {#if v.failed !== null}<p class="quiet">{v.failed === 'all' ? 'What needs you could not be read just now.' : 'Your tasks could not be read just now.'}</p>{/if}
       {#if v.more > 0}<a class="morel" href={inApp(WORK)}>{v.more} more in Work<Icon name="chevron" size="s" /></a>{/if}
       {#if signs}<a class="signs" href={inApp('/p/health')}><Icon name="alert" size="s" />{signs}</a>{/if}
       {#if foot}<div class="needs-foot-in">{@render foot(false)}</div>{/if}
@@ -234,7 +236,7 @@
       {#if TodayNeeds}
         <TodayNeeds {now} most={NEEDS}>{#snippet children(v: NeedsView)}{@render needsTile(v)}{/snippet}</TodayNeeds>
       {:else}
-        {@render needsTile({ reading: true, total: 0, drawn: 0, more: 0, rows: workSaid })}
+        {@render needsTile({ reading: true, failed: null, total: 0, drawn: 0, more: 0, rows: workSaid })}
       {/if}
     </div>
 

@@ -27,8 +27,12 @@ export const WORK_KEPT = 'whose-move';
 /** One thing waiting on the reader: its key across kinds, the record's id it is answered by, the row, and its project. */
 export type Need = { key: string; id: string; item: AskItem; project: number | null };
 
-/** What Today's top is handed to draw Needs you round: whether it is still read, how many, and the rows themselves. */
-export type NeedsView = { reading: boolean; total: number; drawn: number; more: number; rows: import('svelte').Snippet };
+/**
+ * What Today's top is handed to draw Needs you round: whether it is still read, what could not be read (`all`, or the
+ * tasks of a record that holds some), so the tile never says nothing needs you when it does not know, how many, and
+ * the rows themselves.
+ */
+export type NeedsView = { reading: boolean; failed: 'all' | 'tasks' | null; total: number; drawn: number; more: number; rows: import('svelte').Snippet };
 
 /**
  * HOW MANY NEED YOU, as Work's header says it: every ask and task `needsOf` lists, and the questions the queue holds past

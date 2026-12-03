@@ -21,7 +21,9 @@
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
   import { markNow, marksHeld } from './held.ts';
   import { toldHeard, toldNow } from '$lib/home/told-now.svelte.ts';
-  import { readWork, type WorkRead } from './read.ts';
+  import { readWorkOrNeeds, type WorkRead } from './read.ts';
+  import { page } from '$app/state';
+  import { workOf } from '$lib/nav.ts';
   import { sortWork, type WhoseContext } from './whose.ts';
 
   let { now, most = 3, children }: { now: number; most?: number; children: Snippet<[NeedsView]> } = $props();
@@ -39,7 +41,7 @@
     const version = live.version;
     const mine = ++started;
     const from = markNow();
-    const got = await readWork(today).catch(() => null);
+    const got = await readWorkOrNeeds(today).catch(() => null);
     if (mine !== started) return;
     asked = true;
     if (got === null) return;
@@ -102,7 +104,10 @@
   $effect(() => {
     if (read) heardNeeds(total);
   });
-  const view = $derived<NeedsView>({ reading: read === null && !asked, total, drawn: drawn.length, more: mine.length - drawn.length, rows });
+  /* NOT READ IS NOT NOTHING: a read that failed, or the tasks of a record that holds some, unread, is said as such. */
+  const holds = $derived(workOf((page.data as { index?: { registers?: { id: string; count: number }[] } } | undefined)?.index?.registers ?? []) !== null);
+  const failed = $derived(!asked ? null : read === null ? 'all' : read.tasks === false && holds ? 'tasks' : null);
+  const view = $derived<NeedsView>({ reading: read === null && !asked, failed, total, drawn: drawn.length, more: mine.length - drawn.length, rows });
 </script>
 
 {#snippet rows()}

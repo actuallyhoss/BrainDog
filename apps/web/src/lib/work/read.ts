@@ -39,6 +39,8 @@ export type WorkRead = {
   told: ToldBack | null;
   /** The tool permissions his sessions wait on now, one per ask (`permit.ts`). */
   permits: PermitOpen[];
+  /** `false` where the tasks list could not be read and only what waits on the reader was (`readWorkOrNeeds`). */
+  tasks?: boolean;
 };
 
 /** How many pages of open tasks one read walks: fifteen hundred tasks. */
@@ -138,12 +140,12 @@ export function sessionsOf(runs: readonly LiveRun[], names: Names, shape: Shape)
   });
 }
 
-/** The queue of open questions, as the record ranks it, drawn as a page it holds nowhere. */
-async function questionsOf(): Promise<{ questions: QueueQuestion[]; asked: number }> {
+/** The queue of open questions, as the record ranks it, drawn as a page it holds nowhere. `null` when it cannot be read. */
+async function questionsOf(): Promise<{ questions: QueueQuestion[]; asked: number } | null> {
   const client = createClient({ base: apiBase() });
   const body = { page: 'asked-of-you', title: 'Needs you', blocks: [{ kind: 'queue', heading: 'Needs you', source: 'governance.open', limit: QUESTIONS }] };
   const out = await client.call<{ blocks?: unknown }>('previewPage', { body }).catch(() => null);
-  if (!out?.ok) return { questions: [], asked: 0 };
+  if (!out?.ok) return null;
   const blocks = (Array.isArray(out.value.blocks) ? out.value.blocks : []) as { kind?: string; queue?: unknown; matched?: unknown }[];
   const queue = blocks.find((b) => b.kind === 'queue');
   const questions = queue && Array.isArray(queue.queue) ? (queue.queue as QueueQuestion[]).filter((q) => Array.isArray(q.options)) : [];
@@ -165,7 +167,7 @@ export async function readWork(today: string): Promise<WorkRead | null> {
     shape.state && shape.tickTo
       ? { filters: [{ field: shape.state, op: 'in', values: [shape.tickTo] }], q: '', ...(shape.finished ? { sort: { field: shape.finished, dir: 'desc' as const } } : {}) }
       : null;
-  const [openRead, doneRead, me, runs, asked, told, permits] = await Promise.all([
+  const [openRead, doneRead, me, runs, queue, told, permits] = await Promise.all([
     allOpen(TASKS, notDone),
     doneAsk ? src.page(TASKS, doneAsk, null).catch(() => null) : Promise.resolve(null),
     meOf(shape),
@@ -177,6 +179,7 @@ export async function readWork(today: string): Promise<WorkRead | null> {
     readPermits(apiBase()),
   ]);
   if (openRead === null) return null;
+  const asked = queue ?? { questions: [], asked: 0 };
   const weekAgo = addDays(today, -7);
   const done =
     doneRead?.ok && shape.finished
@@ -195,6 +198,43 @@ export async function readWork(today: string): Promise<WorkRead | null> {
     asked: asked.asked,
     told,
     permits,
+    tasks: true,
+  };
+}
+
+/**
+ * Work, read; and where the tasks list cannot be read (a record without one, a reader it is not shared with), what waits
+ * on the reader all the same: the questions, the permissions sessions wait on and what agents asked back, with no tasks
+ * (`tasks: false`), so Needs you always has a home. `null` when not even those could be read.
+ */
+export async function readWorkOrNeeds(today: string): Promise<WorkRead | null> {
+  const work = await readWork(today).catch(() => null);
+  if (work !== null) return work;
+  const decl = { id: TASKS, name: 'Tasks', one: 'task', title: '', fields: [] } as unknown as RegisterDecl;
+  const shape = shapeOf(decl);
+  const names: Names = new Map();
+  const [runs, queue, told, permits] = await Promise.all([
+    control(apiBase())
+      .presence()
+      .catch(() => null),
+    questionsOf(),
+    readToldBack(apiBase()).catch(() => null),
+    readPermits(apiBase()).catch(() => []),
+  ]);
+  if (queue === null) return null;
+  return {
+    decl,
+    shape,
+    open: [],
+    done: [],
+    names,
+    me: new Set(),
+    sessions: runs?.ok ? sessionsOf(runs.value, names, shape) : [],
+    questions: queue.questions,
+    asked: queue.asked,
+    told,
+    permits,
+    tasks: false,
   };
 }
 

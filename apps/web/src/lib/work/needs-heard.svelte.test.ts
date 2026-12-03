@@ -45,7 +45,7 @@ test('the shell counts at most once a minute, and never before the page is quiet
 test('the shell asks only in front, waits its minute, says when it asked, and reads fresh rather than what Work kept', () => {
   const frame = readFileSync(new URL('../shell/AppFrame.svelte', import.meta.url), 'utf8');
   const count = readFileSync(new URL('./needs-count.ts', import.meta.url), 'utf8');
-  assert.match(frame, /if \(!holdsTasks \|\| needsDrawn\(\) \|\| !shown\) return;/u);
+  assert.match(frame, /if \(needsDrawn\(\) \|\| !shown\) return;/u);
   assert.match(frame, /countWait\(countAsked, performance\.now\(\)\)/u);
   assert.match(frame, /heardNeeds\(n, asked\)/u);
   assert.doesNotMatch(count, /keptAnswer/u, 'Work’s kept read is from before what was answered there');

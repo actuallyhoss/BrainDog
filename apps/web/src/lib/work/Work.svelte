@@ -58,7 +58,8 @@
   import SortSheet from './SortSheet.svelte';
   import TaskPanel from './TaskPanel.svelte';
   import { dropOf, movesOf, pastDue, sectionOf, sessionOf, sortSaid, sortWork, unsortedSaid, waitingOnOf, ownerOf, type Fate, type Move, type Section, type WhoseContext } from './whose.ts';
-  import { readWork, type WorkRead } from './read.ts';
+  import { readWorkOrNeeds, type WorkRead } from './read.ts';
+  import { workOf } from '$lib/nav.ts';
   import { WORK_KEPT, needsOf, needsTotal, type Need } from './needs.ts';
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
   import { OUT, markNow, marksHeld, stillHeld } from './held.ts';
@@ -103,9 +104,10 @@
     const asked = markNow();
     reading += 1;
     try {
-      const got = await readWork(today);
+      const got = await readWorkOrNeeds(today);
       if (mine !== started) return closed(true, at);
-      if (got === null) {
+      /* A REREAD THAT LOST THE TASKS KEEPS THE TASKS SHOWN, as a failed one does: only a first read draws Needs you alone. */
+      if (got === null || (got.tasks === false && read !== null && read.tasks !== false)) {
         if (read === null) refused = 'Your tasks could not be read just now.';
         return closed(read !== null, at);
       }
@@ -115,7 +117,7 @@
          landed, or it is still being written. A task sent back and handed back again is drawn again at once. */
       answered = marksHeld(answered, asked);
       ticked = stillHeld(ticked, asked, (t) => t.at);
-      keep(KEPT, apiBase(), version, { ok: true, value: got });
+      if (got.tasks !== false) keep(KEPT, apiBase(), version, { ok: true, value: got });
       closed(true, at);
     } finally {
       reading -= 1;
@@ -522,7 +524,12 @@
   });
   const doneRows = $derived(read ? shown(read.done) : []);
   const sweep = $derived(sorted && shape ? sweepSaid(proposals, (seq) => sectionOf(rows.find((r) => r.seq === seq)!, shape!, ctx)) : null);
-  const line = $derived(counts ? `${counts.yours} yours · ${counts.agents} with agents · ${counts.waiting} waiting on others` : '');
+  /* NO TASKS TO DRAW: a record without the list or with nothing in it, or a reader it is not shared with. Needs you is
+     drawn all the same, so what waits on the reader has a home (the sidebar draws Work while something waits); where
+     the record does hold tasks that could not be read, the screen says so. */
+  const holdsTasks = $derived(workOf(data.index.registers) !== null);
+  const tasksless = $derived(read !== null && (read.tasks === false || !holdsTasks));
+  const line = $derived(counts && !tasksless ? `${counts.yours} yours · ${counts.agents} with agents · ${counts.waiting} waiting on others` : '');
 
   /* ── keys ─────────────────────────────────────────────────────────────── */
 
@@ -599,7 +606,7 @@
 
 <svelte:head><title>Work</title></svelte:head>
 
-<PageHead title={frame.here || 'To do'} icon="task" sentence={line || undefined} actions={phone ? undefined : views} />
+<PageHead title={frame.here || 'To do'} icon="task" sentence={line || undefined} actions={phone || tasksless ? undefined : views} />
 
 {#snippet views()}
   <Segmented role="group" aria-label="View">
@@ -612,6 +619,9 @@
 <div class="work" data-work data-view={phone ? 'phone' : view}>
   {#if refused && !read}
     <p class="refused">{refused}</p>
+  {:else if tasksless}
+    {@render needsTile()}
+    {#if holdsTasks && read?.tasks === false}<p class="refused">Your tasks could not be read just now.</p>{:else if needsN === 0}<p class="refused">Nothing needs you.</p>{/if}
   {:else if read && shape && sorted && counts}
     {#if phone}
       <Segmented full role="group" aria-label="Whose move">
