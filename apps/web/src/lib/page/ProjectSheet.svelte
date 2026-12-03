@@ -685,10 +685,10 @@
     gap: var(--sp-2);
     max-inline-size: 260px;
     block-size: 36px;
-    padding: 0 14px;
+    padding: 0 13px;
+    border: 1px solid var(--rule);
     border-radius: var(--r-pill);
     background: var(--tile);
-    box-shadow: inset 0 0 0 1px var(--rule);
     color: var(--ink);
     font-size: var(--fs-ctl);
     font-weight: var(--fw-medium);
@@ -722,7 +722,7 @@
 
   @media (hover: hover) and (pointer: fine) {
     .sh-ask:hover {
-      box-shadow: inset 0 0 0 1px var(--rule-strong);
+      border-color: var(--rule-strong);
     }
 
     .sh-add:hover {
