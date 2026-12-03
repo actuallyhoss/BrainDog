@@ -172,18 +172,31 @@ test('today stands in for the board: one session a lead run, thin, with nothing 
   assert.deepEqual(b.lanes, []);
 });
 
-test('sessions that share a name are told apart: by profile where it differs, else when each opened, else a number', () => {
+test('sessions that share a name are told apart: by profile where it differs, else a number by age, never a clock time', () => {
   const opened = (iso: string) => (NOW - Date.parse(iso)) / 1000;
   const inFolder = (over: Partial<LiveRun>) => run({ project: null, cwd: '/work', ...over });
-  const bySeat = boardFromToday([inFolder({ run: 'S1', seat: 'north' }), inFolder({ run: 'S2', seat: 'south' }), run({ run: 'S3' })], [], projects, NOW, null);
+  const bySeat = boardFromToday([inFolder({ run: 'S1', seat: 'north', for_s: 900 }), inFolder({ run: 'S2', seat: 'south', for_s: 800 }), run({ run: 'S3' })], [], projects, NOW, null);
   assert.deepEqual(bySeat.sessions.map((s) => s.name), ['work (as north)', 'work (as south)', 'Kiln']);
-  const byTime = boardFromToday([inFolder({ run: 'S1', for_s: opened('2026-09-03T09:00:00Z') }), inFolder({ run: 'S2', for_s: opened('2026-09-03T10:30:00Z') })], [], projects, NOW, null);
-  assert.equal(new Set(byTime.sessions.map((s) => s.name)).size, 2);
-  assert.match(byTime.sessions[0]?.name ?? '', /^work \(opened \d\d:\d\d\)$/u);
+  /* THE ONE OPENED FIRST KEEPS THE PLAIN NAME, whichever order the record lists them in. */
+  const byAge = boardFromToday([inFolder({ run: 'S2', for_s: opened('2026-09-03T10:30:00Z') }), inFolder({ run: 'S1', for_s: opened('2026-09-03T09:00:00Z') })], [], projects, NOW, null);
+  assert.deepEqual(byAge.sessions.map((s) => [s.run, s.name]), [['S1', 'work'], ['S2', 'work 2']]);
   const same = { ...session, project: null, name: 'Notes', where: { host: 'Studio Mac', cwd: '/work' } };
   const b = boardOf({ today: {}, sessions: [{ ...same, run: 'S1' }, { ...same, run: 'S2' }], lanes: [], relay: [{ id: 'R1', from: { run: 'S2', name: 'Notes' }, to: { run: 'S1', name: 'Notes' }, kind: 'told', at: '2026-09-03T11:00:00Z', text: 'Over to you' }] });
   assert.deepEqual(b?.sessions.map((s) => s.name), ['Notes', 'Notes 2']);
   assert.deepEqual([b?.relay[0]?.from.name, b?.relay[0]?.to?.name], ['Notes 2', 'Notes']);
+});
+
+test('a fallback session wears the time it last moved, by the record, never the moment of the read', () => {
+  /* HEARD A SECOND AGO, LAST CALL TWO HOURS AGO: the row says two hours ago, as its "Silent for 2 h" does. */
+  const quiet = boardFromToday([run({ state: 'waiting', heard_s: 1, quiet_s: 7200 })], [], projects, NOW, null).sessions[0]!;
+  assert.equal(quiet.lastAt, '2026-09-03T10:00:00.000Z');
+  /* ITS DOING WRITTEN LATER THAN ITS LAST CALL SAYS SO; HIS LAST WORD TO IT, ANSWERED LATER STILL, WINS. */
+  assert.equal(boardFromToday([run({ state: 'waiting', heard_s: 1, quiet_s: 7200, doing_at: '2026-09-03T11:00:00Z' })], [], projects, NOW, null).sessions[0]?.lastAt, '2026-09-03T11:00:00.000Z');
+  assert.equal(boardFromToday([run({ state: 'waiting', heard_s: 1, quiet_s: 7200 })], [word()], projects, NOW, null).sessions[0]?.lastAt, '2026-09-03T11:05:00.000Z');
+  /* NOTHING SAYS: no time rather than the device's clock. */
+  const none = run({ state: 'waiting', heard_s: 1 });
+  delete none.quiet_s;
+  assert.equal(boardFromToday([none], [], projects, NOW, null).sessions[0]?.lastAt, null);
 });
 
 test('a thread waiting on him puts its session under Needs you, with the question on one line', () => {

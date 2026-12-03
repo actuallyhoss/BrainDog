@@ -272,7 +272,7 @@ const folderOf = (cwd: string | null): string | null => cwd?.split(/[\\/]/u).fil
 /**
  * NO TWO SESSIONS ON THE BOARD WEAR ONE NAME. Four sessions opened in one folder were four "Developer" pills, and which
  * one a message went to was a guess. Where names meet, each takes what tells them apart, the first of these that differs
- * for all of them: the machine, the folder, then `hints` (the profile it runs as, its branch, when it opened); where none
+ * for all of them: the machine, the folder, then `hints` (the profile it runs as, its branch, its own name); where none
  * does, the second and later take a number. Relay lines take the same names, by run.
  */
 export function namesApart(board: Board, hints: ReadonlyMap<string, readonly (string | null)[]> = new Map()): Board {
@@ -490,6 +490,18 @@ function askingFrom(threads: readonly Thread[]): Asking | null {
   return { id: g.key, q: oneLine(q, 160), effect: '', options: asksYesNo(said) ? [{ label: 'Yes', value: 'Yes' }, { label: 'No', value: 'No' }] : [] };
 }
 
+/**
+ * WHEN A RUN LAST MOVED, as the record says it: when its `doing` or its newest note was written, when his last word to it
+ * last moved, or its last call counted back from the read (`quiet_s`), whichever is newest. Never its pulse (`heard_s`):
+ * an open run is heard every few seconds, so the pulse drew the moment of the read, the device's clock, as the session's
+ * time, even beside "Silent for 2 h". `null` where nothing says.
+ */
+export function lastMoved(r: Pick<LiveRun, 'doing_at' | 'note_at' | 'quiet_s'>, last: Pick<Thread, 'updated_at'> | undefined, now: number): string | null {
+  const at = [r.doing_at, r.note_at, last?.updated_at].map(iso).filter((x): x is string => x !== null).map((x) => Date.parse(x));
+  if (typeof r.quiet_s === 'number' && Number.isFinite(r.quiet_s)) at.push(now - r.quiet_s * 1000);
+  return at.length > 0 ? new Date(Math.max(...at)).toISOString() : null;
+}
+
 function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: ReadonlyMap<string, Project>, now: number): Session {
   const mine = threads.filter((t) => toRun(t, r.run)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const asking = askingFrom(mine);
@@ -526,7 +538,7 @@ function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: Read
     builders: r.helpers.length > 0 ? r.helpers.length : null,
     tokens: null,
     compactions: null,
-    lastAt: new Date(now - r.heard_s * 1000).toISOString(),
+    lastAt: lastMoved(r, last, now),
     where: { host: r.machine, cwd: r.cwd ?? null },
     asking: asking ?? (r.asked?.trim() ? { id: '', q: oneLine(r.asked, 160), effect: '', options: [] } : null),
   };
@@ -538,12 +550,13 @@ function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: Read
  * steps, sizes, lanes or relay: the record does not keep them yet, and the board says nothing it was not told.
  */
 export function boardFromToday(rows: readonly LiveRun[], threads: readonly Thread[], projects: ReadonlyMap<string, Project>, now: number, since: string | null): Board {
-  const leads = rows.filter((r) => r.parent === null && r.state !== 'ended' && r.state !== 'gone' && r.looks !== true);
+  /* THE OLDEST FIRST, so where only a number tells two apart the one opened first keeps the plain name, read after read. */
+  const leads = rows
+    .filter((r) => r.parent === null && r.state !== 'ended' && r.state !== 'gone' && r.looks !== true)
+    .sort((a, b) => b.for_s - a.for_s || a.run.localeCompare(b.run));
   const from = since ? Date.parse(since) : now - 24 * 3_600_000;
-  const opened = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const hints = new Map(
-    leads.map((r) => [r.run, [r.seat && r.seat !== 'default' ? `as ${r.seat}` : null, r.branch, `opened ${opened.format(now - r.for_s * 1000)}`] as const]),
-  );
+  /* WHAT TELLS THEM APART is what they are (the profile, the branch), never a clock time read off this device. */
+  const hints = new Map(leads.map((r) => [r.run, [r.seat && r.seat !== 'default' ? `as ${r.seat}` : null, r.branch] as const]));
   return namesApart({
     today: {
       since,
