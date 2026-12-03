@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRecordApi, type CallContext } from '../src/index.ts';
-import type { PermitAsked, PermitHeard, PermitOpen } from '../src/methods/permits.ts';
+import { ONCE_ONLY, type PermitAsked, type PermitHeard, type PermitOpen } from '../src/methods/permits.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
 import { NOW, installSeed } from '../../seed/src/index.ts';
 
@@ -68,6 +68,7 @@ test('ONE ASK FROM TWO SESSIONS IS ONE CARD, and his one answer reaches both', a
   const open = value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open;
   assert.equal(open.length, 1);
   assert.equal(open[0]!.label, 'Run pnpm test');
+  assert.equal(open[0]!.why, null);
   assert.deepEqual(
     open[0]!.runs.map((r) => r.run),
     [runA, runB],
@@ -105,7 +106,11 @@ test('TELL IT WHAT TO DO carries his words back; always needs a rule; an empty r
   const a = agent('c-say');
   await opened(api, a);
   const asked = value<PermitAsked>(await api.permitAsk({ ...ask, always: false }, a));
-  assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'always' }, owner)).at, 'answer');
+  /* THE CARD SAYS WHY IT HAS NO "ALWAYS", and the answer is refused all the same. */
+  const card = value<{ open: PermitOpen[] }>(await api.permitsOpen({}, owner)).open[0]!;
+  assert.equal(card.always, false);
+  assert.equal(card.why, ONCE_ONLY);
+  assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'always' }, owner)).fix, ONCE_ONLY);
   assert.equal(refusal(await api.permitDecide({ key: KEY, answer: 'say', text: '  ' }, owner)).at, 'text');
   value(await api.permitDecide({ key: KEY, answer: 'say', text: 'Run only the unit tests, not the whole suite.' }, owner));
   assert.deepEqual(value<PermitHeard>(await api.permitAnswer({ id: asked.id }, a)), { answer: 'say', text: 'Run only the unit tests, not the whole suite.', gone: false });

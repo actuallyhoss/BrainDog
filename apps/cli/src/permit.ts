@@ -9,9 +9,17 @@
  * decides it; printing nothing, or a hook past its timeout, decides nothing and the terminal asks. Under `-p` an ask
  * nobody decides is refused, which is why a job waits longer (`BRAINDOG_PERMIT_WAIT`, set by the runner).
  *
- * THE FOUR ANSWERS: allow once; always in this project, the session's own suggested rules written to the project's local
- * settings (`.claude/settings.local.json`, which is never checked in); no, with what to do instead, his words handed back
- * as the reason; and no.
+ * THE FOUR ANSWERS: allow once; always in this project, the rules Claude Code itself offered to keep for this tool,
+ * written to the project's local settings (`.claude/settings.local.json`, which is never checked in); no, with what to
+ * do instead, his words handed back as the reason; and no.
+ *
+ * "ALWAYS" NEVER GRANTS MORE THAN IT SAYS (`keptRules`). Claude Code 2.1.334 suggests a rule to keep for good for a shell
+ * command (`addRules` to `localSettings`), but for an edit it suggests accepting every edit for the rest of the session
+ * (`setMode` acceptEdits) and, outside the working folders, adding that folder (`addDirectories`), both for the session
+ * only. Kept in the project's settings, those would accept every edit in every later session there. So only an allow
+ * rule for this very tool that Claude Code offered to keep is kept; a mode, a folder, a rule for the session only, a rule
+ * for another tool or one for the whole tool is never written. An ask with no such rule is asked without "always"
+ * (`always: false`), so the card offers only what an answer does.
  *
  * NOTHING IS SENT BUT THE TOOL'S NAME, A SHORT LABEL AND A HASH. The label is the conversation's own (`stepOf`, already
  * cut of keys, addresses and phone numbers); what the tool was handed goes only as the hash that makes the same ask from
@@ -75,28 +83,45 @@ export function permitLabel(tool: string, input: Obj, cwd: string): string {
 
 export type PermitDecision = { behavior: 'allow'; updatedPermissions?: Obj[] } | { behavior: 'deny'; message: string };
 
+/** Where Claude Code offers to keep a rule for good; `session` and `cliArg` last only as long as the session. */
+const KEPT_IN = new Set(['localSettings', 'projectSettings', 'userSettings']);
+/** The most rules one "always" keeps: a long chain of commands is still a handful. */
+const KEPT_MOST = 32;
+/** A rule's content that names the whole tool once its wildcards, slashes and dots are taken away: `*`, `/**`, `~/**`. */
+const WHOLE = /^[\s*/\\~.:]*$/u;
+
 /**
- * His answer as Claude Code reads it. "Always" writes the session's own suggestions to the project's local settings, or,
- * when it suggested none, one rule for this tool (and this command, for a shell).
+ * WHAT "ALWAYS IN THIS PROJECT" KEEPS: the allow rules for this tool that Claude Code offered to keep for good, as one
+ * update to the project's local settings; none when it offered none. A mode (`setMode`), a folder (`addDirectories`),
+ * a rule kept for the session only, a deny or ask rule, a rule for another tool, and a rule with no content (all of a
+ * shell's commands, all files) are never kept. An MCP tool's rule names that one tool, which is what its terminal keeps.
  */
-export function decisionOf(answer: string, said: string | null, tool: string, input: Obj, suggestions: unknown): PermitDecision | null {
+export function keptRules(tool: string, suggestions: unknown): Obj[] {
+  if (!Array.isArray(suggestions)) return [];
+  const rules: { toolName: string; ruleContent?: string }[] = [];
+  for (const s of suggestions) {
+    if (!isObj(s) || s.type !== 'addRules' || s.behavior !== 'allow' || typeof s.destination !== 'string' || !KEPT_IN.has(s.destination) || !Array.isArray(s.rules)) continue;
+    for (const r of s.rules) {
+      if (!isObj(r) || r.toolName !== tool) continue;
+      const content = r.ruleContent;
+      const rule = content === undefined ? (tool.startsWith('mcp__') ? { toolName: tool } : null) : typeof content === 'string' && !WHOLE.test(content) ? { toolName: tool, ruleContent: content } : null;
+      if (rule !== null && !rules.some((k) => k.ruleContent === rule.ruleContent)) rules.push(rule);
+    }
+  }
+  return rules.length === 0 ? [] : [{ type: 'addRules', rules: rules.slice(0, KEPT_MOST), behavior: 'allow', destination: 'localSettings' }];
+}
+
+/**
+ * His answer as Claude Code reads it. "Always" keeps `keptRules` in the project's local settings. With none to keep,
+ * which the ask said (`always: false`) so the card never offered it, it allows this once and keeps nothing.
+ */
+export function decisionOf(answer: string, said: string | null, tool: string, suggestions: unknown): PermitDecision | null {
   if (answer === 'once') return { behavior: 'allow' };
   if (answer === 'deny') return { behavior: 'deny', message: 'The person said no to this in BrainDog. Do not try it another way; carry on without it, or ask them.' };
   if (answer === 'say') return { behavior: 'deny', message: `The person said no to this in BrainDog, and said what to do instead: "${said ?? ''}"` };
   if (answer !== 'always') return null;
-  const given = Array.isArray(suggestions) ? suggestions.filter(isObj) : [];
-  const rules =
-    given.length > 0
-      ? given.map((s) => ({ ...s, destination: 'localSettings' }))
-      : [
-          {
-            type: 'addRules',
-            rules: [typeof input.command === 'string' && (tool === 'Bash' || tool === 'PowerShell') ? { toolName: tool, ruleContent: input.command } : { toolName: tool }],
-            behavior: 'allow',
-            destination: 'localSettings',
-          },
-        ];
-  return { behavior: 'allow', updatedPermissions: rules };
+  const kept = keptRules(tool, suggestions);
+  return kept.length === 0 ? { behavior: 'allow' } : { behavior: 'allow', updatedPermissions: kept };
 }
 
 export const printedOf = (d: PermitDecision): string => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: d } });
@@ -144,7 +169,7 @@ export async function hookPermit(io: PermitIo): Promise<'decided' | 'terminal' |
     tool,
     label: permitLabel(tool, input, event.cwd),
     key: permitKey(tool, input),
-    always: true,
+    always: keptRules(tool, suggestions).length > 0,
   }).catch(() => null);
   const ask = asked !== null && asked.ok && isObj(asked.value) && typeof asked.value.id === 'string' ? asked.value.id : null;
   if (ask === null) return 'off';
@@ -170,7 +195,7 @@ export async function hookPermit(io: PermitIo): Promise<'decided' | 'terminal' |
       const v = isObj(heard.value) ? heard.value : {};
       if (v.gone === true) return 'terminal';
       if (typeof v.answer !== 'string') continue;
-      const decision = decisionOf(v.answer, typeof v.text === 'string' ? v.text : null, tool, input, suggestions);
+      const decision = decisionOf(v.answer, typeof v.text === 'string' ? v.text : null, tool, suggestions);
       if (decision === null) continue;
       left = true;
       io.write(printedOf(decision));

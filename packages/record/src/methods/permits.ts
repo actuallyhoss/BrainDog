@@ -40,6 +40,8 @@ export type PermitAnswer = (typeof PERMIT_ANSWERS)[number];
 export const PERMIT_OPEN_MS = 15 * 60_000;
 /** The most open asks Needs you is handed. */
 const OPEN_MOST = 20;
+/** Why an ask has no "always": its hook keeps only a rule Claude Code offered to keep, never a mode or a folder. */
+export const ONCE_ONLY = 'Claude Code offered no rule to keep for this, so it can only be allowed once.';
 /** The most of his words "tell it what to do" carries back to the session. */
 export const PERMIT_SAID_MOST = 600;
 const KEY = /^[0-9a-f]{16,64}$/u;
@@ -52,8 +54,10 @@ export type PermitOpen = {
   key: string;
   tool: string;
   label: string;
-  /** "Always in this project" is offered: the session said what it would add. */
+  /** "Always in this project" is offered: Claude Code offered a rule for this tool to keep, and nothing more. */
   always: boolean;
+  /** Why it is not, when it is not (`ONCE_ONLY`). */
+  why: string | null;
   /** The first ask, as an instant. */
   at: string;
   /** Each session asking, by its spoken id and name, and its project as the run says it. */
@@ -209,9 +213,10 @@ export function methods(deps: RecordDeps) {
         const e = runOfTarget(a.target);
         if (e === null) continue;
         const spoken = `${RUN.seq_prefix}${String(e.seq)}`;
-        const card = byKey.get(a.key) ?? { key: a.key, tool: a.tool, label: a.label, always: a.always, at: a.ts, runs: [] };
+        const card = byKey.get(a.key) ?? { key: a.key, tool: a.tool, label: a.label, always: a.always, why: null, at: a.ts, runs: [] };
         if (a.ts < card.at) card.at = a.ts;
         card.always &&= a.always;
+        card.why = card.always ? null : ONCE_ONLY;
         if (!card.runs.some((r) => r.run === spoken)) card.runs.push({ run: spoken, name: textOf(e, RUN.title) ?? spoken, project: textOf(e, 'project') });
         byKey.set(a.key, card);
       }
@@ -230,7 +235,7 @@ export function methods(deps: RecordDeps) {
       if ([...said].length > PERMIT_SAID_MOST) return no('OUT_OF_BOUNDS', `Say it in at most ${String(PERMIT_SAID_MOST)} characters.`, { at: 'text' });
       const asks = openAsks().filter((a) => a.key === key);
       if (asks.length === 0) return no('ROW_UNKNOWN', 'That ask is gone: the session was answered in its terminal or stopped waiting.', { at: 'key' });
-      if (answer === 'always' && !asks.every((a) => a.always)) return no('VALUE_MALFORMED', 'This one can only be allowed once.', { at: 'answer' });
+      if (answer === 'always' && !asks.every((a) => a.always)) return no('VALUE_MALFORMED', ONCE_ONLY, { at: 'answer' });
       const now = new Date(clock.now()).toISOString();
       const to_v = JSON.stringify({ k: key, a: answer, ...(answer === 'say' ? { s: said } : {}) });
       const note = answer === 'deny' ? 'Said no.' : answer === 'say' ? 'Said no, and what to do instead.' : answer === 'always' ? 'Allowed it in this project.' : 'Allowed it once.';

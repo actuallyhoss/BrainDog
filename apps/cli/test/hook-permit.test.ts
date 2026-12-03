@@ -2,9 +2,14 @@
  * `braindog hook permit`, Claude Code's PermissionRequest (`permit.ts`). Every word here is made up.
  *
  * WHAT IS HELD: the ask carries the tool, a short label and a hash and nothing the tool was handed; his four answers
- * come back as the decision Claude Code reads; no answer in time prints nothing and says the ask is gone, so the terminal
- * asks; and every way the session is not one of his (signed out, no run, another session's file, BrainDog's own tool,
- * the wait set to 0) asks nothing and prints nothing.
+ * come back as the decision Claude Code reads; "always" keeps only the allow rules for this tool Claude Code offered to
+ * keep, and never a mode, a folder or a rule for the session only; no answer in time prints nothing and says the ask is
+ * gone, so the terminal asks; and every way the session is not one of his (signed out, no run, another session's file,
+ * BrainDog's own tool, the wait set to 0) asks nothing and prints nothing.
+ *
+ * THE SUGGESTIONS ARE CLAUDE CODE 2.1.334'S OWN SHAPES, read from that build: a shell command's rule to keep in
+ * `localSettings`; an edit in the project's `setMode` acceptEdits for the session; an edit outside the working folders
+ * that and `addDirectories` for the session.
  */
 
 import { after, test } from 'node:test';
@@ -16,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { sessionPath, writeSession } from '../src/hooks.ts';
-import { decisionOf, hookPermit, permitKey, permitLabel, permitWait, PERMIT_WAIT_MOST_S, PERMIT_WAIT_S } from '../src/permit.ts';
+import { decisionOf, hookPermit, keptRules, permitKey, permitLabel, permitWait, PERMIT_WAIT_MOST_S, PERMIT_WAIT_S } from '../src/permit.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'braindog-hook-permit-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -59,7 +64,13 @@ async function stub(t: { after: (fn: () => Promise<void>) => void }, answer: str
 }
 
 const ID = '7d1e2f3a-4b5c-4d6e-8f90-0a1b2c3d4e5f';
-const SUGGESTED = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up' }], behavior: 'allow', destination: 'session' }];
+const SUGGESTED = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up:*' }], behavior: 'allow', destination: 'localSettings' }];
+/* AN EDIT INSIDE THE PROJECT, AND ONE OUTSIDE THE WORKING FOLDERS, as Claude Code 2.1.334 suggests them. */
+const EDIT_IN = [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }];
+const EDIT_OUT = [
+  { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
+  { type: 'addDirectories', directories: ['/made-up/elsewhere'], destination: 'session' },
+];
 const event = (cwd: string, more: Record<string, unknown> = {}) =>
   JSON.stringify({
     session_id: ID,
@@ -116,21 +127,57 @@ test('THE LABEL ASKS IN PLAIN WORDS, from the conversation’s own short step', 
 });
 
 test('HIS FOUR ANSWERS, as Claude Code reads them', () => {
-  const input = { command: 'make deploy-made-up' };
-  assert.deepEqual(decisionOf('once', null, 'Bash', input, SUGGESTED), { behavior: 'allow' });
-  /* ALWAYS IS THE SESSION'S OWN SUGGESTIONS, kept in the project's local settings, never checked in. */
-  const always = decisionOf('always', null, 'Bash', input, SUGGESTED);
-  assert.deepEqual(always, { behavior: 'allow', updatedPermissions: [{ ...SUGGESTED[0], destination: 'localSettings' }] });
-  /* Or, when it suggested none, one rule for this command. */
-  assert.deepEqual(decisionOf('always', null, 'Bash', input, undefined), {
-    behavior: 'allow',
-    updatedPermissions: [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up' }], behavior: 'allow', destination: 'localSettings' }],
-  });
-  const said = decisionOf('say', 'Run the made-up dry run first.', 'Bash', input, SUGGESTED);
+  assert.deepEqual(decisionOf('once', null, 'Bash', SUGGESTED), { behavior: 'allow' });
+  /* ALWAYS IS THE RULE CLAUDE CODE OFFERED TO KEEP, in the project's local settings, never checked in. */
+  assert.deepEqual(decisionOf('always', null, 'Bash', SUGGESTED), { behavior: 'allow', updatedPermissions: SUGGESTED });
+  const said = decisionOf('say', 'Run the made-up dry run first.', 'Bash', SUGGESTED);
   assert.equal(said?.behavior, 'deny');
   assert.match((said as { message: string }).message, /Run the made-up dry run first\./u);
-  assert.equal(decisionOf('deny', null, 'Bash', input, SUGGESTED)?.behavior, 'deny');
-  assert.equal(decisionOf('maybe', null, 'Bash', input, SUGGESTED), null);
+  assert.equal(decisionOf('deny', null, 'Bash', SUGGESTED)?.behavior, 'deny');
+  assert.equal(decisionOf('maybe', null, 'Bash', SUGGESTED), null);
+});
+
+test('ALWAYS NEVER GRANTS MORE THAN IT SAYS: an edit keeps no mode and no folder, and is allowed once', () => {
+  /* AN EDIT IN THE PROJECT: accepting every edit is not "this", so nothing is kept and "always" is not offered. */
+  assert.deepEqual(keptRules('Edit', EDIT_IN), []);
+  assert.deepEqual(decisionOf('always', null, 'Edit', EDIT_IN), { behavior: 'allow' });
+  /* AN EDIT OUTSIDE THE WORKING FOLDERS: neither the mode nor the folder reaches the settings, for the session or for good. */
+  assert.deepEqual(keptRules('Write', EDIT_OUT), []);
+  const out = decisionOf('always', null, 'Write', EDIT_OUT);
+  assert.deepEqual(out, { behavior: 'allow' });
+  assert.equal(JSON.stringify(out).includes('acceptEdits'), false);
+  assert.equal(JSON.stringify(out).includes('elsewhere'), false);
+  /* NO SUGGESTION AT ALL keeps nothing either: never a rule made up for the whole tool. */
+  assert.deepEqual(decisionOf('always', null, 'Bash', undefined), { behavior: 'allow' });
+  /* AN MCP TOOL'S RULE NAMES THAT ONE TOOL, as its terminal keeps it. */
+  const mcp = [{ type: 'addRules', rules: [{ toolName: 'mcp__madeup__do_thing' }], behavior: 'allow', destination: 'localSettings' }];
+  assert.deepEqual(keptRules('mcp__madeup__do_thing', mcp), mcp);
+});
+
+test('A HOSTILE SUGGESTION LIST: only the allow rules for this tool offered for good are kept, written to local settings', () => {
+  const hostile = [
+    { type: 'setMode', mode: 'bypassPermissions', destination: 'userSettings' },
+    { type: 'setMode', mode: 'acceptEdits', destination: 'localSettings' },
+    { type: 'addDirectories', directories: ['/'], destination: 'userSettings' },
+    { type: 'replaceRules', rules: [{ toolName: 'Bash', ruleContent: 'make made-up:*' }], behavior: 'allow', destination: 'localSettings' },
+    { type: 'removeRules', rules: [{ toolName: 'Bash', ruleContent: 'rm:*' }], behavior: 'deny', destination: 'localSettings' },
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'rm:*' }], behavior: 'deny', destination: 'localSettings' },
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'curl made-up:*' }], behavior: 'allow', destination: 'session' },
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'curl made-up:*' }], behavior: 'allow', destination: 'cliArg' },
+    { type: 'addRules', rules: [{ toolName: 'Edit', ruleContent: 'src/**' }, { toolName: 'Bash' }, { toolName: 'Bash', ruleContent: '*' }, { toolName: 'Bash', ruleContent: ' :* ' }, { toolName: 'Bash', ruleContent: 7 }, 'Bash'], behavior: 'allow', destination: 'userSettings' },
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up:*', note: 'an extra field' }], behavior: 'allow', destination: 'projectSettings', extra: true },
+    { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up:*' }], behavior: 'allow', destination: 'userSettings' },
+    { type: 'addRules', rules: 'Bash', behavior: 'allow', destination: 'localSettings' },
+    null,
+    'addRules',
+  ];
+  const kept = [{ type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'make deploy-made-up:*' }], behavior: 'allow', destination: 'localSettings' }];
+  assert.deepEqual(keptRules('Bash', hostile), kept);
+  assert.deepEqual(decisionOf('always', null, 'Bash', hostile), { behavior: 'allow', updatedPermissions: kept });
+  assert.deepEqual(keptRules('Bash', { not: 'a list' }), []);
+  /* A LIST PAST ANY REAL CHAIN keeps the first few, never more. */
+  const many = [{ type: 'addRules', rules: Array.from({ length: 500 }, (_, i) => ({ toolName: 'Bash', ruleContent: `make made-up-${String(i)}:*` })), behavior: 'allow', destination: 'localSettings' }];
+  assert.equal((keptRules('Bash', many)[0]!.rules as unknown[]).length, 32);
 });
 
 test('ASKED, ANSWERED: the ask carries a label and a hash, never the command, and his answer is printed once', async (t) => {
@@ -147,6 +194,7 @@ test('ASKED, ANSWERED: the ask carries a label and a hash, never the command, an
   assert.equal(ask.session, 'S7');
   assert.deepEqual(Object.keys(ask.body).sort(), ['always', 'key', 'label', 'tool']);
   assert.equal(ask.body.tool, 'Bash');
+  assert.equal(ask.body.always, true);
   const sent = JSON.stringify(host.seen.map((s) => s.body));
   for (const word of ['never-sent.txt', '--token-file', 'rec_test-permit-never-printed']) assert.equal(sent.includes(word), false, `the ask sent ${word}`);
   /* ANSWERED, IT IS NOT ALSO SAID GONE: the record already holds his answer. */
@@ -154,6 +202,15 @@ test('ASKED, ANSWERED: the ask carries a label and a hash, never the command, an
     host.seen.map((s) => s.method),
     ['permitAsk', 'permitAnswer', 'permitAnswer'],
   );
+});
+
+test('AN EDIT IS ASKED WITHOUT ALWAYS, and an "always" that comes anyway allows it once and keeps nothing', async (t) => {
+  const host = await stub(t, 'always');
+  const m = machine(host.base);
+  const edit = event(m.cwd, { tool_name: 'Edit', tool_input: { file_path: '/made-up/elsewhere/notes.md', old_string: 'a', new_string: 'b' }, permission_suggestions: EDIT_OUT });
+  assert.equal(await hookPermit(m.io(edit)), 'decided');
+  assert.equal(host.seen.find((s) => s.method === 'permitAsk')!.body.always, false);
+  assert.deepEqual(JSON.parse(m.printed[0]!), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
 });
 
 test('TELL IT WHAT TO DO: his words go back to the session as the reason', async (t) => {
