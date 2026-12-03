@@ -20,14 +20,14 @@
 </script>
 
 {#if shape}
-  <svg class="spark" viewBox="0 0 {W} {height}" preserveAspectRatio="none" role="img" aria-label={label} style:block-size="{height}px">
+  <svg class="sparkline" viewBox="0 0 {W} {height}" preserveAspectRatio="none" role="img" aria-label={label} style:block-size="{height}px">
     <path class="area" d={shape.area} />
     <path class="stroke" d={shape.line} vector-effect="non-scaling-stroke" />
   </svg>
 {/if}
 
 <style>
-  .spark {
+  .sparkline {
     display: block;
     inline-size: 100%;
     overflow: visible;

@@ -33,7 +33,7 @@
   import Money from '../ui/Money.svelte';
   import PageHead from '../ui/PageHead.svelte';
   import ReadState from '../ui/ReadState.svelte';
-  import Spark from './Spark.svelte';
+  import Sparkline from './Sparkline.svelte';
   import { quick } from './quick.svelte.ts';
   import type { Ledger } from './ledger.ts';
   import { readMoney, type MoneyRead } from './board-read.ts';
@@ -311,7 +311,7 @@
           <AgentTile icon="chart-line" title={words.cash}>
             <div class="rs">{cash.label}</div>
             <div class="big"><Money minor={cash.now.minor} currency={cash.now.currency} home={cash.now.currency} form="whole" /></div>
-            {#if cash.trend.length > 1}<Spark values={cash.trend} label={`${cash.label}, the next ${cash.trend.length} days from today`} />{/if}
+            {#if cash.trend.length > 1}<Sparkline values={cash.trend} label={`${cash.label}, the next ${cash.trend.length} days from today`} />{/if}
             {#if cash.low}
               <p class="cl"><span class="k">{words.lowest}</span> <span class:bad={cash.low.amount.minor < 0}><Money minor={cash.low.amount.minor} currency={cash.low.amount.currency} home={cash.low.amount.currency} form="whole" /></span> on {said(cash.low.day)}</p>
             {/if}
@@ -332,7 +332,7 @@
             <div>
               <div class="rs">{over.label}</div>
               <div class="big"><Money minor={over.now.minor} currency={over.now.currency} home={over.now.currency} form="whole" /></div>
-              {#if over.trend.length > 1}<Spark values={over.trend} label={over.label} height={64} />{/if}
+              {#if over.trend.length > 1}<Sparkline values={over.trend} label={over.label} height={64} />{/if}
               {#if over.note}<p class="src">{over.note}</p>{/if}
             </div>
           {/if}
