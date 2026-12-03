@@ -82,7 +82,7 @@ enum QuickActions {
         case "dog.brain.needs":
             app.open(Address.work)
         case "dog.brain.search":
-            app.selected = "search"
+            app.openSearch()
         default:
             return false
         }

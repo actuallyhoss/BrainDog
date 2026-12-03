@@ -4,9 +4,10 @@ import SafariServices
 import SwiftUI
 
 /// The tab bar (plan 3.3, Tabs; the rewrite of 2 Dec): the web's four as it orders them (`places`, "his five win"),
-/// Today, Work, Agents and Pages, then More, each the web's own screen; and Search or go to as the search tab. Work wears
-/// the web's count in the red and Agents who is at work in the green, as the web's own tab bar draws them. The Liquid
-/// Glass bar is the only glass in the app. Tell lives in the bar's own accessory, for anybody who may add.
+/// Today, Work, Agents and Pages, then More, each the web's own screen. Work wears the web's count in the red and Agents
+/// who is at work in the green, as the web's own tab bar draws them. The Liquid Glass bar is the only glass in the app.
+/// The line over it holds Tell, for anybody who may add, and at its end Search or go to: the web's round search beside
+/// its bar. Not a tab: iOS holds five, and a sixth folded More and Search into a More of its own.
 struct Shell: View {
     @State private var app = AppModel.shared
 
@@ -20,16 +21,11 @@ struct Shell: View {
                 }
                 .badge(app.worn(place).count)
             }
-            Tab(value: "search", role: .search) {
-                SearchTab()
-            } label: {
-                Label { Text(Words.searchTab) } icon: { Glyph.search.tabImage }
-            }
         }
         /* AT THE PAGE'S TOP THE BAR STAYS WHOLE: a pull's bounce back counted as scrolling down, and left it shrunk with
            nothing above it to read. Past the top it steps aside as usual. */
         .tabBarMinimizeBehavior(app.current?.top?.restsAtTop == true ? .never : .onScrollDown)
-        .modifier(TellAccessory(on: app.canTell, stepsAside: app.current?.top?.modal == true) { app.openTell() })
+        .modifier(TellAccessory(tells: app.canTell, stepsAside: app.current?.top?.modal == true, open: { app.openTell() }, search: { app.openSearch() }))
         .background(BadgeTones(live: app.places.filter { app.worn($0).live && app.worn($0).count > 0 }.map(\.label)))
         .sensoryFeedback(.selection, trigger: app.selected)
         .sheet(isPresented: $app.tellOpen) {
@@ -38,6 +34,11 @@ struct Shell: View {
                 .presentationDragIndicator(.visible)
                 /* WORDS ARE READ ON A SOLID GROUND (ops rule 1): the glass sheet let Today's red press show through them. */
                 .presentationBackground(Palette.tile)
+        }
+        .sheet(isPresented: $app.searchOpen) {
+            SearchTab()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $app.accountOpen) {
             AccountSheet()
@@ -71,45 +72,67 @@ struct Shell: View {
 
 /// Tell in the tab bar's accessory, only for somebody who may add: for anybody else the control is absent, not disabled.
 struct TellAccessory: ViewModifier {
-    let on: Bool
+    /// He may add: the line is Tell, with Search at its end. Otherwise the line is Search.
+    let tells: Bool
     /// A sheet of the page's own is open, and the bar and this line go with it (`isEnabled`, iOS 26.1).
     var stepsAside = false
     let open: () -> Void
+    let search: () -> Void
 
     func body(content: Content) -> some View {
-        if on {
-            if #available(iOS 26.1, *) {
-                content.tabViewBottomAccessory(isEnabled: !stepsAside) { TellLine(open: open) }
-            } else {
-                content.tabViewBottomAccessory { TellLine(open: open) }
-            }
+        if #available(iOS 26.1, *) {
+            content.tabViewBottomAccessory(isEnabled: !stepsAside) { TellLine(tells: tells, open: open, search: search) }
         } else {
-            content
+            content.tabViewBottomAccessory { TellLine(tells: tells, open: open, search: search) }
         }
     }
 }
 
-/// The accessory's one line: "Tell BrainDog…", a press that opens the Tell sheet.
+/// The accessory's one line: "Tell BrainDog…", a press that opens the Tell sheet, and the search at its end.
 struct TellLine: View {
+    let tells: Bool
     let open: () -> Void
+    let search: () -> Void
 
     var body: some View {
+        HStack(spacing: 0) {
+            if tells {
+                press(Words.tellLine, glyph: .plus, action: open)
+                Button {
+                    Haptic.press.play()
+                    search()
+                } label: {
+                    Glyph.search.image.resizable().frame(width: 20, height: 20)
+                        .frame(width: Space.tap)
+                        .padding(.trailing, Space.s2)
+                        .frame(maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Words.searchPrompt)
+            } else {
+                press(Words.searchPrompt, glyph: .search, action: search)
+            }
+        }
+        .foregroundStyle(Palette.ink2)
+    }
+
+    private func press(_ words: String, glyph: Glyph, action: @escaping () -> Void) -> some View {
         Button {
             Haptic.press.play()
-            open()
+            action()
         } label: {
             HStack(spacing: Space.s2) {
-                Glyph.plus.image.resizable().frame(width: 18, height: 18).accessibilityHidden(true)
-                Text(Words.tellLine).font(Typeface.control)
+                glyph.image.resizable().frame(width: 18, height: 18).accessibilityHidden(true)
+                Text(words).font(Typeface.control)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Palette.ink2)
-            .padding(.horizontal, Space.s4)
+            .padding(.leading, Space.s4)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Words.tellLine)
+        .accessibilityLabel(words)
     }
 }
 

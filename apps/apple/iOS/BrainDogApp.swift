@@ -152,7 +152,7 @@ extension Links {
             app.openTell()
         case let p where p.hasPrefix("tell:"): app.openTell(prefill: String(p.dropFirst(5)).replacingOccurrences(of: "|", with: "\n"))
         case let p where p.hasPrefix("ask:"): app.openTell(prefill: String(p.dropFirst(4)), mode: .ask)
-        case let p where p.hasPrefix("search:"): app.selected = "search"; app.searchText = String(p.dropFirst(7))
+        case let p where p.hasPrefix("search:"): app.openSearch(String(p.dropFirst(7)))
         case let p where p.hasPrefix("click:"):
             let css = String(p.dropFirst(6)).replacingOccurrences(of: "'", with: "\\'")
             _ = try? await app.current?.top?.webView.evaluateJavaScript("document.querySelector('\(css)')?.click()")

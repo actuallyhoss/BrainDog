@@ -100,7 +100,6 @@ final class AppModel {
     private(set) var places: [Place]
     private(set) var stacks: [String: Stack] = [:]
     var selected: String = Place.today.href
-    let search = Stack(place: Place(key: "search", href: "search", label: Words.searchTab, icon: "search"), root: nil)
 
     private(set) var boot: Boot?
     @ObservationIgnored private var bootRaw: JSONValue?
@@ -108,6 +107,9 @@ final class AppModel {
     var tellOpen = false
     /// What is typed in Search or go to.
     var searchText = ""
+    /// Search or go to, open over the tab in front: the web's round search beside its bar. Not a tab: with the design's
+    /// five, a sixth folds two of them into the system's own More.
+    var searchOpen = false
     var accountOpen = false
     /// A link or a file the page handed to the share sheet.
     var sharing: Sharing?
@@ -198,10 +200,10 @@ final class AppModel {
             next[place.href] = stack
         }
         stacks = next
-        if !places.contains(where: { $0.href == selected }), selected != "search" { selected = places.first?.href ?? Place.today.href }
+        if !places.contains(where: { $0.href == selected }) { selected = places.first?.href ?? Place.today.href }
     }
 
-    func stack(_ href: String) -> Stack? { href == "search" ? search : stacks[href] }
+    func stack(_ href: String) -> Stack? { stacks[href] }
     var current: Stack? { stack(selected) }
 
     /// Whether he runs this host (`GET /account/ops/me`): Admin is listed in Search, as the web's sidebar lists it.
@@ -451,7 +453,7 @@ final class AppModel {
         WebPool.shared.drain()
         warming = false
         stacks = [:]
-        search.popToRoot()
+        searchOpen = false
         boot = nil
         build()
         selected = places.first?.href ?? Place.today.href
@@ -462,7 +464,7 @@ final class AppModel {
     func forget() {
         WebPool.shared.drain()
         stacks = [:]
-        search.popToRoot()
+        searchOpen = false
         boot = nil
         bootRaw = nil
         badge = 0
@@ -492,6 +494,19 @@ final class AppModel {
         tellOpen = true
     }
 
+    // MARK: Search or go to
+
+    func openSearch(_ text: String = "") {
+        searchText = text
+        searchOpen = true
+    }
+
+    /// A place or a result pressed in Search: it closes, and the tab in front goes there as a link pressed in it would.
+    func went(_ path: String) {
+        searchOpen = false
+        visit(path, from: current)
+    }
+
     // MARK: launch picture
 
     /// Today as it is drawn now, kept for the next launch.
@@ -502,7 +517,6 @@ final class AppModel {
 
     func rescale() {
         for stack in stacks.values { for screen in stack.screens { screen.rescale() } }
-        for screen in search.screens { screen.rescale() }
     }
 
     // MARK: push (M4)

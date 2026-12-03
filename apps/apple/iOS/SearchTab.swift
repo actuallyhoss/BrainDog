@@ -1,24 +1,15 @@
 import BrainDogKit
 import SwiftUI
 
-/// Search or go to (plan 3.3): the search tab. With nothing typed it lists every place the tab bar does not hold, from
-/// `boot` (the pages he navigates by, then his lists); typing asks the record's `search`, and each result opens its
-/// entry's page in the web, pushed here.
+/// Search or go to (plan 3.3), open over the tab in front from the search beside the bar. With nothing typed it lists
+/// every place the tab bar does not hold, from `boot` (the pages he navigates by, then his lists); typing asks the
+/// record's `search`. Whatever is pressed closes it and opens in the tab in front, as the web's palette does.
 struct SearchTab: View {
-    @State private var app = AppModel.shared
-
     var body: some View {
-        @Bindable var search = app.search
-        NavigationStack(path: $search.path) {
+        NavigationStack {
             SearchView()
                 .navigationTitle(Words.searchTab)
                 .modifier(ScreenBar(root: true, title: Words.searchTab))
-                .navigationDestination(for: Screen.self) { screen in
-                    switch screen {
-                    case .web(let pushed): WebPage(screen: pushed.screen, root: false, stack: app.search)
-                    case .settings: SettingsRoot(stack: app.search)
-                    }
-                }
         }
     }
 }
@@ -29,6 +20,7 @@ struct SearchView: View {
     @State private var asked = ""
     @State private var reading = false
     @State private var failed: String?
+    @State private var typing = false
 
     private var typed: String { app.searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -51,7 +43,7 @@ struct SearchView: View {
                     heading(group.name, count: group.hits.count, first: index == 0)
                     tiled(group.hits) { hit in
                         Row(hit.title, glyph: Glyph.named(group.icon))
-                    } open: { hit in app.push(hit.path, on: app.search) }
+                    } open: { hit in app.went(hit.path) }
                 }
                 Color.clear.frame(height: Space.foot).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
@@ -61,7 +53,8 @@ struct SearchView: View {
         .background(Ground())
         .scrollDismissesKeyboard(.immediately)
         .environment(\.defaultMinListRowHeight, 0)
-        .searchable(text: $app.searchText, prompt: Text(Words.searchPrompt))
+        .searchable(text: $app.searchText, isPresented: $typing, prompt: Text(Words.searchPrompt))
+        .onAppear { typing = true }
         .task(id: typed) { await find(typed) }
     }
 
@@ -115,17 +108,17 @@ struct SearchView: View {
             } else {
                 heading(section.name, count: nil, first: index == 0)
             }
-            tiled(section.spots) { spot in Row(spot.label, glyph: Glyph.named(spot.icon)) } open: { app.push($0.id, on: app.search) }
+            tiled(section.spots) { spot in Row(spot.label, glyph: Glyph.named(spot.icon)) } open: { app.went($0.id) }
         }
         if !lists.isEmpty {
             heading(Words.lists, count: lists.count, first: false)
-            tiled(lists) { spot in Row(spot.label, when: spot.detail, glyph: Glyph.named(spot.icon)) } open: { app.push($0.id, on: app.search) }
+            tiled(lists) { spot in Row(spot.label, when: spot.detail, glyph: Glyph.named(spot.icon)) } open: { app.went($0.id) }
         }
         /* NO HEADING, THE SAME AIR: Settings stands a section's distance under the card before it. */
         gap(first: false)
         tiled([Spot(id: "settings", label: Words.settings, icon: "settings", detail: nil)]) { spot in
             Row(spot.label, glyph: .settings)
-        } open: { _ in app.search.path.append(.settings) }
+        } open: { _ in app.went("/settings") }
         Color.clear.frame(height: Space.foot).listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
 
