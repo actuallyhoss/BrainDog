@@ -186,6 +186,11 @@ test("Money's cash says how old it is as an age, never a bare date, and from a w
   assert.deepEqual(ageOf('2026-03-19', '2026-03-20'), { said: 'Counted yesterday', old: false });
   assert.deepEqual(ageOf('2026-03-15', '2026-03-20'), { said: 'Counted 5 days ago', old: false });
   assert.deepEqual(ageOf('2026-03-13', '2026-03-20'), { said: 'Counted 7 days ago', old: true });
+  /* TWO ACCOUNTS OR MORE: the age is the oldest one's, and says so, as Money says "the oldest from". */
+  assert.deepEqual(ageOf('2026-01-23', '2026-03-30', 7), { said: 'Oldest count 66 days ago', old: true });
+  assert.deepEqual(ageOf('2026-03-28', '2026-03-30', 7), { said: 'Oldest count 2 days ago', old: false });
+  assert.deepEqual(ageOf('2026-03-30', '2026-03-30', 7), { said: 'Counted today', old: false });
+  assert.deepEqual(ageOf('2026-01-23', '2026-03-30', 1), { said: 'Counted 66 days ago', old: true });
   assert.deepEqual(ageOf('2025-12-30', '2026-03-20'), { said: 'Counted 80 days ago', old: true });
   assert.deepEqual(ageOf('2026-03-21', '2026-03-20'), { said: 'Counted today', old: false }, 'a day ahead of the wall is today');
   assert.equal(ageOf(null, '2026-03-20'), null);

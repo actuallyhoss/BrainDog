@@ -327,11 +327,13 @@ export const monthSaid = (key: string): string => MONTHS[Number(key.slice(5, 7))
 
 /**
  * HOW OLD MONEY'S CASH IS, from the oldest balance it counts (`asOf`), said as an age and never a bare date: "Counted
- * today", "Counted 3 days ago", and from a week on it reads as old ("Counted 66 days ago", in the warning ink).
+ * today", "Counted 3 days ago", and from a week on it reads as old, in the warning ink. WHERE IT COUNTS TWO ACCOUNTS
+ * OR MORE THE AGE IS THE OLDEST ONE'S, AND SAYS SO ("Oldest count 66 days ago"), as Money says "the oldest from 28
+ * Sep": "Counted 66 days ago" read as if the whole figure were that old while most of it was counted that week.
  */
-export function ageOf(asOf: string | null, today: string): { said: string; old: boolean } | null {
+export function ageOf(asOf: string | null, today: string, accounts: number | null = null): { said: string; old: boolean } | null {
   if (asOf === null || !DAY_ONLY.test(asOf) || !DAY_ONLY.test(today)) return null;
   const days = Math.max(0, daysFrom(asOf, today));
   const ago = days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days.toLocaleString('en-GB')} days ago`;
-  return { said: `Counted ${ago}`, old: days >= 7 };
+  return { said: `${days > 0 && accounts !== null && accounts > 1 ? 'Oldest count' : 'Counted'} ${ago}`, old: days >= 7 };
 }

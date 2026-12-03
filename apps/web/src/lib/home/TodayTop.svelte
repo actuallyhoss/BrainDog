@@ -272,7 +272,7 @@
   const moneyWait = $derived(Boolean(money) && cash === undefined);
   const month = $derived(cash?.months ?? null);
   const monthMost = $derived(month ? Math.max(1, ...month.months.flatMap((m) => [m.in, m.out])) : 1);
-  const cashAge = $derived(ageOf(cash?.cash?.asOf ?? null, today));
+  const cashAge = $derived(ageOf(cash?.cash?.asOf ?? null, today, cash?.cash?.accounts ?? null));
   /** An amount by the one writer every figure is (`braindog-render`): whole as a display figure, else to the cent. */
   const said = (minor: number, currency: string, at: string | null, exact = false): string =>
     (exact ? writeAmount({ minor, currency }, at, 'exact') : moneyWhole(minor, currency, at))?.text ?? '';
