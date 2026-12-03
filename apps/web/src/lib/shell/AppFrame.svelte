@@ -498,6 +498,9 @@
       void import('$lib/shell/side-read.ts')
         .then((m) => m.readFacts(base, lists))
         .then((facts) => {
+          /* AND HOW MANY PROJECTS ARE LIVE, where this device has not been told lately (`live-read.ts`), so the sidebar's
+             Projects and the phone's More say the Projects page's number on a device that never opened it. */
+          if (!gone) void import('$lib/shell/live-read.ts').then((m) => m.refreshLive(base, lists)).catch(() => undefined);
           if (gone || Object.keys(facts).length === 0) return;
           frame.facts = facts;
           try {

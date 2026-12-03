@@ -16,6 +16,7 @@
   import { page } from '$app/state';
   import { MediaQuery } from 'svelte/reactivity';
   import { apiBase, at } from '$lib/at.ts';
+  import { folkKey, heardCount } from '$lib/shell/live-count.svelte.ts';
   import { read } from '$lib/data/read.svelte.ts';
   import AgentTile from '../agents/AgentTile.svelte';
   import SessionMark from '../agents/SessionMark.svelte';
@@ -155,6 +156,10 @@
   }
 
   const sentence = $derived(data ? countSaid(people.length, comp.companies.length) : undefined);
+  /* THE COUNT THE PHONE'S MORE SAYS BESIDE PEOPLE IS THIS PAGE'S (`live-count.svelte.ts`), told whenever the whole list was read. */
+  $effect(() => {
+    if (data && folk && !data.cut) heardCount(apiBase(), folkKey(list), people.length);
+  });
   const peopleAt = (c: Company): Someone[] => people.filter((p) => p.org?.seq === c.seq);
   /* ON A PHONE A CHOSEN PERSON OR COMPANY IS A PAGE OF ITS OWN, with the way back to the list. */
   const single = $derived(!wide.current && (chosen !== null || company !== null));

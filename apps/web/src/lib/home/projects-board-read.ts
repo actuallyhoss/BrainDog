@@ -31,7 +31,7 @@ import { recordToday } from '../record/zone.ts';
 import { cardKpiOf, isForecast, type KpiAnswered } from './card-kpi.ts';
 import { readLeads } from './card-kpis.ts';
 import { HEARD, runsListFor } from './card-life.ts';
-import { boardOf, type Board, type BoardInput, type BoardKpi, type BoardProject, type BoardReading } from './projects-board.ts';
+import { boardOf, liveOf, type Board, type BoardInput, type BoardKpi, type BoardProject, type BoardReading } from './projects-board.ts';
 import { cadenceOf } from '../page/feed-age.ts';
 import { lanesOf, inPlayOf } from '../shell/side.ts';
 
@@ -168,33 +168,54 @@ type Client = ReturnType<typeof createClient>;
 /** What the board reads of its list that no project row decides: the work, the runs, the leads, the asks, the services and the money that repeats. */
 type Beside = { openRows: Row[]; movedRows: Row[]; runRows: Row[]; leads: KpiAnswered[]; asksRaw: { about?: unknown; question?: unknown }[]; renewRows: Row[]; recRows: Row[] };
 
+/** A read the light count cannot do without: one that did not land is not "nothing", so the count is not said. */
+class NotRead extends Error {}
+
+/** The fields of `ids` the list declares, so a read for a few of them never names one it does not hold. */
+const declared = (register: string, ids: readonly (string | null | undefined)[]): string[] =>
+  [...new Set(ids.filter((id): id is string => typeof id === 'string' && id !== '' && REGISTERS[register]?.fields.some((f) => f.id === id) === true))];
+
 /**
  * THE BOARD'S READS THAT DO NOT NEED THE PROJECTS' ROWS (12 Nov): the work, the runs, the lead numbers, the asks, what renews and
  * the money that repeats are found by what the lists declare, so they were asked a round trip after the page, once its
  * rows were in hand, for nothing in them. The Projects place asks them as its page is asked (`askBoard`), and the board takes
  * them (`readBoard`).
+ *
+ * `light` IS WHAT THE LIVE COUNT NEEDS AND NO MORE (`readLive`): the same reads of the work, the runs and the asks, asked
+ * alike so they answer the same rows, each for the few fields that say whether a project moved, and none of the lead
+ * numbers, renewals or repeating money. A read that does not land throws there, where the board reads on without it.
  */
-async function readBeside(base: string, list: string, client: Client): Promise<Beside> {
+async function readBeside(base: string, list: string, client: Client, light = false): Promise<Beside> {
   await learnAll(base, client);
-  const rows = async (register: string, w: string, opts: { order?: unknown } = {}): Promise<Row[]> => {
-    const got = await client.list({ register, where: where(w) as never, limit: READ, ...(opts.order ? { order: opts.order as never } : {}) }).catch(() => null);
+  const rows = async (register: string, w: string, opts: { order?: unknown; fields?: readonly (string | null | undefined)[] } = {}): Promise<Row[]> => {
+    const fields = light && opts.fields ? declared(register, opts.fields) : [];
+    const got = await client
+      .list({ register, where: where(w) as never, limit: READ, ...(opts.order ? { order: opts.order as never } : {}), ...(fields.length > 0 ? { fields } : {}) })
+      .catch(() => null);
+    if (light && !got?.ok) throw new NotRead();
     return got?.ok ? (got.value.rows as Row[]) : [];
   };
   const work = Object.keys(REGISTERS).find((id) => handFor(REGISTERS[id]) !== null && viaOf(REGISTERS[id], list) !== null);
   const via = work ? viaOf(REGISTERS[work], list) : null;
   const openWhere = via ? `${via.field} is set${via.done.length > 0 ? `, ${via.state.id} is not ${via.done.join(' or ')}` : ''}` : '';
   const runs = runsListFor(list);
-  const services = listWith(list, ['renews', 'provider']);
-  const recurring = listWith(list, RECURRING);
+  const services = light ? null : listWith(list, ['renews', 'provider']);
+  const recurring = light ? null : listWith(list, RECURRING);
   const [openRows, movedRows, runRows, leads, asksRaw, renewRows, recRows] = await Promise.all([
-    work && via ? rows(work, openWhere) : Promise.resolve([]),
-    work && via ? rows(work, `${via.field} is set, updated_at after -31d`) : Promise.resolve([]),
-    runs ? rows(runs.list, `${HEARD} after -31d`, { order: [{ field: HEARD, dir: 'desc' }] }) : Promise.resolve([]),
-    readLeads(base).catch(() => [] as KpiAnswered[]),
+    work && via ? rows(work, openWhere, { fields: [via.field, via.deadline] }) : Promise.resolve([]),
+    work && via ? rows(work, `${via.field} is set, updated_at after -31d`, { fields: [via.field] }) : Promise.resolve([]),
+    runs ? rows(runs.list, `${HEARD} after -31d`, { order: [{ field: HEARD, dir: 'desc' }], fields: [runs.field, 'repo', 'remote', 'cwd', HEARD] }) : Promise.resolve([]),
+    light ? Promise.resolve([] as KpiAnswered[]) : readLeads(base).catch(() => [] as KpiAnswered[]),
     client
       .call<{ blocks?: { queue?: unknown }[] }>('previewPage', { body: { page: 'project-asks', title: 'Asks', blocks: [{ kind: 'queue', source: 'governance.open', where: `list is ${list}`, limit: 50 }] } })
-      .then((out) => (out.ok && Array.isArray(out.value.blocks?.[0]?.queue) ? (out.value.blocks[0].queue as { about?: unknown; question?: unknown }[]) : []))
-      .catch(() => []),
+      .then((out) => {
+        if (light && !(out.ok && Array.isArray(out.value.blocks?.[0]?.queue))) throw new NotRead();
+        return out.ok && Array.isArray(out.value.blocks?.[0]?.queue) ? (out.value.blocks[0].queue as { about?: unknown; question?: unknown }[]) : [];
+      })
+      .catch((e: unknown) => {
+        if (light) throw e;
+        return [];
+      }),
     services ? rows(services.list, 'renews after yesterday, renews before +61d') : Promise.resolve([]),
     recurring ? rows(recurring.list, `${recurring.field} is set`) : Promise.resolve([]),
   ]);
@@ -219,26 +240,12 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
   void besides.catch(() => undefined);
   const projects = projectsFrom(list, entries);
   if (projects.length === 0) return null;
-  const now = recordNow();
-  const today = recordToday(now);
-  const home = homeCurrency();
-  const format = (minor: number, currency: string): string => symbolText(moneyOf(minor, currency), home, true);
-
-  /* ── its work ── */
-  const work = Object.keys(REGISTERS).find((id) => handFor(REGISTERS[id]) !== null && viaOf(REGISTERS[id], list) !== null);
-  const via = work ? viaOf(REGISTERS[work], list) : null;
-  const titleOf = (f: Record<string, unknown>) => text(f[REGISTERS[work ?? '']?.title ?? 'what']);
-  /* ── its runs, its services and the money that repeats on it ── */
-  const runs = runsListFor(list);
-  const services = listWith(list, ['renews', 'provider']);
-  const recurring = listWith(list, RECURRING);
   /* ITS NUMBERS FEED, THE LIST ITS OWN PAGE READS (`project-shape.ts` `SHAPE_LINKED.readings`), by what it declares and
      never one that hands work out: each project in play's newest readings, so the board says how old its numbers are
      as its page does. A read a project, each small, since one read of every project's newest would leave out the quiet
      ones, whose readings are the oldest. */
   const feedList = listWith(list, ['at', 'value', 'name'], Object.keys(REGISTERS).filter((id) => handFor(REGISTERS[id]) !== null));
-  const stateField = REGISTERS[list]?.fields.find((f) => f.id === (REGISTERS[list]?.state ?? 'lane')) as { values?: string[]; labels?: Record<string, string> } | undefined;
-  const lanes = lanesOf(REGISTERS[list], stateField?.values ?? ['parked', 'retired']);
+  const lanes = lanesFor(list);
   const feedOf = async (p: BoardProject): Promise<BoardReading[]> => {
     if (!feedList) return [];
     const got = await client
@@ -252,9 +259,35 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
   };
 
   const [feeds, ahead] = await Promise.all([Promise.all(projects.filter((p) => inPlayOf(p.lane, lanes)).map(feedOf)), besides]);
+  return boardOf(inputOf(list, projects, ahead, feeds.flat()));
+}
+
+/** The lanes of the projects list `list`, parked and finished, as its state field declares them. */
+function lanesFor(list: string): ReturnType<typeof lanesOf> {
+  const stateField = REGISTERS[list]?.fields.find((f) => f.id === (REGISTERS[list]?.state ?? 'lane')) as { values?: string[] } | undefined;
+  return lanesOf(REGISTERS[list], stateField?.values ?? ['parked', 'retired']);
+}
+
+/** What the board is worked out from: the projects, what was read beside them and their numbers' newest readings. */
+function inputOf(list: string, projects: readonly BoardProject[], ahead: Beside, readings: readonly BoardReading[]): BoardInput {
+  const now = recordNow();
+  const today = recordToday(now);
+  const home = homeCurrency();
+  const format = (minor: number, currency: string): string => symbolText(moneyOf(minor, currency), home, true);
+
+  /* ── its work ── */
+  const work = Object.keys(REGISTERS).find((id) => handFor(REGISTERS[id]) !== null && viaOf(REGISTERS[id], list) !== null);
+  const via = work ? viaOf(REGISTERS[work], list) : null;
+  const titleOf = (f: Record<string, unknown>) => text(f[REGISTERS[work ?? '']?.title ?? 'what']);
+  /* ── its runs, its services and the money that repeats on it ── */
+  const runs = runsListFor(list);
+  const services = listWith(list, ['renews', 'provider']);
+  const recurring = listWith(list, RECURRING);
+  const stateField = REGISTERS[list]?.fields.find((f) => f.id === (REGISTERS[list]?.state ?? 'lane')) as { values?: string[]; labels?: Record<string, string> } | undefined;
+  const lanes = lanesFor(list);
   const { openRows, movedRows, runRows, leads, asksRaw, renewRows, recRows } = ahead;
 
-  const input: BoardInput = {
+  return {
     projects,
     tasks: via && work
       ? openRows.flatMap((r) => {
@@ -310,7 +343,7 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
           return [{ project: text(f[recurring.field]), minor: m.minor, currency: m.currency, every: text(f.every), state: text(f.state) || 'live', nextDue: text(f.next_due) || null }];
         })
       : [],
-    readings: feeds.flat(),
+    readings,
     lanes,
     ...(stateField?.labels ? { laneLabels: stateField.labels } : {}),
     now,
@@ -325,5 +358,33 @@ export async function readBoard(base: string, list: string, entries: readonly Ro
     },
     called: calledOf(work ? REGISTERS[work] : undefined),
   };
-  return boardOf(input);
+}
+
+/** How a projects list's rows are cut on a page's answer (`ROW_TEXT_MOST` in the kernel's `constants.ts`), so a next step is read as the board reads it. */
+const PAGE_TEXT_MOST = 280;
+
+/**
+ * HOW MANY PROJECTS ARE LIVE, AS THE PROJECTS PAGE COUNTS THEM (`liveOf`), WITHOUT THE PAGE: for the sidebar's Projects
+ * and the phone's More on a device where the page has not been opened (`shell/live-read.ts`). The projects, their work,
+ * runs and asks are read as the board reads them, each for the fields that say whether a project moved this week, and
+ * worked out by the board's own rules (`boardOf`), so the two can never count differently. None of the numbers, readings,
+ * renewals or repeating money the page also reads. `null` where a read did not land: a count missing a read is not said.
+ */
+export async function readLive(base: string, list: string): Promise<number | null> {
+  const client = createClient({ base });
+  await learnAll(base, client);
+  const d = REGISTERS[list];
+  if (!d) return null;
+  const fields = declared(list, [d.title ?? 'name', d.state ?? 'lane', 'next', 'repos', 'folders', 'repo', 'folder']);
+  try {
+    const [got, ahead] = await Promise.all([client.list({ register: list, limit: READ, fields }).catch(() => null), readBeside(base, list, client, true)]);
+    if (!got?.ok) return null;
+    const entries = (got.value.rows as Row[]).map((r) => {
+      const next = r.fields?.next;
+      return typeof next === 'string' && next.length > PAGE_TEXT_MOST ? { ...r, fields: { ...r.fields, next: next.slice(0, PAGE_TEXT_MOST) } } : r;
+    });
+    return liveOf(boardOf(inputOf(list, projectsFrom(list, entries), ahead, [])));
+  } catch {
+    return null;
+  }
 }

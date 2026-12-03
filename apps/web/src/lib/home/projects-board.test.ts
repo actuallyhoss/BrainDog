@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { boardOf, endedAs, names, runProject, trailOf, type BoardInput, type BoardProject } from './projects-board.ts';
+import { boardOf, endedAs, liveOf, names, runProject, trailOf, type BoardInput, type BoardProject } from './projects-board.ts';
 import { feedAgeOf } from '../page/feed-age.ts';
 
 test('a line is drawn from three readings, inside its box', () => {
@@ -254,4 +254,26 @@ test('A ROW READS WHAT WAITS BY THE ONE ORDER ITS PAGE READS: a question ahead o
   assert.deepEqual(row.chip, { tone: 'plain', text: '1 question' });
   assert.equal(row.due, false);
   assert.equal(row.number.kind === 'kpi' ? row.number.tone : 'none', 'warn');
+});
+
+test('THE LIVE COUNT NEEDS NONE OF WHAT THE LIGHT READ LEAVES OUT: numbers, readings, renewals and repeating money move no project in or out of live', () => {
+  const week = base({
+    projects: [...base().projects, project(7, 'Quill', 'building', { made: '2026-10-25T09:00:00Z' })],
+    tasks: [
+      { seq: 10, project: 'id3', title: 'Deploy the first wave', by: '2026-10-26', href: '/r/tasks/10' },
+      { seq: 11, project: 'things#4', title: 'Send the draft', by: '2026-11-20', href: '/r/tasks/11' },
+    ],
+    runs: [{ seq: 3, agent: 'claude', project: '', repo: 'kiln-app', remote: '', cwd: '', at: '2026-10-26T08:00:00Z', state: 'closed', closedAs: '', handed: false }],
+  });
+  const whole = boardOf({
+    ...week,
+    kpis: [{ project: 'things#4', name: 'Players a day', figure: '289', money: null, every: '1d', latestAt: '2026-09-28', points: [1, 2, 3], move: null, stale: '29 days old', aim: null, readings: 40 }],
+    readings: [{ project: 'things#4', name: 'Players a day', at: '2026-09-28' }],
+    renewals: [{ project: 'things#4', name: 'Hosting', day: '2026-10-30', href: '/r/services/1' }],
+    recurring: [{ project: 'things#1', minor: 4_000_00, currency: 'USD', every: 'monthly', state: 'live', nextDue: '2026-11-01' }],
+  });
+  /* Kiln earns, Portage is due in its next step, Lantern is late, Quill is new; Tidewater's numbers went quiet and its
+     task is a month away, so it is not live either way. */
+  assert.equal(liveOf(whole), 4);
+  assert.equal(liveOf(boardOf(week)), liveOf(whole));
 });

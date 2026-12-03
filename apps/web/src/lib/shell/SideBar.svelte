@@ -36,9 +36,10 @@
   import { keepOrder } from './project-order.ts';
   import { navPrefs } from '../nav-prefs.svelte.ts';
   import { knowPinProjects, tidyPinsOnce } from './pin-project.ts';
-  import { liveNow } from './live-count.svelte.ts';
+  import { countNow, folkKey, liveNow } from './live-count.svelte.ts';
   import { pinnedKeys, type PinProject } from './pin-match.ts';
   import { frame } from './frame.svelte.ts';
+  import { REGISTERS } from '../record/held.ts';
   import Brand from './Brand.svelte';
   import YouMenu from './YouMenu.svelte';
   import { pagesNew } from './pages-new.ts';
@@ -159,6 +160,8 @@
           /* EACH PROJECT'S PAGE CAN NOW OPEN IN ITS OWN SHAPE (`known-project.ts`), its way back the Projects place. */
           await rested();
           if (n === asked) knowProjects(b, got.rows, model.projects?.href ?? null, got.list);
+          /* AND THE LIVE COUNT READ AGAIN QUIETLY once it is old, as the record moves (`live-read.ts`). */
+          if (n === asked) void import('./live-read.ts').then((m) => m.refreshLive(b, l)).catch(() => undefined);
         })
         /* NOT ANSWERED AFTER ITS TRIES (`readSide`): what is drawn stays, and the next move of the record asks again. */
         .catch(() => {
@@ -312,8 +315,20 @@
   /* A ROW UNDER A PLACE IS DRAWN UNDER IT ON THE MORE PAGE TOO, where its place is drawn there. */
   const keptUnder = (r: Row): boolean => r.parent !== undefined && morePlaces.some((x) => x.key === r.parent);
   const settings = $derived(model.foot.find((l) => l.href === '/settings') ?? { href: '/settings', label: 'Settings', icon: 'settings' });
+  /* A LIST OF PEOPLE IS COUNTED AS ITS PAGE COUNTS IT (`live-count.svelte.ts`): never the reader's own row, which the
+     shell's count holds. Until it is counted, and for Projects until the page's number is known, the line's room is held
+     and nothing drawn in it, so the row never grows under a thumb. */
+  const folkSub = (r: Row): string | null | undefined => {
+    if (r.list === undefined) return undefined;
+    const n = countNow(base, folkKey(r.list));
+    if (n !== null) return n > 0 ? `${n.toLocaleString('en-GB')} ${r.label.toLowerCase()}` : null;
+    /* Only a list that says which row is the reader's is counted so; the facts say it keeps people before its roles are learnt. */
+    return frame.facts[r.list]?.folk === true && (REGISTERS[r.list] === undefined || REGISTERS[r.list]!.meets?.self !== undefined) ? '' : undefined;
+  };
   const subOf = (r: Row): string | null => {
-    if (r.projects) return live !== null && live > 0 ? words.live(live) : null;
+    if (r.projects) return live === null ? '' : live > 0 ? words.live(live) : null;
+    const folk = folkSub(r);
+    if (folk !== undefined) return folk;
     if (r.needs) return words.needs(r.needs);
     if (r.live !== undefined) return r.count ? words.atWork(r.count) : null;
     return r.count ? `${r.count.toLocaleString('en-GB')} ${r.label.toLowerCase()}` : null;
@@ -368,7 +383,7 @@
   <li>
     <a class="m-row tap" href={at(href)} data-kid={kid ? '' : undefined} {@attach renames(href)}>
       {#if !kid}<Icon name={icon} size="m" />{/if}
-      <span class="m-main"><span class="m-t">{label}</span>{#if sub}<span class="m-s">{sub}</span>{/if}</span>
+      <span class="m-main"><span class="m-t">{label}</span>{#if sub}<span class="m-s">{sub}</span>{:else if sub === ''}<span class="m-s" aria-hidden="true">&nbsp;</span>{/if}</span>
       {#if n}<span class="s-count num">{n.toLocaleString('en-GB')}</span>{/if}
       <span class="m-go" aria-hidden="true"><Icon name="chevron" size="s" /></span>
     </a>
