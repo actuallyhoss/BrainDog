@@ -18,6 +18,7 @@ struct BrainDogApp: App {
         /* WHAT SIRI AND SHORTCUTS OPEN (`Shared/Intents.swift`): Tell with words in it, or a place. */
         AppDoor.tell = { words in AppModel.shared.openTell(prefill: words) }
         AppDoor.open = { path in AppModel.shared.open(path) }
+        AppDoor.agent = { run in AppModel.shared.openAgentTell(run) }
     }
 
     var body: some Scene {
@@ -117,6 +118,11 @@ enum Links {
             AppModel.shared.openTell(prefill: text)
             return
         }
+        /* `braindog://agent?run=S12` (Control Center's Tell an agent): Tell an agent, aimed at that session. */
+        if url.scheme == "braindog", url.host == "agent" {
+            AppModel.shared.openAgentTell(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "run" })?.value)
+            return
+        }
         /* `braindog://open?path=/money` and a universal link to a page (`/decide/SG4`, `/p/money`, `/r/tasks/3`,
            `/invite/…`): the page, in the tab it belongs to, once signed in. The AASA never names the API. */
         let items = url.scheme == "braindog" ? URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] : []
@@ -138,7 +144,7 @@ extension Links {
     /// Sign in's buttons pressed from the launch line (`DebugPress`); `go:` takes a step, or several joined by `;;`, each
     /// three seconds after the last, for the screenshot walk on a simulator nobody sits at. Each step calls what the
     /// control calls: an address opens as a universal link would; `tab:<href>` selects a tab; `tell:<lines|…>` and
-    /// `ask:<words>` open the sheet; `tellAdd` presses Add; `account`, `settings`; `search:<words>`; `push:<path>` presses a push
+    /// `ask:<words>` open the sheet; `agent` or `agent:<run>` opens Tell an agent, `share-agent:<words>` the share sheet on it; `tellAdd` presses Add; `account`, `settings`; `search:<words>`; `push:<path>` presses a push
     /// that opens the path, the record's name before it; `ring:<why>:<run>` shows a session's push as the extension reads it; `click:<css>` presses a
     /// link in the page on top, `see:<css>` scrolls to a part of it, `end` to its foot (the web's own click, so a link becomes a native push); `pop` goes back one.
     static func pressOnLaunch() async {
@@ -185,10 +191,15 @@ extension Links {
         case "account": app.accountOpen = true
         case "widgets": app.gallery = .widgets
         case "widgets2": app.gallery = .widgets2
+        case "widgets3": app.gallery = .widgets3
+        case "widgets3:sample": app.gallery = .widgets3Sample
+        case "agent": app.openAgentTell(nil)
+        case let p where p.hasPrefix("agent:"): await Links.open(GlanceLink.tellAgent(String(p.dropFirst(6))))
         case "attach": app.gallery = .attach
         case "lock": Lock.shared.coverForShot()
         case let p where p.hasPrefix("quick:"): QuickActions.run("dog.brain." + String(p.dropFirst(6)))
         case "tellLink": await Links.open(GlanceLink.tell)
+        case let p where p.hasPrefix("share-agent:"): app.gallery = .shareAgent(String(p.dropFirst(12)))
         case let p where p.hasPrefix("share:"):
             /* The share sheet's own view over the app, with what a share would bring (`share:<words>|<photo>`). */
             app.gallery = .share(String(p.dropFirst(6)))

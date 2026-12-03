@@ -8,7 +8,8 @@
  *   node apps/apple/tools/build.mjs sim --server http://localhost:5183 --launch --press code:<the six digits>
  *   node apps/apple/tools/shots.mjs m2 [--only today,needs] [--themes light,dark]
  *
- * ONE SIMULATOR, THE ONE BOOTED. It refuses when none or more than one is booted, and it builds nothing: it relaunches
+ * ONE SIMULATOR, THE ONE BOOTED, or the one named (`--device "N2 iPad"`, booted, whatever else is). It refuses when none
+ * or more than one is booted and none is named, and it builds nothing: it relaunches
  * what `build.mjs sim` last installed, signed in, with a Debug launch press per screen (`BrainDogApp.swift`, `Links`),
  * which calls exactly what the screen's controls call. The status bar reads 9:41 and full.
  *
@@ -34,6 +35,8 @@ const themes = (opt('themes') ?? 'light,dark').split(',');
 const out = opt('out') ?? join(homedir(), 'Developer', 'braindog', '.notes', 'shots', 'apps', milestone);
 /* `--server http://localhost:5203`: another lane's web dev server may hold 5183. */
 const server = opt('server') ?? 'http://localhost:5183';
+/* `--device <name>`: this lane's own simulator, beside another lane's. */
+const named = opt('device');
 
 /** Each screen: its name, the launch press (`go:` steps joined by `;;`, three seconds apart), and how long to wait. */
 const WALKS = {
@@ -106,6 +109,24 @@ const WALKS = {
   ],
   /* M4 and M5's second pass: a push as it lands (sent with `simctl push`, see PUSHES below), the native phone settings
      with Face ID lock and Say what it is about, the lock cover, the press-and-hold actions, and the new widgets. */
+  /* AUDIT 7, 8, 9 AND 12: the widgets as Today's tiles say them (key numbers with their age, Coming up, Needs you from
+     Work), Agents now and New to read at every size, the gallery's own sample beside the record's, Tell an agent from the
+     app and from the share sheet. The iPad's sidebar is the `pad` walk, on an iPad. */
+  n2: [
+    ['widgets', 'go:widgets', 10],
+    ['widgets2', 'go:widgets2', 9],
+    ['widgets3', 'go:widgets3', 10],
+    ['widgets3-sample', 'go:widgets3:sample', 9],
+    ['agent-tell', 'go:agent', 10],
+    ['share-agent', 'go:share-agent:Check the launch checklist before Friday', 10],
+    ['tell-agent-intent-opens', 'go:tab:/;;agent:S1', 11],
+  ],
+  pad: [
+    ['sidebar-today', 'go:tab:/', 12],
+    ['sidebar-work', 'go:tab:/?work', 11],
+    ['sidebar-agents', 'go:tab:/p/agents', 11],
+    ['sidebar-money', 'go:/p/money', 12],
+  ],
   ios4: [
     ['settings-phone', 'go:settings', 9],
     ['lock-cover', 'go:tab:/;;lock', 8],
@@ -142,7 +163,9 @@ if (!walk) {
   exit(1);
 }
 
-const booted = Object.values(JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'], { encoding: 'utf8' })).devices).flat();
+const booted = Object.values(JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'booted', '-j'], { encoding: 'utf8' })).devices)
+  .flat()
+  .filter((d) => named === null || d.name === named);
 if (booted.length !== 1) {
   console.error(booted.length === 0 ? 'No simulator is booted: run build.mjs sim first.' : `${booted.length} simulators are booted; shut all but one down.`);
   exit(1);
@@ -155,7 +178,7 @@ for (const theme of themes) {
   spawnSync('xcrun', ['simctl', 'ui', udid, 'appearance', theme]);
   for (const [name, press, wait] of walk) {
     if (only && !only.includes(name)) continue;
-    spawnSync('node', [join(apple, 'tools', 'build.mjs'), 'sim', '--server', server, '--launch', '--press', press], { stdio: 'ignore' });
+    spawnSync('node', [join(apple, 'tools', 'build.mjs'), 'sim', '--server', server, '--launch', '--press', press, ...(named ? ['--device', named] : [])], { stdio: 'ignore' });
     await sleep(wait * 1000);
     const file = join(out, `${name}-${theme}.png`);
     spawnSync('xcrun', ['simctl', 'io', udid, 'screenshot', file], { stdio: 'ignore' });
@@ -163,7 +186,7 @@ for (const theme of themes) {
   }
   for (const [name, payload] of PUSHES[milestone] ?? []) {
     if (only && !only.includes(name)) continue;
-    spawnSync('node', [join(apple, 'tools', 'build.mjs'), 'sim', '--server', server, '--launch', '--press', 'go:tab:/'], { stdio: 'ignore' });
+    spawnSync('node', [join(apple, 'tools', 'build.mjs'), 'sim', '--server', server, '--launch', '--press', 'go:tab:/', ...(named ? ['--device', named] : [])], { stdio: 'ignore' });
     await sleep(8000);
     const file = join(out, `${name}.apns`);
     writeFileSync(file, JSON.stringify(payload));

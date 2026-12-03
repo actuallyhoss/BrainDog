@@ -121,6 +121,8 @@ final class MacModel: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().delegate = self
         AppDoor.tell = { [weak self] words in self?.openTell(prefill: words) }
         AppDoor.open = { [weak self] path in self?.go(path) }
+        /* TELL AN AGENT ON THE MAC IS THE SESSION'S OWN CONVERSATION, its box at the foot. */
+        AppDoor.agent = { [weak self] run in self?.go(run.map { "/agents/\($0)" } ?? "/p/agents") }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { Task { await self?.read() } }
         }

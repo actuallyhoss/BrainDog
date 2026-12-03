@@ -121,11 +121,14 @@ final class AppModel {
     var outside: Outside?
     /// An address that arrived before sign-in finished, opened once it has.
     @ObservationIgnored var waiting: String?
+    /// Tell an agent, aimed at a session (Control Center's, `braindog://agent?run=`).
+    var agentTell: AgentTelling?
     #if DEBUG
     /// The widgets and the share sheet drawn in the app, for the screenshot walk (`Gallery.swift`).
     var gallery: Gallery?
     #endif
 
+    struct AgentTelling: Identifiable { let id = UUID(); let model: AgentTellModel }
     struct Sharing: Identifiable { let id = UUID(); let items: [Any] }
     struct Outside: Identifiable { let id = UUID(); let url: URL }
 
@@ -246,9 +249,24 @@ final class AppModel {
         await GlanceStore.refresh()
     }
 
-    /// Going away: the page in front keeps its look, in case iOS ends it while the app is in the background.
+    /// Going away: the page in front keeps its look, in case iOS ends it while the app is in the background; and what he
+    /// read is kept for New to read.
     func wentAway() async {
         await current?.top?.keepLook()
+        await keepSeen()
+    }
+
+    /// Which document pages he has read, as the web keeps it in the page (`Seen`), kept for New to read in the widgets.
+    func keepSeen() async {
+        guard let view = (current?.top ?? stacks[Place.today.href]?.root)?.webView else { return }
+        Seen.keep(try? await view.evaluateJavaScript(Seen.script))
+    }
+
+    /// Tell an agent, aimed at a session (its handle), or at the first open one.
+    func openAgentTell(_ run: String?) {
+        guard Session.shared.signedIn else { return }
+        tellOpen = false
+        agentTell = AgentTelling(model: AgentTellModel(run: run))
     }
 
     /// Hear what a screen asks of the app.
@@ -423,6 +441,7 @@ final class AppModel {
             }
         }
         /* THE WIDGETS DRAW WHAT THE APP JUST READ (plan 3.10), once `boot` has named the record and its currency. */
+        await keepSeen()
         await GlanceStore.refresh()
         if let path = waiting {
             waiting = nil

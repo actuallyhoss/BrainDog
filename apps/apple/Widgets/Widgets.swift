@@ -3,10 +3,11 @@ import BrainDogKit
 import SwiftUI
 import WidgetKit
 
-/// BrainDog's widgets (plan 3.10, M5), one extension for the iPhone and the Mac: Needs you (the count and the first
-/// questions), Today's key numbers (the Home figures), and Tell. All plain: the tile's colour, a Plus Jakarta Sans figure and
-/// words, red only for the count and a figure that misses its target. Each reads the glance the app kept in the App
-/// Group, and reads it again from the record itself when its timeline is asked for.
+/// BrainDog's widgets (plan 3.10, M5, audit 7, 8 and 12), one extension for the iPhone and the Mac, each what Today's own
+/// tile says: Needs you (Work's count and what waits first), Key numbers (Today's top row, each with its age), Coming up,
+/// a Today number picked, Agents now, New to read, and Tell. All plain: the tile's colour, a Plus Jakarta Sans figure and
+/// words, red only for what waits on him. Each reads the glance the app kept in the App Group, and reads it again from
+/// the record itself when its timeline is asked for. THE KINDS NEVER CHANGE: a widget on a Home Screen is found by its.
 @main
 struct BrainDogWidgets: WidgetBundle {
     init() {
@@ -18,9 +19,12 @@ struct BrainDogWidgets: WidgetBundle {
         NumbersWidget()
         DueWidget()
         TodayNumberWidget()
+        AgentsWidget()
+        ReadWidget()
         TellButton()
         #if os(iOS)
         TellControl()
+        TellAgentControl()
         #endif
     }
 }
@@ -72,7 +76,7 @@ struct NeedsWidget: Widget {
             NeedsWidgetView(entry: entry)
         }
         .configurationDisplayName(Words.needsYou)
-        .description("How many questions wait on you, and the first of them.")
+        .description("What waits on you in Work, and the first of it.")
         .supportedFamilies(Self.families)
     }
 
@@ -104,7 +108,7 @@ struct NumbersWidget: Widget {
             NumbersWidgetView(entry: entry)
         }
         .configurationDisplayName(Words.keyNumbers)
-        .description("The numbers Today leads with.")
+        .description("The numbers Today leads with, and how old each is.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -157,22 +161,23 @@ private extension WidgetFamily {
         case .systemMedium, .systemLarge, .systemExtraLarge: .medium
         #if os(iOS)
         case .accessoryCircular: .circular
-        case .accessoryRectangular, .accessoryInline: .rectangular
+        case .accessoryRectangular: .rectangular
+        case .accessoryInline: .inline
         #endif
         default: .small
         }
     }
 }
 
-// MARK: - Due next (M5)
+// MARK: - Coming up (M5)
 
 struct DueWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "due", provider: GlanceProvider()) { entry in
             DueWidgetView(entry: entry)
         }
-        .configurationDisplayName(Words.dueNext)
-        .description("What is due next on Today, in your words.")
+        .configurationDisplayName(Words.comingUp)
+        .description("What falls due in the next 30 days, as Today lists it.")
         .supportedFamilies(Self.families)
     }
 
@@ -198,7 +203,7 @@ struct DueWidgetView: View {
 
 // MARK: - A number from Today, picked (M5)
 
-/// One of Today's numbers, as the widget's settings offer them: the Home figures the record leads Today with.
+/// One of Today's numbers, as the widget's settings offer them: the key numbers the record leads Today with.
 struct FigureEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Number"
     static let defaultQuery = FigureQuery()
@@ -288,6 +293,92 @@ struct TellControl: ControlWidget {
         }
         .displayName("Tell BrainDog")
         .description("Open BrainDog ready to tell it something.")
+    }
+}
+#endif
+
+// MARK: - Agents now (audit 8)
+
+/// The sessions open now, as Today's Agents now lists them: the Home Screen's two sizes and the Lock Screen's two lines.
+/// A row opens its conversation; the small one and the Lock Screen open the first, the one that needs him if any does.
+struct AgentsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "agents", provider: GlanceProvider()) { entry in
+            AgentsWidgetView(entry: entry)
+        }
+        .configurationDisplayName(Words.agentsNow)
+        .description("The sessions open now, the one that needs you first.")
+        .supportedFamilies(Self.families)
+    }
+
+    static var families: [WidgetFamily] {
+        #if os(iOS)
+        [.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline]
+        #else
+        [.systemSmall, .systemMedium]
+        #endif
+    }
+}
+
+struct AgentsWidgetView: View {
+    let entry: GlanceEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        AgentsGlance(entry.glance, size: family.glance, now: entry.date)
+            .onTile()
+            .widgetURL(entry.glance?.agents?.first.map { GlanceLink.open($0.path) } ?? GlanceLink.agents)
+    }
+}
+
+// MARK: - New to read (audit 12)
+
+/// The pages new since he last read them, as Today's New to read lists them. A press opens the page.
+struct ReadWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "read", provider: GlanceProvider()) { entry in
+            ReadWidgetView(entry: entry)
+        }
+        .configurationDisplayName(Words.newToRead)
+        .description("Recaps, plans and reports new since you last read them.")
+        .supportedFamilies(Self.families)
+    }
+
+    static var families: [WidgetFamily] {
+        #if os(iOS)
+        [.systemSmall, .systemMedium, .accessoryRectangular]
+        #else
+        [.systemSmall, .systemMedium]
+        #endif
+    }
+}
+
+struct ReadWidgetView: View {
+    let entry: GlanceEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        ReadGlance(entry.glance, size: family.glance)
+            .onTile()
+            .widgetURL((entry.glance?.reading?.first(where: \.fresh) ?? entry.glance?.reading?.first).map { GlanceLink.open($0.path) } ?? GlanceLink.pages)
+    }
+}
+
+// MARK: - Tell an agent in Control Center (audit 9)
+
+#if os(iOS)
+/// "Tell an agent" in Control Center, on the Lock Screen and on the Action button, set up with the session it aims at:
+/// opens BrainDog on Tell an agent, aimed there (`Shared/Agents.swift`, compiled into both).
+struct TellAgentControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        AppIntentControlConfiguration(kind: "dog.brain.tell-agent", intent: PickSession.self) { config in
+            ControlWidgetButton(action: OpenAgentTellIntent(session: config.session)) {
+                Label(config.session?.name ?? Words.toAgent, systemImage: "bubble.left.and.text.bubble.right")
+            }
+        }
+        .displayName("Tell an agent")
+        .description("Open BrainDog ready to tell the session you pick.")
+        .promptsForUserConfiguration()
     }
 }
 #endif

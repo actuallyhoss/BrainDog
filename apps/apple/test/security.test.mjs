@@ -150,12 +150,18 @@ test('THE SESSION IS THIS DEVICE ONLY, never synchronised, and nothing kept outl
 
 test('A LOCKED PHONE NEITHER SAYS NOR TAKES THE RECORD: Siri needs it unlocked, a glance is blanked, Accept asks', () => {
   const intents = read(apple, 'Shared/Intents.swift');
-  assert.equal(intents.match(/authenticationPolicy: IntentAuthenticationPolicy \{ \.requiresAuthentication \}/g).length, 2);
+  /* EVERY INTENT THAT SAYS OR SENDS WHAT IS IN THE RECORD: What needs me, Tell, What are my agents doing, Tell an agent. */
+  assert.equal(intents.match(/authenticationPolicy: IntentAuthenticationPolicy \{ \.requiresAuthentication \}/g).length, 4);
   const glance = read(kit, 'Glance/GlanceViews.swift');
-  assert.ok(glance.match(/\.privacySensitive\(\)/g).length >= 10);
-  for (const text of ['first.question', 'q.question', 'f.said', 'dueLine', 'line.text', 'figure.said']) {
-    const at = glance.indexOf(`Text(${text}`);
-    assert.ok(at >= 0 && glance.slice(at, at + 600).includes('.privacySensitive()'), text);
+  assert.ok(glance.match(/\.privacySensitive\(\)/g).length >= 14);
+  /* EACH PLACE A WIDGET DRAWS THE RECORD'S OWN WORDS OR FIGURES IS BLANKED, every one of them, before the next text. */
+  for (const text of ['first.line', 'need.line', 'who', 'figure.said', 'line.text', 'agent.name', 'agent.word', 'page.title']) {
+    const all = [...glance.matchAll(new RegExp(`Text\\(${text.replace('.', '\\.')}[)\\s]`, 'g'))].map((m) => m.index);
+    assert.ok(all.length > 0, text);
+    for (const at of all) {
+      const next = glance.indexOf('Text(', at + 5);
+      assert.ok(glance.slice(at, Math.min(at + 600, next < 0 ? Infinity : next)).includes('.privacySensitive()'), `${text} at ${at}`);
+    }
   }
   assert.equal(read(kit, 'Push/Push.swift').match(/options: \[\.authenticationRequired\]/g).length, 2);
 });

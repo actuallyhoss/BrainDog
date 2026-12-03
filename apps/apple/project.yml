@@ -175,8 +175,9 @@ targets:
   WidgetsiOS:
     type: app-extension
     platform: iOS
-    # `Shared/Open.swift` too: the Control Center's Tell runs the app's own Open Tell intent.
-    sources: [Widgets, Shared/Open.swift]
+    # `Shared/Open.swift` and `Shared/Agents.swift` too: the Control Center's Tell and Tell an agent run the app's own
+    # intents, and the sessions they pick from are the same list.
+    sources: [Widgets, Shared/Open.swift, Shared/Agents.swift]
     dependencies:
       - package: BrainDogKit
       - sdk: WidgetKit.framework
@@ -203,7 +204,7 @@ targets:
   WidgetsMac:
     type: app-extension
     platform: macOS
-    sources: [Widgets, Shared/Open.swift]
+    sources: [Widgets, Shared/Open.swift, Shared/Agents.swift]
     dependencies:
       - package: BrainDogKit
       - sdk: WidgetKit.framework

@@ -3,12 +3,14 @@
  *
  *   node apps/apple/tools/build.mjs check                 both apps, unsigned: the iPhone app for the simulator, the Mac app
  *   node apps/apple/tools/build.mjs sim [--server URL]    the iPhone app, Debug, on the one booted simulator, launched
+ *        [--device "N2 iPad"]                             or on that simulator by name, booted if it is not, beside others
  *   node apps/apple/tools/build.mjs mac [--server URL]    the Mac app, Debug, signed to run locally, launched
  *
  * `--server` points a Debug build at another host (the seed: `http://localhost:5183`, `tools/dev.mjs`); a Release
  * build ignores it. The project is generated first (`xcodegen generate`), because it is never committed.
  *
  * ONE SIMULATOR, EVER. `sim` refuses to start when more than one is booted, and boots "iPhone 18 Pro" only when none is.
+ * A lane beside another names its own (`--device`), made once with `simctl create`, and touches no other.
  * Until Xcode is signed in to the team, nothing here signs with it: `check` builds with signing off, and the runs sign
  * to run locally, which the simulator and this Mac accept and nothing else does.
  */
@@ -35,6 +37,9 @@ const appearance = lookAt >= 0 ? rest[lookAt + 1] : null;
 const quiet = rest.includes('--quiet');
 /* `--launch`: launch what was built last, again, without building. */
 const again = rest.includes('--launch');
+/* `--device <name>`: that simulator, whatever else is booted (a lane's own, beside another lane's). */
+const deviceAt = rest.indexOf('--device');
+const named = deviceAt >= 0 ? rest[deviceAt + 1] : null;
 
 function run(cmd, args, opts = {}) {
   const out = spawnSync(cmd, args, { cwd: apple, stdio: opts.quiet ? 'pipe' : 'inherit', encoding: 'utf8', ...opts });
@@ -58,6 +63,15 @@ function booted() {
   return Object.values(list.devices).flat();
 }
 
+/** The simulator called `name`, booted: only that one, never another lane's. */
+function simNamed(name) {
+  const all = Object.values(JSON.parse(execFileSync('xcrun', ['simctl', 'list', 'devices', 'available', '-j'], { encoding: 'utf8' })).devices).flat();
+  const one = all.filter((d) => d.name === name);
+  if (one.length !== 1) throw new Error(one.length === 0 ? `No simulator is called ${name}: make it with simctl create.` : `${one.length} simulators are called ${name}.`);
+  if (one[0].state !== 'Booted') run('xcrun', ['simctl', 'boot', one[0].udid]);
+  return one[0];
+}
+
 try {
   if (!again) generate();
   if (mode === 'check') {
@@ -65,7 +79,7 @@ try {
     build('BrainDog', 'generic/platform=iOS Simulator', 'none');
     build('BrainDogMac', 'platform=macOS', 'none');
   } else if (mode === 'sim') {
-    let on = booted();
+    let on = named ? [simNamed(named)] : booted();
     if (on.length > 1) throw new Error(`${on.length} simulators are booted (${on.map((d) => d.name).join(', ')}); shut all but one down first.`);
     if (on.length === 0) {
       run('xcrun', ['simctl', 'boot', DEVICE]);

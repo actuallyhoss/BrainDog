@@ -225,11 +225,30 @@ public enum Words {
     public static let locked = "BrainDog is locked"
     public static let unlockReason = "Unlock BrainDog"
 
-    // Widgets (M5)
-    public static let dueNext = "Due next"
-    public static let nothingDue = "Nothing falls due in the next two weeks."
+    // Widgets (M5), in Today's own words (`home/words.ts`, `TodayTop.svelte`)
+    public static let comingUp = "Coming up"
+    public static let nothingDue = "Nothing falls due in the next month."
     public static let todayNumber = "Today number"
     public static let pickNumber = "Pick a number in the widget's settings."
+    public static func moreInWork(_ n: Int) -> String { "\(n) more in Work" }
+    public static let agentsNow = "Agents now"
+    public static let noAgents = "No agent is open now."
+    public static let agentsOwner = "Only the record's owner sees its agents."
+    public static let newToRead = "New to read"
+    public static let nothingNew = "Nothing new since you last looked."
+    public static let new = "New"
+    public static let toAgent = "To an agent"
+    public static func tellSession(_ name: String) -> String { "Tell the \(name) session" }
+    public static let tellSessionLike = "What should it do next?"
+    public static let pickSession = "Which session?"
+    public static let sendNow = "Send now"
+    public static let queueNext = "Queue for its next stop"
+    public static let send = "Send"
+    public static let sending = "Sending"
+    public static func sent(_ name: String, held: Bool) -> String { held ? "Held for the \(name) session's next stop." : "Sent to the \(name) session." }
+    public static let sayMissing = "Type what to tell it first."
+    public static let noSessionOpen = "No session is open to tell. Start one from Agents."
+    public static let agentsAsk = "What do you want to tell it?"
 
     static var device: String {
         #if os(iOS)

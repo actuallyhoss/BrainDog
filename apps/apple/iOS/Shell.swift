@@ -35,6 +35,12 @@ struct Shell: View {
                 /* WORDS ARE READ ON A SOLID GROUND (ops rule 1): the glass sheet let Today's red press show through them. */
                 .presentationBackground(Palette.tile)
         }
+        .sheet(item: $app.agentTell) { telling in
+            AgentTellView(model: telling.model, done: { app.agentTell = nil })
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Palette.tile)
+        }
         .sheet(isPresented: $app.searchOpen) {
             SearchTab()
                 .presentationDetents([.large])

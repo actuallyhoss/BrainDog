@@ -300,23 +300,3 @@ nonisolated public struct Captured: Decodable, Sendable, Equatable {
     public let batch: String
     public let made: [Made]
 }
-
-// MARK: - JSONValue, read further
-
-nonisolated public extension JSONValue {
-    /// The value decoded as `T`, through its JSON text, or nil when it is not that shape.
-    func decoded<T: Decodable>(as: T.Type) -> T? {
-        guard let data = try? JSONEncoder().encode(self) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
-    }
-
-    var array: [JSONValue]? {
-        if case .array(let a) = self { return a }
-        return nil
-    }
-
-    var number: Double? {
-        if case .number(let n) = self { return n }
-        return nil
-    }
-}
