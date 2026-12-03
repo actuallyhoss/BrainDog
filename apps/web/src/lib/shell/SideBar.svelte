@@ -841,6 +841,13 @@
     color: var(--ink);
   }
 
+  /* AND IT STANDS WHERE THE ROW'S WORKING DOT IS, so the dot steps aside while it shows. */
+  @media (hover: hover) {
+    .s-pli:hover .s-dot {
+      opacity: 0;
+    }
+  }
+
   @media (hover: none) {
     .s-more {
       display: none;
