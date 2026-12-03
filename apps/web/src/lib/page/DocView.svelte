@@ -53,6 +53,7 @@
     outlineOf,
     periodWords,
     placeOf,
+    byRecord,
     provenanceOf,
     readingOrder,
     saidOf,
@@ -78,7 +79,8 @@
   const sent = $derived(kindsSent(raw));
   const zone = recordZone();
   const project = $derived(head?.project ? (head.project.ref ? knownRow(apiBase(), head.project.ref) : null) : null);
-  const who = $derived(W.session(head?.made.name ?? null));
+  /* THE RECORD'S OWN RECAP IS SENT BY THE RECORD, never by a session of that name. */
+  const who = $derived(byRecord(head) ? 'record' : W.session(head?.made.name ?? null));
   const agent = $derived(agentKindOf(head?.made.agent ?? head?.made.client ?? null));
   const madeLine = $derived([head?.made.model, head?.made.client ?? head?.made.agent].filter((x): x is string => typeof x === 'string' && x !== '').join(' · '));
 
@@ -264,7 +266,15 @@
   {#if isPlan && tally.of > 0}
     <div class="pg-rd"><Icon name="check" size="s" /><span><b>{tally.answered} of {tally.of}</b> {W.decisionsOf(tally.of)}</span></div>
   {/if}
-  {#if head?.by || head?.made.name}
+  {#if byRecord(head)}
+    <div class="pg-rmade">
+      <div class="pg-rh">{W.madeBy}</div>
+      <div class="pg-rmw">
+        <span class="pg-rmk"><Icon name="history" size="s" /></span>
+        <span><b>BrainDog</b><i>{W.recordMade}</i></span>
+      </div>
+    </div>
+  {:else if head?.by || head?.made.name}
     <div class="pg-rmade">
       <div class="pg-rh">{W.madeBy}</div>
       <div class="pg-rmw">
@@ -275,7 +285,7 @@
     </div>
   {/if}
   {#if head?.kind === 'recap' && read.next_at}
-    <div class="pg-rl"><Icon name="repeat" size="s" /><span>{W.nextRecap} <b>{periodWords({ from: read.next_at, to: read.next_at }, zone)}</b>{W.orWhenItEnds}</span></div>
+    <div class="pg-rl"><Icon name="repeat" size="s" /><span>{W.nextRecap} <b>{periodWords({ from: read.next_at, to: read.next_at }, zone)}</b>{byRecord(head) ? W.orWhenOneEnds : W.orWhenItEnds}</span></div>
   {:else if isPlan && version !== null && (plan?.versions.length ?? 0) > 1}
     <div class="pg-rl">
       <Icon name="history" size="s" /><span
@@ -291,7 +301,7 @@
     <button type="button" class="pg-q" onclick={exportPage}><Icon name="printer" size="s" />{W.exportPage}</button>
   </div>
   <button type="button" class="pg-sw" role="switch" aria-checked={showing} onclick={() => ((showing = !showing), (sheet = false))}
-    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{W.showWritten}</span></button
+    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{byRecord(head) ? W.showRecordWrote : W.showWritten}</span></button
   >
 {/snippet}
 
@@ -316,7 +326,9 @@
           <h1>{page.page.title}</h1>
           <div class="pg-by">
             {#if head.period}<span>{periodWords(head.period, zone)}</span><span class="pg-sep" aria-hidden="true">{'·'}</span>{/if}
-            {#if head.by || head.made.name}
+            {#if byRecord(head)}
+              <span>{W.writtenByRecord}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
+            {:else if head.by || head.made.name}
               <span>{W.writtenBy} <a class="lnk" href={inApp('/p/agents')}>{who}</a>{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {:else}
               <span>{W.writtenByYou}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>

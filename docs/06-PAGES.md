@@ -458,7 +458,7 @@ store, and refuses a hash the store does not hold.
 | `kind` | `recap \| plan \| report` | — | yes |
 | `project` | the project's name, or `{ ref: projects#3, name }` | — | no |
 | `period` | `{ from, to }`, two days, `from` not after `to` | — | no |
-| `by`, `written`, `made` | the run that sent the page, when, and its name, agent, client and model. Written by the page write from the run; sent by an agent, refused | — | — |
+| `by`, `written`, `made` | the run that sent the page, when, and its name, agent, client and model. Written by the page write from the run; sent by an agent, refused. A recap the record writes itself has no `by` and `made: { name: BrainDog, record: true }` (§1.5) | — | — |
 
 **On the blocks** (every one also takes `key`, `heading`, `body` and `icon`; a key is what a `jump` names)
 
@@ -494,6 +494,35 @@ from him, then the rest. His answers and the version he read are kept on the pag
 
 A `section` (`heading`, `body`) groups the areas under it. Each kind's example as sent is in the design book
 (`/design`, Blocks and charts).
+
+### 1.5 · Recaps that write themselves
+
+The record writes each project's recap itself, from what it holds and with no model (`packages/record/src/methods/recaps.ts`,
+the pure half in `recap-compose.ts`). It runs on the record's own tick, the alarm every other look rides; no new schedule.
+
+- **Weekly.** From Monday 08:00 in the record's time zone, one recap of the week before for every project a session
+  worked on, at `recap-<project>-week-<monday>` (the word `week` keeps it apart from a session's own
+  `recap-<project>-<day>`), titled "Week of 31 Aug". Written once: the pass keeps the week it wrote.
+- **When a session ends** (its end marker, or stopped or ended), the same week's page gets a new version, but only if the
+  session shipped something or left a question for him.
+- **The same shape every week**: the lede, the week in numbers, Yours first, What shipped, Not checked, What's next,
+  Sources. An empty week says its nothing under the same headings.
+- **No proof, it says so.** A release names the session it ran in, a page links itself, a done task its link. Anything
+  else is listed under Not checked. Every number says where it was read and when.
+- **Never pushed.** No mail, bell or notice; the page waits under New on the project and in Pages. A project's weekly
+  recap stops after two in a row go unread (opened by him on or after the day each was written), the stop is kept as
+  `agents.recaps_off`, and the project's Pages tile and Settings > Agents each say so in one line with Turn back on.
+- **His switch** is `agents.write_recaps` (absent is on), in Settings > Agents beside Keep conversations. Only he turns
+  either back on.
+
+THE RECORD WRITES AS ITSELF, never as him: the write's caller is the system principal `braindog:recaps`, the page has no
+`by`, and it shows Written by BrainDog. AN AGENT'S OWN RECAP STANDS BESIDE IT. A session may still write its recap with
+`writePage`; that page is the run's, at its own address, and the record never writes over it, just as no session may
+write over the record's (`notTheirs` refuses both ways). The record's page adds nothing to the agent's and copies none
+of it: Sources links it by title. Why: the agent's page is its own judgment, words and pictures, and a page the record
+wrote below it would put record facts in the agent's mouth; two pages, each signed, keep each one's word its own.
+
+Self-hosted records run it the same way: the same tick, the same prefs, the same pages.
 
 ---
 
