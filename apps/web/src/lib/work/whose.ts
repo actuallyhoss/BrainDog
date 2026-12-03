@@ -255,6 +255,15 @@ export function rankAsks(asks: readonly Ask[], tasks: ReadonlyMap<number, TaskRo
 export type Fate = 'today' | 'week' | 'later' | 'drop';
 export const FATES: readonly Fate[] = ['today', 'week', 'later', 'drop'];
 
+/**
+ * The state a dropped task is left in: the list's closed state that is not Done, or `null` on a list whose only closed
+ * state is Done. There a drop would count as finished work, so it is not offered.
+ */
+export const dropOf = (s: Pick<Shape, 'done' | 'tickTo'>): string | null => s.done.find((v) => v !== s.tickTo) ?? null;
+
+/** The fates the sort offers on a list: Drop only where the list has a state for it. */
+export const fatesOf = (s: Pick<Shape, 'done' | 'tickTo'>): readonly Fate[] => (dropOf(s) === null ? FATES.filter((f) => f !== 'drop') : FATES);
+
 /** A task past its day, with the fate offered for it and why. */
 export type Proposal<T extends TaskRow = TaskRow> = { task: T; was: string; late: number; fate: Fate; why: string };
 
@@ -325,7 +334,7 @@ export function movesOf(chosen: readonly { task: TaskRow; fate: Fate }[], s: Sha
   for (const { task, fate } of chosen) {
     const patch: Fields = {};
     if (fate === 'drop') {
-      const dropped = s.done.find((v) => v !== s.tickTo) ?? s.tickTo;
+      const dropped = dropOf(s);
       if (!s.state || !dropped) continue;
       patch[s.state] = dropped;
     } else if (s.due) {

@@ -56,7 +56,7 @@
   import Proj from './Proj.svelte';
   import SortSheet from './SortSheet.svelte';
   import TaskPanel from './TaskPanel.svelte';
-  import { movesOf, pastDue, sectionOf, sessionOf, sortSaid, sortWork, unsortedSaid, waitingOnOf, ownerOf, type Fate, type Move, type Section, type WhoseContext } from './whose.ts';
+  import { dropOf, movesOf, pastDue, sectionOf, sessionOf, sortSaid, sortWork, unsortedSaid, waitingOnOf, ownerOf, type Fate, type Move, type Section, type WhoseContext } from './whose.ts';
   import { readWork, type WorkRead } from './read.ts';
   import { WORK_KEPT, needsOf, needsTotal, type Need } from './needs.ts';
   import { drawingNeeds, heardNeeds } from './needs-heard.svelte.ts';
@@ -503,9 +503,6 @@
   const line = $derived(counts ? `${counts.yours} yours · ${counts.agents} with agents · ${counts.waiting} waiting on others` : '');
 
   /* ── keys ─────────────────────────────────────────────────────────────── */
-
-  /** The state a dropped task is left in: the list's closed state that is not Done. */
-  const dropOf = (s: { done: readonly string[]; tickTo: string | null }): string | null => s.done.find((v) => v !== s.tickTo) ?? null;
 
   let cursor = $state<number | null>(null);
   function onkey(e: KeyboardEvent) {

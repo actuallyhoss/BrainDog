@@ -5,7 +5,7 @@ import { REGISTERS as SEED } from '@braindog/seed';
 
 import type { Fields, RegisterDecl } from '../record/schema.ts';
 import { shapeOf } from './board.ts';
-import { movesOf, pastDue, rankAsks, sectionOf, sortSaid, sortWork, unsortedSaid, weekDay, weekEnd, type Ask, type SessionLine, type TaskRow, type WhoseContext } from './whose.ts';
+import { dropOf, fatesOf, movesOf, pastDue, rankAsks, sectionOf, sortSaid, sortWork, unsortedSaid, weekDay, weekEnd, type Ask, type SessionLine, type TaskRow, type WhoseContext } from './whose.ts';
 
 const shape = shapeOf(SEED.tasks as unknown as RegisterDecl);
 /* A WEDNESDAY. The reader is person 1; person 2 is somebody else. */
@@ -179,4 +179,13 @@ test('the sort says only what it moved: a task the record refused is not counted
   assert.equal(sortSaid(['today', 'later']), 'Sorted the 2 past their date: 1 today, 1 later.');
   assert.equal(sortSaid(['week']), 'Sorted the 1 past its date: 1 this week.');
   assert.equal(unsortedSaid(1, 'The task changed while you were sorting.'), '1 could not be moved. The task changed while you were sorting.');
+});
+
+test('a list closed only as Done offers no Drop, and a drop chosen anyway writes nothing', () => {
+  const doneOnly = { ...shape, done: ['done'], tickTo: 'done' };
+  assert.equal(dropOf(shape), 'dropped');
+  assert.equal(dropOf(doneOnly), null);
+  assert.deepEqual(fatesOf(doneOnly), ['today', 'week', 'later']);
+  assert.deepEqual(fatesOf(shape), ['today', 'week', 'later', 'drop']);
+  assert.deepEqual(movesOf([{ task: task({ by: '2026-11-20' }), fate: 'drop' }], doneOnly, TODAY), [], 'never marked Done, where it would count as finished');
 });

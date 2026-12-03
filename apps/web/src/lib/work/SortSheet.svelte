@@ -13,7 +13,7 @@
   import Panel from '$lib/ui/Panel.svelte';
   import type { Shape } from './board.ts';
   import Proj from './Proj.svelte';
-  import { FATES, type Fate, type Proposal } from './whose.ts';
+  import { fatesOf, type Fate, type Proposal } from './whose.ts';
   import { dateSaid, shortOf } from './view.ts';
 
   let {
@@ -43,9 +43,11 @@
   });
 
   const fateOf = (p: Proposal): Fate => chosen[p.task.seq] ?? p.fate;
+  /* DROP ONLY WHERE THE LIST HAS A STATE FOR IT: on a list closed only as Done, a drop counted as work done. */
+  const fates = $derived(fatesOf(shape));
   const step = (p: Proposal) => {
-    const at = FATES.indexOf(fateOf(p));
-    chosen[p.task.seq] = FATES[(at + 1) % FATES.length]!;
+    const at = fates.indexOf(fateOf(p));
+    chosen[p.task.seq] = fates[(at + 1) % fates.length]!;
   };
 
   function accept() {
