@@ -1,7 +1,7 @@
 <!--
   A picture opened large, over the page: its label and caption, how many there are, the picture at the size the window
-  allows, and the one before and after it. Escape closes it, the arrow keys move along, and the press that opened it
-  gets the focus back. Drawn only once a reader opens a picture, so neither renderer prints it with the page.
+  allows, and the one before and after it. Escape closes it, the arrow keys move along, Tab goes round its own buttons
+  and never behind it, and the press that opened it gets the focus back. Drawn only once a reader opens a picture, so neither renderer prints it with the page.
 -->
 <script lang="ts">
   import { RECAP_GLYPHS, RECAP_WORDS, type Shot } from '../../src/recap.ts';
@@ -18,6 +18,7 @@
   const many = $derived(shots.length > 1);
 
   let closer = $state<HTMLButtonElement | undefined>(undefined);
+  let box = $state<HTMLElement | undefined>(undefined);
   $effect(() => {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closer?.focus();
@@ -36,7 +37,18 @@
   }
 
   function onkey(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
+    /* THE FOCUS STAYS IN THE PICTURE while it is open: Tab past its last button comes round to its first, and a focus
+       that strayed behind it comes back. */
+    if (e.key === 'Tab' && box) {
+      const own = [...box.querySelectorAll<HTMLElement>('button:not([disabled])')];
+      const first = own[0];
+      const last = own.at(-1);
+      const on = document.activeElement;
+      if (first && last && (!box.contains(on) || on === (e.shiftKey ? first : last))) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    } else if (e.key === 'Escape') {
       e.preventDefault();
       onclose();
     } else if (many && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -49,7 +61,7 @@
 <svelte:window onkeydown={onkey} />
 
 {#if shot}
-  <div class="pg-lb" role="dialog" aria-modal="true" aria-label={shot.caption ?? shot.alt} use:above>
+  <div class="pg-lb" role="dialog" aria-modal="true" aria-label={shot.caption ?? shot.alt} bind:this={box} use:above>
     <div class="pg-lbh">
       {#if shot.label}<span class="pg-lbl">{shot.label}</span>{/if}
       <span class="pg-lbc">{shot.caption ?? ''}</span>

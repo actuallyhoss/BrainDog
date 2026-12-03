@@ -95,6 +95,8 @@ export const RECAP_WORDS = {
   who: 'Who has to act',
   done: 'Done',
   notDone: 'Not done',
+  /** A step's tick as a toggle, named by its task, its state said by the toggle: "Post the beta, done". */
+  tickOf: (title: string): string => `${title}, done`,
   /* AN ASK ONCE ANSWERED IS DECIDED, the word Decide, search and Activity give a question that was answered. */
   decided: 'Decided',
   allDecided: 'all decided',
@@ -664,6 +666,9 @@ export type DatesPlan = {
   marks: { label: string; left: string; end: boolean }[];
 };
 
+/** The most months a time axis marks one by one (`datesPlan`, the road of `stagesPlan`): ten years. */
+export const MONTHS_MOST = 120;
+
 const SHORT_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 const LONG_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 const WEEKDAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short' });
@@ -685,6 +690,8 @@ export function datesPlan(r: Raw, o: InlineOptions): DatesPlan {
   if (parts.length) {
     marks.push({ label: SHORT_DAY.format(lo), left: '0%', end: false });
     const first = new Date(lo);
+    /* A SPAN PAST `MONTHS_MOST` MONTHS IS SAID BY ITS ENDS ALONE: a month a mark across centuries is no axis. */
+    if (hi - lo <= MONTHS_MOST * 31 * 86_400_000)
     for (let t = Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1); t < hi; t = Date.UTC(new Date(t).getUTCFullYear(), new Date(t).getUTCMonth() + 1, 1))
       /* A MONTH TOO CLOSE TO EITHER END WOULD SIT ON ITS LABEL, and is left to the rows. */
       if ((t - lo) / (hi - lo) > 0.14 && (hi - t) / (hi - lo) > 0.14) marks.push({ label: new Date(t).getUTCMonth() === 0 ? LONG_DAY.format(t) : SHORT_DAY.format(t), left: left(t), end: false });

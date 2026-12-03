@@ -49,7 +49,7 @@
             type="button"
             class="pg-chk"
             aria-pressed={on}
-            aria-label={RECAP_WORDS.done}
+            aria-label={RECAP_WORDS.tickOf(s.title)}
             data-on={on ? '' : undefined}
             disabled={busy === s.ref}
             onclick={() => toggle(s)}><Glyph name={RECAP_GLYPHS.ok} {opts} bare /></button

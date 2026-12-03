@@ -364,6 +364,8 @@ test('A HOST THAT CAN ANSWER AND TICK GETS BUTTONS for exactly the ways and the 
     const app = tree(render(Block, { props: { block, opts: acting } }).body);
     const mirror = tree(toHTML([block], acting));
     assert.ok(app.includes('<button'), name);
+    const ticks = [...app.matchAll(/<button aria-label="([^"]*)" aria-pressed/gu)].map((m) => m[1]!);
+    if (name.startsWith('next')) assert.ok(ticks.length > 0 && ticks.every((l) => /^\S.*, done$/u.test(l)), `each tick is named by its task: ${ticks.join(' | ')}`);
     const asSpans = app
       .replace(/<button class="pg-cap"( data-pri)? type="button">([^<]*)<\/button>/gu, (_, pri: string | undefined, label: string) => `<span class="pg-cap"${pri ? ' data-pri' : ''}>${label}</span>`)
       .replace(/<button aria-label="([^"]*)" aria-pressed="(true|false)" class="pg-chk"( data-on)? type="button">/gu, (_, label: string, on: string, data: string | undefined) => {
@@ -573,4 +575,30 @@ test('A CAPTION THAT ONLY REPEATS ITS LABEL IS SAID ONCE', () => {
   const plan = comparePlan([{ label: 'Receipt', before: shot('Before'), after: shot('The new layout') }], undefined, false, {});
   assert.equal(plan.pairs[0]!.before.caption, null);
   assert.equal(plan.pairs[0]!.after.caption, 'The new layout');
+});
+
+test('A FILLED GLYPH IS FILLED IN BOTH RENDERERS, the app\'s recap glyph painted as the mirror paints it', async () => {
+  const { default: Glyph } = (await import(new URL('../svelte/recap/Glyph.svelte', import.meta.url).href)) as { default: Component<{ name: string; opts?: RenderOptions }> };
+  /* A HOST THAT FETCHES THE LIBRARY AS IT DRAWS, so a library name it has not learnt yet is still drawn by `icon`. */
+  const { libraryLater } = await import('./glyphs/library.ts');
+  libraryLater();
+  const opts: RenderOptions = { ...BASE, icon: () => 'M4 4h16v16H4z' };
+  for (const [name, filled] of [['tbf-star', true], ['check', false]] as const) {
+    const app = render(Glyph, { props: { name, opts } }).body;
+    assert.equal(/<path[^>]*fill="currentColor"[^>]*stroke="none"/u.test(app), filled, `${name}: ${app}`);
+  }
+  const mirror = toHTML([seg({ kind: 'lede', body: 'A filled :tbf-star: mark.' })], opts);
+  const drawn = render(Block, { props: { block: seg({ kind: 'lede', body: 'A filled :tbf-star: mark.' }), opts } }).body;
+  assert.equal(tree(drawn), tree(mirror));
+});
+
+test('A SPAN OF CENTURIES DRAWS AT ONCE, its months not marked one by one', () => {
+  const started = Date.now();
+  const dates = datesPlan({ kind: 'dates', parts: [{ on: '1026-01-01', text: 'Long ago' }, { on: '9026-01-01', text: 'Far off' }] }, BASE);
+  assert.ok(dates.marks.length <= 2, String(dates.marks.length));
+  const road = stagesPlan({ kind: 'stages', parts: [{ name: 'Now', on: '2026-12-20', marks: [] }, { name: 'Later', on: '9026-01-01', marks: [] }] }, BASE);
+  assert.ok((road.road?.months.length ?? 0) <= 1, String(road.road?.months.length));
+  assert.ok(Date.now() - started < 1000);
+  const year = stagesPlan({ kind: 'stages', parts: [{ name: 'Now', on: '2026-12-20', marks: [] }, { name: 'Later', on: '2027-12-20', marks: [] }] }, BASE);
+  assert.ok((year.road?.months.length ?? 0) >= 12, 'a year still names its months');
 });

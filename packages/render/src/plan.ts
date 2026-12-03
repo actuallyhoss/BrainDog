@@ -21,6 +21,7 @@ import {
   headHTML,
   headOf,
   jumpTo,
+  MONTHS_MOST,
   shotOf,
   valueNumber,
   valueText,
@@ -485,7 +486,9 @@ export function stagesPlan(r: Raw, o: RecapOptions): StagesPlan {
       ticks.push({ left: pct(t.at), label: t.label, cls: [t.now ? 'now' : '', t.at < 4 ? 'first' : '', t.last ? 'last' : '', tight.has(t) ? 'tight' : ''].filter(Boolean).join(' ') || null });
     /* THE MONTHS UNDER IT, each as wide as the days of it the road crosses, named long where there is room. */
     const months: Month[] = [];
-    for (let d = start; d <= end; ) {
+    /* A ROAD PAST `MONTHS_MOST` MONTHS GOES UNDER ONE UNNAMED SPAN: its stages and its ends say the days. */
+    if (end - start > MONTHS_MOST * 31) months.push({ flex: end - start + 1, label: '' });
+    else for (let d = start; d <= end; ) {
       const iso = isoOf(d);
       const next = Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 1) / 86_400_000;
       const stop = Math.min(next, end + 1);
