@@ -28,7 +28,8 @@ test('the states kept for later are read off the declaration: the live ones list
 test('the sidebar’s places carry what the rewrite of 2 Dec gives them: Work what needs you in the red, Agents who is at work, Pages what is new, Projects what is in play', () => {
   const bar = readFileSync(new URL('./SideBar.svelte', import.meta.url), 'utf8');
   const frame = readFileSync(new URL('./AppFrame.svelte', import.meta.url), 'utf8');
-  assert.match(frame, /i\.key === 'work' \? \{ \.\.\.i, needs: open, near: \[\.\.\.i\.near, '\/decide'\] \}/u, 'Work says Needs you’s count and lights on /decide');
+  /* BY ITS ADDRESS, NOT ITS KEY: a section that holds the Work page under its own name (a team's Tickets) is still Work. */
+  assert.match(frame, /i\.href === WORK \? \{ \.\.\.i, needs: open, near: \[\.\.\.i\.near, '\/decide'\] \}/u, 'Work says Needs you’s count and lights on /decide');
   assert.match(bar, /if \(r\.needs !== undefined\) return r\.needs > 0 \? \{ needs: r\.needs \} : \{\};/u);
   assert.match(bar, /const n = pagesNew\(\);/u);
   assert.match(bar, /if \(r\.projects\) return inPlay > 0/u);
