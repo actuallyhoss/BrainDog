@@ -156,24 +156,35 @@ async function questionsOf(): Promise<{ questions: QueueQuestion[]; asked: numbe
 /**
  * Work, read. `null` when the tasks list itself could not be read; any other part refused is read as empty.
  */
-export async function readWork(today: string): Promise<WorkRead | null> {
+/**
+ * Work's read. `needsOnly` READS WHAT CAN NEED THE READER AND NOTHING ELSE, for the shell's badge (`needs-count.ts`): only
+ * a task in one of the list's waiting states can ask the reader (`asksTheReader`), and whether one does is its own row's
+ * to say, so the open tasks are asked in those states alone, and the week's finished tasks and the runs open now, which
+ * no count reads, are not asked. Counted by the same rules, the number is Work's (`needs-count.test.ts`). Every task not
+ * finished was up to fifteen pages of two hundred, read again once a minute on every screen but Today and Work.
+ */
+export async function readWork(today: string, needsOnly = false): Promise<WorkRead | null> {
   const src = await open();
   const schema = await src.schema(TASKS);
   if (!schema.ok) return null;
   const decl = schema.value;
   const shape = shapeOf(decl);
   const notDone: Ask = { filters: shape.state && shape.done.length > 0 ? [{ field: shape.state, op: 'not-in', values: [...shape.done] }] : [], q: '' };
+  const waiting: Ask | null = shape.state && shape.waiting.length > 0 ? { filters: [{ field: shape.state, op: 'in', values: [...shape.waiting] }], q: '' } : null;
   const doneAsk: Ask | null =
-    shape.state && shape.tickTo
+    !needsOnly && shape.state && shape.tickTo
       ? { filters: [{ field: shape.state, op: 'in', values: [shape.tickTo] }], q: '', ...(shape.finished ? { sort: { field: shape.finished, dir: 'desc' as const } } : {}) }
       : null;
   const [openRead, doneRead, me, runs, queue, told, permits] = await Promise.all([
-    allOpen(TASKS, notDone),
+    /* WITH NO WAITING STATE NO TASK ASKS THE READER, so the count reads none. */
+    needsOnly ? (waiting ? allOpen(TASKS, waiting) : Promise.resolve({ entries: [], names: new Map() as Names })) : allOpen(TASKS, notDone),
     doneAsk ? src.page(TASKS, doneAsk, null).catch(() => null) : Promise.resolve(null),
     meOf(shape),
-    control(apiBase())
-      .presence()
-      .catch(() => null),
+    needsOnly
+      ? Promise.resolve(null)
+      : control(apiBase())
+          .presence()
+          .catch(() => null),
     questionsOf(),
     readToldBack(apiBase()).catch(() => null),
     readPermits(apiBase()),
@@ -207,8 +218,8 @@ export async function readWork(today: string): Promise<WorkRead | null> {
  * on the reader all the same: the questions, the permissions sessions wait on and what agents asked back, with no tasks
  * (`tasks: false`), so Needs you always has a home. `null` when not even those could be read.
  */
-export async function readWorkOrNeeds(today: string): Promise<WorkRead | null> {
-  const work = await readWork(today).catch(() => null);
+export async function readWorkOrNeeds(today: string, needsOnly = false): Promise<WorkRead | null> {
+  const work = await readWork(today, needsOnly).catch(() => null);
   if (work !== null) return work;
   const decl = { id: TASKS, title: '', fields: [] } as unknown as RegisterDecl;
   const shape = shapeOf(decl);
