@@ -47,6 +47,11 @@ export type ClientOptions = {
    * counted as out, and told apart (`onCallsOut`'s second count), so a wait for the screen's own reads can leave them out.
    */
   ahead?: boolean;
+  /**
+   * `false`: its reads go out at once and never wait for a wave (`batchReads`). For a client whose fetch already holds the
+   * answer, asked before the app arrived (the app's `earlyPage`): a wave would only hold that answer back.
+   */
+  wave?: boolean;
 };
 
 /**
@@ -2276,7 +2281,7 @@ export function createClient(options: ClientOptions) {
     /* A CLIENT ASKED AHEAD FILLS A WAVE OF ITS OWN (speed-g SG1): joined to a screen's own reads, its answer waited for
        theirs and the whole request was the screen's, which is what asking ahead was for. */
     const firstVersion = name === 'version' && args?.['since'] === undefined && !HEARD.has(host);
-    if (READ_BATCHING && read && args !== undefined && !outlives && (!ALONE.has(name) || firstVersion) && !NO_READS.has(host) && !LEAVING)
+    if (READ_BATCHING && options.wave !== false && read && args !== undefined && !outlives && (!ALONE.has(name) || firstVersion) && !NO_READS.has(host) && !LEAVING)
       return inReadWave<T>(ahead ? `${host} ahead` : host, { name, url, writes, sent, args, ahead });
     return sendNow<T>(name, url, writes, sent, outlives);
   }

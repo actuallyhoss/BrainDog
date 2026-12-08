@@ -111,6 +111,14 @@ test('THE SAME READ ASKED TWICE IN ONE WAVE GOES ONCE, and each asker has its ow
     assert.equal(tasks.ok, true);
   }));
 
+test('A CLIENT WHOSE FETCH HOLDS ITS ANSWER NEVER WAITS FOR A WAVE (`wave: false`)', () =>
+  waved(async () => {
+    const h = host('reads');
+    const c = createClient({ base: 'https://a.example', fetch: h.fetch, wave: false });
+    await Promise.all([c.list({ register: 'tasks' }), c.list({ register: 'things' })]);
+    assert.deepEqual(h.asked, ['list:tasks', 'list:things']);
+  }));
+
 test('OFF, every read is its own request', async () => {
   forgetSchemas();
   const h = host('reads');

@@ -2947,7 +2947,7 @@ export function pageReader(base: string, io?: Fetch, clock: () => number = () =>
       if (!plain) dropEarlyPage();
       const out =
         walk === undefined
-          ? await (early ? createClient({ base, fetch: early }) : client).page(slug, filter, { shape: true })
+          ? await (early ? createClient({ base, fetch: early, wave: false }) : client).page(slug, filter, { shape: true })
           : await client.call<unknown>('page', { slug, ...(filter && Object.keys(filter).length ? { filter } : {}), walk, shape: '1' });
       if (!out.ok) {
         if (!('refusal' in out)) return { from: 'refused', fix: liveWords.changed };
