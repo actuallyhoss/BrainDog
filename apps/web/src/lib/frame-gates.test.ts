@@ -119,7 +119,7 @@ const GLASS: Record<string, readonly string[]> = {
   'apps/web/src/lib/ui/Menu.svelte': [".menu[data-form='pop']"], // chrome
   'apps/web/src/lib/ui/Toasts.svelte': ['.toast'], // chrome
   'apps/web/src/lib/ui/PageHead.svelte': ['.head-actions :global(.head-more)'], // control
-  'apps/web/src/lib/ui/style.css': ['.glass', '.glass-chrome', '.gctl', '.segmented ~ .switch, .switch:has(~ .segmented), :is(.head-actions, .head-below, .ctl-line) .switch', '.field-input.head-search', ':is(.head-actions, .topbar, .ctl-line, .head-bar) .segmented'], // chrome, control
+  'apps/web/src/lib/ui/style.css': ['.glass', '.segmented ~ .switch, .switch:has(~ .segmented), :is(.head-actions, .head-below, .ctl-line) .switch', '.field-input.head-search', ':is(.head-actions, .topbar, .ctl-line, .head-bar) .segmented'], // chrome, control
   'apps/web/src/lib/ui/Button.svelte': ['.btn'], // control
   'apps/web/src/lib/ui/ShareMenu.svelte': ['.share-trigger'], // control
   'apps/web/src/lib/ui/TopBar.svelte': ['.bar-menu', '.bar-ask'], // control
@@ -253,7 +253,6 @@ const SHADOWS: Record<string, readonly string[]> = {
   'apps/web/src/lib/ui/Face.svelte': ['.face'], // edge
   'apps/web/src/lib/ui/SkeletonCard.svelte': ['.o.ring'], // edge
   'apps/web/src/lib/ui/controls.css': ['.field', '.field:focus-within, .capture-field:focus-within'], // edge
-  'apps/web/src/lib/ui/style.css': ['.group-list > * + *'], // line
   'apps/web/src/routes/add/contacts/+page.svelte': ['.ct-table th'], // line
   'apps/web/src/routes/count/+page.svelte': ['.cc-n, .cc-box'], // edge
   'apps/web/src/routes/plugins/+page.svelte': ['.find:focus-within'], // ring
