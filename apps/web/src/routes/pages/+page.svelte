@@ -26,7 +26,7 @@
   import PageHead from '$lib/ui/PageHead.svelte';
   import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
-  import { PAGES_WORDS as W, dayOf, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
+  import { PAGES_WORDS as W, bylineOf, cleaned, dayOf, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
 
   let pages = $state<Listed[] | null>(null);
   let failed = $state<string | null>(null);
@@ -42,7 +42,7 @@
     void createClient({ base: apiBase() })
       .docPages()
       .then((out) => {
-        if (out.ok) pages = out.value.pages as Listed[];
+        if (out.ok) pages = cleaned(out.value.pages as Listed[]);
         else failed = 'refusal' in out ? out.refusal.fix : W.couldNotRead;
       })
       .catch(() => (failed = W.couldNotRead));
@@ -72,6 +72,7 @@
   {#if p.project}<ProjectPic project={{ name: p.project, mark: k?.mark, hue: k?.hue }} {size} />{:else}<span class="pl-none"><Icon name="doc" size="s" /></span>{/if}
 {/snippet}
 
+<!-- WHAT WAITS IS SAID ONLY WHERE SOMETHING DOES: "Nothing waits" down every row said nothing. -->
 {#snippet waitWords(p: Listed)}
   <span class="pl-w" data-tone={p.waits > 0 ? 'bad' : undefined}>{W.waits(p.waits)}</span>
 {/snippet}
@@ -90,7 +91,7 @@
     <Empty kind="no-data-yet" heading title={W.emptyTitle} body={W.emptyBody} />
   {:else}
     {#if next.length > 0}
-      <p class="pl-auto"><Icon name="repeat" size="s" /><span><b>{W.autoLead}</b> {W.next} {next.join(', ')}.</span></p>
+      <p class="pl-auto"><Icon name="repeat" size="s" /><span><b>{W.next}</b> {next.join(' · ')}</span></p>
     {/if}
 
     {#if fresh.length > 0 && kind === 'all' && project === null}
@@ -101,10 +102,10 @@
             <a class="pl-nrow" href={inApp(`/p/${p.slug}`)}>
               <span class="pl-nwell">{@render well(p, 36)}</span>
               <span class="pl-nmain">
-                <span class="pl-nk">{p.project ? `${p.project} · ` : ''}{W.kind[kindOf(p)]}</span>
+                {#if p.project}<span class="pl-nk">{p.project}</span>{/if}
                 <span class="pl-nt">{p.title}</span>
                 {#if p.lede}<span class="pl-ng">{p.lede}</span>{/if}
-                <span class="pl-nmeta"><span>{madeBy(p)}</span><span aria-hidden="true">{'·'}</span><span>{W.version(p.version)}</span>{#if p.written}<span aria-hidden="true">{'·'}</span><span>{whenOf(p, opts)}</span>{/if}</span>
+                <span class="pl-nmeta">{bylineOf(p, opts)}</span>
               </span>
               <span class="pl-nend">{@render waitWords(p)}<Icon name="chevron-right" size="s" /></span>
             </a>
