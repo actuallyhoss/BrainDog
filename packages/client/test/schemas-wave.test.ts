@@ -189,3 +189,17 @@ test('THE FIRST READER NAMED TAKES EVERY LIST ASKED BESIDE BOOT: the same sign-i
     assert.deepEqual(h.asked, [], 'the first naming asked every list again');
     readAs('');
   }));
+
+test('THE FIRST READER NAMED KEEPS A LIST ASKED ALONE BEFORE IT, and the next reader drops it', () =>
+  on(async () => {
+    const h = host();
+    const c = createClient({ base: 'https://a.example', fetch: h.fetch });
+    assert.equal((await c.schema('tasks')).ok, true);
+    readAs('owner');
+    assert.equal((await c.schema('tasks')).ok, true);
+    assert.deepEqual(h.asked, ['schema tasks'], 'asked once by the same sign-in');
+    readAs('guest');
+    assert.equal((await c.schema('tasks')).ok, true);
+    assert.deepEqual(h.asked, ['schema tasks', 'schema tasks'], 'another reader asks for themselves');
+    readAs('');
+  }));

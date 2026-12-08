@@ -1636,6 +1636,8 @@ let FLYING = new WeakMap<object, Map<string, Promise<Result<unknown>>>>();
  * test's stub never shares with another's, and the token so two people on one host never do.
  */
 let SCHEMAS = new WeakMap<object, Map<string, SchemaStore>>();
+/** The reader first named in this tab, whose store takes the lists asked before anybody was named (`readAs`). */
+let ADOPTS: string | null = null;
 
 /** Drop every kept schema, as the app's `forget` does on a record switch and a sign-out, so the next ask goes out. */
 export function forgetSchemas(): void {
@@ -1893,7 +1895,8 @@ export function keepReads(on: boolean): void {
  *
  * THE FIRST NAMING KEEPS EVERY LIST'S DECLARATION ASKED BESIDE `boot` (`EVERY`): it was asked with the same sign-in as
  * the `boot` that named the reader, so it is theirs. Dropped there, every cold open asked all of them a second time,
- * 32 KB on a lived-in record and 38.6 KB on the owner's, the same answer twice.
+ * 32 KB on a lived-in record and 38.6 KB on the owner's, the same answer twice. AND EACH ONE ASKED ALONE BEFORE IT, for
+ * the same reason: a page's own list, asked beside `boot` on a first open, was asked again a second later.
  */
 export function readAs(reader: string): void {
   if (reader === READER) return;
@@ -1902,7 +1905,8 @@ export function readAs(reader: string): void {
   REGRANTS += 1;
   READS = new Map();
   OUT = new Map();
-  SCHEMAS = new WeakMap();
+  if (!first) SCHEMAS = new WeakMap();
+  ADOPTS = first ? reader : null;
   if (first) for (const every of EVERY.values()) every.regrants = REGRANTS;
   else EVERY = new Map();
   FLYING = new WeakMap();
@@ -1978,6 +1982,14 @@ export function createClient(options: ClientOptions) {
     if (byHost === undefined) SCHEMAS.set(by, (byHost = new Map()));
     const key = `${JSON.stringify(READER)} ${base} ${options.token ?? ''}`;
     let store = byHost.get(key);
+    if (store === undefined && ADOPTS === READER) {
+      const before = `${JSON.stringify('')} ${base} ${options.token ?? ''}`;
+      store = byHost.get(before);
+      if (store !== undefined) {
+        byHost.delete(before);
+        byHost.set(key, store);
+      }
+    }
     if (store === undefined) byHost.set(key, (store = { version: null, lists: new Map() }));
     return store;
   };
