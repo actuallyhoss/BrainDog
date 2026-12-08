@@ -32,6 +32,27 @@
   head bar (`PageHead.svelte`); the disc sat over the header of every screen, under the 44px floor,
   and twice on `/search`.
 -->
+<script module lang="ts">
+  import { inIosApp as iosAtLoad } from '$lib/shell.ts';
+  import { navPrefs as prefsAtLoad } from '$lib/nav-prefs.svelte.ts';
+  import type TopBarView from '$lib/ui/TopBar.svelte';
+
+  /* THE ONE-BUTTON SHAPE'S BAR IS ASKED AS THIS FRAME'S CODE RUNS, while `boot` is out, where this device's copy says that
+     shape: asked as the frame mounted it came a beat after the work it sits over. Kept here once it lands, so the
+     frame draws it with its first frame (`TopBar` below). */
+  let barCode: typeof TopBarView | null = null;
+  let barAsked: Promise<typeof TopBarView> | null = null;
+  const askBar = (): Promise<typeof TopBarView> =>
+    (barAsked ??= import('$lib/ui/TopBar.svelte').then(
+      (m) => (barCode = m.default),
+      (e: unknown) => {
+        barAsked = null;
+        throw e;
+      },
+    ));
+  if (typeof window !== 'undefined' && !iosAtLoad && prefsAtLoad.shape === 'menu') askBar().catch(() => undefined);
+</script>
+
 <script lang="ts">
   import { BASE, apiBase, at, here, slugOf } from '$lib/at.ts';
   import { nameAskDue } from '$lib/sharing/name-ask.ts';
@@ -52,7 +73,6 @@
   import { hearThings, watchMenus } from '$lib/ui/context-menu.ts';
   import { watchDoubles } from '$lib/ui/dbl.ts';
   import { things } from '$lib/things/asks.svelte.ts';
-  import TopBar from '$lib/ui/TopBar.svelte';
   import { assets } from '$app/paths';
 
   import { named } from '$lib/env.ts';
@@ -1088,6 +1108,13 @@
    * cookie is what makes choosing Sidebar move the navigation at once instead of on the next reload.
    */
   const shape = $derived(navPrefs.shape);
+  /* THE ONE-BUTTON SHAPE'S BAR (`TopBar.svelte`, the bell and the face's menu in it) LOADS AS THE SIDEBAR DOES, only where
+     it is drawn: no other shape draws it, and every screen's first load carried its code and its styles in the frame's.
+     Until it lands the first frame's bar stands in its place (`.ff-bar`, `app.html`) and its row is held (`.bar-slot`). */
+  let TopBar = $state<typeof TopBarView | null>(barCode);
+  $effect(() => {
+    if (!ios && shape === 'menu' && TopBar === null) askBar().then((c) => (TopBar = c), () => undefined);
+  });
 
   /* CLEARED ON EVERY NEW SCREEN, or `data-screen` is the PREVIOUS screen's answer for exactly as
      long as this one takes to arrive, which is the window every browser gate measures in.
@@ -1921,7 +1948,7 @@
            and the face. THE ONE-BUTTON SHAPE KEEPS ITS BAR, with no sidebar: where you are, search, the bell and
            the face, and the button opens every place as a panel. -->
       <div class="bar-slot" inert={overOn}>
-        <TopBar {crumb} onfind={openPalette} onmenu={() => void toggleSide()} menuOpen={overOn} waiting={badge} />
+        {#if TopBar}<TopBar {crumb} onfind={openPalette} onmenu={() => void toggleSide()} menuOpen={overOn} waiting={badge} />{/if}
       </div>
       {/if}
       {#if overOn}
@@ -2243,6 +2270,8 @@
     grid-column: 1 / -1;
     grid-row: 1;
     padding: var(--shell-inset, 0px) 0 0;
+    /* THE BAR'S OWN HEIGHT (`.topbar`), HELD while its code lands, so the work under it never moves when it does. */
+    min-block-size: calc(var(--shell-inset, 0px) + 56px + var(--window-inset));
     /* THE MAC APP'S TRAFFIC LIGHTS IN THIS ROW: what of their room the sidebar's column does not already give. */
     padding-inline-start: max(0px, calc(var(--shell-lead, 0px) - var(--side-col, 0px)));
     /* THE OPS STYLE (3 Nov): no band. The bar's title and controls stand on the ambient ground, on the work's line. */
