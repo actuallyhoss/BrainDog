@@ -60,3 +60,7 @@ test("A PERSON'S TWO LETTERS ARE THE FIRST AND LAST WORD'S, a bracketed nickname
   assert.equal(personInitialsOf('sm@marchetti.example'), 'S');
   assert.equal(personInitialsOf(''), '?');
 });
+
+test('a name that opens on a mark takes its first letter', () => {
+  assert.equal(initialOf('_moth_'), 'M');
+});

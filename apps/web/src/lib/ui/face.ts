@@ -19,7 +19,9 @@ import { HUES, hueFor } from './hue.ts';
  */
 export const initialOf = (name: string): string => {
   const bare = name.trim().replace(/^the\s+/i, '');
-  const first = [...(bare.split('@')[0] ?? '')][0];
+  /* A LETTER, WHERE THERE IS ONE: "_moth_" is M, not an underscore in a disc. */
+  const chars = [...(bare.split('@')[0] ?? '')];
+  const first = chars.find((ch) => /[\p{L}\p{N}]/u.test(ch)) ?? chars[0];
   /* A disc with nothing in it reads as a rendering fault, so an empty name still draws a mark. */
   return first ? first.toUpperCase() : '?';
 };
