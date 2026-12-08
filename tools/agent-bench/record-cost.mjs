@@ -17,10 +17,11 @@
  *
  * AND THE APP'S SCREENS, CALL BY CALL (`--screens`, all of them unless told otherwise): every request Today, Work, Agents,
  * People, Money, Projects and a project's page send on a cold open, with the arguments the app sends them
- * (`screens.json`, written by `capture-screens.mjs` from the built app). Each is timed twice: COLD, after one edit, as
- * his record answers nearly every read while agents write to it, and WARM, asked again at once. A `reads` is one call,
- * as the record answers it. Timed around the whole request on this machine's own host, so the JSON going out and the
- * firewall over it are in the number, and the network is not.
+ * (`screens.json`, written by `capture-screens.mjs` from the built app). Each is timed three times: COLD, after one edit,
+ * as his record answers nearly every read while agents write to it, WARM, asked again at once, and AGAIN, once every
+ * other screen has been opened after it with nothing written between, with what each open moved the version by. A
+ * `reads` is one call, as the record answers it. Timed around the whole request on this machine's own host, so the JSON
+ * going out and the firewall over it are in the number, and the network is not.
  */
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -213,7 +214,9 @@ const send = async (call) => {
   const cpu = process.cpuUsage(c0);
   return { ms: performance.now() - t0, cpu: (cpu.user + cpu.system) / 1000, status: res.status, text };
 };
-for (let i = 0; i < RUNS; i++)
+/* WHAT EACH OPEN OF A SCREEN MOVED THE VERSION BY, in its `again` pass. */
+const opened = {};
+for (let i = 0; i < RUNS; i++) {
   for (const screen of asked) {
     const list = SCREENS[screen];
     if (!Array.isArray(list)) throw new Error(`There is no screen called ${screen} in screens.json.`);
@@ -239,6 +242,28 @@ for (let i = 0; i < RUNS; i++)
     }
     (screenCpu[screen] ??= []).push(total);
   }
+  /* AND EACH SCREEN OPENED AGAIN AFTER EVERY OTHER, with no write between (`again`): what a person moving from screen to
+     screen waits for while nothing changed, and the version before and after each open, since a read writes nothing. */
+  for (const screen of asked) {
+    const before = (await quiet(), api.kernel.version());
+    for (const [at, call] of SCREENS[screen].entries()) {
+      await quiet();
+      await idle();
+      const again = await send(call);
+      calls[`${screen} ${String(at + 1).padStart(2)} ${call.name}`][i].again = again;
+    }
+    await quiet();
+    /* AND WHO WROTE WHAT MOVED IT: a run of a rule or a script the host's own timer started while the screen was open is
+       not the screen's. */
+    const moved = api.kernel.version() - before;
+    const by = {};
+    for (const e of moved > 0 ? api.kernel.eventsBefore(null, moved).filter((e) => e.rowid > before) : []) {
+      const what = e.kind === 'pull' && (e.target ?? '').startsWith('declaration:') ? `${e.to?.quiet === 1 ? 'quiet ' : ''}${e.target.slice('declaration:'.length).split('.')[0]} run` : `${e.kind} by ${e.actor}`;
+      by[what] = (by[what] ?? 0) + 1;
+    }
+    (opened[screen] ??= []).push({ moved, by });
+  }
+}
 
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -261,37 +286,42 @@ const screenReport = {};
 for (const [key, rs] of Object.entries(calls)) {
   const cold = median(rs.map((r) => r.cold.cpu));
   const warm = median(rs.map((r) => r.warm.cpu));
-  screenReport[key] = { cold: Math.round(cold * 10) / 10, warm: Math.round(warm * 10) / 10, bytes: median(rs.map((r) => r.cold.text.length)) };
+  const again = median(rs.map((r) => r.again.cpu));
+  screenReport[key] = { cold: Math.round(cold * 10) / 10, warm: Math.round(warm * 10) / 10, again: Math.round(again * 10) / 10, bytes: median(rs.map((r) => r.cold.text.length)) };
   const name = rs[0].name;
-  (byName[name] ??= { n: 0, cold: 0, warm: 0 }).n++;
+  (byName[name] ??= { n: 0, cold: 0, warm: 0, again: 0 }).n++;
   byName[name].cold += cold;
   byName[name].warm += warm;
+  byName[name].again += again;
 }
 for (const b of Object.values(byName)) {
   b.cold = Math.round((b.cold / b.n) * 10) / 10;
   b.warm = Math.round((b.warm / b.n) * 10) / 10;
+  b.again = Math.round((b.again / b.n) * 10) / 10;
 }
 const screenTotals = Object.fromEntries(Object.entries(screenCpu).map(([s, xs]) => [s, Math.round(median(xs))]));
+const againTotals = Object.fromEntries(asked.map((s) => [s, Math.round(median(Array.from({ length: RUNS }, (_, i) => SCREENS[s].reduce((t, c, at) => t + calls[`${s} ${String(at + 1).padStart(2)} ${c.name}`][i].again.cpu, 0))))]));
 /* `--answers <file>` WRITES EVERY ANSWER, steadied, one a line, so two trees' can be compared with `diff`. */
 if (values.answers)
   writeFileSync(
     values.answers,
     [
       ...Object.entries(results).flatMap(([name, rs]) => rs.map((r) => `${name} ${steady(name === 'attach' ? r.answer.context : r.answer)}`)),
-      ...Object.entries(calls).flatMap(([key, rs]) => rs.flatMap((r) => [`${key} cold ${r.cold.status} ${steadyText(r.cold.text)}`, `${key} warm ${r.warm.status} ${steadyText(r.warm.text)}`])),
+      ...Object.entries(calls).flatMap(([key, rs]) => rs.flatMap((r) => [`${key} cold ${r.cold.status} ${steadyText(r.cold.text)}`, `${key} warm ${r.warm.status} ${steadyText(r.warm.text)}`, `${key} again ${r.again.status} ${steadyText(r.again.text)}`])),
     ].join('\n') + '\n',
   );
-if (values.json) process.stdout.write(`${JSON.stringify({ ...report, calls: screenReport, byName, screens: screenTotals }, null, 2)}\n`);
+if (values.json) process.stdout.write(`${JSON.stringify({ ...report, calls: screenReport, byName, screens: screenTotals, again: againTotals, opened }, null, 2)}\n`);
 else {
   for (const [name, r] of Object.entries(report))
     console.log(`${name.padEnd(7)} ${String(r.ms).padStart(6)} ms (least ${String(r.least).padStart(5)})  ${String(r.cpu).padStart(6)} ms cpu  ${String(r.queries).padStart(5)} queries  ${String(r.bytes).padStart(7)} bytes  cpu each [${r.each.join(' ')}]`);
   if (Object.keys(screenReport).length > 0) {
-    console.log('\nscreen call                 cold cpu  warm cpu     bytes');
-    for (const [key, r] of Object.entries(screenReport)) console.log(`${key.padEnd(26)} ${String(r.cold).padStart(8)} ${String(r.warm).padStart(9)} ${String(r.bytes).padStart(9)}`);
-    console.log('\nby method (mean of its calls)  n  cold cpu  warm cpu');
-    for (const [name, b] of Object.entries(byName).sort((a, b) => b[1].cold * b[1].n - a[1].cold * a[1].n)) console.log(`${name.padEnd(28)} ${String(b.n).padStart(3)} ${String(b.cold).padStart(9)} ${String(b.warm).padStart(9)}`);
-    console.log('\nscreen, every call cold, cpu ms');
-    for (const [s, t] of Object.entries(screenTotals)) console.log(`${s.padEnd(14)} ${String(t).padStart(6)}`);
+    console.log('\nscreen call                 cold cpu  warm cpu  again cpu     bytes');
+    for (const [key, r] of Object.entries(screenReport)) console.log(`${key.padEnd(26)} ${String(r.cold).padStart(8)} ${String(r.warm).padStart(9)} ${String(r.again).padStart(10)} ${String(r.bytes).padStart(9)}`);
+    console.log('\nby method (mean of its calls)  n  cold cpu  warm cpu  again cpu');
+    for (const [name, b] of Object.entries(byName).sort((a, b) => b[1].cold * b[1].n - a[1].cold * a[1].n)) console.log(`${name.padEnd(28)} ${String(b.n).padStart(3)} ${String(b.cold).padStart(9)} ${String(b.warm).padStart(9)} ${String(b.again).padStart(10)}`);
+    console.log('\nscreen, cpu ms: every call cold, every call again after the other screens, and what each open moved the version by');
+    for (const [s, t] of Object.entries(screenTotals))
+      console.log(`${s.padEnd(14)} ${String(t).padStart(6)} ${String(againTotals[s]).padStart(6)}   ${(opened[s] ?? []).map((o) => `+${o.moved}${o.moved > 0 ? ` (${Object.entries(o.by).map(([w, n]) => `${n} ${w}`).join(', ')})` : ''}`).join('  ')}`);
   }
 }
 if (texts) for (const [text, n] of [...texts].sort((a, b) => b[1] - a[1]).slice(0, 60)) console.error(String(n).padStart(6), text);
