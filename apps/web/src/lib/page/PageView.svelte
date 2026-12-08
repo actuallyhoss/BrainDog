@@ -466,7 +466,7 @@
       if (!live || !about) return;
       /* THE ROWS THAT DRAW THEM COME WITH THE READ (`BlockSlot.svelte` asks them by `import()`), so they draw with it. */
       void import('./panels/ActionRows.svelte');
-      void readHeld((url, init) => fetch(url, init), apiBase(), asking(live.page.blocks), { spoken: of, title: about.title }).then((rows) => {
+      void readHeld(undefined, apiBase(), asking(live.page.blocks), { spoken: of, title: about.title }).then((rows) => {
         tally = { of, rows };
       });
     });

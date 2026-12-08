@@ -27,7 +27,7 @@ import { bytes as fmtBytes, since, writeAmount } from 'braindog-render';
 import { copy } from '../copy.ts';
 import { humanize, titleOf } from './names.ts';
 import { keyName } from '../market/key-names.ts';
-import { keptRead, wroteOutside } from '@braindog/client';
+import { createClient, keptRead, wroteOutside } from '@braindog/client';
 import type { RECONNECT_STATE, ReconnectState } from './keychain.ts';
 import { often } from './actions-plain.ts';
 
@@ -178,12 +178,29 @@ export type Source = {
   resume(ingest: string): Promise<Answer<Resumed>>;
 };
 
-export function live(io: Fetch, base = ''): Source {
+/**
+ * The actions' reader. `io` undefined is the tab's own: the read goes through the tab's client (`tabRead`), so every
+ * screen part that asks it shares one read and it rides with the page's other reads (`batchReads`). Asked by a fetch of
+ * each part's own, a project's page sent it by itself, once per part that asked.
+ */
+export function live(io: Fetch | undefined, base = ''): Source {
   return {
     /* KEPT BY THE VERSION (`keptRead`), so a project opened again does not wait on its actions at the same version. */
-    actions: () => keptRead(base, 'actions', () => send<ActionRow[]>(io, `${base}/api/actions`)),
-    resume: (ingest) => send<Resumed>(io, `${base}/api/resumeAction`, { ingest }),
+    actions: () => (io === undefined ? tabRead<ActionRow[]>(base, 'actions') : keptRead(base, 'actions', () => send<ActionRow[]>(io, `${base}/api/actions`))),
+    resume: (ingest) => send<Resumed>(io ?? tabFetch, `${base}/api/resumeAction`, { ingest }),
   };
+}
+
+/** The tab's own fetch, for a write the tab's reader sends. */
+const tabFetch: Fetch = (url, init) => fetch(url, init);
+
+/** A read through the tab's client, kept by the version there as every read of it is, read as the record's envelope. */
+async function tabRead<T>(base: string, name: string): Promise<Answer<T>> {
+  const out = (await createClient({ base })
+    .call<T>(name)
+    .catch(() => null)) as { ok: boolean; value?: T; refusal?: Refusal } | null;
+  if (out?.ok === true) return { ok: true, value: out.value as T };
+  return out?.refusal ? { ok: false, refusal: out.refusal } : unreachable();
 }
 
 /** What a screen draws from the first read: the rows, no list at all, or the record's fix. */
@@ -194,7 +211,7 @@ export type Opened = { source: Source; first: Answer<ActionRow[]>; absent: boole
  *
  * IT TOOK THE SAMPLE'S CLOCK AS A THIRD ARGUMENT, which nothing read once the sample went, and no caller passes it now.
  */
-export async function openActions(io: Fetch, base = ''): Promise<Opened> {
+export async function openActions(io: Fetch | undefined, base = ''): Promise<Opened> {
   const source = live(io, base);
   const first = await source.actions();
   return { source, first, absent: !first.ok && first.refusal.code === 'ROUTE_UNKNOWN' };

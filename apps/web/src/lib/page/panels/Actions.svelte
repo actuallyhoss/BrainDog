@@ -54,7 +54,7 @@
 
   async function load() {
     const started = opened();
-    const out = await openActions((url, init) => fetch(url, init), apiBase());
+    const out = await openActions(undefined, apiBase());
     closed(out.first.ok || out.absent, started);
     source = out.source;
     if (out.absent) from = 'absent';

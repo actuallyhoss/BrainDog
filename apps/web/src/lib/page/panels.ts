@@ -86,9 +86,10 @@ export function heldFor(rows: readonly ActionRow[], project: ForProject): Action
  * the page is drawn for a row. `null` is not counted: no section asks, no row to ask about, or a read the record
  * refused, where the page is judged as it was and the panel says the record's sentence where it is drawn.
  */
-export async function readHeld(io: Fetch, base: string, blocks: readonly Lendable[], project: ForProject | null): Promise<ActionRow[] | null> {
+export async function readHeld(io: Fetch | undefined, base: string, blocks: readonly Lendable[], project: ForProject | null): Promise<ActionRow[] | null> {
   if (project === null || !asksActions(blocks)) return null;
-  /* THE ACTIONS' READER BY `import()`, asked only by a page drawn for a row whose section waits on them. */
+  /* THE ACTIONS' READER BY `import()`, asked only by a page drawn for a row whose section waits on them; the tab's own
+     (`io` undefined) rides with the page's other reads. */
   const { live } = await import('../record/actions.ts');
   const got = await live(io, base).actions();
   return got.ok ? heldFor(got.value, project) : null;

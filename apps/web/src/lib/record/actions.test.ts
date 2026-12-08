@@ -505,6 +505,26 @@ test('A 401 CANCELS ITS BODY rather than leaving the request pending', async () 
   assert.equal(cancelled, true);
 });
 
+test('THE TAB\'S OWN READER ASKS THROUGH THE TAB\'S CLIENT: two parts asking at once send one read, and a record without it is told apart', async () => {
+  const was = globalThis.fetch;
+  const asked: string[] = [];
+  let answer = (): Response => Response.json({ ok: true, value: [] });
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    asked.push(String(input));
+    return answer();
+  }) as typeof globalThis.fetch;
+  try {
+    const at = 'https://tab.example';
+    const [a, b] = await Promise.all([live(undefined, at).actions(), live(undefined, at).actions()]);
+    assert.deepEqual(asked, [`${at}/api/actions`]);
+    assert.equal(a.ok && b.ok && a.value.length === 0 && b.value.length === 0, true);
+    answer = () => Response.json({ ok: false, refusal: { code: 'ROUTE_UNKNOWN', fix: 'There is no method called actions.' } }, { status: 404 });
+    assert.equal((await openActions(undefined, `${at}/other`)).absent, true);
+  } finally {
+    globalThis.fetch = was;
+  }
+});
+
 test('one run and one request are said in the singular', () => {
   assert.equal(countsOf({ runs: 1, requests: 1, bytes: 11, failures: 0 }).startsWith('1 run · 1 request · '), true);
 });

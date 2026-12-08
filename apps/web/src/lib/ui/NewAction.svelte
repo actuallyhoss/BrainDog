@@ -66,7 +66,7 @@
   let taken = $state<Set<string> | undefined>(undefined);
 
   async function loadTaken() {
-    const [doors, actions] = await Promise.all([listDoors(call()), openActions((url, init) => fetch(url, init), apiBase())]);
+    const [doors, actions] = await Promise.all([listDoors(call()), openActions(undefined, apiBase())]);
     const ids = new Set<string>();
     if (doors.kind === 'doors') for (const d of doors.doors) ids.add(d.id);
     if (actions.first.ok) for (const a of actions.first.value) ids.add(a.ingest);

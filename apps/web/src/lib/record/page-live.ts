@@ -3096,7 +3096,7 @@ export function pageReader(base: string, io?: Fetch, clock: () => number = () =>
       if (oldestStale(blocks, drawn) !== null) {
         /* THE ACTIONS' READER AND THE PRESET BY `import()`, on the few pages with a foot to say. */
         const [{ live: actionsOf }] = await Promise.all([import('./actions.ts'), learnRates()]);
-        const got = await actionsOf(io ?? ((url, init) => fetch(url, init)), base).actions();
+        const got = await actionsOf(io, base).actions();
         held = got.ok && Array.isArray(got.value) ? got.value : null;
       }
       /* THE PAGE OPENED BY ITS ADDRESS ASKS ITS SUGGESTION NOW (`slot.ts` `askSlot`), its own reads done and before it
