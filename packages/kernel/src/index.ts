@@ -1897,6 +1897,12 @@ function keepSplitIndexes(sql: Sql): void {
 /** Whether a statement only reads: a `SELECT`. Anything else is taken as a write. */
 const reads = (text: string): boolean => /^\s*select\b/iu.test(text);
 
+/**
+ * The sources whose blocks `blocksOf` holds while the lists they read stand: a block over what falls due reads the rows
+ * of the lists that say a deadline, the declarations and the record's day, and nothing past them.
+ */
+const BLOCKS_HELD: ReadonlySet<string> = new Set(['deadlines']);
+
 function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOptions) {
   /* WHAT ONE OUTERMOST TRANSACTION HOLDS (one snapshot), dropped by any write inside it: which lists hold rows private
      from a viewer, and a row's spoken name. `boot` and a briefing asked each again a question, a line and a row. */
@@ -8041,8 +8047,11 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
   const signsHeld = new HeldSigns<SignReading>();
   /** What `heldFacts` holds. */
   const factsHeld = new HeldReadings<unknown>();
+  /** What `blocksOf` holds (`BLOCKS_HELD`). */
+  const blocksHeld = new HeldReadings<BlockResult>();
   dropHeld = () => {
     readingsHeld.clear();
+    blocksHeld.clear();
     walksHeld.clear();
     signsHeld.clear();
     factsHeld.clear();
@@ -12275,7 +12284,18 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
     blocksOf: (opts: { inbox?: boolean; viewer?: string | undefined; sees?: PageSees | undefined } = {}): ((decl: PageBlock) => BlockResult) => {
       const own = pageDeps(opts.viewer, opts.sees);
       const deps: PageDeps = { ...own, ...onceForRead(own), ...(opts.inbox === undefined ? {} : { reader: { hold: (b: BlockResult) => b, inbox: opts.inbox } }) };
-      return (decl) => readBlock({ ...deps }, decl);
+      const once: Stamps = { rows: new Map() };
+      /* A BLOCK OF A SOURCE IN `BLOCKS_HELD`, HELD WHILE THE LISTS IT READ STAND (`holdAcross`), as a figure is: Today drew
+         what falls due again on every open, every list with a deadline read whole, while the one list that moved was
+         the runs. By the block as written, who reads, the zone and the day; never for a reader held to some lists
+         (`sees`), nor a read as of another moment. */
+      return (decl) => {
+        if (opts.sees !== undefined || deps.ctx.asOfMs !== undefined || deps.ctx.reads !== undefined || decl === null || typeof decl !== 'object' || !BLOCKS_HELD.has(String(decl.source)))
+          return readBlock({ ...deps }, decl);
+        const tz = readableZone(deps.ctx.tz ?? deps.tz);
+        const key = JSON.stringify([decl, opts.viewer ?? null, opts.inbox ?? null, tz]);
+        return holdAcross(blocksHeld, key, tz, deps.ctx.nowMs, once, () => readBlock({ ...deps }, decl));
+      };
     },
 
     /* ── the keychain: what a key opens, never the key ───────────────────── */
