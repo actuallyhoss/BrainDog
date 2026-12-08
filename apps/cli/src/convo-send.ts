@@ -10,7 +10,7 @@
  * a claimed file waited past `STALE_MS`. The transcript file is never read to fill one.
  */
 
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { droppedPath, lineId, offPath, sentPath, spoolPath, wherePath } from './convo.ts';
@@ -67,7 +67,7 @@ export function pruneConvo(dir: string, now: number = Date.now(), most: number =
   const byFid = new Map<string, { files: string[]; at: number; bytes: number }>();
   try {
     for (const name of readdirSync(dir)) {
-      const m = /^(.+)\.convo\.(?:jsonl|where|sent|dropped|claimed|lock|inflight|bridge|now)$/u.exec(name);
+      const m = /^(.+)\.convo\.(?:jsonl|where|sent|dropped|claimed|lock|inflight|bridge|now|taking)$/u.exec(name);
       if (!m) continue;
       const file = join(dir, name);
       let st: { mtimeMs: number; size: number };
@@ -287,7 +287,16 @@ export function claimConvo(dir: string, fid: string, now: number = Date.now(), o
         .filter((l) => l.trim() !== '' && !/^\{[^{}]*"k":"gap"/u.test(l)).length;
       quiet(() => unlinkSync(claimed));
     }
-    if (!existsSync(claimed) && existsSync(spoolPath(dir, fid))) renameSync(spoolPath(dir, fid), claimed);
+    /* WHAT WAS SPOOLED SINCE GOES TOO, behind what is claimed: a pulse that a line he waits on ended carries that line,
+       not only the ones the ended pulse had out (`takeInflight`). */
+    if (existsSync(spoolPath(dir, fid)))
+      if (!existsSync(claimed)) renameSync(spoolPath(dir, fid), claimed);
+      else {
+        const taking = join(dir, `${fid}.convo.taking`);
+        renameSync(spoolPath(dir, fid), taking);
+        appendFileSync(claimed, readFileSync(taking, 'utf8'), { mode: 0o600 });
+        unlinkSync(taking);
+      }
     const dropped = Number((() => {
       try {
         return readFileSync(droppedPath(dir, fid), 'utf8');

@@ -419,6 +419,15 @@ test('TO A RECORD THAT TAKES THEM, ONE PULSE CARRIES THE LINES AND WAITS for new
   assert.equal(existsSync(spoolPath(dir, fid)), false);
   assert.equal(h.adds().length, 0, 'the lines went by a call of their own');
 
+  /* A SECOND QUESTION WHILE THAT PULSE WAITS WITH ITS LINES: the next carries them again (the record keeps each once)
+     and the new question behind them, not the old ones alone. */
+  const carriers = h.pulses().filter((p) => p.body.convo !== undefined).length;
+  spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Round or square?' }], Date.now());
+  writeFileSync(nowPath(dir, fid), String(Date.now()));
+  await until(() => h.pulses().filter((p) => p.body.convo !== undefined).length > carriers, 4_000);
+  const second = h.pulses().filter((p) => p.body.convo !== undefined).at(-1)!.body.convo as { k: string; q?: string }[];
+  assert.deepEqual(second.map((l) => l.q ?? l.k), ['step', 'Blue or green?', 'Round or square?']);
+
   /* THE CLOSE ENDS THE WAIT AND DOES NOT SIT IT OUT, and lines whose answer never came are kept for a sender. */
   const closing = Date.now();
   b.input.end();

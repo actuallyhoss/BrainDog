@@ -423,19 +423,22 @@ test('A PULSE CARRIES THE LINES: claimed into the in-flight file, gone once take
   assert.deepEqual(got[0]!.map((l) => l.text), ['Done']);
   assert.ok(existsSync(inflightPath(dir, fid)), 'another sender took the lines of a pulse still out');
 
-  /* NOT TAKEN (the host away): they wait, and this bridge's next pulse carries them again first, the same ids. */
+  /* NOT TAKEN (the host away, or the bridge ended the wait for a line he is waiting on): this bridge's next pulse
+     carries them again first, the same ids, and what was spooled since behind them, so the line that ended the wait
+     goes with it. Again and again, as long as each pulse is ended. */
   settleConvo(dir, fid, { ok: false, retry: true }, now);
   spool(dir, fid, [{ k: 'ask', text: 'Two' }], now);
   const again = claimConvo(dir, fid, now);
-  assert.deepEqual(again.map((l) => l.text ?? l.label), ['One', 'Read a.ts']);
+  assert.deepEqual(again.map((l) => l.text ?? l.label), ['One', 'Read a.ts', 'Two']);
   assert.equal(again[0]!.id, first[0]!.id);
+  settleConvo(dir, fid, { ok: false, retry: true }, now);
+  spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Blue?' }], now);
+  assert.deepEqual(claimConvo(dir, fid, now).map((l) => l.k), ['ask', 'step', 'ask', 'doing']);
 
-  /* TAKEN: the in-flight file goes, the send is marked, and what was spooled since goes with the next. */
+  /* TAKEN: the in-flight file goes, the send is marked, and nothing is left to carry. */
   settleConvo(dir, fid, { ok: true, off: false }, now);
   assert.equal(existsSync(inflightPath(dir, fid)), false);
   assert.ok(existsSync(sentPath(dir, fid)));
-  assert.deepEqual(claimConvo(dir, fid, now).map((l) => l.text), ['Two']);
-  settleConvo(dir, fid, { ok: true, off: false }, now);
   assert.deepEqual(claimConvo(dir, fid, now), [], 'nothing waiting carries nothing');
 
   /* A BRIDGE THAT DIED WITH ITS LINES OUT: any sender takes them once they are INFLIGHT_MS old. */
