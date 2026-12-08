@@ -106,6 +106,8 @@
     older: 'Older runs are kept under Runs and setup.',
     relay: 'Relay today',
     noRelay: 'Nothing passed between sessions today.',
+    relayMore: (n: number) => `Show ${n.toLocaleString('en')} more`,
+    relayFewer: 'Show fewer',
     upNext: 'Up next',
     setup: 'Setup',
     online: 'Online',
@@ -372,6 +374,11 @@
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
       .map((r) => relayLine(r, now, zone)),
   );
+  /* THE NEWEST FEW, AND THE REST ON A PRESS: a busy day's relay ran the rail a screen past the sessions beside it, and
+     the main column ended over an empty band. Up next keeps its first three the same way (`StepsPanel`). */
+  const RELAY_FIRST = 4;
+  let relayAll = $state(false);
+  const relayShown = $derived(relayAll ? relay : relay.slice(0, RELAY_FIRST));
   const machines = $derived.by(() => {
     const by = new Map<string, number>();
     for (const s of open) if (s.where.host) by.set(s.where.host, (by.get(s.where.host) ?? 0) + 1);
@@ -551,7 +558,7 @@
         <AgentTile icon="messages-square" title={words.relay}>
           {#if relay.length > 0}
             <div class="rls">
-              {#each relay as r (r.key)}
+              {#each relayShown as r (r.key)}
                 <a class="rl" href={at(`/agents/${r.run ?? ''}`)}>
                   <span class="rlh">
                     <span class="rlw"><b>{r.from}</b>{#if r.read}<span class="rlv">read</span>{:else}<Icon name="arrow-right" size="s" />{/if}<b>{r.to}</b></span>
@@ -562,6 +569,7 @@
                 </a>
               {/each}
             </div>
+            {#if relay.length > RELAY_FIRST}<button type="button" class="rlmore" aria-expanded={relayAll} onclick={() => (relayAll = !relayAll)}>{relayAll ? words.relayFewer : words.relayMore(relay.length - RELAY_FIRST)}</button>{/if}
           {:else}
             <p class="none flat">{words.noRelay}</p>
           {/if}
@@ -1140,6 +1148,32 @@
     display: flex;
     flex-direction: column;
     margin: -4px -8px;
+  }
+
+  .rlmore {
+    align-self: flex-start;
+    min-block-size: var(--btn-h-sm, var(--ctl-h-sm));
+    margin-block-start: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--fs-meta);
+    cursor: pointer;
+  }
+
+  .rlmore:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .rlmore:hover {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
   }
 
   .rl {
