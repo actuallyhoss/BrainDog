@@ -196,6 +196,44 @@ const ASKS_YOU = /^AskUser/u;
 const DEPLOY =
   /\b(?:wrangler\s+(?:pages\s+)?deploy|vercel(?:\s+deploy|\s+--prod)|netlify\s+deploy|fly(?:ctl)?\s+deploy|firebase\s+deploy|gcloud\s+(?:app|run)\s+deploy|eas\s+(?:update|submit)|(?:npm|pnpm|yarn|bun)\s+publish|cdk\s+deploy|(?:serverless|sls)\s+deploy|kubectl\s+apply|helm\s+(?:upgrade|install)|docker\s+push|terraform\s+apply|pulumi\s+up|railway\s+up|(?:npm|pnpm|yarn|bun)(?:\s+run)?\s+deploy\S*|gh\s+workflow\s+run\s+\S*deploy)/iu;
 
+/**
+ * A PROJECT'S OWN DEPLOY SCRIPT: node, bun, deno or a shell running a file named `deploy`, `deploy-*`, `*-deploy` or
+ * `release`, with `.mjs`, `.cjs`, `.js`, `.ts`, `.sh` or no extension, or the file run as `./`. Without it a week of
+ * `node tools/ship/deploy.mjs` read as nothing shipped.
+ */
+const SCRIPT_DEPLOY =
+  /(?:^|[\s;&|(])(?:(?:node|bun|deno|bash|sh|zsh)\s+(?:(?:run|-[A-Za-z][\w-]*(?:=\S+)?)\s+)*|\.\/)(?:[^\s;&|]*\/)?(?:deploy(?:-[\w-]+)?|[\w-]+-deploy|release)(?:\.(?:mjs|cjs|js|ts|sh))?(?=$|[\s;&|)])/iu;
+
+/** The branches a push to is a release: `git push origin main:production`, `git push origin live`. */
+const RELEASE_BRANCH = /^(?:production|prod|release|live)$/iu;
+
+/** A dry run deploys nothing: `--dry`, `--dry-run`. */
+const DRY = /(?:^|\s)--dry(?:-run)?(?=[\s=]|$)/u;
+
+/** Whether a `git push` in the command sends a refspec to a release branch, by its destination after any `:`. */
+function pushesRelease(command: string): boolean {
+  for (const part of command.split(/\s*(?:\n|&&|\|\||;|\|)\s*/u)) {
+    const words = part.trim().split(/\s+/u);
+    const at = words.findIndex((w, i) => w === 'git' && words[i + 1] === 'push');
+    if (at < 0) continue;
+    const args = words.slice(at + 2);
+    /* `-n` IS GIT'S OWN DRY RUN. */
+    if (args.includes('-n')) continue;
+    const plain = args.filter((w) => !w.startsWith('-'));
+    for (const spec of plain.slice(1)) {
+      const to = (spec.split(':').at(-1) ?? '').replace(/^\+/u, '').replace(/^refs\/heads\//u, '');
+      if (RELEASE_BRANCH.test(to)) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a command ships somewhere: a known deploy tool, a project's own deploy script, or a push to a release branch. */
+export function isDeploy(command: string): boolean {
+  if (DRY.test(command)) return false;
+  return DEPLOY.test(command) || SCRIPT_DEPLOY.test(command) || pushesRelease(command);
+}
+
 /** The MCP server a tool is on, by its name `mcp__<server>__<tool>`, lower case, and the tool. */
 function mcpOf(tool: string): { server: string; name: string } | null {
   const m = /^mcp__(.+?)__(.+)$/u.exec(tool);
@@ -254,7 +292,7 @@ export function stepOf(tool: string, input: Obj, response: unknown, cwd: string)
       const command = typeof input.command === 'string' ? input.command : '';
       const words = said(commandWords(command), 80) ?? 'a command';
       const d = said(input.description, 120);
-      if (DEPLOY.test(command)) return { g: 'dep', label: words, ...(d ? { d } : {}), card: { kind: 'deploy', what: d ?? words } };
+      if (isDeploy(command)) return { g: 'dep', label: words, ...(d ? { d } : {}), card: { kind: 'deploy', what: d ?? words } };
       return { g: 'run', label: words, ...(d ? { d } : {}) };
     }
     case 'Agent':

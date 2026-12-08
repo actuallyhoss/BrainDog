@@ -100,6 +100,38 @@ test('a step says what it was, and the card it left', () => {
     d: 'Deploy the site',
     card: { kind: 'deploy', what: 'Deploy the site' },
   });
+  /* A PROJECT'S OWN DEPLOY SCRIPT AND A PUSH TO A RELEASE BRANCH ARE DEPLOYS; A DRY RUN, A TEST AND AN ORDINARY PUSH ARE NOT. */
+  for (const command of [
+    'node tools/ship/deploy.mjs',
+    'cd app && node ./scripts/deploy-site.mjs --env prod',
+    'bun run scripts/deploy.ts',
+    'deno run -A tools/release.ts',
+    './deploy.sh',
+    './scripts/web-deploy',
+    'bash scripts/deploy.sh',
+    'sh -e release.sh',
+    'git push origin main:production',
+    'git push origin production',
+    'git push --force-with-lease origin HEAD:refs/heads/prod',
+    'git fetch && git push origin +main:live',
+    'git push origin release',
+  ])
+    assert.equal(stepOf('Bash', { command }, undefined, CWD).g, 'dep', command);
+  for (const command of [
+    'node tools/ship/deploy.mjs --dry-run',
+    'npx wrangler deploy --dry',
+    './deploy.sh --dry-run',
+    'git push -n origin main:production',
+    'git push origin main',
+    'git push live main',
+    'git push origin prod-hotfix',
+    'node --test test/deploy.test.ts',
+    'node scripts/pre-deploy-check.mjs',
+    'pnpm build && node scripts/release-notes.py',
+    'cat deploy.sh',
+    'node deploy.py',
+  ])
+    assert.equal(stepOf('Bash', { command }, undefined, CWD).g, 'run', command);
   assert.equal(stepOf('Read', { file_path: '/tmp/shot.png' }, undefined, CWD).card?.kind, 'shot');
   assert.deepEqual(stepOf('mcp__plugin_slack_slack__slack_send_message_draft', { channel: 'general' }, undefined, CWD).card, { kind: 'draft', where: 'Slack', to: 'general' });
   assert.deepEqual(stepOf('mcp__braindog__propose', { question: 'Ship on Friday?' }, undefined, CWD).card, { kind: 'asks', q: 'Ship on Friday?' });
