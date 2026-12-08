@@ -1,0 +1,8 @@
+{
+  "gate": "commits",
+  "rule": "a placeholder subject",
+  "expect": "which holds a place, and a subject says what the commit did",
+  "findings": 1,
+  "total": 2,
+  "why": "A SUBJECT TYPED TO GET PAST THE PROMPT: ten x's reached the public history once, and a rebase's fixup mark would too. One good commit beside them, so the count proves the rule reads each commit."
+}

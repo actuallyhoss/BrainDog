@@ -11,6 +11,8 @@
  *
  * THE RULES, each printed with a fixed example when it is broken:
  *   - a subject of 1 to `commits.subjectMax` characters, and one sentence;
+ *   - a subject that says something: two words at least, never one character typed over and over ("xxxxxxxxxx"),
+ *     and no `fixup!`, `squash!` or `amend!` left from a rebase that was not finished;
  *   - no body at all;
  *   - no line of the form `Word-Word: value` anywhere (`Co-Authored-By:`, `Signed-off-by:`, a session link's label);
  *   - no URL, and no em dash;
@@ -67,6 +69,10 @@ const URL_RE = /\bhttps?:\/\/|\bwww\.\S|\b[\w-]+\.(?:com|ai|io|dev|link|org|net|
 const EM_DASH = /\u2014/u;
 /** GitHub's words for "run no workflow on this push": the one way a message could turn this gate off. */
 const SKIP_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]/iu;
+/** A subject that only holds a place: a rebase's leftover mark, or one character typed over and over. */
+const PLACEHOLDER = /^(?:fixup|squash|amend)!|^\s*(.)\1*\s*$/iu;
+/** The words of a subject, counted by the letters and digits in them. */
+const WORDS = /[\p{L}\p{N}]+/gu;
 /** Two sentences: a stop, a space and a capital letter starting a word. */
 const SENTENCES = /[.!?]\s+\p{Lu}\p{Ll}/u;
 const TOOLS = String.raw`claude|anthropic|chatgpt|gpt|openai|copilot|gemini|cursor|codex|devin|aider|windsurf|an?\s+(?:ai|llm)|ai|llm`;
@@ -123,6 +129,8 @@ export function checkCommits(list, { root, count, exempt = EXEMPT, shallow = fal
     if (subject.trim() === '') out.push(finding(sha, 'subject', 'has no subject, and a commit says what it did in one sentence'));
     else if ([...subject].length > subjectMax)
       out.push(finding(sha, 'subject', `has a subject of ${[...subject].length} characters, and a subject is at most ${subjectMax}`));
+    if (subject.trim() !== '' && (PLACEHOLDER.test(subject) || (subject.match(WORDS) ?? []).length <= 1))
+      out.push(finding(sha, 'placeholder', `has the subject "${subject.trim()}", which holds a place, and a subject says what the commit did`));
     if (SENTENCES.test(subject)) out.push(finding(sha, 'sentence', 'has a subject of more than one sentence, and a subject is one'));
     if (body) out.push(finding(sha, 'body', `has a body of ${body.split('\n').length} line(s), and a commit is its subject alone`));
     if (text.split('\n').some((l) => TRAILER.test(l)))
