@@ -117,7 +117,8 @@ export async function readLastRuns(base: string, projects: string, cards: readon
   const runs = runsListFor(projects);
   if (runs === null) return new Map();
   const where = { toJSON: () => `${runs.field} is set` };
-  const got = await client.list({ register: runs.list, where: where as never, order: [{ field: HEARD, dir: 'desc' }], limit: RUNS_READ }).catch(() => null);
+  /* THE THREE FIELDS `lastRunsOf` READS (and the row's `updated_at`), as Today's own read asks them: a whole run is a page of its notes. */
+  const got = await client.list({ register: runs.list, where: where as never, order: [{ field: HEARD, dir: 'desc' }], limit: RUNS_READ, fields: [...new Set([runs.field, HEARD, 'agent'])] }).catch(() => null);
   if (!got?.ok) return new Map();
   return lastRunsOf(got.value.rows as RunRow[], runs.field, projects, cards, recordNow());
 }
