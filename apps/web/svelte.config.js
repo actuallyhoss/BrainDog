@@ -51,6 +51,44 @@ const shipped = adapter({
   precompress: false,
   strict: false,
 });
+/* THE FRAME'S CODE AND THE SCREEN'S, NAMED IN THE SHELL, SO A COLD OPEN ASKS FOR THEM IN THE FIRST WAVE. Kit's shell
+   preloads its entry and the root layout; the app frame was asked for only once the layout's load ran, the screen's node
+   only once the router did, and what that node imports only once it had arrived: three waves, about a second apart on a
+   phone network. Each list is a chunk and everything it imports, less what the shell preloads already and, for a screen,
+   less the frame's, so nothing is asked for that the first paint does not wait on. They ride `<meta>`s read by the
+   shell's early script (`src/app.html`): the frame's on every screen of a record, Today's on Today and a page's on a page,
+   none on a light screen, on a device that has never read this record, or under a worker, which answers them from its
+   copy. Plain names in an attribute: no script, so the policy's hashes are untouched. */
+function firstWave(html) {
+  const client = '.svelte-kit/output/client';
+  const manifest = JSON.parse(readFileSync(`${client}/.vite/manifest.json`, 'utf8'));
+  const app = Object.values(manifest).find((n) => /^_app\/immutable\/entry\/app\.[\w-]+\.js$/.test(n.file ?? ''));
+  const at = /<link\b[^>]*\bhref="([^"]*?)_app\/[^"]+\.js"[^>]*\brel="modulepreload"/.exec(html)?.[1];
+  if (app === undefined || at === undefined) return html;
+  const table = readFileSync(`${client}/${app.file}`, 'utf8');
+  const nodeOf = (route) => {
+    const n = new RegExp(`"${route.replace(/[[\]]/g, '\\$&')}":\\[~?(\\d+)`).exec(table)?.[1];
+    return n === undefined ? undefined : Object.keys(manifest).find((k) => /^_app\/immutable\/nodes\/(\d+)\.[\w-]+\.js$/.exec(manifest[k].file ?? '')?.[1] === n);
+  };
+  const frame = Object.keys(manifest).find((k) => /(?:^|\/)src\/lib\/shell\/AppFrame\.svelte$/.test(k));
+  const shown = new Set([...html.matchAll(/<link\b[^>]*\bhref="[^"]*?(_app\/[^"]+\.js)"[^>]*\brel="modulepreload"/g)].map((m) => m[1]));
+  const walk = (key, into = new Set()) => {
+    const n = manifest[key];
+    if (n === undefined || into.has(n.file)) return into;
+    into.add(n.file);
+    for (const next of n.imports ?? []) walk(next, into);
+    return into;
+  };
+  const frameFiles = frame === undefined ? [] : [...walk(frame)].filter((f) => f.endsWith('.js') && !shown.has(f));
+  const screen = (route) => {
+    const key = nodeOf(route);
+    return key === undefined ? [] : [...walk(key)].filter((f) => f.endsWith('.js') && !shown.has(f) && !frameFiles.includes(f));
+  };
+  const lists = { frame: frameFiles, today: screen('/'), page: screen('/p/[slug]') };
+  const metas = Object.entries(lists).map(([name, files]) => `<meta name="braindog-${name}" content="${files.map((f) => at + f).join(' ')}" />`);
+  return html.replace(/<head>\s*/, (head) => `${head}${metas.join('\n    ')}\n    `);
+}
+
 const atBase = {
   name: shipped.name,
   /** @param {import('@sveltejs/kit').Builder} builder */
@@ -66,7 +104,7 @@ const atBase = {
       .split(/(<(?:script|style)\b[\s\S]*?<\/(?:script|style)>)/)
       .map((part, i) => (i % 2 === 1 ? part : part.replace(/<!--(?!\[|\])[\s\S]*?-->\s*/g, '')))
       .join('');
-    writeFileSync(shell, lean);
+    writeFileSync(shell, firstWave(lean));
   },
 };
 
