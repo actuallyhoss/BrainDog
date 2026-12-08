@@ -6381,13 +6381,15 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       }
     }
 
-    /* THE PROJECT'S NEXT FOLLOWS THE NEWEST STEP A RUN LEFT THERE, unless a person wrote `next` last: the row's own
-       history says who did, and a value with no history of its own was set by whoever made the row, so it stays. */
+    /* THE PROJECT'S NEXT FOLLOWS THE NEWEST STEP A RUN STILL HOLDS THERE, unless a person wrote `next` last: the row's
+       own history says who did, and a value with no history of its own was set by whoever made the row, so it stays.
+       Only a run at work, idle or handed off holds a step: one that ended done or stopped keeps its words as history,
+       and following it would put an old step back over whatever was written since. */
     const projects = lists.find((l) => l.scopes !== undefined);
     if (!projects || !projects.fields.some((f) => f.id === 'next' && !f.retired)) return;
     const newest = sql.one<{ id: string; seq: number; next: string }>(
       `SELECT id, seq, json_extract(fields, '$.next') AS next FROM entry
-        WHERE register = ? AND deleted_at IS NULL AND json_extract(fields, '$.project') = ?
+        WHERE register = ? AND deleted_at IS NULL AND json_extract(fields, '$.project') = ? AND state IN ('active', 'idle', 'handoff')
           AND trim(coalesce(json_extract(fields, '$.next'), '')) <> '' AND coalesce(json_extract(fields, '$.closed_as'), '') = ''
           AND coalesce(json_extract(fields, '$.parent'), '') = ''
         ORDER BY julianday(coalesce(json_extract(fields, '$.next_at'), json_extract(fields, '$.last_seen'), updated_at)) DESC, seq DESC LIMIT 1`,
