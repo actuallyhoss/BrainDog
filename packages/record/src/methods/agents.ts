@@ -10,7 +10,7 @@
 
 import type { Result } from '@braindog/ports';
 import { ok } from '@braindog/ports';
-import { INSTRUCTIONS, SEEN_HOW, agentOf, deliveredInstructions, liveStateOf, sessionDeclaration, type ArrivalSettled, type Entry, type LiveState, type Patch, type SeenHow, type Stop, type WriteContext } from '@braindog/kernel';
+import { CONVO_SEND_MOST, INSTRUCTIONS, SEEN_HOW, agentOf, deliveredInstructions, liveStateOf, sessionDeclaration, type ArrivalSettled, type Entry, type LiveState, type Patch, type SeenHow, type Stop, type WriteContext } from '@braindog/kernel';
 
 import type { CallContext } from '../index.ts';
 import type { RecordDeps } from './index.ts';
@@ -18,6 +18,7 @@ import { listFor } from '../agent-lists.ts';
 import { readSight } from '../sight.ts';
 import { appOfRun, verifiedBy, type RunToken } from '../run-verified.ts';
 import { OWN_RUN, stopLine, toldOf, toldTo, type Told } from './instructions.ts';
+import { keepLinesFor, type LinesKept } from './conversation.ts';
 
 /** One run's use of a key or a tool: the run by its spoken id, its agent and machine, when it last used it, and how often. */
 export type UsedByRun = { run: string; agent: string | null; machine: string | null; at: string; count: number };
@@ -110,10 +111,52 @@ export type Pulse = {
   pending: { id: string; kind: string; said: string; at: string; to: string; line: string; when: 'now' | 'next'; taken: boolean }[];
   stop: Stop | null;
   lines: string[];
+  /**
+   * WHAT THIS RECORD'S PULSE TAKES, on every answer that found a run (8 Dec), so a bridge sends `wait` and `convo` only to
+   * a record that knows them, and an older record, which answers without it, is pulsed as before.
+   */
+  takes?: readonly string[];
+  /** The conversation lines the pulse carried (`convo`), as `conversationAdd` answers them. Only when it carried some. */
+  convo?: LinesKept;
+  /**
+   * How a pulse that was let wait ended (`wait`): `moved`, something for the run moved and this is the answer as of
+   * then; `time`, the wait ran out with nothing new; `over`, a newer pulse from the same run took its place. Absent on a
+   * pulse answered at once.
+   */
+  held?: 'moved' | 'time' | 'over';
 };
 
-/** What `pulse` takes: the bridge's last stamp, and the instructions it showed since, with how. */
-const PULSE_TAKES = ['stamp', 'shown', 'how'] as const;
+/**
+ * What `pulse` takes: the bridge's last stamp, and the instructions it showed since, with how; and, from a bridge that
+ * read them in `takes` (8 Dec), how long it may wait for something new (`wait`, ms) and its session's conversation
+ * lines (`convo`), so one call does what a pulse and a `conversationAdd` did.
+ */
+const PULSE_TAKES = ['stamp', 'shown', 'how', 'wait', 'convo'] as const;
+
+/**
+ * THE LONGEST A PULSE IS LET WAIT (`wait`). A bridge pulsed every fifteen seconds and its hooks sent the lines by calls
+ * of their own, and every one stood in the line in front of the owner's own reads. A pulse that may wait is
+ * answered the moment something for the run moves, and otherwise once this has passed: one call where there were three,
+ * and a word he sends reaches the session within a second instead of within fifteen. Under a minute, so no proxy in
+ * front of a host closes it, and well under `GONE_MS`, so a session pulsed this rarely is never gone.
+ */
+export const PULSE_WAIT_MOST_MS = 45_000;
+
+/**
+ * How often a waiting pulse looks. Each look is a timer, which lets every other call into the record between two
+ * looks, and then two indexed reads: the newest change among the instructions, and the run's own row.
+ */
+export const PULSE_TICK_MS = 1_000;
+
+/**
+ * A waiting pulse reads the whole answer again at least this many looks after anything was written to the record, for
+ * what moves a run's instructions with no change to them or to its row (another run taking the task one was sent to):
+ * as soon as a pulse every fifteen seconds heard it.
+ */
+export const PULSE_RECHECK_TICKS = 15;
+
+/** The most pulses waiting at once; past it a pulse is answered at once, as before. */
+export const PULSE_WAITING_MOST = 64;
 
 /** The most ids one pulse says were shown. */
 const SHOWN_MOST = 50;
@@ -245,6 +288,71 @@ export function methods(deps: RecordDeps) {
   };
 
   /**
+   * One pulse's answer for a run found, and until when it holds with nothing written: from what the last pulse kept when
+   * nothing moved (`pulsesKept`), else read whole. Marks what `shown` names seen, and what it hands delivered.
+   */
+  const pulseAnswer = (ctx: CallContext, found: Entry, run: string, shown: readonly string[], how: SeenHow, was: string, from: string): { out: Pulse; until: number } => {
+    /* NOTHING MOVED FOR THE RUN SINCE ITS LAST PULSE, which brings back the stamp it was given and showed nothing: the
+       same answer, read from what that pulse kept (`pulsesKept`). */
+    const kept = pulsesKept.get(found.id);
+    if (shown.length === 0 && kept !== undefined && kept.from === from && kept.stamp === was && clock.now() < kept.until)
+      return { out: { run, stamp: kept.stamp, changed: false, pending: kept.pending.map((i) => ({ ...i })), stop: kept.stop && { ...kept.stop }, lines: [] }, until: kept.until };
+    pulsesKept.delete(found.id);
+    /* WHAT IT IS HANDED AND NO MORE (`toldTo`): a member's agent is never handed his words to his own agents, nor marks
+       one seen by naming it. */
+    const open = kernel.instructionFor({}, run);
+    const handed = toldTo(readable, ctx, open);
+    /* WHAT IT IS HANDED IS DELIVERED, the first time a pulse hands it (migration 49): Sent, Delivered, Read, Answered. */
+    deliveredInstructions(sql, handed.map((i) => i.row), run, clock.now());
+    const mine = new Set(handed.map((i) => i.id));
+    for (const id of shown) if (mine.has(id) || readable(ctx, INSTRUCTIONS) === null) kernel.seenInstruction(id, run, how);
+    const delta = kernel.changedSince(run, was);
+    const pending = handed.map((i) => toldOf(sql, i));
+    const fresh = new Set(delta.pending.map((i) => i.id));
+    const held = stopLine(sql, kernel, delta.stop);
+    const lines = delta.changed
+      ? [...(held === null ? [] : [held]), ...pending.filter((i: Told) => fresh.has(i.id) && i.kind !== 'stop' && i.kind !== 'pause').map((i) => i.line)]
+      : [];
+    const said = pending.map((i) => ({ id: i.id, kind: i.kind, said: i.said, at: i.at, to: i.to, line: i.line, when: i.when, taken: i.taken_by !== null }));
+    /* KEPT ONLY WHEN THIS PULSE WROTE NOTHING THAT LEAVES A LINE: one that showed an instruction marked it seen. Until the
+       first open instruction for the run ends, at most `PULSE_KEPT_MS`. */
+    const ends = open.map((i) => (i.expires_at === null ? NaN : Date.parse(i.expires_at))).filter(Number.isFinite);
+    const until = Math.min(clock.now() + PULSE_KEPT_MS, ...ends);
+    if (shown.length === 0) {
+      if (pulsesKept.size >= PULSES_KEPT_MOST) pulsesKept.clear();
+      pulsesKept.set(found.id, { from, until, stamp: delta.stamp, pending: said.map((i) => ({ ...i })), stop: delta.stop });
+    }
+    return { out: { run, stamp: delta.stamp, changed: delta.changed, pending: said, stop: delta.stop, lines }, until };
+  };
+
+  /**
+   * THE PULSES WAITING NOW, by run, each by a mark of its own: a newer pulse from the same run takes the place of the one
+   * waiting, which answers `held: 'over'` at its next look, so a bridge that gave up on a wait leaves nothing behind it
+   * for long, and the record holds one wait a run.
+   */
+  const waiting = new Map<string, symbol>();
+
+  /**
+   * What a waiting pulse looks at each second: the newest change among the instructions, by the index every live list is
+   * read by, and the run's own row but its `pulse_at`. Every instruction made, seen, taken, answered or withdrawn, and
+   * every stop, pause and resume (the run's, or its parent's), changes the first; the run's own call, place or task the
+   * second.
+   */
+  const watched = (id: string): string => {
+    const newest = sql.one<{ at: string }>('SELECT updated_at AS at FROM entry WHERE register = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1', INSTRUCTIONS);
+    const row = sql.one<{ state: string | null; f: string | null }>("SELECT state, json_remove(fields, '$.pulse_at') AS f FROM entry WHERE id = ?", id);
+    return JSON.stringify([newest?.at ?? '', row?.state ?? null, row?.f ?? null]);
+  };
+  const headOf = (): number => sql.one<{ r: number }>('SELECT rowid AS r FROM event ORDER BY rowid DESC LIMIT 1')?.r ?? 0;
+
+  /** One look's wait, on a timer, so every other call gets in between. Never keeps a process up by itself. */
+  const breathe = (ms: number): Promise<void> =>
+    new Promise((done) => {
+      const t = setTimeout(done, ms) as unknown as { unref?: () => void };
+      t.unref?.();
+    });
+
+  /**
    * The runs among the newest uses of one target, grouped by run, the run that used it last first.
    *
    * ONLY AN ACTOR THAT IS A RUN'S NAME: the prefix and then digits and nothing else. A person opening a key in a browser
@@ -372,8 +480,12 @@ export function methods(deps: RecordDeps) {
      * IT FINDS THE CALLER'S RUN AND OPENS NONE, as `beat` does. No run answers `run: null`, which is not a refusal.
      * A pulse closer than ten seconds to the last moves nothing (`PULSE_MIN_MS`) and is still answered in full, since
      * reading the stamp costs one indexed read.
+     *
+     * `convo` AND `wait` (8 Dec), sent only by a bridge that read them in an answer's `takes`: the session's conversation
+     * lines, kept at once as `conversationAdd` keeps them, and how long a pulse with nothing new may wait for something
+     * to move before it is answered (`PULSE_WAIT_MOST_MS`). A pulse without them is answered as it always was.
      */
-    async pulse(args: { stamp?: string; shown?: string[]; how?: string } | undefined, ctx: CallContext): Promise<Result<Pulse>> {
+    async pulse(args: { stamp?: string; shown?: string[]; how?: string; wait?: number; convo?: unknown[] } | undefined, ctx: CallContext): Promise<Result<Pulse>> {
       const stop = guard(ctx, 'propose', OWN_RUN);
       if (stop) return { ok: false, refusal: stop };
       const p = ctx.principal;
@@ -388,56 +500,70 @@ export function methods(deps: RecordDeps) {
         return no('VALUE_MALFORMED', `shown is a list of at most ${String(SHOWN_MOST)} instructions, as ["IN4"].`, { at: 'shown' });
       if (a.how !== undefined && !(SEEN_HOW as readonly unknown[]).includes(a.how))
         return no('ENUM_VALUE_UNKNOWN', `how is one of ${SEEN_HOW.join(', ')}.`, { at: 'how', allowed: SEEN_HOW });
+      if (a.wait !== undefined && (typeof a.wait !== 'number' || !Number.isFinite(a.wait) || a.wait < 0))
+        return no('VALUE_MALFORMED', `wait is how long the pulse may wait for something new, in milliseconds, at most ${String(PULSE_WAIT_MOST_MS)}.`, { at: 'wait' });
+      if (a.convo !== undefined && (!Array.isArray(a.convo) || a.convo.length > CONVO_SEND_MOST))
+        return no('VALUE_MALFORMED', `convo is a list of at most ${String(CONVO_SEND_MOST)} lines, each { id, t, k, ... }.`, { at: 'convo' });
+      const convo = a.convo as unknown[] | undefined;
       const found = kernel.findRun(ctx.session ?? {}, p.id);
-      if (found === null) return ok({ run: null, stamp: null, changed: false, pending: [], stop: null, lines: [] });
+      if (found === null) return ok({ run: null, stamp: null, changed: false, pending: [], stop: null, lines: [], ...(convo === undefined ? {} : { convo: { kept: 0, dropped: convo.length, off: false } }) });
       const run = kernel.nameOf(found.id);
       /* WHAT THIS PULSE IS READ FROM, before it writes: `pulse_at` and a profile once, in place, which `from` leaves out
          or reads again on the next pulse. */
       const from = pulseFrom(ctx, p.id, found);
       /* AND THE PROFILE ITS HEADERS NAME, written once onto a run that opened without one (migration 44). */
       kernel.pulseRun(run, undefined, ctx.session?.seat ?? null);
+      /* THE LINES IT CARRIED, kept at once and as `conversationAdd` keeps them, before any wait: a line is never held. */
+      const carried = convo === undefined ? null : keepLinesFor(deps, ctx, found.id, convo);
+      const more = { takes: PULSE_TAKES, ...(carried === null ? {} : { convo: carried }) };
       const shown = (a.shown as string[] | undefined) ?? [];
       const how = (a.how as SeenHow | undefined) ?? 'prompt';
       const was = typeof a.stamp === 'string' ? a.stamp : '';
-      /* NOTHING MOVED FOR THE RUN SINCE ITS LAST PULSE, which brings back the stamp it was given and showed nothing: the
-         same answer, read from what that pulse kept (`pulsesKept`). */
-      const kept = pulsesKept.get(found.id);
-      if (shown.length === 0 && kept !== undefined && kept.from === from && kept.stamp === was && clock.now() < kept.until)
-        return tail(ok({ run, stamp: kept.stamp, changed: false, pending: kept.pending.map((i) => ({ ...i })), stop: kept.stop && { ...kept.stop }, lines: [] }));
-      pulsesKept.delete(found.id);
-      /* WHAT IT IS HANDED AND NO MORE (`toldTo`): a member's agent is never handed his words to his own agents, nor marks
-         one seen by naming it. */
-      const open = kernel.instructionFor({}, run);
-      const handed = toldTo(readable, ctx, open);
-      /* WHAT IT IS HANDED IS DELIVERED, the first time a pulse hands it (migration 49): Sent, Delivered, Read, Answered. */
-      deliveredInstructions(sql, handed.map((i) => i.row), run, clock.now());
-      const mine = new Set(handed.map((i) => i.id));
-      for (const id of shown) if (mine.has(id) || readable(ctx, INSTRUCTIONS) === null) kernel.seenInstruction(id, run, how);
-      const delta = kernel.changedSince(run, was);
-      const pending = handed.map((i) => toldOf(sql, i));
-      const fresh = new Set(delta.pending.map((i) => i.id));
-      const held = stopLine(sql, kernel, delta.stop);
-      const lines = delta.changed
-        ? [...(held === null ? [] : [held]), ...pending.filter((i: Told) => fresh.has(i.id) && i.kind !== 'stop' && i.kind !== 'pause').map((i) => i.line)]
-        : [];
-      const said = pending.map((i) => ({ id: i.id, kind: i.kind, said: i.said, at: i.at, to: i.to, line: i.line, when: i.when, taken: i.taken_by !== null }));
-      /* KEPT ONLY WHEN THIS PULSE WROTE NOTHING THAT LEAVES A LINE: one that showed an instruction marked it seen. Until the
-         first open instruction for the run ends, at most `PULSE_KEPT_MS`. */
-      if (shown.length === 0) {
-        if (pulsesKept.size >= PULSES_KEPT_MOST) pulsesKept.clear();
-        const ends = open.map((i) => (i.expires_at === null ? NaN : Date.parse(i.expires_at))).filter(Number.isFinite);
-        pulsesKept.set(found.id, { from, until: Math.min(clock.now() + PULSE_KEPT_MS, ...ends), stamp: delta.stamp, pending: said.map((i) => ({ ...i })), stop: delta.stop });
+      const now = pulseAnswer(ctx, found, run, shown, how, was, from);
+      const wait = Math.min(typeof a.wait === 'number' ? a.wait : 0, PULSE_WAIT_MOST_MS);
+      /* ANSWERED AT ONCE: a pulse with no wait, one that marked something seen, one with news, or one past the most
+         waiting. */
+      const quiet = !now.out.changed && now.out.lines.length === 0 && shown.length === 0;
+      if (wait <= 0 || !quiet || (waiting.size >= PULSE_WAITING_MOST && !waiting.has(found.id))) return tail(ok({ ...now.out, ...more }));
+
+      /* LET WAIT. What this pulse wrote is followed first (`tail`), as any pulse's is. Then a look each second, and the
+         whole answer read again only when what it watches moved, an open instruction reached its end, or anything was
+         written to the record and fifteen looks have passed since the last read; the answer goes the moment it says
+         something moved. The looks are counted, not timed. */
+      await tail(undefined);
+      const mark = Symbol(run);
+      waiting.set(found.id, mark);
+      try {
+        let seen = watched(found.id);
+        let head = headOf();
+        let until = now.until;
+        let since = 0;
+        for (let left = wait; left > 0; ) {
+          const step = Math.min(PULSE_TICK_MS, left);
+          left -= step;
+          await breathe(step);
+          if (waiting.get(found.id) !== mark) return ok({ ...now.out, ...more, held: 'over' });
+          since += 1;
+          const looked = watched(found.id);
+          const at = headOf();
+          if (looked === seen && clock.now() <= until && (at === head || since < PULSE_RECHECK_TICKS)) continue;
+          seen = looked;
+          head = at;
+          since = 0;
+          const open = kernel.instructionFor({}, run);
+          until = Math.min(Infinity, ...open.map((i) => (i.expires_at === null ? NaN : Date.parse(i.expires_at))).filter(Number.isFinite));
+          if (!kernel.changedSince(run, now.out.stamp ?? '').changed) continue;
+          /* SOMETHING MOVED: the answer a pulse sent now would get, read whole. */
+          const again = kernel.findRun(ctx.session ?? {}, p.id);
+          if (again === null) return ok({ run: null, stamp: null, changed: false, pending: [], stop: null, lines: [], ...more, held: 'moved' });
+          pulsesKept.delete(again.id);
+          const moved = pulseAnswer(ctx, again, kernel.nameOf(again.id), [], how, now.out.stamp ?? '', pulseFrom(ctx, p.id, again));
+          return tail(ok({ ...moved.out, ...more, held: 'moved' }));
+        }
+        return ok({ ...now.out, ...more, held: 'time' });
+      } finally {
+        if (waiting.get(found.id) === mark) waiting.delete(found.id);
       }
-      return tail(
-        ok({
-          run,
-          stamp: delta.stamp,
-          changed: delta.changed,
-          pending: said,
-          stop: delta.stop,
-          lines,
-        }),
-      );
     },
 
     /**

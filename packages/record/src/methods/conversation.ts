@@ -79,6 +79,26 @@ const markOf = (v: unknown): CheckMark | null => {
 };
 
 export type ConversationAdded = { run: string | null; kept: number; dropped: number; off: boolean };
+
+/** What one send of lines came to, for `conversationAdd` and for a pulse that carried them (`pulse`'s `convo`). */
+export type LinesKept = { kept: number; dropped: number; off: boolean };
+
+/**
+ * One session's lines kept for its run, as `conversationAdd` keeps them and `pulse` keeps the ones it carries: his only,
+ * an owner's agents' while his switch is on, each read field by field (`convoLineOf`) and kept once by its id.
+ */
+export function keepLinesFor(deps: Pick<RecordDeps, 'sql' | 'clock'>, ctx: CallContext, runId: string, raw: readonly unknown[]): LinesKept {
+  const p = ctx.principal;
+  /* HIS ONLY: an owner's agents, while his switch is on. A member's session, or his switch off, keeps nothing. */
+  const off =
+    p.kind !== 'token' ||
+    p.level !== 'owner' ||
+    deps.sql.one<{ value: string }>('SELECT value FROM pref WHERE person_id = ? AND key = ?', p.person, KEEP_CONVERSATIONS_PREF)?.value === 'false';
+  if (off) return { kept: 0, dropped: raw.length, off: true };
+  const now = deps.clock.now();
+  const lines = raw.map((l) => convoLineOf(l, now)).filter((l): l is NonNullable<typeof l> => l !== null);
+  return { kept: keepConvo(deps.sql, runId, lines), dropped: raw.length - lines.length, off: false };
+}
 export type AgentsBoard = {
   today: { since: string; asks: number; steps: number; sessions: number; builders: number; tokens: number | null };
   sessions: Session[];
@@ -252,16 +272,9 @@ export function methods(deps: RecordDeps) {
       const found = kernel.findRun(ctx.session ?? {}, p.id);
       if (found === null) return ok({ run: null, kept: 0, dropped: a.lines.length, off: false });
       const run = kernel.nameOf(found.id);
-      /* HIS ONLY: an owner's agents, while his switch is on. A member's session, or his switch off, keeps nothing. */
-      const off =
-        p.level !== 'owner' ||
-        sql.one<{ value: string }>('SELECT value FROM pref WHERE person_id = ? AND key = ?', p.person, KEEP_CONVERSATIONS_PREF)?.value === 'false';
-      if (off) return ok({ run, kept: 0, dropped: a.lines.length, off: true });
-      const now = clock.now();
-      const lines = a.lines.map((l) => convoLineOf(l, now)).filter((l): l is NonNullable<typeof l> => l !== null);
-      const kept = keepConvo(sql, found.id, lines);
-      const out = ok({ run, kept, dropped: a.lines.length - lines.length, off: false });
-      return kept > 0 ? tail(out) : out;
+      const said = keepLinesFor(deps, ctx, found.id, a.lines);
+      const out = ok({ run, ...said });
+      return said.kept > 0 ? tail(out) : out;
     },
 
     /**

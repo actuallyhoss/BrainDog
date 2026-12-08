@@ -300,3 +300,115 @@ test('A KEPT PULSE HEARS WHAT MOVES WITH NO LINE: a word for its next call once 
   assert.equal(held.stop?.kind, 'pause', 'the helper did not hear its lead paused');
   sql.close();
 });
+
+/* 8 December: a pulse every fifteen seconds and a `conversationAdd` for the lines, from every agent's hooks, stood in
+   the line in front of the owner's own reads. A pulse now carries the lines and may wait for news, so one call does
+   what three did, and what he says reaches the session within a look instead of within fifteen seconds. */
+const at = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+const core = (p: Pulse) => ({ run: p.run, stamp: p.stamp, changed: p.changed, pending: p.pending, stop: p.stop, lines: p.lines });
+let ln = 0;
+const said = (t: number, k: string, rest: Record<string, unknown> = {}) => ({ id: `lp_${String(++ln).padStart(6, '0')}`, t: new Date(t).toISOString(), k, ...rest });
+
+test('A PULSE SAYS WHAT IT TAKES, CARRIES THE LINES AS conversationAdd KEEPS THEM, and answers the same with or without them', async () => {
+  const { api, sql, clock } = await record();
+  const ctx = agent('c-carry');
+  await opened(api, ctx);
+  clock.advance(15_000);
+  const plain = value<Pulse>(await api.pulse({}, ctx));
+  assert.deepEqual(plain.takes, ['stamp', 'shown', 'how', 'wait', 'convo'], 'a bridge cannot tell this record takes lines and a wait');
+  assert.equal(plain.convo, undefined);
+  assert.equal(plain.held, undefined);
+
+  /* THE LINES, KEPT ONCE BY THEIR IDS, and the answer otherwise the pulse's own. */
+  const lines = [said(clock.now(), 'ask', { text: 'Fix the footer' }), said(clock.now(), 'step', { tool: 'Read', label: 'Read README.md' }), { nonsense: true }];
+  clock.advance(15_000);
+  const carried = value<Pulse>(await api.pulse({ stamp: plain.stamp!, convo: lines }, ctx));
+  assert.deepEqual(carried.convo, { kept: 2, dropped: 1, off: false });
+  assert.deepEqual(core(carried), core({ ...plain, changed: false, lines: [] }));
+  clock.advance(15_000);
+  assert.deepEqual(value<Pulse>(await api.pulse({ stamp: plain.stamp!, convo: lines.slice(0, 2) }, ctx)).convo, { kept: 0, dropped: 0, off: false }, 'a line sent twice was kept twice');
+  assert.equal(sql.one<{ n: number }>('SELECT count(*) AS n FROM convo_line')!.n, 2);
+
+  /* HIS SWITCH OFF KEEPS NONE, AS conversationAdd SAYS IT. */
+  value(await api.setPref({ key: 'agents.keep_conversations', value: false }, owner));
+  clock.advance(15_000);
+  assert.deepEqual(value<Pulse>(await api.pulse({ convo: [said(clock.now(), 'ask', { text: 'Rename it' })] }, ctx)).convo, { kept: 0, dropped: 1, off: true });
+
+  /* NO RUN: nothing kept, as conversationAdd answers it, and no refusal. */
+  assert.deepEqual(value<Pulse>(await api.pulse({ convo: [said(clock.now(), 'ask', { text: 'x' })] }, agent('c-none-carry'))).convo, { kept: 0, dropped: 1, off: false });
+
+  assert.equal(refusal(await api.pulse({ wait: 'soon' } as never, ctx)).at, 'wait');
+  assert.equal(refusal(await api.pulse({ wait: -1 }, ctx)).at, 'wait');
+  assert.equal(refusal(await api.pulse({ convo: 'lines' } as never, ctx)).at, 'convo');
+  sql.close();
+});
+
+test('A PULSE THAT MAY WAIT is answered the moment he says something, lets every other call in meanwhile, and says the same as a plain pulse', async () => {
+  const { api, sql, clock } = await record();
+  const ctx = agent('c-wait');
+  const run = await opened(api, ctx);
+  clock.advance(15_000);
+  const first = value<Pulse>(await api.pulse({}, ctx));
+
+  /* NOTHING MOVES: it waits the whole wait and answers what a plain pulse would. */
+  clock.advance(15_000);
+  let t0 = Date.now();
+  const quiet = value<Pulse>(await api.pulse({ stamp: first.stamp!, wait: 1_200 }, ctx));
+  assert.ok(Date.now() - t0 >= 1_150, 'a quiet pulse did not wait');
+  assert.equal(quiet.held, 'time');
+  assert.deepEqual(core(quiet), core({ ...first, changed: false, lines: [] }));
+
+  /* A TELL WHILE IT WAITS: the call to make it goes through at once, and the waiting pulse answers it at its next look. */
+  t0 = Date.now();
+  const waiting = api.pulse({ stamp: quiet.stamp!, wait: 5_000 }, ctx);
+  await at(50);
+  value(await api.instruct({ said: 'Look at the bounce numbers', project: 'Portage', when: 'now' }, owner));
+  const heard = value<Pulse>(await waiting);
+  assert.ok(Date.now() - t0 < 2_500, `the tell waited ${String(Date.now() - t0)} ms`);
+  assert.equal(heard.held, 'moved');
+  assert.equal(heard.changed, true);
+  assert.deepEqual(heard.pending.map((i) => i.id), ['IN1']);
+  assert.match(heard.lines[0]!, /^Teodor said in BrainDog \(IN1\)/u);
+  /* THE SAME ANSWER A PLAIN PULSE SENT THEN GETS, and it was handed: Delivered. */
+  const plain = value<Pulse>(await api.pulse({ stamp: quiet.stamp! }, ctx));
+  assert.deepEqual(core(plain), core(heard));
+
+  /* A STOP WHILE IT WAITS, the same way. */
+  const stopping = api.pulse({ stamp: heard.stamp!, wait: 5_000 }, ctx);
+  await at(50);
+  value(await api.instruct({ said: 'Stop now', kind: 'stop', to_run: run }, owner));
+  const stopped = value<Pulse>(await stopping);
+  assert.equal(stopped.held, 'moved');
+  assert.deepEqual(stopped.stop && [stopped.stop.kind, stopped.stop.id], ['stop', 'IN2']);
+  assert.match(stopped.lines[0]!, /^Teodor stopped this run in BrainDog \(IN2\)/u);
+
+  /* NEWS OR A SHOWN ID IS ANSWERED AT ONCE, never held. */
+  assert.equal(value<Pulse>(await api.pulse({ stamp: quiet.stamp!, wait: 5_000 }, ctx)).held, undefined);
+  assert.equal(value<Pulse>(await api.pulse({ stamp: stopped.stamp!, shown: ['IN1'], wait: 5_000 }, ctx)).held, undefined);
+  sql.close();
+});
+
+test('A NEWER PULSE FROM THE SAME RUN TAKES THE PLACE OF THE ONE WAITING, and a word for its next call is heard once it calls', async () => {
+  const { api, sql, clock } = await record();
+  const ctx = agent('c-over');
+  await opened(api, ctx);
+  clock.advance(2 * MIN);
+  const first = value<Pulse>(await api.pulse({}, ctx));
+  const t0 = Date.now();
+  const older = api.pulse({ stamp: first.stamp!, wait: 5_000 }, ctx);
+  await at(50);
+  const newer = api.pulse({ stamp: first.stamp!, wait: 5_000 }, ctx);
+  const over = value<Pulse>(await older);
+  assert.equal(over.held, 'over');
+  assert.ok(Date.now() - t0 < 2_500, 'the older wait outlived the newer pulse');
+  assert.deepEqual(core(over), core({ ...first, changed: false, lines: [] }));
+
+  /* "NEXT" REACHES AN OPEN RUN AT ITS NEXT CALL, which moves its row and no instruction: the waiting pulse hears it. */
+  value(await api.instruct({ said: 'Write the release notes', project: 'Portage', when: 'next', waits_ms: 2 * MIN }, owner));
+  await at(1_100);
+  value(await api.beat({}, ctx));
+  const told = value<Pulse>(await newer);
+  assert.equal(told.held, 'moved');
+  assert.deepEqual(told.pending.map((i) => i.id), ['IN1']);
+  sql.close();
+});
