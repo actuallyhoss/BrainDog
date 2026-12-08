@@ -258,7 +258,11 @@ export function metOf(lines: readonly string[]): Met[] {
   const out: Met[] = [];
   for (const line of lines) {
     const m = MET.exec(line.trim());
-    const said = IDS.reduce((t, re) => t.replace(re, ''), m ? m[2]! : line.trim())
+    /* AN ID OR ADDRESS TAKEN OUT TAKES THE WORD THAT POINTED AT IT ("mail from jo@… about" is "mail about"), so no
+       "from" is left pointing at nothing. */
+    const said = IDS.reduce((t, re) => t.replace(re, '\u0000'), m ? m[2]! : line.trim())
+      .replace(/\b(?:from|to|by|with|cc)\s+\u0000/giu, '')
+      .replace(/\u0000/gu, '')
       .replace(/\(\s*\)/gu, '')
       .replace(/\s{2,}/gu, ' ')
       /* AN ADDRESS TAKEN OUT LEAVES NO SPACE BEFORE ITS COMMA: "Arrived in mail , 2 Dec" read as a slip. */
@@ -327,5 +331,6 @@ export function touchSaid(day: string | null, met: readonly Met[], today: string
   if (day === null) return null;
   const line = met.find((m) => m.day === day);
   const when = day === today ? 'Today' : dateSaid(day, today);
-  return line ? `${when}, ${shortOf(line.text, 56).short}` : when;
+  /* A DOT, NOT A COMMA: the line keeps its own capital ("Today · Arrived in mail"), where after a comma it read as a slip. */
+  return line ? `${when} · ${shortOf(line.text, 56).short}` : when;
 }

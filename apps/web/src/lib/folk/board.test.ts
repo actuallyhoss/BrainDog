@@ -149,11 +149,11 @@ test('the draft is his to send: a greeting, what he owes them and what he waits 
 test('where you met is dated lines, newest first, with no ids or addresses in the words', () => {
   const met = metOf(['2026-10-23 · commit 8b1e4d0 in portage', '2026-11-20 · mail from jo@example.com about the launch', 'Met at the fair']);
   assert.deepEqual(met, [
-    { day: '2026-11-20', text: 'Mail from about the launch' },
+    { day: '2026-11-20', text: 'Mail about the launch' },
     { day: '2026-10-23', text: 'Commit in portage' },
     { day: null, text: 'Met at the fair' },
   ]);
-  assert.equal(touchSaid('2026-11-20', met, TODAY), '20 Nov, Mail from about the launch');
+  assert.equal(touchSaid('2026-11-20', met, TODAY), '20 Nov · Mail about the launch');
   assert.equal(touchSaid(TODAY, [], TODAY), 'Today');
   assert.deepEqual(metOf(['2026-12-02 · Arrived in mail jo@example.com, 2 Dec; a session']), [{ day: '2026-12-02', text: 'Arrived in mail, 2 Dec; a session' }], 'no space is left before the comma');
 });
