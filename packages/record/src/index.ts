@@ -9421,8 +9421,11 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
    * question and no page, so a fact kept against the log is kept across it. His money scripts run several times an
    * hour, and each such line moved every version a screen's reads were kept against.
    */
-  const QUIET_RUN = `COALESCE(e.kind = 'pull' AND substr(e.target, 1, 19) = 'declaration:script.' AND json_valid(e.to_v) AND json_type(e.to_v) = 'object'
-    AND json_type(e.to_v, '$.quiet') IN ('integer', 'real') AND json_extract(e.to_v, '$.quiet') = 1, 0)`;
+  /* A CASE, NOT AN AND: SQLite may weigh the terms of an AND in any order, and a json_type over a line that is not JSON
+     throws where json_valid would have said no. */
+  const QUIET_RUN = `(CASE WHEN e.kind = 'pull' AND substr(e.target, 1, 19) = 'declaration:script.' AND json_valid(e.to_v)
+    THEN CASE WHEN json_type(e.to_v) = 'object' THEN coalesce(json_type(e.to_v, '$.quiet') IN ('integer', 'real') AND json_extract(e.to_v, '$.quiet') = 1, 0) ELSE 0 END
+    ELSE 0 END)`;
 
   /**
    * `stamp` LESS THE QUIET RUNS (`QUIET_RUN`): the newest line of the log that is not one, with the newest row, the newest
