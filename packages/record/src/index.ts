@@ -248,6 +248,7 @@ import { historyCursors, type HistoryCursors } from './history-cursor.ts';
 import { handleOf, isHandle, spokenOf } from './question-handles.ts';
 import { withSettling } from './settling.ts';
 import { dropPushSub, followLive, liveOf, readPushSub, savePushSub } from './push.ts';
+import { quietSince } from './quiet-since.ts';
 import { shelfFault, shelfKept, type ShelfItem } from './shelf.ts';
 import { JOB_PREFIX, REPORT_BYTES_MOST, REPORT_FIXED_MOST, REPORT_NAME_MOST, REPORT_PREFIX, REPORT_ROWS_MOST, REPORT_ROWS_PER_MINUTE, REPORT_WINDOW_MS, reportBindingOf, reportedFields, reportedRows, reportLabel, type ReportBinding } from './report.ts';
 import type { Directory } from './directory.ts';
@@ -2429,6 +2430,11 @@ export type Version = {
    * log's). Only when asked, so `version`'s own keys are as `33 §4` names them.
    */
   moved?: string[] | null;
+  /**
+   * EVERY LINE SINCE `since` WAS A SCRIPT'S QUIET RUN (`quietSince`), which no screen draws but as its script's last run:
+   * a tab keeps everything it read and tells no screen. Only beside `moved: []`, and absent when nothing moved.
+   */
+  quiet?: true;
   /**
    * WHO ELSE IS ON THE PAGE THE CALLER SAID (`at`, collab pass 2, 2 Nov): the names of the other people whose tabs asked
    * this poll from the same page in the last half minute, and only names this caller may already be told (`namesFor`).
@@ -19796,10 +19802,13 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const stop = scoped(ctx, 'read');
       const since = args?.since;
       const here = stop ? undefined : hereFor(ctx, args?.at);
+      const moved = stop || since === undefined || since === null ? undefined : movedSince(ctx, since);
       return stop
         ? { ok: false, refusal: stop }
         : ok({
-            ...(since === undefined || since === null ? {} : { moved: movedSince(ctx, since) }),
+            ...(moved === undefined ? {} : { moved }),
+            /* AND WHETHER ALL THAT MOVED WAS SCRIPTS' QUIET RUNS (`quiet-since.ts`), which `[]` alone does not tell from a question. */
+            ...(moved?.length === 0 && quietSince(sql, since as number) ? { quiet: true as const } : {}),
             ...(here === undefined || here.length === 0 ? {} : { here }),
             version: versionFor(ctx),
             format: FORMAT_VERSION,
