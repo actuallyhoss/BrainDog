@@ -345,6 +345,13 @@
     box-shadow: var(--shadow-raised);
   }
 
+  /* UNDER A THUMB EACH SEGMENT IS 42 IN A 48 TRACK, as Work's are (`Segmented`): at 30 they were a third short of a press. */
+  @media (width < 640px), (pointer: coarse) {
+    .mseg button {
+      block-size: 42px;
+    }
+  }
+
   .rows {
     display: flex;
     flex-direction: column;

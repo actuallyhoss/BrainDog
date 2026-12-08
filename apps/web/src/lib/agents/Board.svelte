@@ -1329,7 +1329,7 @@
     .mseg button {
       flex: 1;
       min-inline-size: 0;
-      block-size: 36px;
+      block-size: 42px;
     }
 
     /* A THUMB'S 44 (13 §7): the chips, the presses on a session, the ways to send and the links under them keep the size
