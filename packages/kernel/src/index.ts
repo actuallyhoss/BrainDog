@@ -4121,6 +4121,72 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
     return lintKept.table;
   }
 
+  /**
+   * PAGES LINTED AGAINST THE RECORD AS IT STANDS, KEPT BY WHAT THE LINT READ, as a draw is (`drawsOf`): the lists it bound
+   * by their versions, and each read past them asked again (an add-on's last install). The pen lints each page it would
+   * offer a block on, every page again after every write, and a page and the record under it had mostly not moved.
+   */
+  /** What `drawStamper` answers for one draw (`drawsOf`), the lists asked once a `once`. */
+  function drawStamp(seen: DrawSeen, more: readonly string[], once: Stamps): string {
+    muted++;
+    try {
+      const lists = listsStamp([...new Set([...seen.lists, ...more])].sort(), once);
+      let hash = 0x811c9dc5;
+      let length = 0;
+      const gone = clock.now() - seen.at;
+      for (const r of seen.reads) {
+        let said: string;
+        try {
+          said = JSON.stringify(sql.all(r.text, ...shifted(r, gone)), (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v instanceof Uint8Array ? [...v] : v));
+        } catch (e) {
+          said = `!${e instanceof Error ? e.message : String(e)}`;
+        }
+        for (let i = 0; i < said.length; i++) hash = Math.imul(hash ^ said.charCodeAt(i), 0x01000193) >>> 0;
+        hash = Math.imul(hash ^ 0x1f, 0x01000193) >>> 0;
+        length += said.length;
+      }
+      /* FNV-1a over every answer, with how long they ran: a page's reads past the lists are a few dozen small answers. */
+      /* AND WHETHER THE CLOCK ALONE HAS MOVED WHAT IT DREW (a walk ahead, `DrawSeen.until`). */
+      return JSON.stringify([lists, seen.reads.length, length, hash, seen.until !== undefined && clock.now() >= seen.until]);
+    } finally {
+      muted--;
+    }
+  }
+
+  const PAGE_LINTS_KEPT = 64;
+  const pageLintsKept = new Map<string, { seen: DrawSeen; stamp: string; value: Refusal | null }>();
+  function pagesLinted(batch: readonly Declaration[]): Refusal | null {
+    /* NOT INSIDE ANOTHER READING BEING WATCHED, which has to see every read this one makes. */
+    if (traces.length > 0 || drawTraces.length > 0 || signTraces.length > 0) return stagingFault(batch);
+    /* AND THE DECLARATIONS AS THE LINT'S OWN TABLE IS KEPT BY THEM (`lintTableNow`), a retire included, which writes no row. */
+    const stampOf = (seen: DrawSeen): string => {
+      muted++;
+      try {
+        lintTableNow();
+      } finally {
+        muted--;
+      }
+      return JSON.stringify([drawStamp(seen, [], { rows: new Map() }), lintKept?.key ?? null]);
+    };
+    const key = JSON.stringify(batch);
+    const was = pageLintsKept.get(key);
+    if (was !== undefined && stampOf(was.seen) === was.stamp) return structuredClone(was.value);
+    pageLintsKept.delete(key);
+    const trace = drawTraceOf();
+    drawTraces.push(trace);
+    let value: Refusal | null;
+    try {
+      value = stagingFault(batch);
+    } finally {
+      drawTraces.pop();
+    }
+    if (trace.whole || trace.instant) return value;
+    const seen: DrawSeen = { lists: [...trace.lists].sort(), reads: [...trace.reads.values()], at: clock.now(), ...(trace.until === undefined ? {} : { until: trace.until }) };
+    pageLintsKept.set(key, { seen, stamp: stampOf(seen), value: structuredClone(value) });
+    if (pageLintsKept.size > PAGE_LINTS_KEPT) pageLintsKept.delete(pageLintsKept.keys().next().value as string);
+    return value;
+  }
+
   function stagingFault(batch: readonly Declaration[]): Refusal | null {
     return unreadable(batch) ?? lintBatch(sql, batch, planned ?? undefined, lintTableNow()) ?? unserved(batch) ?? keysKept(batch) ?? stranded(batch) ?? tagsNarrowed(batch) ?? taggingRefused(batch);
   }
@@ -11702,31 +11768,7 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
      */
     drawStamper: (): ((seen: DrawSeen, more?: readonly string[]) => string) => {
       const once: Stamps = { rows: new Map() };
-      return (seen, more = []) => {
-        muted++;
-        try {
-          const lists = listsStamp([...new Set([...seen.lists, ...more])].sort(), once);
-          let hash = 0x811c9dc5;
-          let length = 0;
-          const gone = clock.now() - seen.at;
-          for (const r of seen.reads) {
-            let said: string;
-            try {
-              said = JSON.stringify(sql.all(r.text, ...shifted(r, gone)), (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v instanceof Uint8Array ? [...v] : v));
-            } catch (e) {
-              said = `!${e instanceof Error ? e.message : String(e)}`;
-            }
-            for (let i = 0; i < said.length; i++) hash = Math.imul(hash ^ said.charCodeAt(i), 0x01000193) >>> 0;
-            hash = Math.imul(hash ^ 0x1f, 0x01000193) >>> 0;
-            length += said.length;
-          }
-          /* FNV-1a over every answer, with how long they ran: a page's reads past the lists are a few dozen small answers. */
-          /* AND WHETHER THE CLOCK ALONE HAS MOVED WHAT IT DREW (a walk ahead, `DrawSeen.until`). */
-          return JSON.stringify([lists, seen.reads.length, length, hash, seen.until !== undefined && clock.now() >= seen.until]);
-        } finally {
-          muted--;
-        }
-      };
+      return (seen, more = []) => drawStamp(seen, more, once);
     },
 
     /** One metric document by its id, so a caller can fill a parameter and read it. */
@@ -13863,6 +13905,7 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
      * pack is off. `owners` left out reads every declaration in `known` as the owner's own.
      */
     lint(batch: readonly Declaration[], known?: Known, owners?: Owners): Refusal | null {
+      if (known === undefined && batch.length > 0 && batch.every((d) => d.kind === 'page') && !(depth > 0 && txWrote)) return pagesLinted(batch);
       return againstPlan(known === undefined ? undefined : { known, owners: owners ?? new Map() }, () => stagingFault(batch));
     },
 
