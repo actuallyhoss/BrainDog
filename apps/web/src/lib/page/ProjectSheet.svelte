@@ -475,7 +475,7 @@
         <!-- THIS MONTH, AS THE RECORD WORKS IT OUT (`month/MonthTile.svelte`), opening the whole board. -->
         {#if read?.month && ref}
           <div class="at" style:order="1">
-            <MonthTile glance={read.month} href={boardPath(ref)} needs={needs.length} />
+            <MonthTile glance={read.month} href={boardPath(ref)} needs={needs.length + (sorted?.today.length ?? 0)} />
           </div>
         {/if}
 

@@ -18,6 +18,7 @@
   import Tile from '../ui/Tile.svelte';
   import { KEY_ORDER, STAGE_WORD, TRACK, barOf, boardPath, columnSaid, cut, dateSaid, daySaid, daysOf, laneOf, leadBlanks, monthSaid, refPath, shipLabel } from './month.ts';
   import type { MonthNeeds } from './needs.ts';
+  import { undatedSaid } from './words.ts';
 
   let { board, needs = null }: { board: MonthBoard; needs?: MonthNeeds | null } = $props();
 
@@ -30,7 +31,7 @@
   const n = $derived(days.length);
   const every = $derived(board.about === null);
   const his = $derived(needs?.his ?? new Set<string>());
-  const asks = $derived(board.current ? (needs?.needs ?? []) : []);
+  const asks = $derived(board.current ? (needs?.cards ?? []) : []);
   const shippedOn = $derived(new Map(board.shipped_days.map((d) => [d.day, d.n])));
   const shipOn = $derived(new Map(board.ship_days.map((s) => [s.day, s])));
   const datesOn = $derived(board.dates.reduce((m, d) => m.set(d.day, (m.get(d.day) ?? 0) + 1), new Map<string, number>()));
@@ -64,12 +65,7 @@
     return whenOf(c) ?? (c.blocked ? 'Blocked' : STAGE_WORD[c.stage]);
   }
 
-  /** What a need says under its title: what it holds up, why it is the reader's, or what it is about. */
-  function needLine(item: { held: string | null; you: string | null; effect: string | null; from: { name: string } | null }): string {
-    return cut(item.held ?? item.you ?? item.effect ?? item.from?.name ?? '', 60);
-  }
-
-  const needHref = (id: string): string => at(/^[a-z][a-z0-9_]*#\d+$/u.test(id) ? (rowHref(id) ?? refPath(id)) : '/p/work');
+  const needHref = (ref: string | null): string => at(ref !== null ? (rowHref(ref) ?? refPath(ref)) : '/p/work');
 
   /* ── a picture, full size ── */
   let dialog = $state<HTMLDialogElement | null>(null);
@@ -115,9 +111,11 @@
             <span class="mb-keyed" data-blocked=""><b class="num">{board.counts.blocked}</b><span><i class="mb-dot"></i>Blocked</span></span>
           {/if}
         </div>
+        {#if board.undated > 0}<p class="mb-undated">{undatedSaid(board.undated)}</p>{/if}
       </div>
     {:else if quiet}
       <p class="mb-quiet">Nothing shipped or fell due this month.</p>
+      {#if board.undated > 0}<p class="mb-undated">{undatedSaid(board.undated)}</p>{/if}
     {/if}
 
     <!-- WIDE: ONE BAND OF DAYS. -->
@@ -214,9 +212,9 @@
     <Tile icon="ask" title="Needs you" count={asks.length}>
       <div class="mb-needs">
         {#each asks.slice(0, 12) as a (a.key)}
-          <a class="mb-need" href={needHref(a.id)}>
-            <b>{a.item.q}</b>
-            {#if needLine(a.item) !== ''}<span>{needLine(a.item)}</span>{/if}
+          <a class="mb-need" href={needHref(a.ref)}>
+            <b>{a.title}</b>
+            <span>{a.line}</span>
           </a>
         {/each}
       </div>
@@ -391,6 +389,11 @@
     flex-basis: 0;
     min-inline-size: 4px;
     background: var(--st);
+  }
+  .mb-undated {
+    margin: 0;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
   }
   .mb-key {
     display: flex;

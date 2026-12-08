@@ -11,7 +11,19 @@ export function monthSaid(month: string, today: string): string {
   return month.slice(0, 4) === today.slice(0, 4) ? name : `${name} ${month.slice(0, 4)}`;
 }
 
-/** What a project's month comes to in a line: `3 shipped, 2 to check, 4 ship days`. */
-export function monthLine(live: number, check: number, ships: number): string {
-  return [`${live} shipped`, ...(check > 0 ? [`${check} to check`] : []), ...(ships > 0 ? [ships === 1 ? '1 ship day' : `${ships} ship days`] : [])].join(', ');
+/** What a project's month comes to in a line, its first three parts that are something: `3 shipped, 2 to check, 4 ship days`. */
+export function monthLine(c: { live: number; check: number; building: number; planned: number }, ships: number): string {
+  return [
+    c.live > 0 ? `${c.live} shipped` : '',
+    c.check > 0 ? `${c.check} to check` : '',
+    c.building > 0 ? `${c.building} building` : '',
+    ships > 0 ? (ships === 1 ? '1 ship day' : `${ships} ship days`) : '',
+    c.planned > 0 ? `${c.planned} planned` : '',
+  ]
+    .filter((x) => x !== '')
+    .slice(0, 3)
+    .join(', ');
 }
+
+/** The open work a month leaves out of its counts, in one quiet line. */
+export const undatedSaid = (n: number): string => `${n.toLocaleString('en-GB')} more with no day this month`;

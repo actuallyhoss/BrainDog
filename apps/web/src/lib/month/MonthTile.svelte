@@ -3,12 +3,13 @@
   things wait on the reader, opening the whole board (`MonthBoard.svelte`, at the project's `/month`).
 
   READ WITH THE PAGE. The counts and the ship day come in the project's own read (`glance.ts`), and the number that needs
-  the reader is the page's own Needs you, so this tile asks nothing of its own.
+  the reader is the page's own Needs you and its Today, as the board's Needs you is, so this tile asks nothing of its own.
 -->
 <script lang="ts">
   import Tile from '../ui/Tile.svelte';
   import type { MonthGlance } from './glance.ts';
   import { STEPS } from './glance.ts';
+  import { undatedSaid } from './words.ts';
 
   let { glance, href, needs = 0 }: { glance: MonthGlance; href: string; needs?: number } = $props();
 
@@ -34,6 +35,7 @@
       <span class="mt-fig" data-stage={k}><b class="num">{glance.counts[k]}</b><span><i></i><span class="mt-word">{WORD[k]}</span></span></span>
     {/each}
   </div>
+  {#if glance.undated > 0}<p class="mt-undated">{undatedSaid(glance.undated)}</p>{/if}
   {#if glance.next !== null || needs > 0}
     <p class="mt-line">
       {#if glance.next !== null}<span>Next ship day <b>{daySaid(glance.next)}</b></span>{/if}
@@ -104,6 +106,11 @@
     block-size: 8px;
     border-radius: 50%;
     background: var(--st);
+  }
+  .mt-undated {
+    margin: 0;
+    font-size: var(--fs-meta);
+    color: var(--ink-3);
   }
   .mt-line {
     display: flex;

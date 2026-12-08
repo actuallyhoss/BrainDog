@@ -52,7 +52,7 @@
     void readMonth(null, null).then((r) => {
       if (!('board' in r)) return;
       monthName = monthSaid(r.board.month, r.board.today);
-      months = r.board.projects.filter((p) => p.active).map((p) => ({ ref: p.ref, name: p.name, line: monthLine(p.counts.live, p.counts.check, p.ships) }));
+      months = r.board.projects.filter((p) => p.active).map((p) => ({ ref: p.ref, name: p.name, line: monthLine(p.counts, p.ships) }));
     });
   });
 

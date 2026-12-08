@@ -65,11 +65,19 @@ export const daysTo = (today: string, day: string): number => Math.round((utc(da
  * "4 shipped, 2 to check. Next ship day in 3 days, Fri 11."
  */
 export function ledeOf(b: Pick<MonthBoard, 'counts' | 'next_ship' | 'today' | 'current'>): string {
-  const first = b.current ? `${b.counts.live} shipped, ${b.counts.check} to check.` : `${b.counts.live} shipped.`;
+  /* A PART THAT IS NOTHING IS LEFT OUT: "0 to check" said only what the bar already shows. */
+  const parts = [b.counts.live > 0 ? `${b.counts.live} shipped` : '', b.current && b.counts.check > 0 ? `${b.counts.check} to check` : ''].filter((x) => x !== '');
+  const first = parts.length > 0 ? `${parts.join(', ')}.` : '';
   if (!b.current || b.next_ship === null) return first;
   const n = daysTo(b.today, b.next_ship);
   const when = n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`;
-  return `${first} Next ship day ${when}, ${daySaid(b.next_ship)}.`;
+  return `${first} Next ship day ${when}, ${daySaid(b.next_ship)}.`.trim();
+}
+
+/** Why a card of Needs you is the reader's: `waiting on you` for what Work says waits on them (no day), else its day. */
+export function needSaid(due: string | null, today: string): string {
+  if (due === null) return 'waiting on you';
+  return due < today ? `late since ${dateSaid(due)}` : 'due today';
 }
 
 /** A week column's name. */
