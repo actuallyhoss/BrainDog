@@ -1,0 +1,6 @@
+{
+  "gate": "menu-items",
+  "rule": "a menu item with no glyph",
+  "expect": "a menu item with no glyph",
+  "findings": 1
+}
