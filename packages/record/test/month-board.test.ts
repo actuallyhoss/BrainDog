@@ -240,6 +240,16 @@ test('ON A RECORD: A DEPLOY IS A SHIP DAY, A TASK GONE LIVE WITH A PICTURE IS SH
   assert.ok(all.projects.some((p) => p.name === 'Kiln' && p.ships === 1 && p.active), 'every project, each with its ship days');
 });
 
+test('A PROJECT WITH MORE WORK THAN ONE STATEMENT BINDS IS STILL DRAWN: a Durable Object takes 100 values at most', async () => {
+  const r = await record();
+  for (let i = 0; i < 70; i++) value(r.api.kernel.create('tasks', { what: `Sample task ${i}`, thing: 'things#1', state: 'open' }, { actor: 'p_seed' }));
+  const b = await r.board(OWNER, 'things#1');
+  assert.deepEqual(b.refusals, [], 'one project with 140 handles to look up');
+  assert.ok(b.month_board, 'and the board is drawn');
+  const all = await r.board(OWNER);
+  assert.deepEqual(all.refusals, [], 'and every project at once');
+});
+
 test('THE SAME RECORD IS THE SAME BOARD, AND ANY CHANGE IS A NEW ONE', async () => {
   const r = await record();
   const read = monthBoard({ kernel: r.api.kernel, sql: r.sql, clock: r.clock });

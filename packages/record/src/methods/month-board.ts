@@ -17,7 +17,13 @@
 
 import { attachedSaid, sessionDeclaration, type Entry, type RegisterDecl } from '@braindog/kernel';
 
+import { DO_LIMITS } from '@braindog/ports';
+
 import { addDays, localOf, startOf } from './recap-compose.ts';
+
+/* A LIST IN AN `IN (...)` IS ASKED IN PARTS THE RECORD'S SQLITE TAKES: a Durable Object binds at most `variableNumber`
+   values in one statement, and one more is the list's own name. */
+const PART = DO_LIMITS.variableNumber - 1;
 import type { RecordDeps } from './index.ts';
 import { composeMonth, monthDays, monthOf, stagingSaid, type DatedFact, type DeployFact, type ItemFact, type MonthBoard, type Named, type Stage } from './month-compose.ts';
 
@@ -112,8 +118,8 @@ export function monthBoard(deps: Pick<RecordDeps, 'kernel' | 'sql' | 'clock'>) {
     }
     const runs = new Map<string, { task: string; spoken: string }>();
     const keys = [...handles.keys()];
-    for (let i = 0; i < keys.length; i += 400) {
-      const part = keys.slice(i, i + 400);
+    for (let i = 0; i < keys.length; i += PART) {
+      const part = keys.slice(i, i + PART);
       for (const r of sql.all<{ id: string; task: string }>(
         `SELECT id, json_extract(fields, '$.${RUN_TASK}') AS task FROM entry WHERE register = ? AND deleted_at IS NULL AND json_extract(fields, '$.${RUN_TASK}') IN (${part.map(() => '?').join(',')})`,
         RUN.id,
@@ -124,8 +130,8 @@ export function monthBoard(deps: Pick<RecordDeps, 'kernel' | 'sql' | 'clock'>) {
     /* WHAT WAS ATTACHED, to the task or to its runs: each attachment's standing version, if it is a picture. */
     const owners = new Map<string, string>([...tasks.map((t): [string, string] => [`entry:${t.id}`, t.id]), ...[...runs].map(([run, r]): [string, string] => [`entry:${run}`, r.task])]);
     const targets = [...owners.keys()];
-    for (let i = 0; i < targets.length; i += 400) {
-      const part = targets.slice(i, i + 400);
+    for (let i = 0; i < targets.length; i += PART) {
+      const part = targets.slice(i, i + PART);
       const lines = sql.all<{ target: string; field: string; ts: string; to_v: string | null }>(
         `SELECT target, field, ts, to_v FROM event WHERE kind = 'note' AND field LIKE 'attached:%' AND target IN (${part.map(() => '?').join(',')}) ORDER BY rowid`,
         ...part,
@@ -144,8 +150,8 @@ export function monthBoard(deps: Pick<RecordDeps, 'kernel' | 'sql' | 'clock'>) {
     const spoken = new Map([...runs.values()].map((r) => [r.spoken, r.task]));
     if (spoken.size > 0) {
       const names = [...spoken.keys()];
-      for (let i = 0; i < names.length; i += 400) {
-        const part = names.slice(i, i + 400);
+      for (let i = 0; i < names.length; i += PART) {
+        const part = names.slice(i, i + PART);
         for (const p of sql.all<{ body: string }>(
           `SELECT body FROM declaration WHERE kind = 'page' AND superseded_at IS NULL AND retired = 0 AND json_extract(body, '$.doc.by') IN (${part.map(() => '?').join(',')})`,
           ...part,
