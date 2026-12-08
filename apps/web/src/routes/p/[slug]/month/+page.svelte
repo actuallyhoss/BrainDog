@@ -9,7 +9,6 @@
   import { page } from '$app/state';
   import { titleOf } from '$lib/title.ts';
   import { spokenOf } from '$lib/record/row-href.ts';
-  import { recordToday } from '$lib/record/zone.ts';
   import { live } from '$lib/data/live.svelte.ts';
   import { drew } from '$lib/ui/screen.svelte.ts';
   import Empty from '$lib/ui/Empty.svelte';
@@ -58,7 +57,8 @@
 
   const board = $derived(read !== null && 'board' in read ? read.board : null);
 
-  /* WHAT NEEDS THE READER, ONLY ON THIS MONTH'S BOARD: a month gone has nothing left to answer. */
+  /* WHAT NEEDS THE READER, ONLY ON THIS MONTH'S BOARD: a month gone has nothing left to answer. Read against the board's
+     own day, so late and due today are said as the board says every other day. */
   $effect(() => {
     const b = board;
     const r = row;
@@ -67,7 +67,7 @@
       return;
     }
     let gone = false;
-    void readNeeds(r === null ? null : { register: r.register, seq: r.seq, spoken: `${r.register}#${r.seq}` }, recordToday()).then((got) => {
+    void readNeeds(r === null ? null : { register: r.register, seq: r.seq, spoken: `${r.register}#${r.seq}` }, b.today).then((got) => {
       if (!gone) needs = got;
     });
     return () => {

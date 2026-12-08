@@ -4,7 +4,6 @@
 -->
 <script lang="ts">
   import type { MonthBoard as Board } from '@braindog/kernel';
-  import { recordToday } from '../record/zone.ts';
   import MonthBoard from './MonthBoard.svelte';
   import { readNeeds, type MonthNeeds } from './needs.ts';
 
@@ -19,7 +18,7 @@
     }
     const m = ref === null ? null : /^([a-z][a-z0-9_]*)#(\d+)$/u.exec(ref);
     let gone = false;
-    void readNeeds(m ? { register: m[1]!, seq: Number(m[2]), spoken: ref! } : null, recordToday()).then((got) => {
+    void readNeeds(m ? { register: m[1]!, seq: Number(m[2]), spoken: ref! } : null, board.today).then((got) => {
       if (!gone) needs = got;
     });
     return () => {
