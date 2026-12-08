@@ -1094,11 +1094,13 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
        nothing he said after the start (found by `tools/door-check/instructions.check.mjs`). */
     if (isObject(message) && (message.method === 'initialize' || message.method === 'server/discover')) {
       await job;
-      /* THE PULSE STARTS ONCE THE APP HAS SAID HELLO, its first a whole interval on: the start hook seeded the file. */
+      /* THE PULSE STARTS ONCE THE APP HAS SAID HELLO, its first within a second: what it answers says whether the record
+         takes the lines and a wait, and until then the session's first steps wait for the next pulse. The count of
+         pulses is the same, a whole interval apart after it. */
       if (!greeted) {
         greeted = true;
         pruneInboxes(env);
-        schedule(every);
+        schedule(Math.min(every, PULSE_GAP_MS));
         /* SEEN SOON: a hook that showed the run something is told to the record within `SEEN_EVERY_MS`, in the lane. */
         seenTimer = setInterval(() => {
           if (closing || pulseOff || pulsedFor === null || !(unreported(pulsedFor) || urgent(pulsedFor))) return;
