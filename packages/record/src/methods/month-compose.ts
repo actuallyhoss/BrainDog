@@ -33,7 +33,7 @@ export type ItemFact = {
 };
 
 /** One deploy a run made, on its local day; `staging` where its words say it went somewhere other than production. */
-export type DeployFact = { at: string; day: string; what: string; staging: boolean; project: Named | null; title: string | null };
+export type DeployFact = { at: string; day: string; what: string; staging: boolean; project: Named | null; title: string | null; ref?: string | null };
 
 /** One dated row linked to a project: a renewal, a payment due, a target day. */
 export type DatedFact = { day: string; title: string; ref: string; project: Named | null };
@@ -126,7 +126,7 @@ export function composeMonth(f: MonthFacts): MonthBoard {
   for (const day of [...new Set(prod.map((d) => d.day))].sort()) {
     const on = prod.filter((d) => d.day === day);
     const lead = on[on.length - 1]!;
-    ships.push({ day, what: (f.about === null ? lead.project?.name : null) ?? lead.title ?? lead.project?.name ?? lead.what, label: lead.what, n: on.length, ahead: false, ref: null });
+    ships.push({ day, what: (f.about === null ? lead.project?.name : null) ?? lead.title ?? lead.project?.name ?? lead.what, label: lead.what, n: on.length, ahead: false, ref: f.about === null ? (lead.project?.ref ?? null) : (lead.ref ?? null) });
   }
   const ahead = open.filter((i) => shipping(i) && i.due !== null && i.due >= f.today);
   for (const day of [...new Set(ahead.map((i) => i.due!))].sort()) {

@@ -256,7 +256,7 @@ export function monthBoard(deps: Pick<RecordDeps, 'kernel' | 'sql' | 'clock'>) {
       fromIso,
       toIso,
     );
-    const runOf = new Map<string, { project: Named | null; title: string | null }>();
+    const runOf = new Map<string, { project: Named | null; title: string | null; ref: string | null }>();
     for (const l of lines) {
       let b: Record<string, unknown>;
       try {
@@ -275,6 +275,7 @@ export function monthBoard(deps: Pick<RecordDeps, 'kernel' | 'sql' | 'clock'>) {
         runOf.set(l.run, {
           project: (run === null ? null : projectOf(run.fields[RUN_PROJECT])) ?? (taskRow === null || taskList === undefined ? null : projectOf(taskRow.fields[taskList.link])),
           title: taskRow !== null ? kernel.titleOfRow(taskRow.id) : run === null ? null : text(run.fields[RUN.title]),
+          ref: taskRow === null || taskRow.seq === null ? null : `${taskRow.register}#${taskRow.seq}`,
         });
       }
       const run = runOf.get(l.run)!;
@@ -282,7 +283,7 @@ export function monthBoard(deps: Pick<RecordDeps, 'kernel' | 'sql' | 'clock'>) {
       const what = text(b.card.what) ?? text(b.label) ?? 'Deploy';
       const day = dayOf(l.at);
       if (monthOf(day) !== month) continue;
-      deploys.push({ at: l.at, day, what, staging: stagingSaid(`${what} ${text(b.label) ?? ''}`), project: run.project, title: run.title });
+      deploys.push({ at: l.at, day, what, staging: stagingSaid(`${what} ${text(b.label) ?? ''}`), project: run.project, title: run.title, ref: run.ref });
     }
 
     /* ── the rows beside the work that fall due in the month ── */
