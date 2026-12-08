@@ -20,7 +20,9 @@ test('inside code nothing is read as a mark', () => {
 
 test('a link is its words, a picture its alt, an address in brackets the address', () => {
   assert.equal(plainLine('See [the plan](https://example.com/plan) and ![a chart](c.png)'), 'See the plan and a chart');
-  assert.equal(plainLine('Live at <https://example.com>'), 'Live at https://example.com');
+  assert.equal(plainLine('Live at <https://example.com>'), 'Live at example.com');
+  assert.equal(plainLine('I made your tracker: https://www.example.com/d/1a2b3c?x=1.'), 'I made your tracker: example.com.', 'a raw link is its host');
+  assert.equal(plainLine('Run `curl https://example.com/api`'), 'Run curl https://example.com/api', 'code keeps its address');
   assert.equal(plainLine('Read [the notes][1]'), 'Read the notes');
 });
 
