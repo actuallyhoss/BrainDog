@@ -80,6 +80,15 @@ export function heldByOther(t: TaskRow, s: Shape, me: ReadonlySet<number>): bool
   return owner !== null && !me.has(owner);
 }
 
+/**
+ * Whether it waits on somebody other than the reader. WAITING ON THE READER'S OWN ROW IS THEIR MOVE, not somebody
+ * else's: it is never drawn as waiting on others with a Nudge to send themselves.
+ */
+export function waitsOnOther(t: TaskRow, s: Shape, me: ReadonlySet<number>): boolean {
+  const on = waitingOnOf(t, s);
+  return on !== null && !me.has(on);
+}
+
 /** The open session that says it is on this task, the one asking first, then the one working. */
 export function sessionOf(t: TaskRow, sessions: readonly SessionLine[]): SessionLine | null {
   const on = sessions.filter((x) => x.task === t.seq && x.state !== 'ended');
@@ -91,7 +100,7 @@ export function sessionOf(t: TaskRow, sessions: readonly SessionLine[]): Session
 export function asksTheReader(t: TaskRow, s: Shape, me: ReadonlySet<number>): boolean {
   const state = stateOf(t, s);
   if (!s.waiting.includes(state)) return false;
-  return waitingOnOf(t, s) === null && !heldByOther(t, s, me);
+  return !waitsOnOther(t, s, me) && !heldByOther(t, s, me);
 }
 
 /** The last day of the seven the week section holds: today and the six after it, and the seventh, as Work always read it. */
@@ -108,7 +117,7 @@ export function sectionOf(t: TaskRow, s: Shape, ctx: WhoseContext): Section | nu
   if (finished(t, s)) return null;
   if (asksTheReader(t, s, ctx.me)) return 'needs';
   if (agentOf(t, s) !== '' || sessionOf(t, ctx.sessions) !== null) return 'agents';
-  if (waitingOnOf(t, s) !== null || heldByOther(t, s, ctx.me)) return 'waiting';
+  if (waitsOnOther(t, s, ctx.me) || heldByOther(t, s, ctx.me)) return 'waiting';
   const again = lookAgainOf(t, s);
   if (again !== '' && again > ctx.today) return 'later';
   if (s.later !== null && stateOf(t, s) === s.later) return 'later';
@@ -293,7 +302,7 @@ export function pastDue<T extends TaskRow>(tasks: readonly T[], s: Shape, ctx: W
 function fateOf(t: TaskRow, s: Shape, ctx: WhoseContext, late: number): [Fate, string] {
   if (s.later !== null && stateOf(t, s) === s.later) return ['later', 'It was kept for later'];
   if (agentOf(t, s) !== '' || sessionOf(t, ctx.sessions) !== null) return ['week', 'An agent has it'];
-  if (waitingOnOf(t, s) !== null || heldByOther(t, s, ctx.me)) return ['week', 'Waiting on someone else'];
+  if (waitsOnOther(t, s, ctx.me) || heldByOther(t, s, ctx.me)) return ['week', 'Waiting on someone else'];
   const p = s.priority ? s.priority.values.indexOf(text(t.fields[s.priority.field])) : -1;
   if (p === 0 || (p === 1 && (s.priority?.values.length ?? 0) >= 3)) return ['today', `${s.priority!.said[s.priority!.values[p]!]}, ${lateSaid(late)}`];
   if (late <= 2) return ['today', lateSaid(late)];

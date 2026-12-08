@@ -483,7 +483,7 @@
   function whoOf(t: Entry): string | null {
     if (!shape) return null;
     const on = waitingOnOf(t, shape);
-    if (on !== null && shape.waitingOn) return names.get(`${shape.waitingOn.to}#${on}`) ?? null;
+    if (on !== null && shape.waitingOn && !ctx.me.has(on)) return names.get(`${shape.waitingOn.to}#${on}`) ?? null;
     const owner = ownerOf(t, shape);
     if (owner !== null && shape.owner && !ctx.me.has(owner)) return names.get(`${shape.owner.to}#${owner}`) ?? null;
     return null;
