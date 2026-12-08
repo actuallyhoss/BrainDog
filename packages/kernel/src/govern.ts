@@ -451,16 +451,19 @@ const APART_KINDS: ReadonlySet<string> = new Set(['rowset', 'change', 'options',
  * and of any kind: the ones on the shelf, in the order given. The queue reads every open question once and tells the
  * shelf from the same read.
  */
-export function apartIdsOf(sql: Sql, open: readonly { id: string; body_kind: string | null; body: string | null; opened_by: string | null }[]): string[] {
+export function apartIdsOf(sql: Sql, open: readonly { id: string; body_kind: string | null; body: unknown; opened_by: string | null }[]): string[] {
   if (!apartOn(sql)) return [];
   return apartAmong(
     sql,
-    open.filter((r) => APART_KINDS.has(r.body_kind ?? '')) as { id: string; body_kind: string; body: string; opened_by: string }[],
+    open.filter((r) => APART_KINDS.has(r.body_kind ?? '')) as { id: string; body_kind: string; body: unknown; opened_by: string }[],
   );
 }
 
+/** A suggestion's body as `apartOf` reads it: the object its text says, or `null` when it says none. */
+export const bodyRead = (text: string): Record<string, unknown> | null => parse(text);
+
 /** Which of `rows` wait on the shelf, weighed with one reader a writer and each list's shape read once. */
-function apartAmong(sql: Sql, rows: readonly { id: string; body_kind: string; body: string; opened_by: string }[]): string[] {
+function apartAmong(sql: Sql, rows: readonly { id: string; body_kind: string; body: unknown; opened_by: string }[]): string[] {
   if (rows.length === 0) return [];
   const withheld = costRowsOnce(sql);
   const readers = new Map<string, KindReader>();

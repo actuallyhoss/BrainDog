@@ -168,6 +168,7 @@ import {
   PASSED_NOTE,
   apartIds,
   apartIdsOf,
+  bodyRead,
   apartJson,
   NOT_APART,
   propose as openSuggestion,
@@ -193,7 +194,7 @@ import { createRecord, purge, recordIdentity, type CreateRecordArgs, type Provis
 import { dayIn, stampFinished } from './finished.ts';
 import type { StepsDecl } from './steps.ts';
 import { isMechanism, loadLeg, markPinned, neighboursOf, pairsReads, passOf, settle, windowSql, PAIRS_ACTOR, type Leg as PairLeg, type PairsDecl, type Pairing } from './pairs.ts';
-import { COST_SQL, WAIT_SQL, costOf, costRank, costRows, costRowsOnce, optionCost, readJson, waitOf, waitParams, waitRank, waitRowsOnce, type Cost } from './weigh.ts';
+import { COST_SQL, WAIT_SQL, costOf, costRank, costRows, costRowsOnce, optionCost, waitOf, waitParams, waitRank, waitRowsOnce, type Cost } from './weigh.ts';
 import { recheck } from './cause.ts';
 import { drawTraceOf, HELD_SHORT_MS, HeldReadings, notice, noticeDraw, shifted, traceOf, within, withinDraw, type DrawSeen, type DrawTrace, type ReadTrace } from './held-readings.ts';
 import { HeldDeclarations } from './held-declarations.ts';
@@ -9064,14 +9065,17 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
         "SELECT id, body_kind, body, opened_by, opened_at FROM suggestion WHERE status = 'open' AND (defer_until IS NULL OR defer_until <= ?) ORDER BY opened_at, rowid",
         instant(nowMs),
       );
-      const apart = new Set(apartIdsOf(sql, read));
+      /* EACH BODY PARSED ONCE FOR BOTH: an object, or `null` for text that says none, which the shelf reads as no
+         question of its own and the weighing as `{}` (`readJson`). Read and never changed by either. */
+      const bodies = read.map((r) => (typeof r.body === 'string' ? bodyRead(r.body) : null));
+      const apart = new Set(apartIdsOf(sql, read.map((r, i) => ({ ...r, body: bodies[i] ?? r.body }))));
       const costs = costRowsOnce(sql);
       const waits = waitRowsOnce(sql);
       const lean = read
-        .filter((r) => !apart.has(r.id))
-        .map((r) => {
+        .flatMap((r, i) => (apart.has(r.id) ? [] : [{ r, parsed: bodies[i] }]))
+        .map(({ r, parsed }) => {
           const kind = String(r.body_kind ?? '');
-          const body = readJson(r.body ?? '');
+          const body = parsed ?? {};
           const about = typeof body.about === 'string' && body.about !== '' ? body.about : null;
           const on = kind === 'rowset' && typeof body.register === 'string' && body.register !== '' ? body.register : null;
           return {
