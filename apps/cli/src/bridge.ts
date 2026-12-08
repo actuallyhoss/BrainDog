@@ -193,7 +193,7 @@ type Out = { held: boolean | null; over: boolean; ready: Promise<void>; done: Pr
  * answers in place of the one waiting. The Agents board and Live Activity read the steps, so they never sit for most of
  * a minute; and while a session works without a pause, one call this often carries all of them.
  */
-export const LINE_SEND_MS = 8_000;
+export const LINE_SEND_MS = 10_000;
 
 /**
  * When the oldest line the session's hooks spooled was written, read from the first line of the spool or of what is
