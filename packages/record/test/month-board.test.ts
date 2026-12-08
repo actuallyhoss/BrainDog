@@ -73,6 +73,7 @@ test('THE STAGES ARE COUNTED, A BLOCKED ONE MARKED; WHAT IS BUILT OR CHECKED AND
     }),
   );
   assert.deepEqual(b.counts, { planned: 1, building: 2, check: 1, live: 1, blocked: 1 }, 'last month’s live task is not this month’s');
+  assert.equal(b.undated, 0);
   assert.deepEqual(
     b.ship_days.map((s) => [s.day, s.ahead]),
     [
@@ -112,6 +113,37 @@ test('THE STAGES ARE COUNTED, A BLOCKED ONE MARKED; WHAT IS BUILT OR CHECKED AND
     'a live task with a picture is a picture card',
   );
   assert.deepEqual(b.shipped_days, [{ day: '2026-12-03', n: 1 }]);
+});
+
+test('ONLY THE WORK OF THE MONTH IS COUNTED: a day in it or before it, or a place on an In progress card; the backlog is one number', () => {
+  const b = composeMonth(
+    facts({
+      items: [
+        item('tasks#1', 'Specimen page', { stage: 'planned' }),
+        item('tasks#2', 'Illustrations', { stage: 'building', parent: 'tasks#1' }),
+        item('tasks#3', 'Type tester', { stage: 'planned', parent: 'tasks#1' }),
+        item('tasks#4', 'Late proof', { stage: 'planned', due: '2026-11-30' }),
+        item('tasks#5', 'Due this month', { stage: 'planned', due: '2026-12-20' }),
+        item('tasks#6', 'Due next month', { stage: 'planned', due: '2027-01-12' }),
+        item('tasks#7', 'Someday', { stage: 'planned' }),
+        item('tasks#8', 'Being built', { stage: 'building' }),
+        item('tasks#9', 'Backlog parent', { stage: 'planned' }),
+        item('tasks#10', 'Backlog part', { stage: 'planned', parent: 'tasks#9' }),
+        item('tasks#11', 'Held up someday', { stage: 'planned', blocked: true }),
+      ],
+    }),
+  );
+  assert.deepEqual(b.counts, { planned: 4, building: 2, check: 0, live: 0, blocked: 0 }, 'the card, its planned part, the late one and the one due');
+  assert.equal(b.undated, 5, 'next month’s, someday, the backlog parent and part, and the one held up with no day');
+  assert.deepEqual(
+    b.big.map((c) => c.title),
+    ['Specimen page'],
+    'a parent with nothing moving is no card',
+  );
+  assert.deepEqual(
+    b.small.map((c) => c.title),
+    ['Being built'],
+  );
 });
 
 test('A MONTH GONE BY SAYS WHAT WENT LIVE AND WHEN, and nothing of what is open now', () => {

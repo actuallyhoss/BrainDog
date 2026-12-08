@@ -57,6 +57,8 @@ export type MonthBoard = {
   current: boolean;
   about: Named | null;
   counts: Counts;
+  /** Open work the counts leave out: no day in the month or before it, and on no In progress card. */
+  undated: number;
   next_ship: string | null;
   shipped_days: { day: string; n: number }[];
   ship_days: ShipDay[];

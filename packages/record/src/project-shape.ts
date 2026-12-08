@@ -99,7 +99,7 @@ export type ShapeAnswer = {
 };
 
 /** What a project's page draws of its month before the board is opened. */
-export type ShapeMonth = { month: string; today: string; counts: Record<string, number>; next_ship: string | null };
+export type ShapeMonth = { month: string; today: string; counts: Record<string, number>; undated: number; next_ship: string | null };
 
 /**
  * The first list that points at `projects` and declares every field in `ids`, by what it declares and never its name, and
@@ -232,10 +232,10 @@ export async function shapeAnswerOf(
   };
   const said = valueOf(await asking(asks.previewPage, { body: asked }, ctx)) as { blocks?: { rows?: unknown; month_board?: unknown }[] } | null;
   const decided = Array.isArray(said?.blocks?.[0]?.rows) ? (said.blocks[0].rows as unknown[]) : null;
-  const board = said?.blocks?.[1]?.month_board as { month?: unknown; today?: unknown; counts?: unknown; next_ship?: unknown } | undefined;
+  const board = said?.blocks?.[1]?.month_board as { month?: unknown; today?: unknown; counts?: unknown; undated?: unknown; next_ship?: unknown } | undefined;
   const month: ShapeMonth | null =
     board !== undefined && typeof board.month === 'string' && typeof board.today === 'string' && board.counts !== null && typeof board.counts === 'object'
-      ? { month: board.month, today: board.today, counts: board.counts as Record<string, number>, next_ship: typeof board.next_ship === 'string' ? board.next_ship : null }
+      ? { month: board.month, today: board.today, counts: board.counts as Record<string, number>, undated: typeof board.undated === 'number' ? board.undated : 0, next_ship: typeof board.next_ship === 'string' ? board.next_ship : null }
       : null;
   return { register, seq, row, history, links, work, runs, kpis, figures, services, readings, recurring, decided, month };
 }

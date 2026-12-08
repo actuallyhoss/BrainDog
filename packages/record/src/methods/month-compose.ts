@@ -109,7 +109,44 @@ export function composeMonth(f: MonthFacts): MonthBoard {
 
   const live = f.items.filter((i) => i.stage === 'live' && inMonth(i.done));
   const open = f.items.filter((i) => i.stage !== 'live');
-  const counted = current ? open : [];
+
+  /* ── what belongs to the month ── */
+  const byRef = new Map(f.items.map((i) => [i.ref, i]));
+  const partsOf = new Map<string, ItemFact[]>();
+  for (const i of f.items) if (i.parent !== null && byRef.has(i.parent)) partsOf.set(i.parent, [...(partsOf.get(i.parent) ?? []), i]);
+  const top = open.filter((i) => i.parent === null || !byRef.has(i.parent) || byRef.get(i.parent)!.stage === 'live');
+  const tops = new Set(top);
+  /* A DAY IN THE MONTH OR BEFORE IT, still open: due this month, or late. */
+  const dayed = (i: ItemFact): boolean => i.due !== null && i.due <= last;
+  const moving = (i: ItemFact): boolean => i.stage === 'building' || i.stage === 'check';
+  /* A CARD WITH PARTS IS THE MONTH'S WHEN SOMETHING ON IT MOVES: built, checked, due, or gone live this month. A parent
+     with a backlog of parts and nothing moving is not in progress, however many parts it has. */
+  const stirs = (i: ItemFact): boolean => dayed(i) || moving(i) || (i.stage === 'live' && inMonth(i.done));
+  const bigOf = (pool: readonly ItemFact[]): ItemFact[] =>
+    pool
+      .filter((i) => (partsOf.get(i.ref)?.length ?? 0) > 0 && (stirs(i) || partsOf.get(i.ref)!.some(stirs)))
+      .sort((a, b) => (partsOf.get(b.ref)?.length ?? 0) - (partsOf.get(a.ref)?.length ?? 0) || RANK[a.stage] - RANK[b.stage] || (a.due ?? '9').localeCompare(b.due ?? '9'));
+  /* A SMALL CARD IS BEING BUILT OR CHECKED, or held up with a day this month. */
+  const smallish = (i: ItemFact): boolean => moving(i) || (i.blocked && dayed(i));
+  /**
+   * WHAT ONE PROJECT'S MONTH COUNTS: open work with a day in the month or before it, and whatever stands on its In
+   * progress cards, a big card's parts with it. The rest is its backlog, said in one line and never in the bar.
+   */
+  const countedOf = (pool: readonly ItemFact[]): Set<string> => {
+    const on = new Set<string>();
+    for (const c of bigOf(pool.filter((i) => tops.has(i))).slice(0, BIG_MOST)) {
+      on.add(c.ref);
+      for (const p of partsOf.get(c.ref) ?? []) if (p.stage !== 'live') on.add(p.ref);
+    }
+    for (const i of pool) if (dayed(i) || smallish(i)) on.add(i.ref);
+    return on;
+  };
+  /* EACH PROJECT COUNTED AS ITS OWN BOARD COUNTS IT, so every project's line adds up to the board of all of them. */
+  const byProject = new Map<string, ItemFact[]>();
+  for (const i of current ? open : []) byProject.set(i.project?.ref ?? '', [...(byProject.get(i.project?.ref ?? '') ?? []), i]);
+  const countedRefs = new Set([...byProject.values()].flatMap((pool) => [...countedOf(pool)]));
+  const counted = (current ? open : []).filter((i) => countedRefs.has(i.ref));
+  const undated = (current ? open.length : 0) - counted.length;
 
   const counts: Counts = { planned: 0, building: 0, check: 0, live: live.length, blocked: 0 };
   for (const i of counted) {
@@ -145,10 +182,6 @@ export function composeMonth(f: MonthFacts): MonthBoard {
     .slice(0, DATES_MOST);
 
   /* ── the work in progress ── */
-  const byRef = new Map(f.items.map((i) => [i.ref, i]));
-  const partsOf = new Map<string, ItemFact[]>();
-  for (const i of f.items) if (i.parent !== null && byRef.has(i.parent)) partsOf.set(i.parent, [...(partsOf.get(i.parent) ?? []), i]);
-  const top = open.filter((i) => i.parent === null || !byRef.has(i.parent) || byRef.get(i.parent)!.stage === 'live');
 
   const cardOf = (i: ItemFact): BoardCard => {
     const parts = (partsOf.get(i.ref) ?? []).sort(by((p) => `${RANK[p.stage]}${p.blocked ? 0 : 1}${p.due ?? p.done ?? '9'}`));
@@ -175,14 +208,11 @@ export function composeMonth(f: MonthFacts): MonthBoard {
     };
   };
 
-  const bigFirst = top
-    .filter((i) => (partsOf.get(i.ref)?.length ?? 0) > 0)
-    .sort((a, b) => (partsOf.get(b.ref)?.length ?? 0) - (partsOf.get(a.ref)?.length ?? 0) || RANK[a.stage] - RANK[b.stage] || (a.due ?? '9').localeCompare(b.due ?? '9'));
-  const big = current ? bigFirst.slice(0, BIG_MOST).map(cardOf) : [];
+  const big = current ? bigOf(top).slice(0, BIG_MOST).map(cardOf) : [];
   const inBig = new Set(big.flatMap((c) => [c.ref, ...(partsOf.get(c.ref) ?? []).map((p) => p.ref)]));
   const small = current
     ? open
-        .filter((i) => !inBig.has(i.ref) && (i.stage === 'building' || i.stage === 'check' || i.blocked))
+        .filter((i) => !inBig.has(i.ref) && smallish(i))
         .sort((a, b) => RANK[a.stage] - RANK[b.stage] || Number(b.blocked) - Number(a.blocked) || (a.due ?? '9').localeCompare(b.due ?? '9'))
         .slice(0, SMALL_MOST)
         .map((i) => ({ ...cardOf(i), parts: [], more: 0 }))
@@ -235,6 +265,7 @@ export function composeMonth(f: MonthFacts): MonthBoard {
     current,
     about: f.about,
     counts,
+    undated,
     next_ship: nextShip,
     shipped_days: [...shippedDays].sort(by(([d]) => d)).map(([day, n]) => ({ day, n })),
     ship_days: ships,
