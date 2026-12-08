@@ -21,8 +21,7 @@
   import Tile from '$lib/ui/Tile.svelte';
   import { WeekStrip } from '$lib/viz/index.ts';
   import { closed, drew, opened } from '$lib/ui/screen.svelte.ts';
-  import { openActions, stateOf, whatOf, type ActionRow } from '$lib/record/actions.ts';
-  import { humanize } from '$lib/record/names.ts';
+  import { actionName, openActions, stateOf, whatOf, type ActionRow } from '$lib/record/actions.ts';
   import HubRows from './HubRows.svelte';
   import { channelIcon, hubWords as w, nextReading, nextWeek, type HubRow } from './hub.ts';
   import { runNow, runNowSaid, runWords } from './run-now.ts';
@@ -63,7 +62,7 @@
       key: r.ingest,
       /* ITS ID IN WORDS, NEVER THE ID. An action declares no title, and a slug in a list of named automations one
          tab over read as a different product. */
-      name: humanize(r.ingest),
+      name: actionName(r),
       what: whatOf(r),
       said: said.line,
       /* ONLY A PAUSE TAKES A DOT. A failed fetch retries on its own and its sentence says there is nothing to do, so

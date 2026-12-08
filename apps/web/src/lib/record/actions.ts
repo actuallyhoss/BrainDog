@@ -372,6 +372,19 @@ export function stateOf(row: ActionRow, now: number): Said {
   return { line: words.live(since(last.at, now), next), tone: undefined, resume: false, usage: false };
 }
 
+/**
+ * AN ACTION BY ITS WORDS, never its id: `rates_open_er_api_com` is "Rates", since the line under it names the host
+ * ("Watches open.er-api.com, every day"). An id that does not end in its host is its id in words.
+ */
+export function actionName(row: Pick<ActionRow, 'ingest' | 'host'>): string {
+  const id = row.ingest.slice(row.ingest.lastIndexOf(':') + 1);
+  const flat = (x: string): string => x.toLowerCase().replace(/[^a-z0-9]+/gu, '_');
+  const slug = flat((row.host ?? '').replace(/^www\./iu, ''));
+  const said = flat(id);
+  const rest = slug !== '' && said.endsWith(slug) ? said.slice(0, said.length - slug.length).replace(/_+$/u, '') : '';
+  return humanize(rest !== '' ? rest : id);
+}
+
 /** A row's second line: what it does, where, how often, and with which key. */
 export const whatOf = (row: ActionRow): string =>
   [`${words.verb[row.channel]} ${row.host ?? row.ingest}`, often(row.every), row.key ? words.key(row.key) : ''].filter(Boolean).join(', ');

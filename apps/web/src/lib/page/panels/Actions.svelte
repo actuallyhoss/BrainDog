@@ -1,9 +1,9 @@
 <!--
   A project's scheduled actions, under "Runs on".
 
-  A LIST WITHOUT BOXES: each action's name and this month's runs, what it does
-  and how often with which key, and one calm sentence about where it stands. The project's own first;
-  the ones for every project after, faintly, as the Keys, Tools and Skills beside them do.
+  A LIST WITHOUT BOXES: each action's name in words and this month's runs, what it does
+  and how often with which key, and one calm sentence about where it stands. The project's own only: the ones for every
+  project are listed in Settings.
 
   PAUSED IS THE ONE STATE WITH A PRESS. Resume sends `resumeAction`; the owner-only and recent-sign-in
   refusals offer Sign in again, as Settings, agents does, and resume once signed in. A held action says
@@ -20,14 +20,13 @@
   import { TONES } from 'braindog-render';
   import { apiBase, at } from '$lib/at.ts';
   import { copy } from '$lib/copy.ts';
-  import { afterResume, forProject, openActions, ownPress, stateOf, usageHref, whatOf, words, type ActionRow, type ForProject, type Said, type Source } from '$lib/record/actions.ts';
+  import { actionName, afterResume, forProject, openActions, ownPress, stateOf, usageHref, whatOf, words, type ActionRow, type ForProject, type Said, type Source } from '$lib/record/actions.ts';
   import { words as jobWords } from '$lib/record/jobs.ts';
   import { signInFor } from '$lib/record/packs.ts';
   import { reprove } from '$lib/record/keychain.ts';
   import { methods, passkeySignIn, support } from '$lib/auth.ts';
   import { toasts } from '$lib/ui/toast.svelte.ts';
   import Button from '$lib/ui/Button.svelte';
-  import Icon from '$lib/ui/Icon.svelte';
   import Empty from '$lib/ui/Empty.svelte';
   import { closed, opened } from '../../ui/screen.svelte.ts';
   import { holdsWhole, type Reader } from '../held.ts';
@@ -102,7 +101,7 @@
       return;
     }
     rows = afterResume(rows, row.ingest, new Date(now()).toISOString());
-    toasts.push(words.resumed(row.ingest), { intent: 'good' });
+    toasts.push(words.resumed(actionName(row)), { intent: 'good' });
     const again = await source.actions();
     if (again.ok) rows = again.value;
   }
@@ -118,12 +117,11 @@
   }
 </script>
 
-{#snippet item(row: ActionRow, faint: boolean)}
+{#snippet item(row: ActionRow)}
   {@const said = stateOf(row, now())}
-  <li class="action" data-faint={faint ? '' : undefined}>
+  <li class="action">
     <div class="action-head">
-      <span class="action-name">{row.ingest}</span>
-      {#if faint}<span class="action-scope"><Icon name="globe" size="s" />{words.everywhere}</span>{/if}
+      <span class="action-name">{actionName(row)}</span>
       <span class="action-runs num">{words.runs(row.month.runs)}</span>
     </div>
     <p class="action-what">{whatOf(row)}</p>
@@ -135,7 +133,7 @@
       <div class="action-do">
         {#if said.reconnect}{@const mend = said.reconnect}<Button weight="quiet" href={mend.href} onclick={(e) => toKeychain(e, mend)}>{mend.label}</Button>{/if}
         {#if said.resume}
-          <Button weight="quiet" disabled={busy} aria-label="{words.resume} {row.ingest}" onclick={() => void resume(row)}>{words.resume}</Button>
+          <Button weight="quiet" disabled={busy} aria-label="{words.resume} {actionName(row)}" onclick={() => void resume(row)}>{words.resume}</Button>
         {/if}
         {#if said.usage}<Button weight="bare" href={at(usageHref(row.project ?? ''))}>{words.seeUsage}</Button>{/if}
         {#if failed?.ingest === row.ingest && failed.signin}
@@ -156,12 +154,13 @@
   <!-- Refused to a reader held to some lists: nothing drawn. -->
 {:else if from === 'ready' && project === null && rows.length === 0 && !others}
   <Empty kind="no-data-yet" title={copy.noSources} body={copy.noSourcesWhy} agentPrompt={copy.ingestPrompt} />
-{:else if from === 'ready' && split.own.length + split.everywhere.length > 0}
+{:else if from === 'ready' && split.own.length > 0}
+  <!-- ONLY THE PROJECT'S OWN: an action for the whole record ("For every project") stood on every project's page by its
+       id, and lives in Settings, where every action is listed. -->
   <section class="actions" aria-labelledby="actions-h">
     <h3 class="actions-h" id="actions-h">{words.heading}</h3>
     <ul class="actions-list">
-      {#each split.own as row (row.ingest)}{@render item(row, false)}{/each}
-      {#each split.everywhere as row (row.ingest)}{@render item(row, true)}{/each}
+      {#each split.own as row (row.ingest)}{@render item(row)}{/each}
     </ul>
     <!-- "RUNS ON" LINKS TO THE PROJECT'S OWN SLICE OF /JOBS: /jobs already filters on `?repo=`. -->
     {#if project}
@@ -211,14 +210,6 @@
     font-weight: 600;
   }
 
-  .action-scope {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-1);
-    color: var(--ink-3);
-    font-size: var(--fs-meta);
-  }
-
   .action-runs {
     margin-inline-start: auto;
     color: var(--ink-3);
@@ -243,13 +234,6 @@
 
   .glyph {
     margin-inline-end: var(--sp-1);
-  }
-
-  /* FAINT, NOT HIDDEN: the ones for every project are read after the project's own. */
-  .action[data-faint] .action-name,
-  .action[data-faint] .action-said {
-    color: var(--ink-3);
-    font-weight: 500;
   }
 
   .action-do {

@@ -1639,7 +1639,9 @@
     grid-column: 1;
     overflow: hidden;
     margin-block-start: 2px;
-    padding-inline-start: calc(var(--well, 28px) + var(--sp-3));
+    /* UNDER THE HEADING'S WORDS: the board draws the glyph bare at `--head-glyph` with `--sp-2` after it (`PageBody`), and
+       the well's width with `--sp-3` stood the line 14px right of the words it sits under. */
+    padding-inline-start: calc(var(--head-glyph, 18px) + var(--sp-2));
     color: var(--ink-3);
     font-size: var(--fs-meta);
     line-height: calc(18px * var(--type, 1));

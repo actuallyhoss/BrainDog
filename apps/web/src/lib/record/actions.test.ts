@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  actionName,
   callLine,
   callsOutOf,
   estimateOf,
@@ -506,4 +507,12 @@ test('A 401 CANCELS ITS BODY rather than leaving the request pending', async () 
 
 test('one run and one request are said in the singular', () => {
   assert.equal(countsOf({ runs: 1, requests: 1, bytes: 11, failures: 0 }).startsWith('1 run · 1 request · '), true);
+});
+
+test('AN ACTION IS NAMED BY ITS WORDS, never its id: the host its line names is left out of its name', () => {
+  assert.equal(actionName({ ingest: 'rates_example_com', host: 'example.com' }), 'Rates');
+  assert.equal(actionName({ ingest: 'weather-api-example-org', host: 'www.api.example.org' }), 'Weather');
+  assert.equal(actionName({ ingest: 'daily_sales', host: 'shop.example.com' }), 'Daily sales');
+  assert.equal(actionName({ ingest: 'example_com', host: 'example.com' }), 'Example com', 'nothing but the host is its id in words');
+  assert.equal(actionName({ ingest: 'ingest:stock_levels', host: null }), 'Stock levels');
 });
