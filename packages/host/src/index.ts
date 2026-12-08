@@ -351,6 +351,8 @@ export type RecordSurface = {
   scriptTry?(args: never, ctx: never): Promise<Result<unknown>>;
   previewPage(args: never, ctx: never): Promise<Result<unknown>>;
   whoami(ctx: never): Promise<Result<unknown>>;
+  /** OPTIONAL as `scriptTry` is: who is reading and the names, without a whole boot. */
+  peopleLook?(ctx: never): Promise<Result<unknown>>;
   digestToday(args: never, ctx: never): Promise<Result<unknown>>;
   markRead(args: { upTo?: number | string } | undefined, ctx: never): Promise<Result<unknown>>;
   setPref(args: never, ctx: never): Promise<Result<unknown>>;
@@ -480,6 +482,8 @@ export function handlersFor(api: RecordSurface): Record<string, Handler> {
         : { ok: false, refusal: { code: 'NOT_IN_THIS_BUILD', fix: 'This BrainDog cannot try a script yet, so nothing ran. Propose it, and the owner reads the source in Decide.' } },
     previewPage: (a, ctx) => api.previewPage(a as never, ctx as never),
     whoami: (_a, ctx) => api.whoami(ctx as never),
+    peopleLook: async (_a, ctx) =>
+      api.peopleLook ? api.peopleLook(ctx as never) : { ok: false, refusal: { code: 'NOT_IN_THIS_BUILD', fix: 'This BrainDog cannot say who is reading apart from boot yet. Ask boot.' } },
     digestToday: (a, ctx) => api.digestToday(a as never, ctx as never),
     markRead: (a, ctx) => api.markRead(a as { upTo?: number | string } | undefined, ctx as never),
     setPref: (a, ctx) => api.setPref(a as never, ctx as never),

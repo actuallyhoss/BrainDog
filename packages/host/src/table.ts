@@ -140,6 +140,7 @@ const CORE_ROUTES: readonly Route[] = [
   { name: 'version', group: 'READ+', writes: false, what: "This BrainDog's version, to tell whether anything you may see has changed. An owner who reads every list gets the newest event's rowid and may ask what changed since; anybody else gets a number that is only equal or not, never larger or smaller. Given since, the lists that moved since then.",
     takes: { since: 'integer' } },
   { name: 'whoami', group: 'READ+', writes: false, what: 'Who you are here, and which verbs you reach.' },
+  { name: 'peopleLook', group: 'READ+', writes: false, what: 'Who is reading, when it is there and the names of its people: the part of boot an agent’s answer says.' },
   { name: 'sessionsLive', group: 'READ+', writes: false, what: 'The runs that are live now, with how long since each was heard from.' },
   { name: 'context', group: 'READ+', writes: false, what: 'Where an agent stands: its run, its project, the last handoff, who is live, what waits, and what applies here.' },
   { name: 'digestToday', group: 'READ+', writes: false, what: 'What the digest would say if it went now. It sends nothing.',

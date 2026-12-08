@@ -138,8 +138,22 @@ export async function surfaceOver(clientFor: (ctx: Ctx) => Client): Promise<McpS
       return ask<unknown>({ signal: AbortSignal.timeout(2_000) }, 'beat');
     };
 
+  /* WHO IS READING WITHOUT A WHOLE BOOT, for the answer after an agent's write: a whole boot was most of a write's cost
+     on the record. A record older than the route refuses it, and from then on this session asks boot, which says the
+     same and more. */
+  let lookRefused = false;
+  const peopleLook = async (ctx: Ctx): Promise<Result<unknown>> => {
+    if (!lookRefused) {
+      const r = await ask<unknown>(ctx, 'peopleLook');
+      if (r.ok || !('refusal' in r) || !['ROUTE_UNKNOWN', 'NOT_IN_THIS_BUILD'].includes(r.refusal.code)) return r;
+      lookRefused = true;
+    }
+    return ask<unknown>(ctx, 'boot');
+  };
+
   return {
     boot: (ctx) => ask(ctx, 'boot'),
+    peopleLook,
     version: (ctx) => ask(ctx, 'version'),
     whoami: (ctx) => ask(ctx, 'whoami'),
     schema: (args, ctx) => ask(ctx, 'schema', args),
