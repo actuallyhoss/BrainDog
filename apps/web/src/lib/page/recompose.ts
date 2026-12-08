@@ -39,7 +39,7 @@
  * the page.
  */
 
-import { washIfGrown } from '$lib/motion/grow.ts';
+import { washIfGrown } from '../motion/grow.ts';
 
 /** A block's place on the page, relative to the page's own box, in CSS pixels. */
 export type Box = { x: number; y: number; w: number; h: number };
