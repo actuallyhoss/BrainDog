@@ -104,7 +104,8 @@
   const PX = { s: 20, m: 24, l: 32 } as const;
 </script>
 
-<!-- AN AUTOMATION AND A RULE ARE NOT PEOPLE, SO THEY DO NOT WEAR AN INITIAL: they take the glyph the
+<!-- A FACE AT A LIST'S SIZE WEARS TWO LETTERS, as the mockup draws People ("CW" for a Cyril Wren); a smaller one, in a line of
+     text, keeps one. AN AUTOMATION AND A RULE ARE NOT PEOPLE, SO THEY DO NOT WEAR AN INITIAL: they take the glyph the
      rail gives Automations, which is where a person goes to find them. Slash wears its own mark, a
      slash, and BrainDog the product's mark in ink, never in the brand's red, which a face repeated
      down a log would spend. AN AGENT IS `AgentFace`: its maker's mark, or its kind's glyph in its run's hue, where the caller
@@ -113,7 +114,7 @@
     >{#if shown}<img class="face-picture" src={pictureSrc(shown)} alt="" width={PX[size]} height={PX[size]} loading="lazy" decoding="async" onerror={() => (failed = shown)} />{:else if drawn === 'automation' || drawn === 'rule'}<Icon name="refresh" size={size === 's' ? 's' : 'm'} />{:else if drawn === 'slash'}<svg
         class="face-slash"
         viewBox="0 0 24 24"><path d="M15.5 4.5 8.5 19.5" /></svg
-      >{:else if drawn === 'system' || drawn === 'sample'}<Mark height={markHeight} tone="inherit" />{:else if drawn === 'project' || drawn === 'record'}{initialsOf(name)}{:else}{initialOf(name)}{/if}</span
+      >{:else if drawn === 'system' || drawn === 'sample'}<Mark height={markHeight} tone="inherit" />{:else if drawn === 'project' || drawn === 'record' || size === 'l'}{initialsOf(name)}{:else}{initialOf(name)}{/if}</span
   >{/snippet}
 
 {#if drawn === 'agent'}
