@@ -388,20 +388,32 @@ test('A PULSE THAT MAY WAIT is answered the moment he says something, lets every
   sql.close();
 });
 
-test('A NEWER PULSE FROM THE SAME RUN TAKES THE PLACE OF THE ONE WAITING, and a word for its next call is heard once it calls', async () => {
+test('A NEWER PULSE FROM THE SAME RUN ANSWERS THE ONE WAITING AT ONCE, with what it kept of its lines, and a word for its next call is heard once it calls', async () => {
   const { api, sql, clock } = await record();
   const ctx = agent('c-over');
   await opened(api, ctx);
   clock.advance(2 * MIN);
   const first = value<Pulse>(await api.pulse({}, ctx));
-  const t0 = Date.now();
-  const older = api.pulse({ stamp: first.stamp!, wait: 5_000 }, ctx);
+  const line = (name: string) => said(clock.now(), 'step', { tool: 'Read', label: `Read ${name}.ts` });
+  let t0 = Date.now();
+  const older = api.pulse({ stamp: first.stamp!, wait: 5_000, convo: [line('a1')] }, ctx);
   await at(50);
-  const newer = api.pulse({ stamp: first.stamp!, wait: 5_000 }, ctx);
+  let newer = api.pulse({ stamp: first.stamp!, wait: 5_000, convo: [line('a2')] }, ctx);
   const over = value<Pulse>(await older);
   assert.equal(over.held, 'over');
-  assert.ok(Date.now() - t0 < 2_500, 'the older wait outlived the newer pulse');
+  assert.ok(Date.now() - t0 < 300, `the older wait was answered ${String(Date.now() - t0)} ms on, not at once`);
   assert.deepEqual(core(over), core({ ...first, changed: false, lines: [] }));
+  assert.deepEqual(over.convo, { kept: 1, dropped: 0, off: false });
+
+  /* A NEWER ONE THAT DOES NOT WAIT (one saying what was shown) ANSWERS IT TOO, and is answered itself at once. */
+  t0 = Date.now();
+  const plain = value<Pulse>(await api.pulse({ stamp: first.stamp!, convo: [line('a3')] }, ctx));
+  const ended = value<Pulse>(await newer);
+  assert.equal(ended.held, 'over');
+  assert.equal(plain.held, undefined);
+  assert.ok(Date.now() - t0 < 300, 'a plain pulse left the one waiting to its wait');
+  assert.deepEqual(ended.convo, { kept: 1, dropped: 0, off: false });
+  newer = api.pulse({ stamp: first.stamp!, wait: 5_000 }, ctx);
 
   /* "NEXT" REACHES AN OPEN RUN AT ITS NEXT CALL, which moves its row and no instruction: the waiting pulse hears it. */
   value(await api.instruct({ said: 'Write the release notes', project: 'Portage', when: 'next', waits_ms: 2 * MIN }, owner));

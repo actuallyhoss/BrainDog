@@ -326,11 +326,12 @@ export function methods(deps: RecordDeps) {
   };
 
   /**
-   * THE PULSES WAITING NOW, by run, each by a mark of its own: a newer pulse from the same run takes the place of the one
-   * waiting, which answers `held: 'over'` at its next look, so a bridge that gave up on a wait leaves nothing behind it
-   * for long, and the record holds one wait a run.
+   * THE PULSES WAITING NOW, by run, each by a mark of its own: a newer pulse from the same run, waiting or not, answers
+   * the one waiting at once (`held: 'over'`, `end`), so the bridge hears what was kept of its lines and never ends a
+   * wait itself, and the record holds one wait a run.
    */
-  const waiting = new Map<string, symbol>();
+  type Waiting = { over: boolean; end: () => void };
+  const waiting = new Map<string, Waiting>();
 
   /**
    * What a waiting pulse looks at each second: the newest change among the instructions, by the index every live list is
@@ -508,6 +509,14 @@ export function methods(deps: RecordDeps) {
       const found = kernel.findRun(ctx.session ?? {}, p.id);
       if (found === null) return ok({ run: null, stamp: null, changed: false, pending: [], stop: null, lines: [], ...(convo === undefined ? {} : { convo: { kept: 0, dropped: convo.length, off: false } }) });
       const run = kernel.nameOf(found.id);
+      /* A NEWER PULSE FROM THE RUN ANSWERS THE ONE WAITING AT ONCE, `held: 'over'`, with what it kept of its lines: the
+         bridge never ends a wait itself, so a line it carried is never sent again. */
+      const before = waiting.get(found.id);
+      if (before !== undefined) {
+        before.over = true;
+        before.end();
+        waiting.delete(found.id);
+      }
       /* WHAT THIS PULSE IS READ FROM, before it writes: `pulse_at` and a profile once, in place, which `from` leaves out
          or reads again on the next pulse. */
       const from = pulseFrom(ctx, p.id, found);
@@ -531,7 +540,15 @@ export function methods(deps: RecordDeps) {
          written to the record and fifteen looks have passed since the last read; the answer goes the moment it says
          something moved. The looks are counted, not timed. */
       await tail(undefined);
-      const mark = Symbol(run);
+      let end = (): void => undefined;
+      const ended = new Promise<void>((done) => (end = done));
+      const mark: Waiting = { over: false, end };
+      /* ONE WAITING A RUN: a newer one that came while this one's lines were being written ends it as one that came after. */
+      const other = waiting.get(found.id);
+      if (other !== undefined) {
+        other.over = true;
+        other.end();
+      }
       waiting.set(found.id, mark);
       try {
         let seen = watched(found.id);
@@ -541,8 +558,8 @@ export function methods(deps: RecordDeps) {
         for (let left = wait; left > 0; ) {
           const step = Math.min(PULSE_TICK_MS, left);
           left -= step;
-          await breathe(step);
-          if (waiting.get(found.id) !== mark) return ok({ ...now.out, ...more, held: 'over' });
+          await Promise.race([breathe(step), ended]);
+          if (mark.over || waiting.get(found.id) !== mark) return ok({ ...now.out, ...more, held: 'over' });
           since += 1;
           const looked = watched(found.id);
           const at = headOf();
