@@ -53,6 +53,7 @@ export function signedOutSurface(fix: string): McpSurface<Ctx> {
   const no = (): Promise<Result<never>> => Promise.resolve({ ok: false, refusal: { code: 'UNAUTHORIZED', fix, at: 'authorization' } });
   const surface: Required<McpSurface<Ctx>> = {
     boot: no,
+    peopleLook: no,
     version: no,
     whoami: no,
     schema: no,
