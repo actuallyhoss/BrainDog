@@ -717,6 +717,11 @@ export type Version = {
    * say; absent when nothing was asked, or from an older host. The tab keeps what it read over the rest (`keptOr`).
    */
   moved?: string[] | null;
+  /**
+   * Every line since `since` was a script's quiet run, which no screen draws: the tab keeps every read it holds and tells
+   * no screen (`keepOver`). Only beside `moved: []`; absent from an older host.
+   */
+  quiet?: true;
   /** The names of the other people on the page this tab said it is on (`at`), within the last half minute. Absent when none. */
   here?: string[];
 };
@@ -1808,11 +1813,18 @@ const OVER_ONE_LIST = new Set(['list', 'get', 'countBy', 'history', 'backlinks']
  * The record `heard` moved from `from` to `to` over `moved` alone: every read kept at `from` over one list that is not
  * among them is the record's at `to` too, and stays kept; one over a moved list, or over anything else, is dropped by
  * the version it stands at, as before. Nothing is kept on when the record could not say what moved.
+ *
+ * `quiet`, ONLY SCRIPTS' QUIET RUNS MOVED IT (`Version.quiet`), and every read kept at `from` stays, a page's among them.
+ * And a read kept before the first version, which stood while the version was that first one (`sameVersion`), stays as
+ * one kept at it.
  */
-function keepOver(heard: string, from: number, to: number, moved: readonly string[]): void {
+function keepOver(heard: string, from: number, to: number, moved: readonly string[], quiet = false): void {
   const gone = new Set(moved);
-  for (const kept of READS.values())
-    if (kept.heard === heard && kept.version === from && kept.lists !== null && !kept.lists.some((l) => gone.has(l))) kept.version = to;
+  for (const kept of READS.values()) {
+    if (kept.heard !== heard) continue;
+    const at = kept.version === null && sameVersion(heard, null, kept.at) ? from : kept.version;
+    if (at === from && (quiet || (kept.lists !== null && !kept.lists.some((l) => gone.has(l))))) kept.version = to;
+  }
 }
 
 /** Whether a read kept at `kept`, asked at `at`, is the record's at the version the tab has heard now. */
@@ -2816,7 +2828,8 @@ export function createClient(options: ClientOptions) {
       const out = await call<Version>('version', { ...(since === undefined ? {} : { since }), ...(typeof at === 'string' && at !== '' ? { at } : {}) });
       if (out.ok && typeof out.value.version === 'number') {
         const moved = out.value.moved;
-        if (since !== undefined && HEARD.get(heard) === since && Array.isArray(moved) && out.value.version !== since) keepOver(heard, since, out.value.version, moved);
+        const quiet = out.value.quiet === true && Array.isArray(moved) && moved.length === 0;
+        if (since !== undefined && HEARD.get(heard) === since && Array.isArray(moved) && out.value.version !== since) keepOver(heard, since, out.value.version, moved, quiet);
         const store = schemas();
         /* THE FIRST VERSION HEARD names what was asked before it, the boot's schemas, so they are not all asked again. AND A
            MOVE THE RECORD SAYS WAS OVER ROWS ALONE CHANGED NO DECLARATION, so the kept schemas stand at the new one. */
