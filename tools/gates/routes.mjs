@@ -51,6 +51,8 @@ export const SAMPLE_OF = {
   'web:/plugins/[id]': { asks: (s) => [...new Set([...s.addOns, ...s.entries])].map((id) => fill('[id]', id)), was: [fill('[id]', 'people')] },
   'web:/v/[view]': { asks: (s) => s.views.map((id) => fill('[view]', id)), was: [fill('[view]', 'obligations.open')] },
   'web:/p/[slug]': { asks: (s) => s.pages.map((slug) => fill('[slug]', slug)), was: [fill('[slug]', 'money')] },
+  /* A PROJECT'S MONTH, and every project's: the seed's first project and the projects page. */
+  'web:/p/[slug]/month': { fixed: [fill('[slug]', 'things-231'), fill('[slug]', 'projects')] },
   'web:/r/[register]': { asks: (s) => s.rows.map((r) => fill('[register]', r.register)), was: [fill('[register]', 'obligations')] },
   'web:/r/[register]/[seq]': {
     asks: (s) => s.rows.map((r) => ({ ...fill('[register]', r.register), ...fill('[seq]', r.seq) })),
