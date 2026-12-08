@@ -65,6 +65,8 @@ export const SAMPLE_OF = {
   /* ONE SESSION'S CONVERSATION (2 Dec): a run by its handle. One the record has no word of draws its own plain line. */
   'web:/agents/[run]': { fixed: [fill('[run]', 'S1')] },
   'site:/plugins/[id]': { fixed: [fill('[id]', 'bank-hsbc-eg')] },
+  /* ONE AUTHOR'S LISTINGS: BrainDog's own add-ons, the author every catalogue has. */
+  'site:/plugins/by/[who]': { fixed: [fill('[who]', 'braindog')] },
   'site:/legal/[name]': { fixed: [fill('[name]', 'terms')] },
   'site:/docs/[section]/[slug]': { fixed: [{ ...fill('[section]', 'start'), ...fill('[slug]', 'welcome') }] },
 };
