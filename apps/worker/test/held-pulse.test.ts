@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import { heldPulse } from '../src/held-pulse.ts';
 
-const answer = (value: Record<string, unknown>, status = 200) => new Response(JSON.stringify(status === 200 ? { ok: true, value } : { ok: false, refusal: { code: 'TIMEOUT' } }), { status, headers: { 'content-type': 'application/json' } });
+const answer = (value: Record<string, unknown>, status = 200) => new Response(JSON.stringify(status === 200 ? { ok: true, value } : { ok: false, refusal: { code: 'RECORD_UNAVAILABLE' } }), { status, headers: { 'content-type': 'application/json' } });
 
 test('A PULSE LET WAIT WRITES NO bearer-time LINE; every other slow call does', async () => {
   const held = answer({ run: 'S1', stamp: 'v1', held: 'time' });
