@@ -47,6 +47,8 @@
   /** Where a label along the band sits: from its first day, `SPAN` days, or fewer where the month is shorter. */
   const spanOf = (p: { col: number; from: number; end: boolean }): number => (p.end ? p.col - p.from + 1 : Math.min(SPAN, n - p.from));
   const spanAt = (p: { col: number; from: number; end: boolean }): string => `${p.from + 2} / span ${spanOf(p)}`;
+  /** Past its day and not live: said in red, as Work says a late task. */
+  const late = (c: Pick<BoardCard, 'due' | 'stage'>): boolean => c.due !== null && c.stage !== 'live' && board.current && c.due < board.today;
   /** A day in a list: its weekday where it is in the month on show, else its date. */
   const dayIn = (day: string): string => (day.slice(0, 7) === board.month ? daySaid(day) : dateSaid(day));
 
@@ -200,7 +202,7 @@
             <span class="mb-pname">{p.name}</span>
             <span class="mb-bar mb-bar-s" aria-hidden="true">{#each pb as b (b.stage)}<span data-stage={b.stage} style:flex-grow={b.n}></span>{/each}</span>
             <span class="mb-pfig num">{p.counts.live} shipped</span>
-            <span class="mb-pfig num">{p.ships === 1 ? '1 ship day' : `${p.ships} ship days`}</span>
+            <span class="mb-pfig num">{p.ships === 0 ? '' : p.ships === 1 ? '1 ship day' : `${p.ships} ship days`}</span>
             <Icon name="chevron" size="s" />
           </a>
         {/each}
@@ -234,7 +236,7 @@
                     {#if every && c.project}<span class="mb-cproj">{c.project}</span>{/if}
                     <a href={hrefOf(c.ref)}>{c.title}</a>
                   </div>
-                  {#if whenOf(c)}<span class="mb-when" data-ship={c.ship ? '' : undefined}>{whenOf(c)}</span>{/if}
+                  {#if whenOf(c)}<span class="mb-when" data-ship={c.ship ? '' : undefined} data-late={late(c) ? '' : undefined}>{whenOf(c)}</span>{/if}
                 </div>
                 {@render track(c.stage, c.blocked, true)}
                 {#if c.blocked || his.has(c.ref)}
@@ -263,7 +265,7 @@
               {#if every && c.project}<span class="mb-cproj">{c.project}</span>{/if}
               <span class="mb-stitle">{c.title}</span>
               {@render track(c.stage, c.blocked, false)}
-              <b class="mb-sline">{his.has(c.ref) ? 'Needs you' : lineOf(c)}</b>
+              <b class="mb-sline" data-late={late(c) ? '' : undefined}>{his.has(c.ref) ? 'Needs you' : lineOf(c)}</b>
             </a>
           {/each}
         </div>
@@ -974,7 +976,9 @@
     font-weight: 600;
     color: var(--ink-2);
   }
-  .mb-scard[data-blocked] .mb-sline {
+  .mb-scard[data-blocked] .mb-sline,
+  .mb-sline[data-late],
+  .mb-when[data-late] {
     color: var(--red);
   }
 
