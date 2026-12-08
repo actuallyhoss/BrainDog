@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SLOT_HUES, initialOf, initialsOf, slotOf } from './face.ts';
+import { SLOT_HUES, initialOf, initialsOf, personInitialsOf, slotOf } from './face.ts';
 
 test('a name gives its first letter, uppercased', () => {
   assert.equal(initialOf('Claude'), 'C');
@@ -50,4 +50,13 @@ test('no hue is the neutral slot, never a colour', () => {
   assert.equal(slotOf(undefined), 'slate');
   assert.equal(slotOf(Number.NaN), 'slate');
   assert.ok(!Object.hasOwn(SLOT_HUES, 'slate'));
+});
+
+test("A PERSON'S TWO LETTERS ARE THE FIRST AND LAST WORD'S, a bracketed nickname passed over", () => {
+  assert.equal(personInitialsOf('Cyril Wren'), 'CW');
+  assert.equal(personInitialsOf('Cyril de la Wren'), 'CW');
+  assert.equal(personInitialsOf('Ada (Addie) Quill'), 'AQ');
+  assert.equal(personInitialsOf('Brandon'), 'B');
+  assert.equal(personInitialsOf('sm@marchetti.example'), 'S');
+  assert.equal(personInitialsOf(''), '?');
 });

@@ -35,7 +35,7 @@
   import { pictureSrc, type PictureTarget } from '$lib/picture/picture.ts';
   import { faceOf, pictureNow, wantFaces } from '$lib/picture/pictures.svelte.ts';
   import type { ActorKind } from '../record/names.ts';
-  import { faceKindOf, hueFor, initialOf, initialsOf, slotOf, type RunLive } from './face.ts';
+  import { faceKindOf, hueFor, initialOf, initialsOf, personInitialsOf, slotOf, type RunLive } from './face.ts';
   import AgentFace from './AgentFace.svelte';
   import Icon from './Icon.svelte';
   import Mark from './Mark.svelte';
@@ -114,7 +114,7 @@
     >{#if shown}<img class="face-picture" src={pictureSrc(shown)} alt="" width={PX[size]} height={PX[size]} loading="lazy" decoding="async" onerror={() => (failed = shown)} />{:else if drawn === 'automation' || drawn === 'rule'}<Icon name="refresh" size={size === 's' ? 's' : 'm'} />{:else if drawn === 'slash'}<svg
         class="face-slash"
         viewBox="0 0 24 24"><path d="M15.5 4.5 8.5 19.5" /></svg
-      >{:else if drawn === 'system' || drawn === 'sample'}<Mark height={markHeight} tone="inherit" />{:else if drawn === 'project' || drawn === 'record' || size === 'l'}{initialsOf(name)}{:else}{initialOf(name)}{/if}</span
+      >{:else if drawn === 'system' || drawn === 'sample'}<Mark height={markHeight} tone="inherit" />{:else if drawn === 'project' || drawn === 'record'}{initialsOf(name)}{:else if size === 'l'}{personInitialsOf(name)}{:else}{initialOf(name)}{/if}</span
   >{/snippet}
 
 {#if drawn === 'agent'}

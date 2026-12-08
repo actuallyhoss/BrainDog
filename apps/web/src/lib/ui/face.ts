@@ -42,6 +42,20 @@ export const initialsOf = (name: string): string => {
   return said === '' ? '?' : said;
 };
 
+/**
+ * A person's two letters, for a face at a list's size: the first of the first word and of the last, so "Cyril Wren" and
+ * "Cyril de la Wren" are both "CW". A word in brackets is a nickname, not the name, and an email stands in by the part
+ * before the @, as it does for one letter. One word is one letter.
+ */
+export const personInitialsOf = (name: string): string => {
+  const words = (name.trim().replace(/^the\s+/i, '').split('@')[0] ?? '')
+    .split(/\s+/u)
+    .filter((w) => !/^[([]/u.test(w) && /[\p{L}\p{N}]/u.test(w));
+  if (words.length < 2) return initialOf(name);
+  const first = (w: string): string => [...w].find((ch) => /[\p{L}\p{N}]/u.test(ch)) ?? '';
+  return (first(words[0]!) + first(words[words.length - 1]!)).toUpperCase();
+};
+
 /** The names `names.ts` gives an agent, so a face handed only a name still knows one. */
 const AGENT_SAID = new Set<string>([...Object.values(AGENT_NAMES), nameWords.agent]);
 
