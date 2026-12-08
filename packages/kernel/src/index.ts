@@ -1385,6 +1385,9 @@ export type EventLine = {
   run_by?: RunBy | null;
 };
 
+/** A line of the log glanced at (`eventsGlanced`): as much of it as whether it is ever the bell's asks. */
+export type EventGlance = { rowid: number; actor: string; kind: string; note: string | null; to: { outcome: string } | null };
+
 /**
  * One arrival no rule filed, as the inbox shows it: who sent it, what it says, and why it is waiting.
  *
@@ -11069,6 +11072,42 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
         batch: e.batch,
       }));
 
+  /** A line of the log as the table keeps it. */
+  type EventRow = {
+    rowid: number;
+    id: string;
+    ts: string;
+    actor: string;
+    kind: string;
+    target: string | null;
+    target_kind: string | null;
+    field: string | null;
+    from_v: string | null;
+    to_v: string | null;
+    note: string | null;
+    batch: string | null;
+  };
+  const EVENT_COLUMNS = 'rowid, id, ts, actor, kind, target, target_kind, field, from_v, to_v, note, batch';
+  /* A LINE A RUN SIGNED SAYS WHO THE RUN IS, so History names its agent where it drew "An agent" for every run. */
+  const linesRead = (rows: readonly EventRow[]): EventLine[] => {
+    const said = runsSaid();
+    return rows.map((e) => ({
+      rowid: Number(e.rowid),
+      id: e.id,
+      ts: e.ts,
+      actor: e.actor,
+      kind: e.kind,
+      target: e.target,
+      target_kind: e.target_kind,
+      field: e.field,
+      from: read(e.from_v),
+      to: read(e.to_v),
+      note: e.note,
+      batch: e.batch,
+      ...said(e.actor),
+    }));
+  };
+
   const read = (value: string | null): Json | null => {
     if (value === null) return null;
     try {
@@ -12407,44 +12446,32 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
      * UNFILTERED ON PURPOSE. Which of these a caller may see is the record's question, and it is asked
      * of each row there, so the kernel hands over the log in order and nothing else.
      */
-    eventsBefore: (before: number | null, limit: number): EventLine[] => {
-      /* A LINE A RUN SIGNED SAYS WHO THE RUN IS, so History names its agent where it drew "An agent" for every run. */
-      const said = runsSaid();
-      return sql
-        .all<{
-          rowid: number;
-          id: string;
-          ts: string;
-          actor: string;
-          kind: string;
-          target: string | null;
-          target_kind: string | null;
-          field: string | null;
-          from_v: string | null;
-          to_v: string | null;
-          note: string | null;
-          batch: string | null;
-        }>(
-          'SELECT rowid, id, ts, actor, kind, target, target_kind, field, from_v, to_v, note, batch FROM event WHERE rowid < ? ORDER BY rowid DESC LIMIT ?',
+    eventsBefore: (before: number | null, limit: number): EventLine[] =>
+      linesRead(sql.all<EventRow>(`SELECT ${EVENT_COLUMNS} FROM event WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`, before ?? Number.MAX_SAFE_INTEGER, limit)),
+
+    /**
+     * THE SAME LINES, GLANCED AT: who wrote each, its kind, its note and a run's outcome, as far as whether a line is ever
+     * the bell's asks (`bellNever`), with no value parsed and no run looked up. The bell walks up to three thousand lines
+     * for its forty and passes nearly all of them on these alone; the few it keeps are read whole (`eventsAt`).
+     *
+     * `to` IS A RUN'S OUTCOME WHERE THE LINE SAYS ONE IN WORDS, and `null` otherwise, which is all `runFailed` reads of it.
+     */
+    eventsGlanced: (before: number | null, limit: number): EventGlance[] =>
+      sql
+        .all<{ rowid: number; actor: string; kind: string; note: string | null; outcome: string | null }>(
+          `SELECT rowid, actor, kind, note,
+                  CASE WHEN kind = 'pull' AND json_valid(to_v) AND json_type(to_v, '$.outcome') = 'text' THEN json_extract(to_v, '$.outcome') END AS outcome
+             FROM event WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`,
           before ?? Number.MAX_SAFE_INTEGER,
           limit,
         )
-        .map((e) => ({
-          rowid: Number(e.rowid),
-          id: e.id,
-          ts: e.ts,
-          actor: e.actor,
-          kind: e.kind,
-          target: e.target,
-          target_kind: e.target_kind,
-          field: e.field,
-          from: read(e.from_v),
-          to: read(e.to_v),
-          note: e.note,
-          batch: e.batch,
-          ...said(e.actor),
-        }));
-    },
+        .map((g) => ({ rowid: Number(g.rowid), actor: g.actor, kind: g.kind, note: g.note, to: g.outcome === null ? null : { outcome: g.outcome } })),
+
+    /** These lines whole, newest first, as `eventsBefore` reads them. */
+    eventsAt: (rowids: readonly number[]): EventLine[] =>
+      rowids.length === 0
+        ? []
+        : linesRead(sql.all<EventRow>(`SELECT ${EVENT_COLUMNS} FROM event WHERE rowid IN (SELECT value FROM json_each(?)) ORDER BY rowid DESC`, JSON.stringify(rowids))),
 
     /**
      * The first event after this person's read mark, or one past the newest when nothing is after it.

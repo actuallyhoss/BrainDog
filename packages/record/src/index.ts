@@ -123,6 +123,7 @@ import {
   type KeyGate,
   type Waiting as DeviceWaiting,
   type EventLine as LogLine,
+  type EventGlance,
   type InboxLine,
   type InboxState,
   INBOX_STATES,
@@ -10319,6 +10320,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     folds = false,
     shows?: (line: Walked) => boolean,
     most = WALK,
+    glance?: (g: EventGlance) => boolean,
   ): { lines: Walked[]; next: number | null } => {
     const lines: Walked[] = [];
     /* AND A PASS OF BRAINDOG'S OWN UPDATE AS ONE LINE WITH ITS STEPS UNDER IT (`update-pass.ts`), before the setup is
@@ -10346,16 +10348,26 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     let at = before;
     let walked = 0;
     while (walked < most) {
-      const batch = kernel.eventsBefore(at, BATCH);
+      /* A WALK THAT CAN TELL A LINE IT LEAVES BY A GLANCE (`glance`, the bell's) READS EACH LINE WHOLE ONLY WHEN IT PASSES:
+         the bell walked three thousand lines for its forty, every value of every one parsed and nearly all of them left
+         on who wrote it and what kind of line it is. The rest are read whole in one statement and walked as before. */
+      let batch: readonly (LogLine | EventGlance)[];
+      let whole: Map<number, LogLine> | null = null;
+      if (glance === undefined) batch = kernel.eventsBefore(at, BATCH);
+      else {
+        batch = kernel.eventsGlanced(at, BATCH);
+        whole = new Map(kernel.eventsAt(batch.flatMap((g) => (g.rowid >= floor && !glance(g as EventGlance) ? [g.rowid] : []))).map((e) => [e.rowid, e]));
+      }
       /* WHICH ROWS THE BATCH IS ABOUT, AND WHICH SHE IS SHOWN, ASKED ONCE FOR THE BATCH, and not at all for a batch whose
          every line is skipped, which the bell's walk past a morning of rules running mostly is. */
       let seen: LineSight | null = null;
-      for (const e of batch) {
-        if (e.rowid < floor) return done(null);
+      for (const g of batch) {
+        if (g.rowid < floor) return done(null);
         walked += 1;
-        at = e.rowid;
-        if (skip?.(e)) continue;
-        seen ??= sight.lines(ctx, batch);
+        at = g.rowid;
+        const e = whole === null ? (g as LogLine) : whole.get(g.rowid);
+        if (e === undefined || skip?.(e)) continue;
+        seen ??= sight.lines(ctx, whole === null ? (batch as LogLine[]) : [...whole.values()]);
         const line = lineOf(ctx, e, seen);
         if (line && (shows === undefined || shows(line))) keep(line);
         if (lines.length >= want) return done(at);
@@ -11283,7 +11295,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
    * November his rule that finds what a payment paid failed 423 times, and a bell of the newest forty would have held
    * that rule and nothing else. Stateful for one walk, so each walk makes its own.
    */
-  const bellSift = (ctx: CallContext): { skip: (e: LogLine) => boolean; shows: (line: Walked) => boolean; yours: (line: EventLine) => 'assigned' | 'mentioned' | null } => {
+  const bellSift = (ctx: CallContext): { skip: (e: LogLine) => boolean; glance: (g: EventGlance) => boolean; shows: (line: Walked) => boolean; yours: (line: EventLine) => 'assigned' | 'mentioned' | null } => {
     const reader = readerOf(ctx);
     const muted = mutesOf(ctx);
     const yours = youOf(ctx);
@@ -11295,6 +11307,8 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     return {
       yours,
       skip: (e) => e.actor === reader || bellNever(e) || kernel.bookkeeping(e) || (muted.size > 0 && mutedFor(e, muted)),
+      /* THE PART OF `skip` A GLANCE AT THE LINE ANSWERS (`eventsGlanced`): every line it leaves, `skip` leaves too. */
+      glance: (g) => g.actor === reader || bellNever(g),
       shows: (line) => {
         const you = yours(line);
         if (!bellWorthy(you === null ? line : { ...line, you }, done)) return false;
@@ -11319,8 +11333,8 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
    * sixty for what landed. The badge counts these.
    */
   const bellFor = (ctx: CallContext): Bell => {
-    const { skip, shows, yours } = bellSift(ctx);
-    const { lines, next } = walk(ctx, null, kernel.unreadFrom(readerOf(ctx)), BELL + 1, false, skip, false, shows, BELL_WALK);
+    const { skip, glance, shows, yours } = bellSift(ctx);
+    const { lines, next } = walk(ctx, null, kernel.unreadFrom(readerOf(ctx)), BELL + 1, false, skip, false, shows, BELL_WALK, glance);
     const events = lines.slice(0, BELL);
     return {
       events: withSettling(sql, events).map((line) => shown(ctx, ((you) => (you === null ? line : { ...line, you }))(yours(line)))),
@@ -19417,7 +19431,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const { lines, next } =
         sift === null
           ? walk(ctx, cursor, 1, limit + 1, false, all === true || all === 'true' ? undefined : (e) => kernel.bookkeeping(e), true)
-          : walk(ctx, cursor, 1, limit + 1, false, sift.skip, false, sift.shows, BELL_WALK);
+          : walk(ctx, cursor, 1, limit + 1, false, sift.skip, false, sift.shows, BELL_WALK, sift.glance);
       const events = lines.slice(0, limit);
       /* A PASS ENDS THE PAGE ON ITS OLDEST STEP, so the page below starts under the whole pass and never says it twice. */
       const end = events.at(-1);
