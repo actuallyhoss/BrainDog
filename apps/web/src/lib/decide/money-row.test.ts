@@ -33,6 +33,18 @@ test('a late invoice is a row: what, the amount on its own, how late, and no que
   assert.equal(moneyRowOf('Update Kiln’s note and move Portage to earning?'), null);
 });
 
+test('A QUESTION ASKED ON THE DAY IT FELL DUE SAYS HOW LATE IT IS NOW, never "was due today" beside "3d ago"', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z');
+  const row = moneyRowOf('Studio rent was due today, $900. Did it go through?', ['It went through', 'It stopped'], { at: '2026-12-05T09:00:00Z', now });
+  assert.equal(row?.title, 'Studio rent');
+  assert.equal(row?.amount, '$900');
+  assert.equal(row?.late, '3 days late');
+  assert.equal(row?.days, -3);
+  assert.equal(moneyRowOf('Studio rent was due today, $900. Did it go through?')?.late, 'Due today', 'asked today, it is due today');
+  assert.equal(moneyRowOf('Rent was due 2 days ago, $400. Pay it?', [], { at: '2026-12-07T09:00:00Z', now })?.late, '3 days late');
+  assert.equal(moneyRowOf('kiln.example renews in 5 days for £14. Keep it?', [], { at: '2026-12-05T09:00:00Z', now })?.late, 'Renews in 2 days');
+});
+
 test('the answer names the amount', () => {
   assert.equal(amountAnswer('Chase it', '£4,800'), 'Chase £4,800');
   assert.equal(amountAnswer('Not yet', '£4,800'), 'Not yet');

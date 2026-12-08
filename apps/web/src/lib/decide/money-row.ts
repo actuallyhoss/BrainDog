@@ -32,8 +32,21 @@ export type MoneyRow = {
   days: number;
 };
 
-/** "X was due 38 days ago, £4,800. Chase it?" The amount runs to the full stop a space follows, so "£12.50." is whole. */
-const DUE = /^(.+?) was due (\d+) days? ago, (.+?)\.\s+(.+\?)$/u;
+/**
+ * "X was due 38 days ago, £4,800. Chase it?", or "was due today" on its day. The amount runs to the full stop a space
+ * follows, so "£12.50." is whole.
+ */
+const DUE = /^(.+?) was due (today|(\d+) days? ago), (.+?)\.\s+(.+\?)$/u;
+
+/**
+ * Whole days since a question was asked. THE RECORD WORDS ITS DAY WHEN IT ASKS ("was due today") and keeps the sentence,
+ * so a question three days old said "was due today" beside "3d ago"; how late it is counts from the asking.
+ */
+const agedOf = (asked: { at: string; now: number } | undefined): number => {
+  if (!asked) return 0;
+  const at = Date.parse(asked.at);
+  return Number.isFinite(at) ? Math.max(0, Math.floor((asked.now - at) / 86_400_000)) : 0;
+};
 
 /* "kiln.example renews in 12 days for £14. Keep it?" (estate's `renew-soon`), and today and tomorrow as the record says
    them. The same row as money that fell due: what it is, the amount, when, and Keep it and Cancel it as its answers. */
@@ -45,24 +58,29 @@ const renewWords = (n: number): string => (n === 0 ? 'Renews today' : n === 1 ? 
 /** How late, as the row says it. */
 const lateWords = (n: number): string => (n === 0 ? 'Due today' : `${n.toLocaleString('en-GB')} ${n === 1 ? 'day' : 'days'} late`);
 
-/** The question's sentence as a row, or `null` for a question that is not worded as money that fell due. */
-export function moneyRowOf(question: string, answers: readonly string[] = []): MoneyRow | null {
+/**
+ * The question's sentence as a row, or `null` for a question that is not worded as money that fell due. `asked` is when
+ * the question was asked and the clock now, so how late it is, or how soon it renews, is said as of today.
+ */
+export function moneyRowOf(question: string, answers: readonly string[] = [], asked?: { at: string; now: number }): MoneyRow | null {
+  const aged = agedOf(asked);
   const r = RENEWS.exec(question.trim());
   if (r) {
     const [, title, when, n, amount, asks] = r as unknown as [string, string, string, string | undefined, string, string];
     if (!/\d/u.test(amount)) return null;
-    const days = when === 'today' ? 0 : when === 'tomorrow' ? 1 : Number(n);
+    const days = Math.max(0, (when === 'today' ? 0 : when === 'tomorrow' ? 1 : Number(n)) - aged);
     const said = answers.some((a) => `${a.trim()}?`.toLowerCase() === asks.trim().toLowerCase());
     return { title: title.trim(), amount: amount.trim(), late: renewWords(days), asks: said ? '' : asks.trim(), owed: false, kind: 'renews', days };
   }
   const m = DUE.exec(question.trim());
   if (!m) return null;
-  const [, title, days, amount, asks] = m as unknown as [string, string, string, string, string];
+  const [, title, when, n, amount, asks] = m as unknown as [string, string, string, string | undefined, string, string];
   if (!/\d/u.test(amount)) return null;
+  const days = (when === 'today' ? 0 : Number(n)) + aged;
   const owed = /\bchase\b/iu.test(asks) || answers.some((a) => /^chase\b/iu.test(a));
   /* "Chase it?" BESIDE A BUTTON THAT SAYS "Chase £4,800" SAYS NOTHING MORE, so it is left off the row. */
   const said = answers.some((a) => `${a.trim()}?`.toLowerCase() === asks.trim().toLowerCase());
-  return { title: title.trim(), amount: amount.trim(), late: lateWords(Number(days)), asks: said ? '' : asks.trim(), owed, kind: 'due', days: -Number(days) };
+  return { title: title.trim(), amount: amount.trim(), late: lateWords(days), asks: said ? '' : asks.trim(), owed, kind: 'due', days: -days };
 }
 
 /** The answer that names the amount: "Chase it" becomes "Chase £4,800". Any other answer keeps its words. */

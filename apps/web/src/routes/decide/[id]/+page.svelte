@@ -414,7 +414,7 @@
    * offers a red "Chase £4,800" beside "Not yet", and this page offered a grey "Choose" under a card titled "Chase it".
    * The same buttons, the same words and the same weight here, from the same reading of the question (`money-row.ts`).
    */
-  const moneyRow = $derived(question && !merge ? moneyRowOf(spoken(question.title), question.options.map((o) => o.title)) : null);
+  const moneyRow = $derived(question && !merge ? moneyRowOf(spoken(question.title), question.options.map((o) => o.title), { at: question.opened, now }) : null);
   /* A RULE BY ITS NAME ALONE, as its card's by-line says it (3 Nov): "Your rule Ask whether to keep a service before it
      renews" read as one broken sentence. The face's glyph says it is a rule, and a screen reader hears "Asked by your rule". */
   const askerSaid = $derived.by(() => {

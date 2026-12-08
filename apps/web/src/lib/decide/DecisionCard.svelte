@@ -194,7 +194,6 @@
   /* THE CARE IS SAID OF THE ANSWER THE CARD LEADS WITH, filled or not: an unfilled hard answer still says so. */
   const leadKey = $derived(leadOf(card));
   const hardLine = $derived(hardSaid(card, primary, leadKey));
-  const primaryDoes = $derived(card.ways.find((w) => w.key === primary)?.because.trim() ?? '');
   /* AT MOST TWO ANSWERS AND ONE QUIET LATER (`answerRowOf`): the asker's own "Later" is that Later, never beside ours. */
   const answerRow = $derived(answerRowOf(card.ways, primary));
   /* AN ANSWER OF THE ASKER'S OWN ON THE ROW THAT ONLY PUTS IT OFF ("Not now") IS THE CARD'S LATER: a second, quiet
@@ -319,7 +318,7 @@
    * A QUESTION ABOUT MONEY THAT FELL DUE IS ONE ROW (today F4): what it is, the amount at the end, how late in red, and
    * the answer that names the amount. Any other question, and a merge, is the card it always was.
    */
-  const row = $derived(card.merge === null ? moneyRowOf(card.question, card.ways.map((w) => w.label)) : null);
+  const row = $derived(card.merge === null ? moneyRowOf(card.question, card.ways.map((w) => w.label), { at: question.at, now: recordNow() }) : null);
 
   /**
    * "Asked by your rule Chase late payments · 12h ago": who asked, at the row's foot and never leading it, and how long
@@ -956,11 +955,10 @@
           {/if}
           {@render later(inline)}
         </div>
-        <!-- WHAT THE FILLED ANSWER DOES, one line under the row, where its answers each carry one: "File them" says
-             what filing does before the press, as its rectangle did. -->
-        <!-- THE CARE A HARD ANSWER ASKS FOR, A LINE UNDER THE ROW: on the button it wrapped to two lines at 390. -->
+        <!-- THE CARE A HARD ANSWER ASKS FOR, A LINE UNDER THE ROW: on the button it wrapped to two lines at 390. WHAT THE
+             FILLED ANSWER DOES IS NOT SAID UNDER IT: "Move a repeat that went through on to its next day" under "It went
+             through" said the button again. Each answer's own words are on the question's page. -->
         {#if inline && hardLine}<p class="dc-hard own-dir" id="{uid}-hard"><span class="dc-hard-word">{hardLine}.</span>{#if hardReason}{' '}{hardReason}{/if}</p>{/if}
-        {#if inline && !compact && primaryDoes}<p class="dc-does own-dir">{primaryDoes}</p>{/if}
       {/if}
       {#if phase === 'asking' && chosen}
         <form class="qa-reason" onsubmit={submit}>
