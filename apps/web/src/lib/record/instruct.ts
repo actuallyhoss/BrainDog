@@ -25,6 +25,7 @@ import { DEVICES, onMachine } from '@braindog/kernel';
 import type { InstructChoice, InstructView, PresenceView, ThreadReceipts, ThreadStep, ThreadView } from 'braindog-render/svelte';
 
 import { AGENT_NAMES } from './names.ts';
+import { agentNamed, clockSaid, plural, projectName } from './instruct-words.ts';
 import { REGISTERS } from './held.ts';
 import { slotOf } from '../ui/face.ts';
 import { undoChange } from './undo-write.ts';
@@ -32,6 +33,8 @@ import { machineSaid } from './machine-name.ts';
 import type { Fetch } from './boot-live.ts';
 import { rowsOf as tabRows } from '../data/ref-rows.ts';
 import { pictureOfRow } from '../picture/picture.ts';
+
+export { agentNamed, clockSaid, plural, projectName };
 
 /* ── what the record answers ────────────────────────────────────────────── */
 
@@ -188,10 +191,6 @@ export const controlWords = {
   } as Record<SeenHow, string>,
 } as const;
 
-/** An agent kind by its name ("Claude"), or `null` for none. */
-export const agentNamed = (kind: string | null | undefined): string | null => (kind ? (AGENT_NAMES[kind] ?? null) : null);
-
-export const plural = (n: number, one: string, many = `${one}s`): string => `${String(n)} ${n === 1 ? one : many}`;
 
 /** A stretch of time in words: "under a minute", "9 min", "3 h 20 min", "2 days". */
 export function spanSaid(ms: number): string {
@@ -223,22 +222,6 @@ export function agoSaid(seconds: number): string {
   const h = Math.floor(min / 60);
   return h < 48 ? `${String(h)} h ago` : `${plural(Math.floor(h / 24), 'day')} ago`;
 }
-
-/** A moment as a person reads it: "21:02" today, "3 Sep, 21:02" another day, in the record's zone. */
-export function clockSaid(iso: string | null, now: number, zone?: string): string {
-  if (iso === null) return '';
-  const at = Date.parse(iso);
-  if (!Number.isFinite(at)) return '';
-  const opts = zone ? { timeZone: zone } : {};
-  const day = (ms: number) => new Intl.DateTimeFormat('en-GB', { ...opts, year: 'numeric', month: 'numeric', day: 'numeric' }).format(ms);
-  const time = new Intl.DateTimeFormat('en-GB', { ...opts, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
-  if (day(at) === day(now)) return time;
-  return `${new Intl.DateTimeFormat('en-GB', { ...opts, day: 'numeric', month: 'short' }).format(at)}, ${time}`;
-}
-
-/** A project's name by its handle, or the handle's own words when the page has not read it. */
-export const projectName = (key: string | null, projects: ReadonlyMap<string, Project>): string | null =>
-  key === null ? null : (projects.get(key)?.name ?? null);
 
 /** A run by name: its agent, and where it works when that tells two apart ("Claude on Kiln"). */
 export function runSaid(handle: string | null, runs: ReadonlyMap<string, RunKnown>, projects: ReadonlyMap<string, Project>, where = false): string {

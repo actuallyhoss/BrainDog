@@ -13,7 +13,8 @@
  * PURE, so `node --test` reads every sentence (`threads.test.ts`).
  */
 
-import { agentNamed, clockSaid, plural, projectName, type LiveRun, type Project, type RunKnown, type Thread } from '../record/instruct.ts';
+import type { LiveRun, Project, RunKnown, Thread } from '../record/instruct.ts';
+import { agentNamed, clockSaid, plural, projectName } from '../record/instruct-words.ts';
 import { plainLine } from './plain-line.ts';
 
 /* ── threads ────────────────────────────────────────────────────────────── */
