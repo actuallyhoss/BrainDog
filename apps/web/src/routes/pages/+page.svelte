@@ -45,6 +45,9 @@
      month (`$lib/month`), and read again as it is opened. */
   let months = $state.raw<{ ref: string; name: string; line: string }[]>([]);
   let monthName = $state('');
+  /* THE FIRST FEW, THEN THE REST ON A PRESS: twenty boards above the pages pushed every page written off the screen. */
+  const MONTHS_SHOWN = 6;
+  let monthsAll = $state(false);
   onMount(() => {
     void readMonth(null, null).then((r) => {
       if (!('board' in r)) return;
@@ -102,7 +105,7 @@
     <section class="pg-tile pl-new" aria-labelledby="pl-month-h">
       <div class="pl-th"><Icon name="calendar" size="s" /><h2 id="pl-month-h">{monthName}</h2><span class="pl-n">{months.length}</span></div>
       <div class="pl-nrows">
-        {#each months as m (m.ref)}
+        {#each monthsAll ? months : months.slice(0, MONTHS_SHOWN) as m (m.ref)}
           {@const k = knownRow(apiBase(), m.ref)}
           <a class="pl-nrow" href={inApp(boardPath(m.ref))}>
             <span class="pl-nwell"><ProjectPic project={{ name: m.name, mark: k?.mark, hue: k?.hue }} size={36} /></span>
@@ -114,6 +117,9 @@
           </a>
         {/each}
       </div>
+      {#if !monthsAll && months.length > MONTHS_SHOWN}
+        <button type="button" class="pl-mmore tap" aria-expanded="false" onclick={() => (monthsAll = true)}>{months.length - MONTHS_SHOWN} more</button>
+      {/if}
     </section>
   {/if}
 
@@ -196,6 +202,18 @@
 </div>
 
 <style>
+  .pl-mmore {
+    margin: var(--sp-1) var(--sp-3) var(--sp-2);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--fs-meta);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
   .pl {
     container: pl / inline-size;
     display: flex;
