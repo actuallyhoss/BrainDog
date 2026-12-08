@@ -9,7 +9,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { live } from '$lib/data/live.svelte.ts';
-  import Face from '$lib/ui/Face.svelte';
+  import type FaceOf from '$lib/ui/Face.svelte';
   import { arrive, depart } from '$lib/motion/index.ts';
 
   const SHOWN = 3;
@@ -17,9 +17,16 @@
   const said = $derived(
     names.length === 0 ? '' : `${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`} ${names.length === 1 ? 'is' : 'are'} here too`,
   );
+
+  /* THE FACES COME WITH THE FIRST ONE TO DRAW: nobody else is heard here before a screen's first poll, so the faces' code
+     (the agents' marks with it) is no part of a screen's first load, and the row draws once it has arrived. */
+  let Face = $state.raw<typeof FaceOf | null>(null);
+  $effect(() => {
+    if (names.length > 0 && Face === null) void import('$lib/ui/Face.svelte').then((m) => (Face = m.default));
+  });
 </script>
 
-{#if names.length > 0}
+{#if names.length > 0 && Face}
   <span class="here" role="img" aria-label={said} title={said}>
     <!-- SOMEBODY COMING OR GOING IS SEEN (motion pass 2 Nov): a face grows in from 80% on the spring and sinks out, so a
          change in who is here reads as a change and not a flicker. Still in a screen's first second, a fade under reduced
