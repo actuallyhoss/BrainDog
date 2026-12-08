@@ -69,7 +69,7 @@
  * STDOUT CARRIES THE PROTOCOL AND NOTHING ELSE, and no line written anywhere holds the bearer.
  */
 
-import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -83,8 +83,8 @@ import { readDoorCache, writeDoorCache, type DoorCache } from './bridge-cache.ts
 import { hooksThere } from './doctor.ts';
 import { BUDGET_MS, type Target } from './http.ts';
 import { readSession, sessionPath } from './hooks.ts';
-import { claimConvo, flushConvo, sendBy, settleConvo, TRY_AGAIN, type Sent } from './convo-send.ts';
-import { bridgePath, nowPath } from './convo.ts';
+import { claimConvo, claimedPath, flushConvo, sendBy, settleConvo, slotOf, TRY_AGAIN, type Sent } from './convo-send.ts';
+import { bridgePath, nowPath, spoolPath } from './convo.ts';
 import {
   fileId,
   heldOf,
@@ -138,6 +138,8 @@ export type BridgeIo = {
   heldMs?: number | undefined;
   /** How long a pulse asks to wait for news, of a record that takes a wait (`PULSE_WAIT_MS`). */
   waitMs?: number | undefined;
+  /** How long an ordinary line waits before a pulse goes for it (`LINE_SEND_MS`). */
+  lineSendMs?: number | undefined;
   /** Whether the channel is offered: `BRAINDOG_CHANNEL` in the environment unless a test says. Off by default. */
   channel?: boolean | undefined;
   /**
@@ -180,11 +182,46 @@ export function withLine(reply: Reply, line: string): Reply {
 export const PULSE_GAP_MS = 1_000;
 
 /**
- * The most lines a pulse carries again and still waits. A pulse ended by a line he waits on (`wake`) never hears what
- * the record kept of its lines, so the next carries them again (the record keeps each once). Past this many, the next
- * is answered at once instead, so they are settled and no pulse grows with them.
+ * One pulse of the bridge's: `held` once it is sent (whether it waits for news; `null` while it is readied, `ready`
+ * then), `over` once a newer one went out beside it, and `done` with what it says of the next.
  */
-export const RESEND_MOST = 100;
+type Out = { held: boolean | null; over: boolean; ready: Promise<void>; done: Promise<number>; sent: (held: boolean) => void };
+
+/**
+ * HOW LONG AN ORDINARY LINE WAITS FOR A PULSE before one goes for it: a step, his prompt, a builder. A line he waits on
+ * goes at once (`urgentLine`); the rest ride the next pulse, or this long on a newer one of their own, which the record
+ * answers in place of the one waiting. The Agents board and Live Activity read the steps, so they never sit for most of
+ * a minute; and while a session works without a pause, one call this often carries all of them.
+ */
+export const LINE_SEND_MS = 8_000;
+
+/**
+ * When the oldest line the session's hooks spooled was written, read from the first line of the spool or of what is
+ * claimed (`t`), or `null` with none waiting. A look at the start of one file, every `SEEN_EVERY_MS`.
+ */
+export function oldestLineAt(dir: string, fid: string): number | null {
+  let oldest: number | null = null;
+  for (const file of [claimedPath(dir, fid), spoolPath(dir, fid)]) {
+    let fd: number;
+    try {
+      fd = openSync(file, 'r');
+    } catch {
+      continue;
+    }
+    try {
+      const buf = Buffer.alloc(256);
+      const n = readSync(fd, buf, 0, buf.length, 0);
+      const t = /"t":"([^"]+)"/u.exec(buf.subarray(0, n).toString('utf8'))?.[1];
+      const at = t === undefined ? NaN : Date.parse(t);
+      if (Number.isFinite(at) && (oldest === null || at < oldest)) oldest = at;
+    } catch {
+      /* Unreadable for now: the next look. */
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return oldest;
+}
 
 /** The longest a tool call waits for the pulse that tells the record what the hooks showed first (`seenFirst`). */
 export const SEEN_FIRST_MS = 2_000;
@@ -640,17 +677,18 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
   const every = io.pulseMs ?? PULSE_MS;
   const heldEvery = io.heldMs ?? PULSE_HELD_MS;
   const waitMs = io.waitMs ?? PULSE_WAIT_MS;
-  /* WHETHER THE RECORD TAKES A WAIT AND THE LINES (`carriesOf`), as its last answer said; and the pulse waiting now,
-     which a word to send at once ends (`wake`). */
+  const lineSendMs = io.lineSendMs ?? LINE_SEND_MS;
+  /* WHETHER THE RECORD TAKES A WAIT AND THE LINES (`carriesOf`), as its last answer said. */
   let carries = false;
-  let waitingNow: AbortController | null = null;
-  /* HOW MANY LINES THE LAST PULSE CUT SHORT CARRIED, which the next carries again (`RESEND_MOST`). */
-  let cutShort = 0;
+  /* THE SLOTS OF THIS BRIDGE'S PULSES OUT WITH LINES NOW (`claimConvo`), and how many pulses have had one. */
+  const slotsOutNow = new Set<string>();
+  let slotN = 0;
+  /* WHEN THE LAST PULSE THAT CARRIES LINES WENT, so lines it could not take do not send a pulse every look. */
+  let carriedAt = 0;
   let pulseTimer: ReturnType<typeof setTimeout> | null = null;
   let seenTimer: ReturnType<typeof setInterval> | null = null;
   /* THE SESSION THE LAST PULSE WAS FOR, which `seenSoon` looks at without asking the app again. */
   let pulsedFor: string | null = null;
-  let pulsing: Promise<void> | null = null;
   let pulseOff = false;
   let closing = false;
   /* WHAT HIS SETTINGS SAY FOR THIS AGENT, read once when the first pulse finds a run: the stop switch, and the channel. */
@@ -678,7 +716,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
    * One pulse, and how long until the next. Reads what the hooks showed since the last one, sends it with how, and
    * writes what came back to the session's inbox file and its flags. Never throws; a host away writes nothing.
    */
-  const pulseOnce = async (): Promise<number> => {
+  const pulseOnce = async (me: Out): Promise<number> => {
     const began = Date.now();
     if (!target.token || refusing !== null) {
       pulseOff = true;
@@ -706,6 +744,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     const fid = fileId(id);
     const carrying = carries;
     let carried: Record<string, unknown>[] = [];
+    const slot = slotOf(++slotN);
     if (carrying) {
       try {
         writeFileSync(bridgePath(dir, fid), String(Date.now()), { mode: 0o600 });
@@ -713,11 +752,13 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
       } catch {
         /* A folder that cannot be written: the hooks send as before, and this pulse still carries what is there. */
       }
-      carried = claimConvo(dir, fid);
+      carried = claimConvo(dir, fid, slot, slotsOutNow);
+      if (carried.length > 0) slotsOutNow.add(slot);
     }
-    const wait = carrying && first === undefined && mine?.stop == null && !closing && cutShort <= RESEND_MOST ? waitMs : 0;
-    const holding = wait > 0 ? new AbortController() : null;
-    waitingNow = holding;
+    const wait = carrying && first === undefined && mine?.stop == null && !closing ? waitMs : 0;
+    /* SENT: a pulse that waits is ended by the next one (`launch`), one that does not is waited for. */
+    if (carrying) carriedAt = Date.now();
+    me.sent(wait > 0);
     const got = await apiCall(
       target,
       'pulse',
@@ -725,14 +766,15 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
       session,
       go,
       ms,
-      holding === null ? undefined : { waitMs: wait, signal: holding.signal },
+      wait > 0 ? wait : 0,
     );
-    if (waitingNow === holding) waitingNow = null;
     if (carried.length > 0) {
-      const out = carriedOf(got);
-      settleConvo(dir, fid, out);
-      cutShort = out.ok ? 0 : got.kind === 'gone' && holding?.signal.aborted === true ? carried.length : cutShort;
+      settleConvo(dir, fid, slot, carriedOf(got));
+      slotsOutNow.delete(slot);
     }
+    /* A NEWER PULSE WENT OUT BESIDE THIS ONE, which the record answered in its place: what it kept of the lines is all
+       this one says. The newer one writes the file. */
+    if (me.over) return every;
     /* A RECORD THAT DOES NOT TAKE THEM AFTER ALL (an older one again): plain pulses and sends of their own from now. */
     if (got.kind === 'refused' && got.code === 'FIELD_UNKNOWN') carries = false;
     if (got.kind === 'refused') {
@@ -742,8 +784,6 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
       }
       return carrying && got.code === 'FIELD_UNKNOWN' ? 0 : every;
     }
-    /* ENDED HERE, by a word to send at once (`wake`): the next pulse is already in the lane. */
-    if (got.kind === 'gone' && holding?.signal.aborted === true) return 0;
     if (got.kind === 'gone' || !isObject(got.value)) return every;
     carries = carriesOf(got.value);
     /* EACH OTHER WAY IS ITS OWN PULSE, with the same stamp, and the last answer is the freshest. */
@@ -825,7 +865,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
           return got.kind === 'ok' ? { ok: true, value: got.value } : { ok: false, refusal: { code: got.kind === 'refused' ? got.code : 'UNREACHABLE' } };
         }),
         Date.now(),
-        true,
+        slotsOutNow,
       ).catch(() => undefined);
     if (stop !== null) return heldEvery;
     if (!carries) return every;
@@ -836,44 +876,53 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     return Math.max(0, began + PULSE_GAP_MS - Date.now());
   };
 
-  /* ONE PULSE AT A TIME, the timer's and a tool call's (`seenFirst`) in one lane, since each reads the file, sends what
-     it has not reported, and writes the file again. */
-  let lane: Promise<number> = Promise.resolve(every);
-  const inLane = (): Promise<number> => {
-    const next = lane.then(() => pulseOnce()).catch(() => every);
-    lane = next;
-    return next;
+  /* ONE PULSE OUT AT A TIME, BUT FOR ONE WAITING: the timer's, a tool call's (`seenFirst`) and a word's to send (`wake`)
+     all go by `launch`, since each reads the file, sends what it has not reported, and writes the file again. A pulse
+     that answers at once is waited for. A pulse waiting for news is never ended here: the next goes out beside it, the
+     record answers the waiting one at once with what it kept of its lines (`held: 'over'`), and only the newest pulse
+     writes the file and sets the next. */
+  let out: Out | null = null;
+  let queued: Promise<number> | null = null;
+  const launch = (): Promise<number> => {
+    const before = out;
+    if (before !== null && before.held !== true) {
+      /* ONE STILL BEING READIED, or out and answered at once: the next goes after it, one queued at a time. */
+      queued ??= (before.held === null ? before.ready : before.done).then(() => {
+        queued = null;
+        return launch();
+      });
+      return queued;
+    }
+    if (before !== null) before.over = true;
+    /* THE NEWEST PULSE SETS THE NEXT when it is answered: a timer left by the one before it would only end this one. */
+    if (pulseTimer !== null) {
+      clearTimeout(pulseTimer);
+      pulseTimer = null;
+    }
+    let sent = (_held: boolean): void => undefined;
+    const me: Out = { held: null, over: false, ready: new Promise<void>((done) => (sent = (held) => ((me.held = held), done()))), done: Promise.resolve(every), sent: (held) => sent(held) };
+    out = me;
+    me.done = pulseOnce(me)
+      .catch(() => every)
+      .then((next) => {
+        me.sent(false);
+        if (out === me) out = null;
+        if (!me.over) schedule(next);
+        return next;
+      });
+    return me.done;
   };
 
-  /**
-   * A PULSE NOW, ending the one waiting for news: what a hook showed the run, or a line he is waiting on. It goes in the
-   * lane, so it is the one sent when the waiting one ends; one queued at a time, and once it is out, the next word ends it
-   * in turn.
-   */
-  let waking: Promise<number> | null = null;
-  const wake = (): Promise<number> => {
-    waitingNow?.abort();
-    if (waking !== null) return waking;
-    const next: Promise<number> = lane
-      .then(() => {
-        waking = null;
-        return pulseOnce();
-      })
-      .catch(() => every);
-    lane = next;
-    waking = next;
-    return next;
-  };
+  /** A PULSE NOW: what a hook showed the run, a line he is waiting on, or lines that waited `LINE_SEND_MS`. */
+  const wake = (): Promise<number> => launch();
 
   /** The next pulse, `wait` from now, unless the input has closed or the pulse was stopped. */
   const schedule = (wait: number) => {
     if (closing || pulseOff) return;
+    if (pulseTimer !== null) clearTimeout(pulseTimer);
     pulseTimer = setTimeout(() => {
       pulseTimer = null;
-      pulsing = inLane().then((next) => {
-        pulsing = null;
-        schedule(next);
-      });
+      void launch();
     }, wait);
     pulseTimer.unref?.();
   };
@@ -884,8 +933,19 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     return byChannel.size > 0 || Object.keys(readState(statePath(env, id)).shown).some((sid) => !reported.has(sid));
   };
 
-  /** Whether a hook spooled a line he is waiting on (`nowPath`), which a pulse that carries lines sends at once. */
-  const urgent = (id: string): boolean => carries && existsSync(nowPath(sessionsDir(env), fileId(id)));
+  /**
+   * Whether a hook spooled a line he is waiting on (`nowPath`), which a pulse that carries lines sends at once, or lines
+   * have waited `LINE_SEND_MS` for one.
+   */
+  const urgent = (id: string): boolean => {
+    if (!carries) return false;
+    const dir = sessionsDir(env);
+    const fid = fileId(id);
+    if (existsSync(nowPath(dir, fid))) return true;
+    if (Date.now() - carriedAt < lineSendMs) return false;
+    const oldest = oldestLineAt(dir, fid);
+    return oldest !== null && Date.now() - oldest >= lineSendMs;
+  };
 
   /**
    * THE RECORD HEARS HOW THE RUN SAW AN INSTRUCTION BEFORE IT HEARS THE RUN'S OWN CALL. The prompt hook shows an
@@ -1052,9 +1112,15 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
   closing = true;
   if (pulseTimer !== null) clearTimeout(pulseTimer);
   if (seenTimer !== null) clearInterval(seenTimer);
-  /* A PULSE WAITING FOR NEWS IS ENDED, so the close does not wait out its wait; the lines it carried are the record's. */
-  (waitingNow as AbortController | null)?.abort();
-  if (pulsing !== null) await pulsing;
+  /* A PULSE WAITING FOR NEWS IS ANSWERED BY ONE LAST PULSE THAT DOES NOT WAIT, which carries what is left, so the close
+     does not sit out the wait and hears what was kept of every line. */
+  const last = out as Out | null;
+  if (last !== null) {
+    if (last.held !== false) await (last.held === null ? last.ready : Promise.resolve());
+    await (last.held === true ? launch() : last.done);
+    await last.done;
+  }
+  if (queued !== null) await (queued as Promise<number>);
   while (inFlight.size > 0) await Promise.all(inFlight);
   if (ran !== null && refusing === null) await endOnClose(io, target, ran, () => hinted(client), go);
 }
@@ -1085,15 +1151,14 @@ export async function apiCall(
   session: Record<string, string>,
   go: typeof globalThis.fetch,
   ms: number,
-  held?: { waitMs: number; signal: AbortSignal },
+  waitMs: number = 0,
 ): Promise<ApiOutcome> {
   try {
     const headers = new Headers({ 'content-type': 'application/json', accept: 'application/json', 'x-braindog-cli': cliBuild() });
     if (target.token) headers.set('authorization', `Bearer ${target.token}`);
     for (const [name, value] of Object.entries(session)) headers.set(name, value);
-    /* A PULSE LET WAIT (`held`) HAS ITS WAIT ON TOP OF THE BUDGET, and ends when the bridge ends it. */
-    const budget = AbortSignal.timeout(Math.min(ms, 10_000) + (held?.waitMs ?? 0));
-    const signal = held === undefined ? budget : AbortSignal.any([budget, held.signal]);
+    /* A PULSE LET WAIT (`waitMs`) HAS ITS WAIT ON TOP OF THE BUDGET. The bridge never ends one: the record does. */
+    const signal = AbortSignal.timeout(Math.min(ms, 10_000) + waitMs);
     const res = await go(`${target.base}/api/${method}`, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal });
     if (res.status === 401) {
       await res.body?.cancel().catch(() => undefined);

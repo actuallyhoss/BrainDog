@@ -19,10 +19,23 @@ import { droppedPath, lineId, offPath, sentPath, spoolPath, wherePath } from './
  * THE LINES A BRIDGE'S PULSE CARRIES (`claimConvo`, `settleConvo`, 8 Dec), moved out of the spool while the pulse is out,
  * so the spool and the claimed file stay free for every other sender: a pulse may wait most of a minute for news, and
  * the end hook's send of the session's last lines must not wait behind it. The record keeps them when the pulse
- * arrives, not when it is answered. Kept until the answer says they were taken; one left behind by a bridge that died is
- * taken by the next sender once it is `INFLIGHT_MS` old, and every line carries its own id, so one sent twice is kept once.
+ * arrives, not when it is answered. ONE FILE A PULSE (`slot`, the bridge's process and the pulse's number), since a
+ * newer pulse goes out beside one still waiting, which the record then answers at once. Kept until the answer says they
+ * were taken; one not taken goes with this bridge's next pulse, and one left behind by a bridge that died is taken by
+ * the next sender once it is `INFLIGHT_MS` old. Every line carries its own id, so one sent twice is kept once.
  */
-export const inflightPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.inflight`);
+export const inflightPath = (dir: string, fid: string, slot: string): string => join(dir, `${fid}.convo.inflight.${slot}`);
+/** A pulse's slot: this process, and the pulse's number in it. */
+export const slotOf = (n: number, pid: number = process.pid): string => `${String(pid)}.${String(n)}`;
+/** The slots of the session's pulses with lines out, or left out (`inflightPath`). */
+export function slotsOut(dir: string, fid: string): string[] {
+  const head = `${fid}.convo.inflight.`;
+  try {
+    return readdirSync(dir).flatMap((n) => (n.startsWith(head) && /^\d+\.\d+$/u.test(n.slice(head.length)) ? [n.slice(head.length)] : []));
+  } catch {
+    return [];
+  }
+}
 /** A pulse's lines older than this were left by a bridge that is gone: past the longest wait and its call's own budget. */
 export const INFLIGHT_MS = 2 * 60_000;
 
@@ -67,7 +80,7 @@ export function pruneConvo(dir: string, now: number = Date.now(), most: number =
   const byFid = new Map<string, { files: string[]; at: number; bytes: number }>();
   try {
     for (const name of readdirSync(dir)) {
-      const m = /^(.+)\.convo\.(?:jsonl|where|sent|dropped|claimed|lock|inflight|bridge|now|taking)$/u.exec(name);
+      const m = /^(.+)\.convo\.(?:jsonl|where|sent|dropped|claimed|lock|inflight(?:\.\d+\.\d+)?|bridge|now|taking)$/u.exec(name);
       if (!m) continue;
       const file = join(dir, name);
       let st: { mtimeMs: number; size: number };
@@ -98,7 +111,8 @@ export const LOCK_MS = 60_000;
 /** A claimed file older than this is given up, and said as a gap. */
 export const STALE_MS = 3 * 24 * 60 * 60_000;
 
-const claimedPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.claimed`);
+/** What a sender took from the spool and has not had taken yet. */
+export const claimedPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.claimed`);
 const lockPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.lock`);
 
 const quiet = (fn: () => void): void => {
@@ -117,7 +131,7 @@ export function waiting(dir: string): { fid: string; id: string; cwd: string }[]
   } catch {
     return [];
   }
-  const fids = new Set(names.flatMap((n) => ((m) => (m ? [m[1]!] : []))(/^(.+)\.convo\.(?:jsonl|claimed|inflight)$/u.exec(n))));
+  const fids = new Set(names.flatMap((n) => ((m) => (m ? [m[1]!] : []))(/^(.+)\.convo\.(?:jsonl|claimed|inflight\.\d+\.\d+)$/u.exec(n))));
   return [...fids].flatMap((fid) => {
     try {
       const w = JSON.parse(readFileSync(wherePath(dir, fid), 'utf8')) as { id?: unknown; cwd?: unknown };
@@ -131,18 +145,19 @@ export function waiting(dir: string): { fid: string; id: string; cwd: string }[]
 /**
  * Send what the session `fid` spooled, with `send`. Answers how many lines went, how many wait still, and whether his
  * switch keeps none: then the spool is emptied and `convo.off` written, so every hook on this machine stops writing
- * for an hour, and asks again after.
+ * for an hour, and asks again after. `out`: a bridge's own pulses still out with lines (`claimConvo`), whose lines it
+ * leaves to them; any other of its own that was not taken goes first. `null` for a hook.
  */
-export async function flushConvo(dir: string, fid: string, send: Send, now: number = Date.now(), own: boolean = false): Promise<{ sent: number; left: number; off: boolean }> {
+export async function flushConvo(dir: string, fid: string, send: Send, now: number = Date.now(), out: ReadonlySet<string> | null = null): Promise<{ sent: number; left: number; off: boolean }> {
   /* NOTHING WAITING, NOTHING TOUCHED: a pulse with no new line costs four looks at the folder. */
-  if (!existsSync(spoolPath(dir, fid)) && !existsSync(claimedPath(dir, fid)) && !existsSync(droppedPath(dir, fid)) && !existsSync(inflightPath(dir, fid)))
+  if (!existsSync(spoolPath(dir, fid)) && !existsSync(claimedPath(dir, fid)) && !existsSync(droppedPath(dir, fid)) && slotsOut(dir, fid).length === 0)
     return { sent: 0, left: 0, off: false };
   if (!locked(dir, fid, now)) return { sent: 0, left: 0, off: false };
   const lock = lockPath(dir, fid);
   try {
     const claimed = claimedPath(dir, fid);
     /* A PULSE'S LINES THAT WERE NOT TAKEN go first with the rest: this bridge's own, or ones a bridge left behind. */
-    takeInflight(dir, fid, now, own);
+    takeInflight(dir, fid, now, out);
     let gap = 0;
     if (existsSync(claimed) && now - statSync(claimed).mtimeMs > STALE_MS) {
       /* A GAP SAID BEFORE IS NOT SAID AGAIN: one that could not be sent either goes with the lines, or a session whose
@@ -237,48 +252,58 @@ function locked(dir: string, fid: string, now: number): boolean {
 }
 
 /**
- * Under the lock: a pulse's lines that were not taken put back in front of the claimed file, when they are this bridge's
- * own (`own`) or were left `INFLIGHT_MS` ago by one that is gone. A pulse still out keeps its own.
+ * Under the lock: pulses' lines that were not taken put back in front of the claimed file, oldest first: this process's
+ * own that are not out now (`out`, `null` for a sender that is no bridge), and any left `INFLIGHT_MS` ago by a bridge
+ * that is gone. A pulse still out keeps its own.
  */
-function takeInflight(dir: string, fid: string, now: number, own: boolean): void {
-  const inflight = inflightPath(dir, fid);
-  let st: { mtimeMs: number };
-  try {
-    st = statSync(inflight);
-  } catch {
-    return;
+function takeInflight(dir: string, fid: string, now: number, out: ReadonlySet<string> | null): void {
+  const mine = `${String(process.pid)}.`;
+  const back: { file: string; at: number }[] = [];
+  for (const slot of slotsOut(dir, fid)) {
+    const file = inflightPath(dir, fid, slot);
+    let at: number;
+    try {
+      at = statSync(file).mtimeMs;
+    } catch {
+      continue;
+    }
+    if ((out !== null && slot.startsWith(mine) && !out.has(slot)) || now - at >= INFLIGHT_MS) back.push({ file, at });
   }
-  if (!own && now - st.mtimeMs < INFLIGHT_MS) return;
+  if (back.length === 0) return;
+  back.sort((a, b) => a.at - b.at);
   const claimed = claimedPath(dir, fid);
   try {
-    const back = readFileSync(inflight, 'utf8');
+    let text = '';
+    for (const b of back) {
+      const one = readFileSync(b.file, 'utf8');
+      text += one === '' || one.endsWith('\n') ? one : `${one}\n`;
+    }
     let rest = '';
     try {
       rest = readFileSync(claimed, 'utf8');
     } catch {
-      /* No claimed file: the pulse's lines are the whole of it. */
+      /* No claimed file: the pulses' lines are the whole of it. */
     }
-    writeFileSync(claimed, `${back.endsWith('\n') || back === '' ? back : `${back}\n`}${rest}`, { mode: 0o600 });
-    unlinkSync(inflight);
+    writeFileSync(claimed, `${text}${rest}`, { mode: 0o600 });
+    for (const b of back) unlinkSync(b.file);
   } catch {
-    /* Left where it is, for the next sender. */
+    /* Left where they are, for the next sender. */
   }
 }
 
 /**
  * THE LINES ONE PULSE CARRIES (`bridge.ts`): what the session spooled, as `flushConvo` would send it (a gap line for what
- * was dropped or waited too long), at most one call's worth, moved to the session's in-flight file until the answer
- * says they were taken (`settleConvo`). The rest stays claimed for the next pulse. `[]` with nothing waiting or another
- * sender at work. `own`: this bridge's own pulse left the in-flight file, so it goes again now.
+ * was dropped or waited too long), at most one call's worth, moved to the pulse's own in-flight file (`slot`) until the
+ * answer says they were taken (`settleConvo`). The rest stays claimed for the next pulse. In front, this bridge's lines
+ * that a pulse of its own did not get taken, unless that pulse is still out (`out`). `[]` with nothing waiting or
+ * another sender at work.
  */
-export function claimConvo(dir: string, fid: string, now: number = Date.now(), own: boolean = true): Record<string, unknown>[] {
-  if (!existsSync(spoolPath(dir, fid)) && !existsSync(claimedPath(dir, fid)) && !existsSync(droppedPath(dir, fid)) && !existsSync(inflightPath(dir, fid))) return [];
+export function claimConvo(dir: string, fid: string, slot: string, out: ReadonlySet<string> = new Set(), now: number = Date.now()): Record<string, unknown>[] {
+  if (!existsSync(spoolPath(dir, fid)) && !existsSync(claimedPath(dir, fid)) && !existsSync(droppedPath(dir, fid)) && slotsOut(dir, fid).length === 0) return [];
   if (!locked(dir, fid, now)) return [];
   const lock = lockPath(dir, fid);
   try {
-    takeInflight(dir, fid, now, own);
-    /* ANOTHER PULSE OF THIS SESSION'S IS STILL OUT WITH ITS LINES (a bridge beside this one): it keeps them. */
-    if (existsSync(inflightPath(dir, fid))) return [];
+    takeInflight(dir, fid, now, out);
     const claimed = claimedPath(dir, fid);
     let gap = 0;
     if (existsSync(claimed) && now - statSync(claimed).mtimeMs > STALE_MS) {
@@ -287,8 +312,8 @@ export function claimConvo(dir: string, fid: string, now: number = Date.now(), o
         .filter((l) => l.trim() !== '' && !/^\{[^{}]*"k":"gap"/u.test(l)).length;
       quiet(() => unlinkSync(claimed));
     }
-    /* WHAT WAS SPOOLED SINCE GOES TOO, behind what is claimed: a pulse that a line he waits on ended carries that line,
-       not only the ones the ended pulse had out (`takeInflight`). */
+    /* WHAT WAS SPOOLED SINCE GOES TOO, behind what is claimed: lines a pulse did not get taken go again with what came
+       after them, not alone (`takeInflight`). */
     if (existsSync(spoolPath(dir, fid)))
       if (!existsSync(claimed)) renameSync(spoolPath(dir, fid), claimed);
       else {
@@ -322,7 +347,7 @@ export function claimConvo(dir: string, fid: string, now: number = Date.now(), o
       return [];
     }
     const [first = [], ...rest] = batchesOf(lines);
-    writeFileSync(inflightPath(dir, fid), first.map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
+    writeFileSync(inflightPath(dir, fid, slot), first.map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
     if (rest.length > 0) writeFileSync(claimed, rest.flat().map((l) => JSON.stringify(l)).join('\n') + '\n', { mode: 0o600 });
     else quiet(() => unlinkSync(claimed));
     if (dropped > 0) quiet(() => unlinkSync(droppedPath(dir, fid)));
@@ -333,13 +358,13 @@ export function claimConvo(dir: string, fid: string, now: number = Date.now(), o
 }
 
 /**
- * What became of the lines a pulse carried (`claimConvo`), as `flushConvo` settles a send: taken, and the in-flight file
- * goes; his switch off, or a record that will never take them, and every hook here stops writing for an hour; or not
- * taken, and they wait in the in-flight file for this bridge's next pulse.
+ * What became of the lines a pulse carried (`claimConvo`, `slot`), as `flushConvo` settles a send: taken, and its
+ * in-flight file goes; his switch off, or a record that will never take them, and every hook here stops writing for an
+ * hour; or not taken, and they wait in it for this bridge's next pulse.
  */
-export function settleConvo(dir: string, fid: string, out: Sent, now: number = Date.now()): void {
+export function settleConvo(dir: string, fid: string, slot: string, out: Sent, now: number = Date.now()): void {
   if (!out.ok && out.retry) return;
-  quiet(() => unlinkSync(inflightPath(dir, fid)));
+  quiet(() => unlinkSync(inflightPath(dir, fid, slot)));
   if (out.ok && !out.off) {
     quiet(() => writeFileSync(sentPath(dir, fid), new Date(now).toISOString(), { mode: 0o600 }));
     quiet(() => existsSync(offPath(dir)) && unlinkSync(offPath(dir)));

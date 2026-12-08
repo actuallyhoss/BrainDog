@@ -316,7 +316,7 @@ const total = Math.round((counted.length / span) * 100) / 100;
 
 /* EACH LINE'S WAIT, from its hook's time to the first call that carried it, which the record keeps it from (a call the
    front saw reached the record; a pulse keeps its lines before it waits). The same line carried again, by a pulse
-   that went again after one cut short, is counted apart (`lines_sent_again`): the record keeps it once. */
+   that went again, is counted apart (`lines_sent_again`): the record keeps it once. */
 const URGENT = (l) => ['answer', 'fail', 'permit', 'notice'].includes(l.k) || (l.k === 'doing' && typeof l.q === 'string');
 const waits = { urgent: [], prompts: [], steps: [] };
 const firstSeen = new Set();

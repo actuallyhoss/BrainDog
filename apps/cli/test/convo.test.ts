@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 // @ts-expect-error The gate is plain JavaScript with no declarations.
 import { transcriptReads } from '../../../tools/gates/no-transcript.mjs';
 import { bridgePath, commandWords, linesOf, nowPath, offPath, say, sentPath, spool, spoolPath, startedPath, stepOf, SPOOL_MOST, urgentLine, wherePath } from '../src/convo.ts';
-import { batchesOf, claimConvo, CONVO_KEEP_MS, flushConvo, INFLIGHT_MS, inflightPath, pruneConvo, SEND_BYTES, SEND_MOST, sendBy, settleConvo, STALE_MS, type Sent } from '../src/convo-send.ts';
+import { batchesOf, claimConvo, CONVO_KEEP_MS, flushConvo, INFLIGHT_MS, inflightPath, pruneConvo, SEND_BYTES, SEND_MOST, sendBy, settleConvo, slotOf, slotsOut, STALE_MS, type Sent } from '../src/convo-send.ts';
 import { hookFlush, sessionPath, writeSession } from '../src/hooks.ts';
 import { keyPrint } from '../src/http.ts';
 import { fileId, pruneInboxes, sessionsDir } from '../src/inbox-file.ts';
@@ -402,14 +402,15 @@ test('the hook script writes the line through the hook entry alone, and no file 
 
 /* 8 December: the bridge's pulse carries the session's lines to a record that takes them, and a line he is waiting on
    goes at once; the rest ride the next pulse, and no hook starts a send of its own while a bridge carries them. */
-test('A PULSE CARRIES THE LINES: claimed into the in-flight file, gone once taken, sent again when not, and never in the way of another sender', async () => {
+test('A PULSE CARRIES THE LINES: claimed into an in-flight file of its own, gone once taken, sent again when not, and never in the way of another sender', async () => {
   const dir = folder('carry');
   const fid = fileId(ID);
   const now = Date.now();
+  const [p1, p2, p3, p4, p5, p6] = [1, 2, 3, 4, 5, 6].map((n) => slotOf(n));
   spool(dir, fid, [{ k: 'ask', text: 'One' }, { k: 'step', tool: 'Read', label: 'Read a.ts' }], now);
-  const first = claimConvo(dir, fid, now);
+  const first = claimConvo(dir, fid, p1!, new Set([p1!]), now);
   assert.deepEqual(first.map((l) => l.k), ['ask', 'step']);
-  assert.ok(existsSync(inflightPath(dir, fid)));
+  assert.ok(existsSync(inflightPath(dir, fid, p1!)));
   assert.equal(existsSync(spoolPath(dir, fid)), false);
 
   /* WHILE THE PULSE IS OUT, the end hook's send takes what was spooled since, and leaves the pulse's lines alone. */
@@ -421,41 +422,48 @@ test('A PULSE CARRIES THE LINES: claimed into the in-flight file, gone once take
   };
   assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 1, left: 0, off: false });
   assert.deepEqual(got[0]!.map((l) => l.text), ['Done']);
-  assert.ok(existsSync(inflightPath(dir, fid)), 'another sender took the lines of a pulse still out');
+  assert.ok(existsSync(inflightPath(dir, fid, p1!)), 'another sender took the lines of a pulse still out');
 
-  /* NOT TAKEN (the host away, or the bridge ended the wait for a line he is waiting on): this bridge's next pulse
-     carries them again first, the same ids, and what was spooled since behind them, so the line that ended the wait
-     goes with it. Again and again, as long as each pulse is ended. */
-  settleConvo(dir, fid, { ok: false, retry: true }, now);
-  spool(dir, fid, [{ k: 'ask', text: 'Two' }], now);
-  const again = claimConvo(dir, fid, now);
-  assert.deepEqual(again.map((l) => l.text ?? l.label), ['One', 'Read a.ts', 'Two']);
-  assert.equal(again[0]!.id, first[0]!.id);
-  settleConvo(dir, fid, { ok: false, retry: true }, now);
+  /* A NEWER PULSE BESIDE IT, while it waits: only what came since, in a file of its own. */
   spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Blue?' }], now);
-  assert.deepEqual(claimConvo(dir, fid, now).map((l) => l.k), ['ask', 'step', 'ask', 'doing']);
+  assert.deepEqual(claimConvo(dir, fid, p2!, new Set([p1!, p2!]), now).map((l) => l.k), ['doing']);
+  settleConvo(dir, fid, p1!, { ok: true, off: false }, now);
+  settleConvo(dir, fid, p2!, { ok: true, off: false }, now);
+  assert.deepEqual(slotsOut(dir, fid), []);
+
+  /* NOT TAKEN (the host away): this bridge's next pulse carries them again first, the same ids, and what was spooled
+     since behind them. */
+  spool(dir, fid, [{ k: 'ask', text: 'Two' }], now);
+  const two = claimConvo(dir, fid, p3!, new Set([p3!]), now);
+  settleConvo(dir, fid, p3!, { ok: false, retry: true }, now);
+  spool(dir, fid, [{ k: 'ask', text: 'Three' }], now);
+  const again = claimConvo(dir, fid, p4!, new Set([p4!]), now);
+  assert.deepEqual(again.map((l) => l.text), ['Two', 'Three']);
+  assert.equal(again[0]!.id, two[0]!.id);
 
   /* TAKEN: the in-flight file goes, the send is marked, and nothing is left to carry. */
-  settleConvo(dir, fid, { ok: true, off: false }, now);
-  assert.equal(existsSync(inflightPath(dir, fid)), false);
+  settleConvo(dir, fid, p4!, { ok: true, off: false }, now);
+  assert.deepEqual(slotsOut(dir, fid), []);
   assert.ok(existsSync(sentPath(dir, fid)));
-  assert.deepEqual(claimConvo(dir, fid, now), [], 'nothing waiting carries nothing');
+  assert.deepEqual(claimConvo(dir, fid, p5!, new Set([p5!]), now), [], 'nothing waiting carries nothing');
 
-  /* A BRIDGE THAT DIED WITH ITS LINES OUT: any sender takes them once they are INFLIGHT_MS old. */
-  spool(dir, fid, [{ k: 'ask', text: 'Three' }], now);
-  claimConvo(dir, fid, now);
-  const old = (now - INFLIGHT_MS - 1_000) / 1000;
-  utimesSync(inflightPath(dir, fid), old, old);
+  /* A BRIDGE THAT DIED WITH ITS LINES OUT: any sender takes them once they are INFLIGHT_MS old, and not before. */
+  spool(dir, fid, [{ k: 'ask', text: 'Four' }], now);
+  const gone = slotOf(1, 999_999);
+  claimConvo(dir, fid, gone, new Set([gone]), now);
   got.length = 0;
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 0, left: 0, off: false });
+  const old = (now - INFLIGHT_MS - 1_000) / 1000;
+  utimesSync(inflightPath(dir, fid, gone), old, old);
   assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 1, left: 0, off: false });
-  assert.deepEqual(got[0]!.map((l) => l.text), ['Three']);
+  assert.deepEqual(got[0]!.map((l) => l.text), ['Four']);
 
   /* HIS SWITCH OFF: the spool empties and every hook here stops writing, as a send of their own says it. */
-  spool(dir, fid, [{ k: 'ask', text: 'Four' }], now);
-  claimConvo(dir, fid, now);
   spool(dir, fid, [{ k: 'ask', text: 'Five' }], now);
-  settleConvo(dir, fid, { ok: true, off: true }, now);
-  assert.deepEqual([existsSync(inflightPath(dir, fid)), existsSync(spoolPath(dir, fid)), existsSync(offPath(dir))], [false, false, true]);
+  claimConvo(dir, fid, p6!, new Set([p6!]), now);
+  spool(dir, fid, [{ k: 'ask', text: 'Six' }], now);
+  settleConvo(dir, fid, p6!, { ok: true, off: true }, now);
+  assert.deepEqual([slotsOut(dir, fid).length, existsSync(spoolPath(dir, fid)), existsSync(offPath(dir))], [0, false, true]);
 });
 
 test('WHAT HE IS WAITING ON IS MARKED TO GO AT ONCE, and no hook starts a send while a bridge carries the lines', () => {

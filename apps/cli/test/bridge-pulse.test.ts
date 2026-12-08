@@ -23,11 +23,11 @@ import { PassThrough } from 'node:stream';
 
 import { openKeyStore, recordKeys } from '../../selfhost/src/keys.ts';
 import { start } from '../../selfhost/src/server.ts';
-import { CHANNEL_CAPABILITY, CHANNEL_METHOD, CHANNEL_REVISION, channelHello, channelOn, RESEND_MOST, serveBridge } from '../src/bridge.ts';
+import { CHANNEL_CAPABILITY, CHANNEL_METHOD, CHANNEL_REVISION, channelHello, channelOn, serveBridge } from '../src/bridge.ts';
 import { hookStart, readSession, sessionPath } from '../src/hooks.ts';
 import { fileId, flagsPath, inboxPath, readInbox, readState, runHook, sessionsDir, SHOWN_MOST, statePath, writeState } from '../src/inbox-file.ts';
 import { bridgePath, nowPath, spool, spoolPath } from '../src/convo.ts';
-import { inflightPath } from '../src/convo-send.ts';
+import { slotsOut } from '../src/convo-send.ts';
 import type { Target } from '../src/http.ts';
 
 const scratch = mkdtempSync(join(tmpdir(), 'braindog-bridge-pulse-'));
@@ -65,7 +65,7 @@ function host(pulses: (sent: Sent, count: number) => Pulse | { refusal: string }
 }
 
 /** A bridge over two pipes for one session, its environment and home in their own folders. */
-function open(fetch: typeof globalThis.fetch, more: { channel?: boolean; client?: string | null; pulseMs?: number; heldMs?: number; waitMs?: number; session?: string } = {}) {
+function open(fetch: typeof globalThis.fetch, more: { channel?: boolean; client?: string | null; pulseMs?: number; heldMs?: number; waitMs?: number; lineSendMs?: number; session?: string } = {}) {
   const env = { XDG_CONFIG_HOME: join(scratch, `config${String(n)}`) };
   const home = join(scratch, `home${String(n++)}`);
   const input = new PassThrough();
@@ -75,7 +75,7 @@ function open(fetch: typeof globalThis.fetch, more: { channel?: boolean; client?
   const client = more.client === undefined ? 'sess-1' : more.client;
   const hints = async () => ({ 'x-braindog-host': 'kiln-mbp', 'x-braindog-agent': 'claude', ...(client === null ? {} : { 'x-braindog-client': client }) });
   const done = serveBridge(
-    { input, output, home, env, fetch, pulseMs: more.pulseMs ?? 40, heldMs: more.heldMs ?? 10, waitMs: more.waitMs, channel: more.channel ?? false, endGraceMs: 0, say: () => undefined, session: more.session },
+    { input, output, home, env, fetch, pulseMs: more.pulseMs ?? 40, heldMs: more.heldMs ?? 10, waitMs: more.waitMs, lineSendMs: more.lineSendMs, channel: more.channel ?? false, endGraceMs: 0, say: () => undefined, session: more.session },
     TARGET,
     hints,
   );
@@ -352,15 +352,17 @@ test('A CODEX SESSION, WHICH SAYS NO SESSION ID, IS PULSED AND ITS FILE NAMED BY
 const TAKES = ['stamp', 'shown', 'how', 'wait', 'convo'];
 
 /**
- * A record that takes a wait and the lines, or not (`takes`): each pulse that asks to wait is held until the bridge ends
- * it or `holdMs` passes. `olderAfter`: after that many pulses it is an older record again, which says nothing of it and
- * refuses a wait or lines as a field it does not know.
+ * A record that takes a wait and the lines, or not (`takes`), as the record does it: a pulse that asks to wait is held
+ * until `holdMs` passes, and a newer pulse answers the one held at once (`held: 'over'`), with what it kept of its lines.
+ * `olderAfter`: after that many pulses it is an older record again, which says nothing of it and refuses a wait or lines
+ * as a field it does not know. Each pulse's answer is kept on it (`held`).
  */
 function waitingHost(more: { takes?: boolean; holdMs?: number; olderAfter?: number } = {}) {
-  const sent: Sent[] = [];
+  const sent: (Sent & { held?: string })[] = [];
+  let holding: (() => void) | null = null;
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
-    const one: Sent = { path, body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>, headers: new Headers(init?.headers) };
+    const one: Sent & { held?: string } = { path, body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>, headers: new Headers(init?.headers) };
     sent.push(one);
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', 'braindog-build': 'b1' } });
     if (path === '/mcp') {
@@ -374,25 +376,30 @@ function waitingHost(more: { takes?: boolean; holdMs?: number; olderAfter?: numb
       const b = one.body as { wait?: number; convo?: unknown[] };
       const older = more.takes === false || (more.olderAfter !== undefined && sent.filter((x) => x.path === '/api/pulse').length > more.olderAfter);
       if (older && (b.wait !== undefined || b.convo !== undefined)) return json({ ok: false, refusal: { code: 'FIELD_UNKNOWN', fix: 'no' } });
+      holding?.();
+      holding = null;
       const answer = { run: 'S883', stamp: 'v1', changed: false, pending: [], stop: null, lines: [], ...(older ? {} : { takes: TAKES }), ...(b.convo === undefined ? {} : { convo: { kept: b.convo.length, dropped: 0, off: false } }) };
       if (typeof b.wait !== 'number') return json({ ok: true, value: answer });
-      await new Promise<void>((done, fail) => {
-        const t = setTimeout(done, more.holdMs ?? 10_000);
-        init?.signal?.addEventListener('abort', () => {
+      one.held = await new Promise<string>((done) => {
+        const t = setTimeout(() => done('time'), more.holdMs ?? 10_000);
+        holding = () => {
           clearTimeout(t);
-          fail(new DOMException('The bridge ended the wait.', 'AbortError'));
-        });
+          done('over');
+        };
       });
-      return json({ ok: true, value: { ...answer, held: 'time' } });
+      return json({ ok: true, value: { ...answer, held: one.held } });
     }
     return json({ ok: false, refusal: { code: 'ROUTE_UNKNOWN', fix: 'no' } });
   }) as typeof globalThis.fetch;
-  return { sent, fetch, pulses: () => sent.filter((x) => x.path === '/api/pulse'), adds: () => sent.filter((x) => x.path === '/api/conversationAdd') };
+  const pulses = () => sent.filter((x) => x.path === '/api/pulse');
+  /* EVERY LINE ID ANY PULSE CARRIED, as often as it was carried. */
+  const carried = () => pulses().flatMap((p) => ((p.body.convo as { id: string }[] | undefined) ?? []).map((l) => l.id));
+  return { sent, fetch, pulses, carried, adds: () => sent.filter((x) => x.path === '/api/conversationAdd') };
 }
 
-test('TO A RECORD THAT TAKES THEM, ONE PULSE CARRIES THE LINES AND WAITS for news; a line he is waiting on ends the wait and goes at once', async () => {
+test('TO A RECORD THAT TAKES THEM, ONE PULSE CARRIES THE LINES AND WAITS; a line he is waiting on goes at once on a newer one, which the record answers in its place, and no line goes twice', async () => {
   const h = waitingHost();
-  const b = open(h.fetch, { pulseMs: 40, waitMs: 8_000 });
+  const b = open(h.fetch, { pulseMs: 40, waitMs: 8_000, lineSendMs: 60_000 });
   b.hello();
   /* THE FIRST PULSE IS PLAIN: nothing is sent a record has not said it takes. Then the next waits. */
   await until(() => h.pulses().some((p) => p.body.wait !== undefined));
@@ -402,38 +409,43 @@ test('TO A RECORD THAT TAKES THEM, ONE PULSE CARRIES THE LINES AND WAITS for new
   const fid = fileId('sess-1');
   assert.ok(existsSync(bridgePath(dir, fid)), 'the hooks were not told a bridge carries the lines');
 
-  /* A STEP RIDES THE NEXT PULSE; HIS QUESTION ENDS THE WAIT, within the bridge's two-second look. */
-  const now = Date.now();
-  spool(dir, fid, [{ k: 'step', tool: 'Read', label: 'Read a.ts' }], now);
+  /* A STEP RIDES THE NEXT PULSE; HIS QUESTION GOES WITHIN THE BRIDGE'S TWO-SECOND LOOK, on a newer pulse beside the one
+     waiting, which is answered at once. */
+  spool(dir, fid, [{ k: 'step', tool: 'Read', label: 'Read a.ts' }], Date.now());
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(h.pulses().filter((p) => p.body.convo !== undefined).length, 0, 'a step ended the wait');
-  spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Blue or green?' }], now);
-  writeFileSync(nowPath(dir, fid), String(now));
+  assert.equal(h.pulses().filter((p) => p.body.convo !== undefined).length, 0, 'a step went at once');
+  spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Blue or green?' }], Date.now());
+  writeFileSync(nowPath(dir, fid), String(Date.now()));
   const t0 = Date.now();
   await until(() => h.pulses().some((p) => p.body.convo !== undefined), 4_000);
   assert.ok(Date.now() - t0 < 3_000, `the question waited ${String(Date.now() - t0)} ms`);
-  const carried = h.pulses().find((p) => p.body.convo !== undefined)!.body;
-  assert.deepEqual((carried.convo as { k: string }[]).map((l) => l.k), ['step', 'doing']);
-  assert.equal(carried.wait, 8_000, 'the pulse that carried the lines did not wait in turn');
+  const first = h.pulses().find((p) => p.body.convo !== undefined)!;
+  assert.deepEqual((first.body.convo as { k: string }[]).map((l) => l.k), ['step', 'doing']);
+  assert.equal(first.body.wait, 8_000, 'the pulse that carried the lines did not wait in turn');
+  await until(() => h.pulses().filter((p) => p.held === 'over').length >= 1);
   assert.equal(existsSync(nowPath(dir, fid)), false);
   assert.equal(existsSync(spoolPath(dir, fid)), false);
   assert.equal(h.adds().length, 0, 'the lines went by a call of their own');
 
-  /* A SECOND QUESTION WHILE THAT PULSE WAITS WITH ITS LINES: the next carries them again (the record keeps each once)
-     and the new question behind them, not the old ones alone. */
+  /* A SECOND QUESTION WHILE THAT ONE WAITS WITH ITS LINES: the newer pulse carries the new question alone, and the
+     one waiting is answered with what was kept of its own. */
   const carriers = h.pulses().filter((p) => p.body.convo !== undefined).length;
   spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Round or square?' }], Date.now());
   writeFileSync(nowPath(dir, fid), String(Date.now()));
   await until(() => h.pulses().filter((p) => p.body.convo !== undefined).length > carriers, 4_000);
   const second = h.pulses().filter((p) => p.body.convo !== undefined).at(-1)!.body.convo as { k: string; q?: string }[];
-  assert.deepEqual(second.map((l) => l.q ?? l.k), ['step', 'Blue or green?', 'Round or square?']);
+  assert.deepEqual(second.map((l) => l.q ?? l.k), ['Round or square?']);
+  await until(() => first.held === 'over');
+  await until(() => slotsOut(dir, fid).length <= 1);
 
-  /* THE CLOSE ENDS THE WAIT AND DOES NOT SIT IT OUT, and lines whose answer never came are kept for a sender. */
+  /* THE CLOSE ENDS THE WAIT WITH ONE LAST PULSE AND DOES NOT SIT IT OUT; every line was taken, none twice. */
   const closing = Date.now();
   b.input.end();
   await b.done;
   assert.ok(Date.now() - closing < 2_000, `the close waited ${String(Date.now() - closing)} ms`);
-  assert.ok(existsSync(inflightPath(dir, fid)) || h.pulses().at(-1)!.body.convo !== undefined, 'lines were dropped at the close');
+  assert.deepEqual(slotsOut(dir, fid), [], 'lines were left out at the close');
+  assert.equal(new Set(h.carried()).size, h.carried().length, 'a line went twice');
+  assert.ok(h.pulses().every((p) => p.body.wait === undefined || p.held !== undefined), 'a pulse that waited was never answered');
 });
 
 test('A RECORD THAT SAYS NOTHING OF IT IS PULSED AND SENT LINES AS BEFORE, and one that refuses them gets them by a call of their own', async () => {
@@ -460,39 +472,33 @@ test('A RECORD THAT SAYS NOTHING OF IT IS PULSED AND SENT LINES AS BEFORE, and o
   await until(() => back.adds().length >= 1, 4_000);
   assert.ok(back.pulses().some((p) => p.body.convo !== undefined), 'the lines were never offered with the pulse');
   assert.deepEqual((back.adds()[0]!.body.lines as { text: string }[]).map((l) => l.text), ['Rename the button']);
-  assert.equal(existsSync(inflightPath(cdir, fid)), false);
+  assert.deepEqual(slotsOut(cdir, fid), []);
   c.input.end();
   await c.done;
 });
 
-test('PAST RESEND_MOST LINES CARRIED AGAIN, the next pulse is answered at once, so they settle and no pulse grows with them', async () => {
+test('AN ORDINARY LINE THAT WAITED LINE_SEND_MS GOES ON A NEWER PULSE of its own, which the record answers in place of the one waiting', async () => {
   const h = waitingHost();
-  const b = open(h.fetch, { pulseMs: 40, waitMs: 8_000 });
+  const b = open(h.fetch, { pulseMs: 40, waitMs: 8_000, lineSendMs: 1_000 });
   const dir = sessionsDir(b.env);
   const fid = fileId('sess-1');
   b.hello();
   await until(() => h.pulses().some((p) => p.body.wait !== undefined));
-  const now = Date.now();
-  spool(dir, fid, Array.from({ length: RESEND_MOST + 20 }, (_, i) => ({ k: 'step', tool: 'Read', label: `Read ${String(i)}.ts` })), now);
-  writeFileSync(nowPath(dir, fid), String(now));
+  const t0 = Date.now();
+  spool(dir, fid, [{ k: 'step', tool: 'Read', label: 'Read b.ts' }], t0);
   await until(() => h.pulses().some((p) => p.body.convo !== undefined), 4_000);
-  const held = h.pulses().find((p) => p.body.convo !== undefined)!;
-  assert.equal(held.body.wait, 8_000);
+  const waited = Date.now() - t0;
+  assert.ok(waited >= 1_000 && waited < 3_500, `the step went ${String(waited)} ms after it was written`);
+  assert.ok(h.pulses().some((p) => p.held === 'over'), 'the pulse waiting was not answered in its place');
 
-  /* HIS QUESTION ENDS THAT WAIT: the next carries them all again and the question, and asks for no wait. */
-  spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Ship it?' }], Date.now());
-  writeFileSync(nowPath(dir, fid), String(Date.now()));
-  await until(() => h.pulses().filter((p) => p.body.convo !== undefined).length >= 2, 4_000);
-  const again = h.pulses().filter((p) => p.body.convo !== undefined)[1]!;
-  assert.equal((again.body.convo as unknown[]).length, RESEND_MOST + 21);
-  assert.equal(again.body.wait, undefined, 'a pulse carrying that many again waited');
-
-  /* ANSWERED, THEY ARE SETTLED: the next waits again and carries nothing. */
-  const at = h.pulses().indexOf(again);
-  await until(() => h.pulses().length > at + 1);
-  const next = h.pulses()[at + 1]!;
-  assert.deepEqual(next.body, { stamp: 'v1', wait: 8_000 });
-  assert.equal(existsSync(inflightPath(dir, fid)), false);
+  /* ONE THAT COULD NOT BE TAKEN (another sender holds the lock) DOES NOT SEND A PULSE EVERY LOOK. */
+  const count = h.pulses().length;
+  writeFileSync(join(dir, `${fid}.convo.lock`), String(Date.now()));
+  spool(dir, fid, [{ k: 'step', tool: 'Read', label: 'Read c.ts' }], Date.now() - 5_000);
+  await new Promise((r) => setTimeout(r, 4_500));
+  assert.ok(h.pulses().length - count <= 3, `${String(h.pulses().length - count)} pulses for a line that could not be taken`);
+  rmSync(join(dir, `${fid}.convo.lock`));
   b.input.end();
   await b.done;
+  assert.equal(new Set(h.carried()).size, h.carried().length, 'a line went twice');
 });
