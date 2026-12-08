@@ -1599,8 +1599,14 @@ export const READ_WAVE_MOST_MS = 64;
 const READS_WAVE_MOST = 32;
 /** The reads that always go by themselves. */
 const ALONE = new Set(['version', 'boot', 'reads']);
-type ReadAsk = { name: string; url: URL; writes: boolean; sent: string | undefined; args: Record<string, unknown>; ahead: boolean; done: (r: Result<unknown>) => void };
-type ReadWave = { asks: ReadAsk[]; quiet: ReturnType<typeof setTimeout> | undefined; most: ReturnType<typeof setTimeout> | undefined; hold: AbortController };
+/**
+ * How long the tab's first version, asked with no read beside it, waits for the screen's first reads to ride with. A
+ * screen drawn from the copy asks them a frame or two after it, and the record, still answering what was asked beside
+ * `boot`, answered the version no sooner for its going alone.
+ */
+const FIRST_VERSION_WAIT_MS = 200;
+type ReadAsk = { name: string; url: URL; writes: boolean; sent: string | undefined; args: Record<string, unknown>; ahead: boolean; first?: boolean; done: (r: Result<unknown>) => void };
+type ReadWave = { asks: ReadAsk[]; quiet: ReturnType<typeof setTimeout> | undefined; most: ReturnType<typeof setTimeout> | undefined; hold: AbortController; at: number; held: boolean };
 /** The wave filling now, by the fetch it will go through and then the host and token. */
 let READ_WAVES = new WeakMap<object, Map<string, ReadWave>>();
 /** The hosts that answered `reads` as a method they do not have. */
@@ -2282,7 +2288,7 @@ export function createClient(options: ClientOptions) {
        theirs and the whole request was the screen's, which is what asking ahead was for. */
     const firstVersion = name === 'version' && args?.['since'] === undefined && !HEARD.has(host);
     if (READ_BATCHING && options.wave !== false && read && args !== undefined && !outlives && (!ALONE.has(name) || firstVersion) && !NO_READS.has(host) && !LEAVING)
-      return inReadWave<T>(ahead ? `${host} ahead` : host, { name, url, writes, sent, args, ahead });
+      return inReadWave<T>(ahead ? `${host} ahead` : host, { name, url, writes, sent, args, ahead, ...(firstVersion ? { first: true } : {}) });
     return sendNow<T>(name, url, writes, sent, outlives);
   }
 
@@ -2293,8 +2299,20 @@ export function createClient(options: ClientOptions) {
       if (byHost === undefined) READ_WAVES.set(doFetch, (byHost = new Map()));
       const waves = byHost;
       let wave = waves.get(host);
-      const go = (w: ReadWave): void => {
+      const go = (w: ReadWave, force = false): void => {
         if (waves.get(host) !== w) return;
+        /* THE TAB'S FIRST VERSION WITH NOTHING BESIDE IT is held for the screen's first reads (`FIRST_VERSION_WAIT_MS`). */
+        if (!force && w.asks.length === 1 && w.asks[0]!.first === true) {
+          const left = FIRST_VERSION_WAIT_MS - (Date.now() - w.at);
+          if (left > 0) {
+            clearTimeout(w.quiet);
+            clearTimeout(w.most);
+            w.quiet = undefined;
+            w.held = true;
+            w.most = setTimeout(() => go(w, true), left);
+            return;
+          }
+        }
         waves.delete(host);
         clearTimeout(w.quiet);
         clearTimeout(w.most);
@@ -2303,13 +2321,19 @@ export function createClient(options: ClientOptions) {
         void sendReadWave(w.asks);
       };
       if (wave === undefined) {
-        const made: ReadWave = { asks: [], quiet: undefined, most: undefined, hold: new AbortController() };
+        const made: ReadWave = { asks: [], quiet: undefined, most: undefined, hold: new AbortController(), at: Date.now(), held: false };
         made.most = setTimeout(() => go(made), READ_WAVE_MOST_MS);
         OUTGOING.add(made.hold);
         tell();
         waves.set(host, (wave = made));
       }
       const w = wave;
+      /* A READ JOINING A HELD VERSION starts the wave's longest wait from here. */
+      if (w.held) {
+        w.held = false;
+        clearTimeout(w.most);
+        w.most = setTimeout(() => go(w), READ_WAVE_MOST_MS);
+      }
       w.asks.push({ ...ask, done: done as (r: Result<unknown>) => void });
       clearTimeout(w.quiet);
       w.quiet = setTimeout(() => go(w), READ_WAVE_QUIET_MS);

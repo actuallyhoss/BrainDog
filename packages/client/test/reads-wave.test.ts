@@ -88,6 +88,17 @@ test('THE TAB\'S FIRST VERSION RIDES WITH THE SCREEN\'S FIRST READS, in the orde
     assert.deepEqual(h.asked.slice(1), ['version:', 'reads(list:people,list:things)']);
   }));
 
+test('THE FIRST VERSION WITH NOTHING BESIDE IT WAITS FOR THE SCREEN\'S FIRST READS, and goes by itself when none come', () =>
+  waved(async () => {
+    const h = host('reads');
+    const c = createClient({ base: 'https://a.example', fetch: h.fetch });
+    const later = new Promise((done) => setTimeout(() => done(c.list({ register: 'tasks' })), READ_WAVE_MOST_MS + 40));
+    await Promise.all([c.version(), later]);
+    assert.deepEqual(h.asked, ['reads(version:,list:tasks)']);
+    await createClient({ base: 'https://b.example', fetch: h.fetch }).version();
+    assert.deepEqual(h.asked.slice(1), ['version:']);
+  }));
+
 test('A SCREEN\'S READS ASKED A FEW FRAMES APART GO AS ONE, and one asked after the wave went goes in the next', () =>
   waved(async () => {
     const h = host('reads');
