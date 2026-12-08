@@ -9410,6 +9410,38 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
   };
 
   /**
+   * A SCRIPT'S QUIET RUN, AS SQL OVER A LINE `e` OF THE LOG: the meter line a run that wrote, asked and stopped nothing
+   * leaves on its script (`quiet: 1`, `bookkeeping` in the kernel). Every feed leaves it out and it moves no row, no
+   * question and no page, so a fact kept against the log is kept across it. His money scripts run several times an
+   * hour, and each such line moved every version a screen's reads were kept against.
+   */
+  const QUIET_RUN = `COALESCE(e.kind = 'pull' AND substr(e.target, 1, 19) = 'declaration:script.' AND json_valid(e.to_v) AND json_type(e.to_v) = 'object'
+    AND json_type(e.to_v, '$.quiet') IN ('integer', 'real') AND json_extract(e.to_v, '$.quiet') = 1, 0)`;
+
+  /**
+   * `stamp` LESS THE QUIET RUNS (`QUIET_RUN`): the newest line of the log that is not one, with the newest row, the newest
+   * declaration, the newest question and which add-ons are on. For a fact that reads no line of the log. Walked once per
+   * line, as `quietStamp` is.
+   */
+  let loudSeen: { top: number; id: string; loud: number } | null = null;
+  const loudStamp = (): string => {
+    const head = sql.one<{ r: number; id: string }>('SELECT rowid AS r, id FROM event ORDER BY rowid DESC LIMIT 1');
+    const top = Number(head?.r ?? 0);
+    const id = head?.id ?? '';
+    if (loudSeen === null || top !== loudSeen.top || id !== loudSeen.id) {
+      const was = loudSeen;
+      const still = was !== null && was.top !== 0 && top > was.top && sql.one<{ id: string }>('SELECT id FROM event WHERE rowid = ?', was.top)?.id === was.id;
+      const moved = still ? sql.one<{ m: number | null }>(`SELECT max(e.rowid) AS m FROM event e WHERE e.rowid > ? AND NOT ${QUIET_RUN}`, was.top)?.m : top;
+      loudSeen = { top, id, loud: moved === null || moved === undefined ? was!.loud : Number(moved) };
+    }
+    const at = sql.one<Record<string, unknown>>(
+      `SELECT (SELECT max(rowid) FROM entry) AS r, (SELECT max(rowid) FROM declaration) AS d,
+              (SELECT max(rowid) FROM suggestion) AS s, (SELECT group_concat(id || ':' || coalesce(disabled_at, ''), ',') FROM pack) AS p`,
+    );
+    return JSON.stringify([loudSeen.loud, at?.r ?? null, at?.d ?? null, at?.s ?? null, at?.p ?? null]);
+  };
+
+  /**
    * THE VERSION LESS THE RUNS' OWN ROWS (`quietStamp`): the newest line of the log that is not about a row of the runs
    * list, with the newest declaration, the newest question, how many are open and which add-ons are on. Every agent's
    * start and handoff writes its run's row, so on a record agents work in the version moved between any two starts and
@@ -9432,7 +9464,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const still = was.top !== 0 && top > was.top && sql.one<{ id: string }>('SELECT id FROM event WHERE rowid = ?', was.top)?.id === was.id;
       const moved = still
         ? sql.one<{ m: number | null }>(
-            `SELECT max(e.rowid) AS m FROM event e WHERE e.rowid > ? AND coalesce(e.target_kind, '') NOT IN ('grant', 'inbox_raw')
+            `SELECT max(e.rowid) AS m FROM event e WHERE e.rowid > ? AND coalesce(e.target_kind, '') NOT IN ('grant', 'inbox_raw') AND NOT ${QUIET_RUN}
                AND NOT (e.target LIKE 'entry:%' AND EXISTS (SELECT 1 FROM entry n WHERE n.id = substr(e.target, 7) AND n.register = ?))`,
             was.top,
             SESSION,
@@ -9474,7 +9506,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       if (!still) penSeen = { top, id, quiet: top, day: personDay() };
       else {
         const moved = sql.one<{ m: number | null }>(
-          `SELECT max(e.rowid) AS m FROM event e WHERE e.rowid > ? AND coalesce(e.target_kind, '') NOT IN ${PEN_QUIET}
+          `SELECT max(e.rowid) AS m FROM event e WHERE e.rowid > ? AND coalesce(e.target_kind, '') NOT IN ${PEN_QUIET} AND NOT ${QUIET_RUN}
              AND NOT (e.target LIKE 'entry:%' AND EXISTS (SELECT 1 FROM entry n WHERE n.id = substr(e.target, 7) AND n.register = ?))`,
           was.top,
           SESSION,
@@ -9572,7 +9604,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
   /** The person behind a call, a token's too. */
   const person = (ctx: CallContext): string | null => (ctx.principal.kind === 'person' ? ctx.principal.id : ctx.principal.kind === 'token' ? ctx.principal.person : null);
   const countNow = (ctx: CallContext, register: string): number =>
-    heldFor(countsHeld, JSON.stringify([readerKey(ctx), register]), () => kernel.count(register, kernel.scope(ctx, register)), 512);
+    heldFor(countsHeld, JSON.stringify([readerKey(ctx), register]), () => kernel.count(register, kernel.scope(ctx, register)), 512, loudStamp);
 
   /**
    * `holds`, ANSWERED ONCE A CALLER FOR EACH HELD QUESTION: a question is weighed against the caller's lists and the
