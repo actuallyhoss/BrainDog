@@ -480,7 +480,7 @@ export const waitRank = (w: string): number => {
 
 const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-const readJson = (text: string): Record<string, unknown> => {
+export const readJson = (text: string): Record<string, unknown> => {
   try {
     return obj(JSON.parse(text));
   } catch {
@@ -569,6 +569,24 @@ export function waitRows(sql: WaitSql): WaitRows {
     held: (register, at) => {
       const fields = sql.all<{ f: string | null }>(`SELECT ${heldSql('g.value', 'a.value')} AS f FROM json_each(?) AS g, json_each(?) AS a`, JSON.stringify(register), JSON.stringify(at))[0]?.f;
       return typeof fields === 'string' ? readJson(fields) : null;
+    },
+  };
+}
+
+/** `waitRows` read once a list and once a row, for one pass over a queue that writes nothing meanwhile, as `costRowsOnce`. */
+export function waitRowsOnce(sql: WaitSql): WaitRows {
+  const rows = waitRows(sql);
+  const deadlines = new Map<string, readonly string[]>();
+  const held = new Map<string, Record<string, unknown> | null>();
+  return {
+    deadlines: (register) => {
+      if (!deadlines.has(register)) deadlines.set(register, rows.deadlines(register));
+      return deadlines.get(register)!;
+    },
+    held: (register, at) => {
+      const key = JSON.stringify([register, at]);
+      if (!held.has(key)) held.set(key, rows.held(register, at));
+      return held.get(key)!;
     },
   };
 }

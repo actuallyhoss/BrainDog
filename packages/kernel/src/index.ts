@@ -167,6 +167,7 @@ import {
   takeBack,
   PASSED_NOTE,
   apartIds,
+  apartIdsOf,
   apartJson,
   NOT_APART,
   propose as openSuggestion,
@@ -192,7 +193,7 @@ import { createRecord, purge, recordIdentity, type CreateRecordArgs, type Provis
 import { dayIn, stampFinished } from './finished.ts';
 import type { StepsDecl } from './steps.ts';
 import { isMechanism, loadLeg, markPinned, neighboursOf, pairsReads, passOf, settle, windowSql, PAIRS_ACTOR, type Leg as PairLeg, type PairsDecl, type Pairing } from './pairs.ts';
-import { COST_SQL, WAIT_SQL, costOf, costRank, costRows, optionCost, waitParams, waitRank, type Cost } from './weigh.ts';
+import { COST_SQL, WAIT_SQL, costOf, costRank, costRows, costRowsOnce, optionCost, readJson, waitOf, waitParams, waitRank, waitRowsOnce, type Cost } from './weigh.ts';
 import { recheck } from './cause.ts';
 import { drawTraceOf, HELD_SHORT_MS, HeldReadings, notice, noticeDraw, shifted, traceOf, within, withinDraw, type DrawSeen, type DrawTrace, type ReadTrace } from './held-readings.ts';
 import { HeldDeclarations } from './held-declarations.ts';
@@ -9053,46 +9054,46 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
      */
     openQuestions: (limit, keep) => {
       const nowMs = clock.now();
-      const now = instant(nowMs);
       const drawn = Math.max(0, Math.floor(limit));
-      const OPEN = `status = 'open' AND (defer_until IS NULL OR defer_until <= ?) AND ${NOT_APART}`;
-      const apart = apartJson({ sql, nowMs });
-      /* ONLY THE QUESTIONS DRAWN ARE READ WHOLE (`questionFrom`). Every other one is ranked and counted by its band in SQL
-         (`BAND_SQL`), so no body is read into this process to be counted: before, the newest past two
-         thousand were dropped, and the counts beside the queue were counts of the two thousand. */
+      /* EVERY OPEN QUESTION READ ONCE AND WEIGHED HERE, each body parsed once (`costOf`, `waitOf`): the very bands and
+         waits `BAND_SQL` and `WAIT_SQL` say (`test/weigh-sql.test.ts` holds each pair to one answer), at a tenth of the
+         time, since SQLite parsed a body again for every path it read of it, a dozen times a question. The shelf is told
+         from the same read (`apartIdsOf`), where it was read twice more, and the count of the open ones is the length of
+         this list, which is the predicate `countOpenQuestions` reads. Only the facts are kept, never a body. */
+      const read = sql.all<{ id: string; body_kind: string | null; body: string | null; opened_by: string | null; opened_at: string | null }>(
+        "SELECT id, body_kind, body, opened_by, opened_at FROM suggestion WHERE status = 'open' AND (defer_until IS NULL OR defer_until <= ?) ORDER BY opened_at, rowid",
+        instant(nowMs),
+      );
+      const apart = new Set(apartIdsOf(sql, read));
+      const costs = costRowsOnce(sql);
+      const waits = waitRowsOnce(sql);
+      const lean = read
+        .filter((r) => !apart.has(r.id))
+        .map((r) => {
+          const kind = String(r.body_kind ?? '');
+          const body = readJson(r.body ?? '');
+          const about = typeof body.about === 'string' && body.about !== '' ? body.about : null;
+          const on = kind === 'rowset' && typeof body.register === 'string' && body.register !== '' ? body.register : null;
+          return {
+            id: r.id,
+            wait: waitOf({ body_kind: kind, body, opened_at: r.opened_at as string }, nowMs, waits) as string,
+            at: String(r.opened_at ?? ''),
+            facts: { who: String(r.opened_by ?? ''), kind, cost: costOf(kind, body, costs), about, rows_on: on },
+          };
+        });
+      /* ONLY THE QUESTIONS DRAWN ARE READ WHOLE (`questionFrom`), with how long each waits as it was weighed above. */
+      const waitOf_ = new Map(lean.map((q) => [q.id, q.wait]));
       const whole = (ids: readonly string[]): Map<string, Record<string, unknown>> =>
         new Map(
           ids.length === 0
             ? []
             : sql
                 .all<Record<string, unknown>>(
-                  `SELECT id, body_kind, body, opened_by, opened_at, drafted_by, kind, cause, ${ALIKE_SQL} AS alike, ${WAIT_SQL} AS wait FROM suggestion s WHERE id IN (SELECT value FROM json_each(?))`,
-                  ...waitParams(nowMs),
+                  `SELECT id, body_kind, body, opened_by, opened_at, drafted_by, kind, cause, ${ALIKE_SQL} AS alike FROM suggestion s WHERE id IN (SELECT value FROM json_each(?))`,
                   JSON.stringify(ids),
                 )
-                .map((r) => [String(r.id), r]),
+                .map((r) => [String(r.id), { ...r, wait: waitOf_.get(String(r.id)) }]),
         );
-      const open = countOpenQuestions({ sql, nowMs });
-      /* THE FACTS OF EVERY OPEN QUESTION, each read in SQL once: who asked, the kind, the band, how long it can wait and
-         what it is about, which a `where:` reads and the order and the counts are taken from. The band is the dear one
-         (`BAND_SQL` reads the declarations), and a queue with no `where:` once weighed every question twice, to order
-         them and again to count the hard ones. */
-      const lean = sql
-        .all<{ id: string; body_kind: string | null; opened_by: string | null; opened_at: string | null; cost: string; wait: string; about: string | null; on_list: string | null }>(
-          `SELECT id, body_kind, opened_by, opened_at, ${BAND_SQL} AS cost, ${WAIT_SQL} AS wait,
-             CASE WHEN json_valid(body) AND json_type(body) = 'object' AND json_type(body, '$.about') = 'text' THEN json_extract(body, '$.about') END AS about,
-             ${ROWSET_LIST_SQL} AS on_list
-           FROM suggestion WHERE ${OPEN}`,
-          ...waitParams(nowMs),
-          now,
-          apart,
-        )
-        .map((r) => ({
-          id: r.id,
-          wait: r.wait,
-          at: String(r.opened_at ?? ''),
-          facts: { who: String(r.opened_by ?? ''), kind: String(r.body_kind ?? ''), cost: r.cost as Cost, about: r.about !== null && r.about !== '' ? r.about : null, rows_on: r.on_list || null },
-        }));
       /* AND ONLY THE QUESTIONS THE READER IS SHOWN (`PageSees`), asked before anything is counted, so every count is hers. */
       const hers = sees ? lean.filter((q) => sees.question('suggestion', q.id)) : lean;
       const kept = keep ? hers.filter((q) => keep(q.facts)) : hers;
@@ -9109,7 +9110,7 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       });
       const stale = kept.filter((q) => staleAt(q.at, nowMs)).length;
       const hardToUndo = kept.filter((q) => q.facts.cost === 'undo').length;
-      return { questions, open: sees ? hers.length : open, matched: kept.length, stale, hardToUndo };
+      return { questions, open: sees ? hers.length : lean.length, matched: kept.length, stale, hardToUndo };
     },
     /*
      * THE QUESTIONS A PAGE NAMES BY ID, open or answered, for a recap's asks (`kinds/recap.ts`): each read whole, as

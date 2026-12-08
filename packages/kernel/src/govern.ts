@@ -440,10 +440,31 @@ export function apartIds(deps: Pick<GovernDeps, 'sql' | 'nowMs'>): string[] {
     "SELECT id, body_kind, body, opened_by FROM suggestion WHERE status = 'open' AND body_kind IN ('rowset', 'change', 'options', 'arrange') AND (defer_until IS NULL OR defer_until <= ?) ORDER BY opened_at, rowid",
     instant(deps.nowMs),
   );
+  return apartAmong(deps.sql, rows);
+}
+
+/** The kinds of question that may wait on the shelf (`apartOf`), as `apartIds` reads them. */
+const APART_KINDS: ReadonlySet<string> = new Set(['rowset', 'change', 'options', 'arrange']);
+
+/**
+ * `apartIds` over open questions a caller has read already, deferrals that have not come round left out, in any order
+ * and of any kind: the ones on the shelf, in the order given. The queue reads every open question once and tells the
+ * shelf from the same read.
+ */
+export function apartIdsOf(sql: Sql, open: readonly { id: string; body_kind: string | null; body: string | null; opened_by: string | null }[]): string[] {
+  if (!apartOn(sql)) return [];
+  return apartAmong(
+    sql,
+    open.filter((r) => APART_KINDS.has(r.body_kind ?? '')) as { id: string; body_kind: string; body: string; opened_by: string }[],
+  );
+}
+
+/** Which of `rows` wait on the shelf, weighed with one reader a writer and each list's shape read once. */
+function apartAmong(sql: Sql, rows: readonly { id: string; body_kind: string; body: string; opened_by: string }[]): string[] {
   if (rows.length === 0) return [];
-  const withheld = costRowsOnce(deps.sql);
+  const withheld = costRowsOnce(sql);
   const readers = new Map<string, KindReader>();
-  return rows.filter((r) => apartOf(deps.sql, r, withheld, readers)).map((r) => r.id);
+  return rows.filter((r) => apartOf(sql, r, withheld, readers)).map((r) => r.id);
 }
 
 /** `apartIds` as the one JSON parameter `NOT_APART` and `ONLY_APART` read. */
