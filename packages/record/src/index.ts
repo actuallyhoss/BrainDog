@@ -93,7 +93,6 @@ import {
   carryingOf,
   headline,
   keysOf,
-  computedSet,
   mayPropose,
   mutedFor,
   type Decided,
@@ -1746,8 +1745,6 @@ export type Boot = {
   pagesByRow?: string[];
   /** The rail's places in order, the frame's two first, `PLACES_MOST` drawn and the rest under More (`places.ts`). */
   places: { places: Place[]; more: Place[] };
-  /** The figures the engine computes, by the source each draws as (`computed-set.ts`). */
-  computed: { source: string; drawsAs: string }[];
   /**
    * The page Home draws, by slug: the Home page of the use case the record speaks in (`speakingNow`, `home-<use case>`)
    * when the caller may open it, else the page called `home` when they may open that, else `null` and Home draws the
@@ -11715,7 +11712,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     const label = sql.one<{ label: string | null }>('SELECT label FROM token WHERE id = ?', p.id)?.label ?? null;
     return { ...(run === null ? {} : { run: kernel.nameOf(run.id) }), ...(label === null || label.trim() === '' ? {} : { app: agentSaid(label) }) };
   };
-  const shellFor = (ctx: CallContext, used: unknown = usedNow()): Pick<Boot, 'record' | 'currency' | 'money' | 'zone' | 'me' | 'pages' | 'pagesByRow' | 'home' | 'counts' | 'pen' | 'whatsNew' | 'bell' | 'names' | 'places' | 'computed'> => {
+  const shellFor = (ctx: CallContext, used: unknown = usedNow()): Pick<Boot, 'record' | 'currency' | 'money' | 'zone' | 'me' | 'pages' | 'pagesByRow' | 'home' | 'counts' | 'pen' | 'whatsNew' | 'bell' | 'names' | 'places'> => {
     const p = ctx.principal;
     const person = p.kind === 'person' ? p.id : p.kind === 'token' ? p.person : null;
     const identity = kernel.identity();
@@ -11834,9 +11831,9 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       },
       pages,
       pagesByRow,
-      /* THE RAIL'S PLACES IN ORDER (`places.ts`), and which figures the engine computes. */
+      /* THE RAIL'S PLACES IN ORDER (`places.ts`). The figures the engine computes went out beside them and nothing read
+         them, close to a kilobyte of every `boot` (boot under 30 KB). */
       places: railPlaces({ pages, navs: addonNavs() }),
-      computed: computedSet(),
       home,
       counts: {
         /* EVERY OPEN QUESTION, NOT A PAGE OF THEM: a count read off two hundred rows said 200 to a queue of 206. */
