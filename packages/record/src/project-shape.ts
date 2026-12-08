@@ -21,6 +21,7 @@
 import type { Result } from '@braindog/ports';
 import { handOf } from '@braindog/declare/hand';
 import { KPIS_KIND } from 'braindog-render';
+import { MONTH_SOURCE } from '@braindog/kernel';
 
 import { runsListOf, turn } from './today.ts';
 
@@ -93,7 +94,12 @@ export type ShapeAnswer = {
   readings?: ShapeRows | null;
   recurring?: ShapeRows | null;
   decided?: unknown[] | null;
+  /** Its month at a glance, as a `month` block about it answers (`kinds/month.ts`): the stages counted and its next ship day. */
+  month?: ShapeMonth | null;
 };
+
+/** What a project's page draws of its month before the board is opened. */
+export type ShapeMonth = { month: string; today: string; counts: Record<string, number>; next_ship: string | null };
 
 /**
  * The first list that points at `projects` and declares every field in `ids`, by what it declares and never its name, and
@@ -215,8 +221,21 @@ export async function shapeAnswerOf(
   /* WHAT WAS DECIDED ABOUT IT, the body a `governance.decided` block over this row asks, drawn by the same method. It
      names no columns: the source answers every field a decision has, whatever the kernel calls them, and a page keeps
      every field of a row it sends. */
-  const asked = { page: 'decided', title: 'Decided', blocks: [{ kind: 'table', source: 'governance.decided', where: `about is ${spoken}`, limit: SHAPE_DECIDED_READ }] };
-  const said = valueOf(await asking(asks.previewPage, { body: asked }, ctx)) as { blocks?: { rows?: unknown }[] } | null;
+  /* AND ITS MONTH, IN THE SAME READ: the board's counts and next ship day, which the page's month tile draws. */
+  const asked = {
+    page: 'decided',
+    title: 'Decided',
+    blocks: [
+      { kind: 'table', source: 'governance.decided', where: `about is ${spoken}`, limit: SHAPE_DECIDED_READ },
+      { kind: MONTH_SOURCE, source: MONTH_SOURCE, about: spoken },
+    ],
+  };
+  const said = valueOf(await asking(asks.previewPage, { body: asked }, ctx)) as { blocks?: { rows?: unknown; month_board?: unknown }[] } | null;
   const decided = Array.isArray(said?.blocks?.[0]?.rows) ? (said.blocks[0].rows as unknown[]) : null;
-  return { register, seq, row, history, links, work, runs, kpis, figures, services, readings, recurring, decided };
+  const board = said?.blocks?.[1]?.month_board as { month?: unknown; today?: unknown; counts?: unknown; next_ship?: unknown } | undefined;
+  const month: ShapeMonth | null =
+    board !== undefined && typeof board.month === 'string' && typeof board.today === 'string' && board.counts !== null && typeof board.counts === 'object'
+      ? { month: board.month, today: board.today, counts: board.counts as Record<string, number>, next_ship: typeof board.next_ship === 'string' ? board.next_ship : null }
+      : null;
+  return { register, seq, row, history, links, work, runs, kpis, figures, services, readings, recurring, decided, month };
 }

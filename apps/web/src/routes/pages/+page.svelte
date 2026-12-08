@@ -26,6 +26,9 @@
   import PageHead from '$lib/ui/PageHead.svelte';
   import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
+  import { readMonth } from '$lib/month/read.ts';
+  import { boardPath } from '$lib/month/path.ts';
+  import { monthLine, monthSaid } from '$lib/month/words.ts';
   import { PAGES_WORDS as W, bylineOf, cleaned, dayOf, kindCounts, kindOf, madeBy, narrowed, nextRecaps, projectsOf, whenOf, type KindFilter, type Listed } from './pages.ts';
 
   let pages = $state<Listed[] | null>(null);
@@ -37,6 +40,18 @@
   const zone = recordZone();
   const opts = { now, zone };
   const store = storeOf();
+
+  /* EACH PROJECT'S MONTH, AS THE RECORD WORKS IT OUT: a page nobody writes, listed for every project that moved this
+     month (`$lib/month`), and read again as it is opened. */
+  let months = $state.raw<{ ref: string; name: string; line: string }[]>([]);
+  let monthName = $state('');
+  onMount(() => {
+    void readMonth(null, null).then((r) => {
+      if (!('board' in r)) return;
+      monthName = monthSaid(r.board.month, r.board.today);
+      months = r.board.projects.filter((p) => p.active).map((p) => ({ ref: p.ref, name: p.name, line: monthLine(p.counts.live, p.counts.check, p.ships) }));
+    });
+  });
 
   onMount(() => {
     void createClient({ base: apiBase() })
@@ -82,6 +97,25 @@
 
 <!-- THE HEAD PADS ITSELF BY THE GUTTER (`PageHead.svelte`), so the list beside it does and the head stays outside it. -->
 <div class="pl">
+
+  {#if months.length > 0 && kind === 'all' && project === null}
+    <section class="pg-tile pl-new" aria-labelledby="pl-month-h">
+      <div class="pl-th"><Icon name="calendar" size="s" /><h2 id="pl-month-h">{monthName}</h2><span class="pl-n">{months.length}</span></div>
+      <div class="pl-nrows">
+        {#each months as m (m.ref)}
+          {@const k = knownRow(apiBase(), m.ref)}
+          <a class="pl-nrow" href={inApp(boardPath(m.ref))}>
+            <span class="pl-nwell"><ProjectPic project={{ name: m.name, mark: k?.mark, hue: k?.hue }} size={36} /></span>
+            <span class="pl-nmain">
+              <span class="pl-nt">{m.name}, {monthName}</span>
+              <span class="pl-ng">{m.line}</span>
+            </span>
+            <span class="pl-nend"><Icon name="chevron-right" size="s" /></span>
+          </a>
+        {/each}
+      </div>
+    </section>
+  {/if}
 
   {#if failed !== null}
     <Empty kind="error" heading title={W.couldNotRead} body={failed === W.couldNotRead ? undefined : failed} />

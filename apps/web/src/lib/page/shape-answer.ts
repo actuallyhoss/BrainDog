@@ -26,6 +26,7 @@ import { linkReader, type BacklinksValue } from '../record/links-live.ts';
 import { midnightOf, sessionsOf, type SessionRow } from '../record/today-live.ts';
 import { isProject, type Figure, type shapeOf } from '../record/project.ts';
 import { leadIn } from '../home/card-kpis.ts';
+import { glanceOf, type MonthGlance } from '../month/glance.ts';
 import type { KpiAnswered } from '../home/card-kpi.ts';
 import type { Months } from '../record/visuals.ts';
 import { entryOf, learn, refMapOf, targetsOf, type RecordRow, type RefMap } from '../record/remote.ts';
@@ -73,6 +74,8 @@ export type ShapeRead = {
   readings: FactReading[];
   recurring: FactRecurring[];
   decided: FactDecided[];
+  /** Its month at a glance (`month/glance.ts` `glanceOf`), or `null` where the record drew none for this reader. */
+  month: MonthGlance | null;
   now: number;
 };
 
@@ -91,6 +94,7 @@ export type ShapeAnswer = {
   readings?: { list: string; field: string; rows: unknown[] } | null;
   recurring?: { list: string; field: string; rows: unknown[] } | null;
   decided?: unknown[] | null;
+  month?: unknown;
 };
 
 type Raw = { seq?: unknown; fields?: Record<string, unknown>; updated_at?: unknown };
@@ -282,6 +286,7 @@ export async function shapeFrom(base: string, said: unknown, io?: NonNullable<Cl
     readings: readingsIn(said.readings),
     recurring: recurringIn(said.recurring),
     decided: decidedIn(said.decided),
+    month: glanceOf(said.month),
     now,
   };
 }

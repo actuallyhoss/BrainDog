@@ -45,6 +45,8 @@
   import type { IconName } from '$lib/ui/icons.ts';
   import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Tile from '$lib/ui/Tile.svelte';
+  import MonthTile from '$lib/month/MonthTile.svelte';
+  import { boardPath } from '$lib/month/path.ts';
   import Button from '$lib/ui/Button.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import { SECTIONS, TASKS, agentOf, dayOf, dueOf, ownerOf, projectOfTask, projectWork, sessionOf, shortOf, sortWork, waitSaid, waitingOnOf, type ProjectWork, type Section, type TaskRow, type WhoseContext, type WorkRead } from './page-writes.ts';
@@ -467,6 +469,13 @@
               </div>
               {#if needs.length > ASKS && hold.workHref}<a class="more tap" href={at(hold.workHref)}>{words.more(needs.length - ASKS)}</a>{/if}
             </Tile>
+          </div>
+        {/if}
+
+        <!-- THIS MONTH, AS THE RECORD WORKS IT OUT (`month/MonthTile.svelte`), opening the whole board. -->
+        {#if read?.month && ref}
+          <div class="at" style:order="1">
+            <MonthTile glance={read.month} href={boardPath(ref)} needs={needs.length} />
           </div>
         {/if}
 

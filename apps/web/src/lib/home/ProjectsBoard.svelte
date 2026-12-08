@@ -38,6 +38,7 @@
   import ProjectPic from '$lib/ui/ProjectPic.svelte';
   import Waiting from '$lib/ui/Waiting.svelte';
   import Button from '$lib/ui/Button.svelte';
+  import { boardPath } from '$lib/month/path.ts';
   import Empty from '$lib/ui/Empty.svelte';
   import { slotStyle } from './project-cards.ts';
   import { liveOf, trailOf, type Board, type BoardRow, type Parked } from './projects-board.ts';
@@ -64,6 +65,7 @@
     all: (n: number) => `All ${n.toLocaleString('en-GB')}`,
     liveWord: 'live',
     add: 'New project',
+    month: 'This month, every project',
     foot: 'Health is worked out from each project’s numbers, tasks and runs, then checked against its written status.',
     failed: 'Your projects could not be read',
     retry: 'Try again',
@@ -141,7 +143,13 @@
       <button type="button" class="tap" aria-pressed={view === 'all'} onclick={() => (picked = 'all')}>{words.all(inPlay + shelved)}</button>
     </div>
   {/if}
+  {@render month()}
   {#if adds}<a class="gcirc tap" href={at(`/r/${list}?new=1`)} aria-label={words.add} title={words.add}><Icon name="plus" /></a>{/if}
+{/snippet}
+
+<!-- EVERY PROJECT'S MONTH, as the record works it out (`month/MonthBoard.svelte`): the one control a phone's head keeps. -->
+{#snippet month()}
+  <a class="gcirc tap" data-quiet="" href={at(boardPath(null))} aria-label={words.month} title={words.month}><Icon name="calendar" /></a>
 {/snippet}
 
 <!--
@@ -187,7 +195,7 @@
 {/snippet}
 
 {#if title !== undefined}
-  <PageHead {title} sentence="" count={board && liveCount > 0 ? liveCount : undefined} countOf={() => words.liveWord} actions={board && !phone.current ? controls : undefined} />
+  <PageHead {title} sentence="" count={board && liveCount > 0 ? liveCount : undefined} countOf={() => words.liveWord} actions={board ? (phone.current ? month : controls) : undefined} beside={phone.current} />
 {/if}
 
 {#if board}
@@ -334,6 +342,12 @@
     color: var(--on-red);
     box-shadow: var(--shadow-raised);
     text-decoration: none;
+  }
+  /* THE MONTH'S DOOR IS QUIET BESIDE THE RED +: the soft fill the switch beside it stands on. */
+  .gcirc[data-quiet] {
+    background: var(--soft-fill);
+    color: var(--ink-2);
+    box-shadow: none;
   }
 
   /* ── the one tile ── */
@@ -568,7 +582,7 @@
       background: var(--row-wash);
     }
 
-    .gcirc:hover {
+    .gcirc:not([data-quiet]):hover {
       background: var(--red-fill-hover);
     }
   }
