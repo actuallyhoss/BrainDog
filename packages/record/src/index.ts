@@ -9517,9 +9517,15 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
   /* AND THE OTHER WAY, the address each such row's page was last seen at, by the row's spoken id (`session#904`), which is
      how a reader opens one: `boot` names those lists (`pagesByRow`) and lists none of their pages. */
   const slugAt = new Map<string, string>();
+  /* AND HELD BY THE LISTS THEY READ (`listsRead`), the lists the templates are over, so a row written on a list no page
+     is made from (a task, a reading) leaves every page as it was. Before the first resolve, or after one that read past
+     the lists, by every row (`pagesStamp`). */
+  let pagesLists: string[] | null = null;
+  const pagesVersion = (): string => (pagesLists === null ? pagesStamp() : JSON.stringify(['lists', kernel.listsVersion(pagesLists)]));
   const pagesNow = (): ReturnType<Kernel['pages']> =>
     heldFor(pagesHeld, '', () => {
-      const every = kernel.pages();
+      const { value: every, lists } = kernel.listsRead(() => kernel.pages());
+      pagesLists = lists;
       rowAt.clear();
       slugAt.clear();
       /* `slugAt` HOLDS EVERY ROW'S PAGE, a person's and a skill's as well as a run's, since `boot` lists none of a list
@@ -9530,7 +9536,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
           if (!slugAt.has(`${p.about.register}#${p.about.seq}`)) slugAt.set(`${p.about.register}#${p.about.seq}`, p.slug);
         }
       return every;
-    }, 32, pagesStamp);
+    }, 32, pagesVersion);
 
   /**
    * THE OPEN QUESTIONS, AS THE KERNEL READS THEM, held while only the runs move (`quietFor`): `boot` read every one three

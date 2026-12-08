@@ -11647,6 +11647,33 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
     },
 
     /**
+     * WHICH LISTS `make` READ, AS A HELD READING NOTES THEM (`notice`, `held-readings.ts`): the lists its statements bound the
+     * list column to, or `null` where it read past them (the log, the questions, a row by its id alone) or wrote. For a
+     * host that holds an answer of its own by the lists it read, stamped by `listsVersion`.
+     */
+    listsRead: <T,>(make: () => T): { value: T; lists: string[] | null } => {
+      const trace = traceOf();
+      traces.push(trace);
+      let value: T;
+      try {
+        value = make();
+      } finally {
+        traces.pop();
+      }
+      return { value, lists: trace.whole ? null : [...trace.lists].sort() };
+    },
+
+    /** The version of the lists named, as a held reading is stamped (`listsStamp`): equal while none of them moved. */
+    listsVersion: (lists: readonly string[]): string => {
+      muted++;
+      try {
+        return listsStamp(lists);
+      } finally {
+        muted--;
+      }
+    },
+
+    /**
      * WHAT `make` READ, WATCHED SO IT CAN BE TOLD LATER WHETHER IT WOULD READ THE SAME (`DrawTrace`, `held-readings.ts`):
      * the lists its statements bound the list column to, a held reading it was handed counted by the lists that one read,
      * and every read the lists cannot version or that bound an instant, kept as asked, and when. `seen` is `null` for a
