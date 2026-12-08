@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRecordApi, type CallContext } from '../src/index.ts';
-import { lateListsOf, runsListOf, type TodayAnswer } from '../src/today.ts';
+import { lateListsOf, runFields, runsListOf, type TodayAnswer } from '../src/today.ts';
 import { installSeed } from '../../seed/src/index.ts';
 import { NOW } from '../../seed/src/modules/base.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
@@ -49,10 +49,14 @@ test('ONE CALL ANSWERS EVERY TILE: the page, what was handled, what is shared, a
 
   assert.ok(got.cards, 'a body that draws the projects as cards has their parts');
   assert.equal(got.cards.register, 'things');
-  /* THE RUNS, as `list` answers the runs that name a project, newest heard first. */
+  /* THE RUNS, as `list` answers the runs that name a project, newest heard first, with the fields a card reads of them. */
   const runs = runsListOf([...api.kernel.registers()].map(([, d]) => d as never), 'things');
   assert.ok(runs && got.cards.runs);
-  assert.deepEqual(got.cards.runs.rows, value<{ rows: unknown[] }>(await api.list({ register: runs.list, where: `${runs.field} is set`, order: [{ field: 'last_seen', dir: 'desc' }], limit: 200 } as never, owner)).rows);
+  assert.deepEqual(got.cards.runs.rows, value<{ rows: unknown[] }>(await api.list({ register: runs.list, where: `${runs.field} is set`, order: [{ field: 'last_seen', dir: 'desc' }], limit: 200, fields: runFields(runs) } as never, owner)).rows);
+  for (const r of got.cards.runs.rows as { fields: Record<string, unknown>; updated_at?: unknown }[]) {
+    assert.deepEqual(Object.keys(r.fields).filter((k) => !runFields(runs).includes(k)), [], 'a run carries only what a card reads of it');
+    assert.equal(typeof r.updated_at, 'string', 'and the day its row last changed');
+  }
   /* THE KEY NUMBERS, as the cards' own body draws them. */
   const kpis = value<{ blocks: { kpis?: unknown[] }[] }>(await api.previewPage({ body: { page: 'key-numbers', title: 'Key numbers', blocks: [{ kind: 'kpis', source: 'kpis', for: 'cards', limit: 200 }] } }, owner));
   assert.deepEqual(got.cards.leads, kpis.blocks[0]!.kpis);

@@ -90,6 +90,13 @@ export function runsListOf(decls: readonly Decl[], projects: string): { list: st
   return field ? { list: runs.id, field } : null;
 }
 
+/**
+ * THE FIELDS OF A RUN THE CARDS READ (`card-life.ts` `lastRunsOf`): the one naming its project, when it was last heard
+ * and which agent ran it; the row's own `updated_at` comes with it. The whole run went before, every field of up to
+ * `TODAY_RUNS_READ` runs in every Today answer, for a line a card draws from three fields.
+ */
+export const runFields = (on: { field: string }): string[] => [...new Set([on.field, 'last_seen', 'agent'])];
+
 /** The projects list a body draws as cards: one that declares `scopes`, read by a `cards` block of the body. */
 function cardsOver(body: Record<string, unknown>, decls: readonly Decl[]): string | null {
   const projects = decls.find((d) => d.scopes !== undefined)?.id;
@@ -244,7 +251,7 @@ async function cardsOf(asks: TodayAsks, projects: string, decls: readonly Decl[]
   const on = runsListOf(decls, projects);
   let runs: TodayCards['runs'] = null;
   if (on !== null) {
-    const got = await asking(asks.list, { register: on.list, where: `${on.field} is set`, order: [{ field: 'last_seen', dir: 'desc' }], limit: TODAY_RUNS_READ }, ctx);
+    const got = await asking(asks.list, { register: on.list, where: `${on.field} is set`, order: [{ field: 'last_seen', dir: 'desc' }], limit: TODAY_RUNS_READ, fields: runFields(on) }, ctx);
     if (got !== null && got.ok) runs = { ...on, rows: (got.value as { rows: unknown[] }).rows };
   }
   /* THE KEY NUMBER EACH CARD LEADS WITH, the body `card-kpis.ts` asks for, drawn by the same method. */
