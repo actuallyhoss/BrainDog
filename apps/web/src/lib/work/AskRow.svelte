@@ -181,6 +181,8 @@
   }
 </script>
 
+{#snippet sep()}<span class="sep" aria-hidden="true">{' · '}</span>{/snippet}
+
 <div class="ask" data-ask={id} data-kind={item.kind} data-given={given ? '' : undefined}>
   {#if given && !reason}
     <div class="given">
@@ -190,15 +192,15 @@
     </div>
   {:else}
     {#if !headless}<div class="q">{item.q}</div>{/if}
+    <!-- EACH DOT TRAVELS WITH THE WORDS AFTER IT (`.mi`), so a line that wraps never ends on a dot and none leads the line. -->
     <div class="meta">
-      {#if project}<Proj name={project.name} identity={project.identity} /><span class="sep" aria-hidden="true">{' · '}</span>{/if}
+      {#if project}<Proj name={project.name} identity={project.identity} />{/if}
       {#if item.from}
-        {#if item.from.run}<a class="lnk" href={inApp(sessionPath(item.from.run))}>{item.from.name}</a>{:else}<span>{item.from.name}</span>{/if}
-        <span class="sep" aria-hidden="true">{' · '}</span>
+        <span class="mi">{#if project}{@render sep()}{/if}{#if item.from.run}<a class="lnk" href={inApp(sessionPath(item.from.run))}>{item.from.name}</a>{:else}<span>{item.from.name}</span>{/if}</span>
       {/if}
-      {#if item.at}<span>asked {since(item.at)}</span>{/if}
-      {#if item.held}<span class="sep" aria-hidden="true">{' · '}</span><span>{item.held}</span>{/if}
-      {#if item.you}<span class="sep" aria-hidden="true">{' · '}</span><span>{item.you}</span>{/if}
+      {#if item.at}<span class="mi">{#if project || item.from}{@render sep()}{/if}<span>asked {since(item.at)}</span></span>{/if}
+      {#if item.held}<span class="mi">{#if project || item.from || item.at}{@render sep()}{/if}<span>{item.held}</span></span>{/if}
+      {#if item.you}<span class="mi">{#if project || item.from || item.at || item.held}{@render sep()}{/if}<span>{item.you}</span></span>{/if}
     </div>
     {#if item.effect}<div class="effect">{item.effect}</div>{/if}
     {#if typing || reason}
@@ -246,6 +248,13 @@
 
   .sep {
     color: var(--ink-3);
+  }
+
+  .mi {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
   }
 
   .lnk {
