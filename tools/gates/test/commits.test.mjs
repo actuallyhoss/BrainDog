@@ -35,11 +35,13 @@ test('a good commit is green, and the example every refusal quotes is one', () =
 test('the subject: 1 to the budget, and one sentence', () => {
   const max = budget('commits').subjectMax;
   assert.equal(max, 72);
-  assert.deepEqual(rules({ subject: 'x'.repeat(max) }), []);
-  assert.deepEqual(rules({ subject: 'x'.repeat(max + 1) }), ['subject']);
+  const long = (n) => `Pad ${'x'.repeat(n - 4)}`;
+  assert.deepEqual(rules({ subject: long(max) }), []);
+  assert.deepEqual(rules({ subject: long(max + 1) }), ['subject']);
   assert.deepEqual(rules({ subject: '' }), ['subject']);
   assert.deepEqual(rules({ subject: 'The rail is flat. The board is red.' }), ['sentence']);
   assert.deepEqual(rules({ subject: 'Payments read v2.3 of the bank file' }), []);
+  assert.deepEqual(rules({ subject: 'wip' }), ['placeholder']);
 });
 
 test('no body, no trailer, no link, no em dash', () => {
