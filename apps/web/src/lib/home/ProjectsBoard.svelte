@@ -149,7 +149,8 @@
   its one line, its chart or its figure, and the way in. The name is the link and its press covers the row; the mark
   stands over it.
 -->
-{#snippet prow(r: BoardRow)}
+<!-- `under`: the lane the group's heading already says, so a row under "Earning" does not say Earning again. -->
+{#snippet prow(r: BoardRow, under: string)}
   {@const h = healthOf(r)}
   {@const age = ageOf(r)}
   {@const s = trail(r)}
@@ -157,7 +158,7 @@
   <ProjectPic project={r} size={28} change={changeOf(r.key, r.name, r.mark, r.hue, r.picture)} />
   <span class="p-id">
     <a class="p-name own-dir" href={at(r.href)} {@attach renames(r.href)}>{r.name}</a>
-    {#if r.laneWord}<span class="rs">{r.laneWord}</span>{/if}
+    {#if r.laneWord && r.laneWord !== under}<span class="rs">{r.laneWord}</span>{/if}
   </span>
   <span class="p-health">
     <span class="hw" data-tone={h.tone}><i aria-hidden="true"></i>{h.word}</span>
@@ -203,7 +204,7 @@
             <summary class="b-sec-head grp tap"><Icon name="chevron" size="s" />Others still marked {g.name.replace(/, quiet$/u, '')}, {g.rows.length}</summary>
             <ul class="prows">
               {#each g.rows as r (r.key)}
-                <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)}>{@render prow(r)}</li>
+                <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)}>{@render prow(r, g.name.replace(/, quiet$/u, ''))}</li>
               {/each}
             </ul>
           </details>
@@ -211,7 +212,7 @@
           <h3 class="b-sec-head grp"><Icon name={g.id === 'earning' ? 'badge-dollar-sign' : 'activity'} size="s" />{g.name}</h3>
           <ul class="prows">
             {#each g.rows as r (r.key)}
-              <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)} in:arrive out:depart animate:flip={springy()}>{@render prow(r)}</li>
+              <li class="prow" style={slotStyle(r.hue)} {@attach ownMenu((p) => ((menuRow = r), (point = p)), r.href)} in:arrive out:depart animate:flip={springy()}>{@render prow(r, g.name)}</li>
             {/each}
           </ul>
         {/if}
@@ -313,6 +314,13 @@
     color: var(--ink);
     font-weight: var(--fw-semi);
     box-shadow: var(--shadow-raised);
+  }
+
+  /* UNDER A THUMB EACH SEGMENT IS 42 IN A 48 TRACK, as Work's are (`Segmented`): at 30 they were a third short of a press. */
+  @media (width < 640px), (pointer: coarse) {
+    .mseg button {
+      block-size: 42px;
+    }
   }
 
   .gcirc {
