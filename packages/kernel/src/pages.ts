@@ -1255,6 +1255,8 @@ export type HostSource = {
     limit?: number;
     cursor?: string;
   }): Result<{ rows: Entry[]; next?: string | null; matched?: number }>;
+  /** What a month block draws (`kinds/month.ts`): the board the record works out, or why it cannot. Only `month` has one. */
+  board?(q: { about?: unknown; month?: unknown }): unknown;
 };
 
 /**

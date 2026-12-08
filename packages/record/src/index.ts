@@ -7378,7 +7378,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
   const pageHost = (ctx: CallContext): { hostSources: ReturnType<typeof hostSourcesOf>; actorName: (actor: string) => string | null } => {
     let names: Record<string, string> | undefined;
     return {
-      hostSources: hostSourcesOf({ kernel, ctx, readable }),
+      hostSources: hostSourcesOf({ kernel, ctx, readable, record: () => ({ kernel, sql, clock }) }),
       actorName: (actor) => {
         names ??= namesFor(ctx) ?? {};
         return Object.hasOwn(names, actor) ? names[actor]! : null;
@@ -15319,7 +15319,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const decl = b as { page: string };
       /* EVERY BLOCK OVER ONE READ (`blocksOf`), so a figure two blocks name and the signs are worked out once; and for a
          part of `today`, over the one read its other parts draw over too (`todayDraws`). */
-      const drawOne = todayDraws.get(ctx) ?? kernel.blocksOf({ inbox: allows(ctx, 'owner') === null || inboxReached(ctx), viewer: viewerOf(ctx), sees: seesFor(ctx) });
+      const drawOne = todayDraws.get(ctx) ?? kernel.blocksOf({ inbox: allows(ctx, 'owner') === null || inboxReached(ctx), viewer: viewerOf(ctx), sees: seesFor(ctx), hostSources: pageHost(ctx).hostSources });
       if (todayDraws.has(ctx)) todayDraws.set(ctx, drawOne);
       /* TODAY'S CARDS AS EACH IS DRAWN (`todayEmits`, finish 3 Nov): a `today` asked as a stream hands every block on as it
          is drawn, keyed as the answer keys it and masked as the answer is, between turns of the record's thread, so the

@@ -384,6 +384,8 @@ const TABLE = {
   leftout: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
   unknowns: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'list' },
   carried: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 6, purpose: 'say' },
+  /* A PROJECT'S MONTH, OR EVERY PROJECT'S, as the record works it out: the whole width, read and never written. */
+  month: { primitive: 'panel', cells: 0, tone: false, pageOnly: true, minSpan: 12, purpose: 'plan' },
 } as const satisfies Record<string, KindSpec>;
 
 export type Kind = keyof typeof TABLE;

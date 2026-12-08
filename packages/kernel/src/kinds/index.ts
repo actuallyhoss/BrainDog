@@ -37,6 +37,7 @@ import { form } from './form.ts';
 import { gallery } from './gallery.ts';
 import { lanes } from './lanes.ts';
 import { link } from './link.ts';
+import { month } from './month.ts';
 import { project } from './project.ts';
 import { asks, compare, dates, lede, next, numbers, provenance, prose, shipped, shots } from './recap.ts';
 import { carried, costs, decisions, leftout, risks, stages, unknowns } from './plan.ts';
@@ -116,6 +117,8 @@ export const BLOCK_KIND_MODULES: Record<string, KindModule> = {
   leftout,
   unknowns,
   carried,
+  /* ONE PROJECT'S MONTH, OR EVERY PROJECT'S, AS THE RECORD WORKS IT OUT (`month.ts`). */
+  month,
 };
 
 /** The module that reads `kind`, or `undefined` for a kind `pages.ts` reads itself. */

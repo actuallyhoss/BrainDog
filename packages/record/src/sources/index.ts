@@ -14,7 +14,9 @@ import type { Refusal, Result } from '@braindog/ports';
 import { evaluate, type Schema } from '@braindog/where';
 
 import type { CallContext } from '../index.ts';
+import type { RecordDeps } from '../methods/index.ts';
 import { lists } from './lists.ts';
+import { month } from './month.ts';
 import { pages } from './pages.ts';
 
 /** One source the record hands the page reader: its fields, and its rows read as a list's are. */
@@ -25,6 +27,8 @@ export type SourceDeps = {
   kernel: Pick<Kernel, 'registers' | 'count' | 'list' | 'pages' | 'page' | 'scope'>;
   ctx: CallContext;
   readable: (ctx: CallContext, register: string) => Refusal | null;
+  /** The record itself, for a source that reads what the kernel has no method for (`month`). */
+  record?: () => Pick<RecordDeps, 'kernel' | 'sql' | 'clock'>;
 };
 
 /** One source, made for one read by one reader. */
@@ -39,6 +43,7 @@ export type SourceMaker = (deps: SourceDeps) => HostSource;
 export const HOST_SOURCES: Record<string, SourceMaker> = {
   lists: (deps) => lists(deps),
   pages: (deps) => pages(deps),
+  month: (deps) => month(deps),
 };
 
 /** The page reader's `hostSources` for one reader: the source a name says, made once a read, or `undefined`. */

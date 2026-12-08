@@ -331,6 +331,7 @@ import { openExceptions } from './exceptions.ts';
 import { finders, tidyHour } from './tidy.ts';
 import { sourceModule } from './sources/index.ts';
 export { SOURCE_MODULES, sourceModule, sourceReadsWhole, wholeSources, type Source } from './sources/index.ts';
+export { MONTH_SOURCE, type BoardCard, type BoardColumn, type BoardDate, type BoardPart, type BoardRow, type BoardShipped, type Counts, type MonthBoard, type Named, type ProjectLine, type ShipDay, type Stage } from './kinds/month.ts';
 export { scriptRows, type ScriptRow } from './script-rows.ts';
 import { RESUMED_MS, beatRun, presentRuns, pulseRun, revivedAt, seatRun, workingRuns } from './presence.ts';
 /* WHAT HE TELLS AN AGENT AND THE SETTINGS IT WORKS UNDER (migration 42, `instruction.ts`, `agent-profile.ts`). */
@@ -12281,9 +12282,10 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
      * (`onceForRead`): Today's two blocks over what falls due read every list with a deadline twice, the same rows the
      * same way, and its two key-number blocks and its cards read the projects three times.
      */
-    blocksOf: (opts: { inbox?: boolean; viewer?: string | undefined; sees?: PageSees | undefined } = {}): ((decl: PageBlock) => BlockResult) => {
+    blocksOf: (opts: { inbox?: boolean; viewer?: string | undefined; sees?: PageSees | undefined; hostSources?: PageDeps['hostSources'] } = {}): ((decl: PageBlock) => BlockResult) => {
       const own = pageDeps(opts.viewer, opts.sees);
-      const deps: PageDeps = { ...own, ...onceForRead(own), ...(opts.inbox === undefined ? {} : { reader: { hold: (b: BlockResult) => b, inbox: opts.inbox } }) };
+      /* AND THE RECORD'S OWN SOURCES (`PageDeps.hostSources`), so a block a preview draws over one reads it as a page does. */
+      const deps: PageDeps = { ...own, ...onceForRead(own), ...(opts.hostSources === undefined ? {} : { hostSources: opts.hostSources }), ...(opts.inbox === undefined ? {} : { reader: { hold: (b: BlockResult) => b, inbox: opts.inbox } }) };
       const once: Stamps = { rows: new Map() };
       /* A BLOCK OF A SOURCE IN `BLOCKS_HELD`, HELD WHILE THE LISTS IT READ STAND (`holdAcross`), as a figure is: Today drew
          what falls due again on every open, every list with a deadline read whole, while the one list that moved was

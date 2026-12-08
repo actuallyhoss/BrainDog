@@ -156,6 +156,7 @@ const EXAMPLES: Readonly<Record<Exclude<Kind, (typeof SHEET_KINDS)[number]>, str
   leftout: null,
   unknowns: null,
   carried: null,
+  month: null,
 };
 
 const decomment = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//gu, '');

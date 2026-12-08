@@ -173,6 +173,8 @@ export const ANSWER_KEYS: readonly string[] = [
   'short_now', 'window', 'files', 'lanes', 'wholeRead', 'read_as', 'says_at', 'kpis', 'kpi_list', 'figures', 'ref_names',
   /* WHAT EACH TASK AND QUESTION A RECAP'S BLOCK NAMES IS NOW, as this reader may see it (`kinds/recap.ts` `resolveRefs`). */
   'resolved',
+  /* THE MONTH THE RECORD WORKED OUT FOR A MONTH BLOCK (`kinds/month.ts`). */
+  'month_board',
 ];
 
 /**
