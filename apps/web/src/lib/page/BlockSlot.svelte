@@ -94,6 +94,7 @@
   import { getContext } from 'svelte';
   import { SHAPE_KEY, type ShapeBox } from './shape-key.ts';
   import { partsOf } from './kinds/project.ts';
+  import { boardOf } from './kinds/month.ts';
   import { MediaQuery } from 'svelte/reactivity';
   import { drawnOf } from './kinds/drawn.ts';
   import { goto, invalidateAll } from '$app/navigation';
@@ -690,6 +691,8 @@
      people, what it runs on or its agents, drawn from the one read of the project the page holds (`shape-key.ts`). Its
      bar is kept for a screen reader, as the desk's is, since each part's tile says its own name. */
   const parts = $derived(partsOf(block));
+  /* A MONTH, AS THE RECORD WORKS IT OUT (`kinds/month.ts`), drawn whole by its own component. */
+  const monthBoard = $derived(boardOf(block));
   const shapeBox = getContext<ShapeBox | undefined>(SHAPE_KEY);
   /* A PHONE SHOWS THREE LATE LINES AT REST, a desk four. */
   const phone = new MediaQuery('(width < 600px)', false);
@@ -956,6 +959,9 @@
     <!-- AT ONCE WHERE ITS CODE HAS LANDED (`part-landed.ts`), so the hero draws with the hold and moves nothing under it. -->
     {#await partLanded.part ?? import('./ProjectPart.svelte').then((m) => m.default) then ProjectPart}<ProjectPart {hold} {parts} />{/await}
   {/if}
+{:else if monthBoard !== null && !arranging && !block.refusals.length}
+  <!-- ITS COMPONENT FETCHED AS THE BLOCK IS DRAWN, so a page with no month carries none of it. -->
+  {#await import('../month/MonthBlock.svelte').then((m) => m.default) then MonthBlock}<MonthBlock board={monthBoard as never} />{/await}
 {:else if desk && !arranging && !block.refusals.length}
   {@const runsTo = desk.kind === 'working' && block.total > block.shown ? openHref(block) : null}
   <!-- THE DESK'S OWN TILE, its component fetched as the tile is drawn, so a page that is not Today carries none of it. -->
