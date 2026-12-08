@@ -69,6 +69,7 @@
  * STDOUT CARRIES THE PROTOCOL AND NOTHING ELSE, and no line written anywhere holds the bearer.
  */
 
+import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -82,7 +83,8 @@ import { readDoorCache, writeDoorCache, type DoorCache } from './bridge-cache.ts
 import { hooksThere } from './doctor.ts';
 import { BUDGET_MS, type Target } from './http.ts';
 import { readSession, sessionPath } from './hooks.ts';
-import { flushConvo, sendBy } from './convo-send.ts';
+import { claimConvo, flushConvo, sendBy, settleConvo, TRY_AGAIN, type Sent } from './convo-send.ts';
+import { bridgePath, nowPath } from './convo.ts';
 import {
   fileId,
   heldOf,
@@ -90,6 +92,7 @@ import {
   pruneInboxes,
   PULSE_HELD_MS,
   PULSE_MS,
+  PULSE_WAIT_MS,
   readInbox,
   readState,
   sessionsDir,
@@ -133,6 +136,8 @@ export type BridgeIo = {
   /** How often the bridge pulses (`PULSE_MS`), and how often while the run is stopped or paused (`PULSE_HELD_MS`). */
   pulseMs?: number | undefined;
   heldMs?: number | undefined;
+  /** How long a pulse asks to wait for news, of a record that takes a wait (`PULSE_WAIT_MS`). */
+  waitMs?: number | undefined;
   /** Whether the channel is offered: `BRAINDOG_CHANNEL` in the environment unless a test says. Off by default. */
   channel?: boolean | undefined;
   /**
@@ -171,6 +176,9 @@ export function withLine(reply: Reply, line: string): Reply {
   return { ...reply, result: { ...reply.result, content: [...reply.result.content, { type: 'text', text: line }] } };
 }
 
+/** The least time between the starts of two pulses that follow each other at once (`PULSE_WAIT_MS`). */
+export const PULSE_GAP_MS = 1_000;
+
 /** The longest a tool call waits for the pulse that tells the record what the hooks showed first (`seenFirst`). */
 export const SEEN_FIRST_MS = 2_000;
 
@@ -180,6 +188,28 @@ export const SEEN_FIRST_MS = 2_000;
  * next pulse, up to fifteen seconds on.
  */
 export const SEEN_EVERY_MS = 2_000;
+
+/**
+ * Whether a pulse's answer says the record takes a wait and the session's lines (`takes`, 8 Dec). An older record says
+ * nothing of it, and is pulsed and sent lines as before.
+ */
+export const carriesOf = (value: unknown): boolean =>
+  isObject(value) && Array.isArray(value.takes) && value.takes.includes('wait') && value.takes.includes('convo');
+
+/**
+ * What became of the lines a pulse carried, as `sendBy` reads a `conversationAdd`: taken, and whether his switch keeps
+ * none; no run, or a refusal that passes, to go again; a record that took the pulse and not the lines (an older one
+ * again, `FIELD_UNKNOWN`) keeps them for a send of their own; any other refusal will never take them.
+ */
+export function carriedOf(got: ApiOutcome): Sent {
+  if (got.kind === 'gone') return { ok: false, retry: true };
+  if (got.kind === 'refused') return { ok: false, retry: TRY_AGAIN.has(got.code) || got.code === 'FIELD_UNKNOWN' };
+  const v = isObject(got.value) ? got.value : {};
+  if (v.run === null || v.run === undefined) return { ok: false, retry: true };
+  const c = isObject(v.convo) ? v.convo : null;
+  if (c === null) return { ok: false, retry: true };
+  return { ok: true, off: c.off === true };
+}
 
 /** Whether the environment turns the channel on: `BRAINDOG_CHANNEL` set to 1, on, yes or true. Anything else is off. */
 export const channelOn = (env: Record<string, string | undefined>): boolean => /^(?:1|on|yes|true)$/iu.test(env.BRAINDOG_CHANNEL ?? '');
@@ -602,6 +632,11 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
   const channel = io.channel ?? channelOn(env);
   const every = io.pulseMs ?? PULSE_MS;
   const heldEvery = io.heldMs ?? PULSE_HELD_MS;
+  const waitMs = io.waitMs ?? PULSE_WAIT_MS;
+  /* WHETHER THE RECORD TAKES A WAIT AND THE LINES (`carriesOf`), as its last answer said; and the pulse waiting now,
+     which a word to send at once ends (`wake`). */
+  let carries = false;
+  let waitingNow: AbortController | null = null;
   let pulseTimer: ReturnType<typeof setTimeout> | null = null;
   let seenTimer: ReturnType<typeof setInterval> | null = null;
   /* THE SESSION THE LAST PULSE WAS FOR, which `seenSoon` looks at without asking the app again. */
@@ -635,6 +670,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
    * writes what came back to the session's inbox file and its flags. Never throws; a host away writes nothing.
    */
   const pulseOnce = async (): Promise<number> => {
+    const began = Date.now();
     if (!target.token || refusing !== null) {
       pulseOff = true;
       return every;
@@ -655,15 +691,48 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     const ways = [...groups].map(([how, list]) => ({ how, list: list.slice(0, 50) }));
     const first = ways.shift();
     const stamped = mine?.stamp ? { stamp: mine.stamp } : {};
-    const got = await apiCall(target, 'pulse', { ...stamped, ...(first ? { shown: first.list, how: first.how } : {}) }, session, go, ms);
+    /* TO A RECORD THAT TAKES THEM (`carries`): the session's lines with the pulse, and a wait for news, unless this pulse
+       says what was shown, which a tool call may be waiting on (`seenFirst`), or the run is stopped, which pulses fast. */
+    const dir = sessionsDir(env);
+    const fid = fileId(id);
+    const carrying = carries;
+    let carried: Record<string, unknown>[] = [];
+    if (carrying) {
+      try {
+        writeFileSync(bridgePath(dir, fid), String(Date.now()), { mode: 0o600 });
+        if (existsSync(nowPath(dir, fid))) unlinkSync(nowPath(dir, fid));
+      } catch {
+        /* A folder that cannot be written: the hooks send as before, and this pulse still carries what is there. */
+      }
+      carried = claimConvo(dir, fid);
+    }
+    const wait = carrying && first === undefined && mine?.stop == null && !closing ? waitMs : 0;
+    const holding = wait > 0 ? new AbortController() : null;
+    waitingNow = holding;
+    const got = await apiCall(
+      target,
+      'pulse',
+      { ...stamped, ...(first ? { shown: first.list, how: first.how } : {}), ...(carried.length > 0 ? { convo: carried } : {}), ...(wait > 0 ? { wait } : {}) },
+      session,
+      go,
+      ms,
+      holding === null ? undefined : { waitMs: wait, signal: holding.signal },
+    );
+    if (waitingNow === holding) waitingNow = null;
+    if (carried.length > 0) settleConvo(dir, fid, carriedOf(got));
+    /* A RECORD THAT DOES NOT TAKE THEM AFTER ALL (an older one again): plain pulses and sends of their own from now. */
+    if (got.kind === 'refused' && got.code === 'FIELD_UNKNOWN') carries = false;
     if (got.kind === 'refused') {
       if (PULSE_NEVER.has(got.code)) {
         pulseOff = true;
         say(`BrainDog's pulse was refused (${got.code}), so this session's hooks will not hear what you tell it in BrainDog.`);
       }
-      return every;
+      return carrying && got.code === 'FIELD_UNKNOWN' ? 0 : every;
     }
+    /* ENDED HERE, by a word to send at once (`wake`): the next pulse is already in the lane. */
+    if (got.kind === 'gone' && holding?.signal.aborted === true) return 0;
     if (got.kind === 'gone' || !isObject(got.value)) return every;
+    carries = carriesOf(got.value);
     /* EACH OTHER WAY IS ITS OWN PULSE, with the same stamp, and the last answer is the freshest. */
     let value: Record<string, unknown> = got.value;
     for (const way of ways) {
@@ -731,17 +800,27 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
         track(send({ jsonrpc: '2.0', method: CHANNEL_METHOD, params: { content: t.line, meta: { instruction: t.id, kind: t.kind } } }));
       }
     }
-    /* THE LINES THIS SESSION'S HOOKS SPOOLED SINCE (`convo.ts`), sent for the run this pulse found, on its headers. A host
-       away keeps them for the next pulse; his switch off, or a host with no such call, stops the hooks writing them. */
-    await flushConvo(
-      sessionsDir(env),
-      fileId(id),
-      sendBy(async (method, body) => {
-        const got = await apiCall(target, method, body, session, go, ms);
-        return got.kind === 'ok' ? { ok: true, value: got.value } : { ok: false, refusal: { code: got.kind === 'refused' ? got.code : 'UNREACHABLE' } };
-      }),
-    ).catch(() => undefined);
-    return stop !== null ? heldEvery : every;
+    /* THE LINES THIS SESSION'S HOOKS SPOOLED SINCE (`convo.ts`), sent for the run this pulse found, on its headers, by a
+       call of their own to a record that does not take them with the pulse. A host away keeps them for the next pulse;
+       his switch off, or a host with no such call, stops the hooks writing them. */
+    if (!carries)
+      await flushConvo(
+        dir,
+        fid,
+        sendBy(async (method, body) => {
+          const got = await apiCall(target, method, body, session, go, ms);
+          return got.kind === 'ok' ? { ok: true, value: got.value } : { ok: false, refusal: { code: got.kind === 'refused' ? got.code : 'UNREACHABLE' } };
+        }),
+        Date.now(),
+        true,
+      ).catch(() => undefined);
+    if (stop !== null) return heldEvery;
+    if (!carries) return every;
+    /* THE NEXT PULSE AT ONCE, to wait in its turn: after a wait that ran out or ended on news, or one that said what was
+       shown. After another pulse of this run took its place (a second bridge on the session), or a record that would not
+       hold it, the usual interval, so two never take turns as fast as they can. */
+    if (value.held === 'over' || (wait > 0 && value.held === undefined && value.changed !== true)) return every;
+    return Math.max(0, began + PULSE_GAP_MS - Date.now());
   };
 
   /* ONE PULSE AT A TIME, the timer's and a tool call's (`seenFirst`) in one lane, since each reads the file, sends what
@@ -750,6 +829,26 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
   const inLane = (): Promise<number> => {
     const next = lane.then(() => pulseOnce()).catch(() => every);
     lane = next;
+    return next;
+  };
+
+  /**
+   * A PULSE NOW, ending the one waiting for news: what a hook showed the run, or a line he is waiting on. It goes in the
+   * lane, so it is the one sent when the waiting one ends; one queued at a time, and once it is out, the next word ends it
+   * in turn.
+   */
+  let waking: Promise<number> | null = null;
+  const wake = (): Promise<number> => {
+    waitingNow?.abort();
+    if (waking !== null) return waking;
+    const next: Promise<number> = lane
+      .then(() => {
+        waking = null;
+        return pulseOnce();
+      })
+      .catch(() => every);
+    lane = next;
+    waking = next;
     return next;
   };
 
@@ -772,6 +871,9 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     return byChannel.size > 0 || Object.keys(readState(statePath(env, id)).shown).some((sid) => !reported.has(sid));
   };
 
+  /** Whether a hook spooled a line he is waiting on (`nowPath`), which a pulse that carries lines sends at once. */
+  const urgent = (id: string): boolean => carries && existsSync(nowPath(sessionsDir(env), fileId(id)));
+
   /**
    * THE RECORD HEARS HOW THE RUN SAW AN INSTRUCTION BEFORE IT HEARS THE RUN'S OWN CALL. The prompt hook shows an
    * instruction and writes that it did; the record heard it only at the next pulse, up to fifteen seconds on, and a
@@ -786,7 +888,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     const id = session['x-braindog-client'] ?? io.session;
     if (typeof id !== 'string' || id === '' || !unreported(id)) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    await Promise.race([inLane(), new Promise<void>((done) => (timer = setTimeout(done, SEEN_FIRST_MS)))]);
+    await Promise.race([wake(), new Promise<void>((done) => (timer = setTimeout(done, SEEN_FIRST_MS)))]);
     if (timer !== null) clearTimeout(timer);
   };
 
@@ -926,8 +1028,8 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
         schedule(every);
         /* SEEN SOON: a hook that showed the run something is told to the record within `SEEN_EVERY_MS`, in the lane. */
         seenTimer = setInterval(() => {
-          if (closing || pulseOff || pulsedFor === null || !unreported(pulsedFor)) return;
-          void inLane();
+          if (closing || pulseOff || pulsedFor === null || !(unreported(pulsedFor) || urgent(pulsedFor))) return;
+          void wake();
         }, SEEN_EVERY_MS);
         seenTimer.unref?.();
       }
@@ -937,6 +1039,8 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
   closing = true;
   if (pulseTimer !== null) clearTimeout(pulseTimer);
   if (seenTimer !== null) clearInterval(seenTimer);
+  /* A PULSE WAITING FOR NEWS IS ENDED, so the close does not wait out its wait; the lines it carried are the record's. */
+  (waitingNow as AbortController | null)?.abort();
   if (pulsing !== null) await pulsing;
   while (inFlight.size > 0) await Promise.all(inFlight);
   if (ran !== null && refusing === null) await endOnClose(io, target, ran, () => hinted(client), go);
@@ -961,12 +1065,23 @@ export type ApiOutcome = { kind: 'ok'; value: unknown } | { kind: 'refused'; cod
  * One record method through the host's `/api/<method>`, as the session it works for, the way the end is sent
  * (`endOnClose`). Never throws, and nothing it says quotes the request, which holds the bearer.
  */
-export async function apiCall(target: Target, method: string, body: Record<string, unknown>, session: Record<string, string>, go: typeof globalThis.fetch, ms: number): Promise<ApiOutcome> {
+export async function apiCall(
+  target: Target,
+  method: string,
+  body: Record<string, unknown>,
+  session: Record<string, string>,
+  go: typeof globalThis.fetch,
+  ms: number,
+  held?: { waitMs: number; signal: AbortSignal },
+): Promise<ApiOutcome> {
   try {
     const headers = new Headers({ 'content-type': 'application/json', accept: 'application/json', 'x-braindog-cli': cliBuild() });
     if (target.token) headers.set('authorization', `Bearer ${target.token}`);
     for (const [name, value] of Object.entries(session)) headers.set(name, value);
-    const res = await go(`${target.base}/api/${method}`, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(Math.min(ms, 10_000)) });
+    /* A PULSE LET WAIT (`held`) HAS ITS WAIT ON TOP OF THE BUDGET, and ends when the bridge ends it. */
+    const budget = AbortSignal.timeout(Math.min(ms, 10_000) + (held?.waitMs ?? 0));
+    const signal = held === undefined ? budget : AbortSignal.any([budget, held.signal]);
+    const res = await go(`${target.base}/api/${method}`, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal });
     if (res.status === 401) {
       await res.body?.cancel().catch(() => undefined);
       return { kind: 'refused', code: 'UNAUTHORIZED' };

@@ -71,6 +71,33 @@ export const droppedPath = (dir: string, fid: string): string => join(dir, `${fi
 export const offPath = (dir: string): string => join(dir, 'convo.off');
 /** Touched when a hook last started a send, so a burst of events starts one. */
 export const startedPath = (dir: string): string => join(dir, 'convo.send');
+/**
+ * Touched by a hook that spooled a line he is waiting on (`urgentLine`), so the session's bridge sends it within its
+ * two-second look rather than with its next pulse; the bridge removes it as it takes the spool.
+ */
+export const nowPath = (dir: string, fid: string): string => join(dir, `${fid}.convo.now`);
+/**
+ * Touched by the session's bridge each time a pulse of its carries the session's lines (`bridge.ts`), so a hook does not
+ * start a send of its own while one is: the lines go with the next pulse, or at once when they are urgent.
+ */
+export const bridgePath = (dir: string, fid: string): string => join(dir, `${fid}.convo.bridge`);
+
+/**
+ * How recently the bridge must have carried the lines for a hook to leave them to it: two of its longest waits, so a
+ * bridge that is gone is noticed within a minute and a half, and its hooks send as before.
+ */
+export const BRIDGE_FRESH_MS = 90_000;
+
+/** How soon after one started a hook starts another send for a line he is waiting on, when no bridge carries the lines. */
+export const URGENT_SEND_GAP_MS = 2_000;
+
+/**
+ * WHAT HE IS WAITING ON GOES AT ONCE, everything else with the next pulse or the turn's end: a question for him or a plan
+ * to approve, a permission asked, a notice (Claude Code waiting on him), the turn's answer, or its error. A step, his
+ * own prompt, a builder or a compaction rides the next pulse, at most `PULSE_WAIT_MS` on.
+ */
+export const urgentLine = (l: Obj): boolean =>
+  l.k === 'answer' || l.k === 'fail' || l.k === 'permit' || l.k === 'notice' || (l.k === 'doing' && typeof l.q === 'string');
 
 const hash12 = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12);
 
@@ -527,15 +554,26 @@ export function say(stdin: string, env: Env, dir: string, fileIdOf: (id: string)
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
   }
   const fid = fileIdOf(event.session_id);
+  const lines = linesOf(event);
   let added = 0;
   try {
-    added = spool(dir, fid, linesOf(event), now);
+    added = spool(dir, fid, lines, now);
     if (added > 0 && !existsSync(wherePath(dir, fid)))
       writeFileSync(wherePath(dir, fid), JSON.stringify({ id: event.session_id, cwd }), { mode: 0o600 });
   } catch {
     return 0;
   }
-  if (added > 0 && main !== undefined && main !== '' && ageOf(sentPath(dir, fid), now) > SEND_AFTER_MS && ageOf(startedPath(dir), now) > SEND_AFTER_MS / 2) {
+  const urgent = added > 0 && lines.some(urgentLine);
+  if (urgent)
+    try {
+      writeFileSync(nowPath(dir, fid), String(now), { mode: 0o600 });
+    } catch {
+      /* The line goes with the next pulse instead. */
+    }
+  /* A BRIDGE CARRIES THIS SESSION'S LINES (`bridgePath`): it sends them, and an urgent one within two seconds. */
+  if (ageOf(bridgePath(dir, fid), now) < BRIDGE_FRESH_MS) return added;
+  const due = urgent ? ageOf(startedPath(dir), now) > URGENT_SEND_GAP_MS : ageOf(sentPath(dir, fid), now) > SEND_AFTER_MS && ageOf(startedPath(dir), now) > SEND_AFTER_MS / 2;
+  if (added > 0 && main !== undefined && main !== '' && due) {
     try {
       writeFileSync(startedPath(dir), String(now), { mode: 0o600 });
       /* NO WINDOW ON WINDOWS, where a detached Node gets a console of its own every fifteen seconds otherwise. */

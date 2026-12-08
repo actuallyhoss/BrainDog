@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 // @ts-expect-error The gate is plain JavaScript with no declarations.
 import { transcriptReads } from '../../../tools/gates/no-transcript.mjs';
-import { commandWords, linesOf, offPath, say, sentPath, spool, spoolPath, stepOf, SPOOL_MOST, wherePath } from '../src/convo.ts';
-import { batchesOf, CONVO_KEEP_MS, flushConvo, pruneConvo, SEND_BYTES, SEND_MOST, sendBy, STALE_MS, type Sent } from '../src/convo-send.ts';
+import { bridgePath, commandWords, linesOf, nowPath, offPath, say, sentPath, spool, spoolPath, startedPath, stepOf, SPOOL_MOST, urgentLine, wherePath } from '../src/convo.ts';
+import { batchesOf, claimConvo, CONVO_KEEP_MS, flushConvo, INFLIGHT_MS, inflightPath, pruneConvo, SEND_BYTES, SEND_MOST, sendBy, settleConvo, STALE_MS, type Sent } from '../src/convo-send.ts';
 import { hookFlush, sessionPath, writeSession } from '../src/hooks.ts';
 import { keyPrint } from '../src/http.ts';
 import { fileId, pruneInboxes, sessionsDir } from '../src/inbox-file.ts';
@@ -398,4 +398,94 @@ test('the hook script writes the line through the hook entry alone, and no file 
   assert.equal((JSON.parse(kept.trim()) as { text: string }).text, 'Rename the button');
   for (const rel of ['apps/cli/src/convo.ts', 'apps/cli/src/convo-send.ts', 'apps/cli/src/inbox-file.ts', 'packages/kernel/src/conversation-clean.ts'])
     assert.deepEqual((transcriptReads as (t: string, r: string) => unknown[])(readFileSync(join(ROOT, rel), 'utf8'), rel), [], rel);
+});
+
+/* 8 December: the bridge's pulse carries the session's lines to a record that takes them, and a line he is waiting on
+   goes at once; the rest ride the next pulse, and no hook starts a send of its own while a bridge carries them. */
+test('A PULSE CARRIES THE LINES: claimed into the in-flight file, gone once taken, sent again when not, and never in the way of another sender', async () => {
+  const dir = folder('carry');
+  const fid = fileId(ID);
+  const now = Date.now();
+  spool(dir, fid, [{ k: 'ask', text: 'One' }, { k: 'step', tool: 'Read', label: 'Read a.ts' }], now);
+  const first = claimConvo(dir, fid, now);
+  assert.deepEqual(first.map((l) => l.k), ['ask', 'step']);
+  assert.ok(existsSync(inflightPath(dir, fid)));
+  assert.equal(existsSync(spoolPath(dir, fid)), false);
+
+  /* WHILE THE PULSE IS OUT, the end hook's send takes what was spooled since, and leaves the pulse's lines alone. */
+  spool(dir, fid, [{ k: 'answer', text: 'Done' }], now);
+  const got: Record<string, unknown>[][] = [];
+  const send = async (lines: Record<string, unknown>[]): Promise<Sent> => {
+    got.push(lines);
+    return { ok: true, off: false };
+  };
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 1, left: 0, off: false });
+  assert.deepEqual(got[0]!.map((l) => l.text), ['Done']);
+  assert.ok(existsSync(inflightPath(dir, fid)), 'another sender took the lines of a pulse still out');
+
+  /* NOT TAKEN (the host away): they wait, and this bridge's next pulse carries them again first, the same ids. */
+  settleConvo(dir, fid, { ok: false, retry: true }, now);
+  spool(dir, fid, [{ k: 'ask', text: 'Two' }], now);
+  const again = claimConvo(dir, fid, now);
+  assert.deepEqual(again.map((l) => l.text ?? l.label), ['One', 'Read a.ts']);
+  assert.equal(again[0]!.id, first[0]!.id);
+
+  /* TAKEN: the in-flight file goes, the send is marked, and what was spooled since goes with the next. */
+  settleConvo(dir, fid, { ok: true, off: false }, now);
+  assert.equal(existsSync(inflightPath(dir, fid)), false);
+  assert.ok(existsSync(sentPath(dir, fid)));
+  assert.deepEqual(claimConvo(dir, fid, now).map((l) => l.text), ['Two']);
+  settleConvo(dir, fid, { ok: true, off: false }, now);
+  assert.deepEqual(claimConvo(dir, fid, now), [], 'nothing waiting carries nothing');
+
+  /* A BRIDGE THAT DIED WITH ITS LINES OUT: any sender takes them once they are INFLIGHT_MS old. */
+  spool(dir, fid, [{ k: 'ask', text: 'Three' }], now);
+  claimConvo(dir, fid, now);
+  const old = (now - INFLIGHT_MS - 1_000) / 1000;
+  utimesSync(inflightPath(dir, fid), old, old);
+  got.length = 0;
+  assert.deepEqual(await flushConvo(dir, fid, send, now), { sent: 1, left: 0, off: false });
+  assert.deepEqual(got[0]!.map((l) => l.text), ['Three']);
+
+  /* HIS SWITCH OFF: the spool empties and every hook here stops writing, as a send of their own says it. */
+  spool(dir, fid, [{ k: 'ask', text: 'Four' }], now);
+  claimConvo(dir, fid, now);
+  spool(dir, fid, [{ k: 'ask', text: 'Five' }], now);
+  settleConvo(dir, fid, { ok: true, off: true }, now);
+  assert.deepEqual([existsSync(inflightPath(dir, fid)), existsSync(spoolPath(dir, fid)), existsSync(offPath(dir))], [false, false, true]);
+});
+
+test('WHAT HE IS WAITING ON IS MARKED TO GO AT ONCE, and no hook starts a send while a bridge carries the lines', () => {
+  assert.deepEqual(
+    [
+      { k: 'doing', tool: 'AskUserQuestion', q: 'Blue or green?' },
+      { k: 'permit', tool: 'Bash' },
+      { k: 'notice', type: 'permission_prompt' },
+      { k: 'answer', text: 'Done.' },
+      { k: 'fail', text: 'Overloaded' },
+      { k: 'step', tool: 'Read' },
+      { k: 'ask', text: 'Fix it' },
+      { k: 'doing', tool: 'Bash', label: 'Running pnpm test' },
+    ].map(urgentLine),
+    [true, true, true, true, true, false, false, false],
+  );
+  const dir = folder('urgent');
+  const env = { XDG_CONFIG_HOME: dir };
+  signedIn(env);
+  const where = sessionsDir(env);
+  const fid = fileId(ID);
+  /* A MAIN THAT IS NO COMMAND, so a send started here would start nothing: whether one was started is the mark it leaves. */
+  const main = join(dir, 'no-such-command.mjs');
+  writeFileSync(bridgePath(where, fid), String(Date.now()));
+  assert.equal(say(JSON.stringify(base('PostToolUse', { tool_name: 'Read', tool_input: { file_path: `${CWD}/a.ts` }, tool_response: {} })), env, where, fileId, main), 1);
+  assert.equal(existsSync(nowPath(where, fid)), false, 'a step was marked to go at once');
+  assert.equal(say(JSON.stringify(base('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'Blue or green?' }] } })), env, where, fileId, main), 1);
+  assert.ok(existsSync(nowPath(where, fid)), 'a question was not marked to go at once');
+  assert.equal(existsSync(startedPath(where)), false, 'a hook started a send while the bridge carries the lines');
+
+  /* NO BRIDGE CARRIES THEM: a question starts a send at once, however recently the lines went. */
+  rmSync(bridgePath(where, fid));
+  writeFileSync(sentPath(where, fid), new Date().toISOString());
+  assert.equal(say(JSON.stringify(base('Stop', { last_assistant_message: 'Done.' })), env, where, fileId, main), 1);
+  assert.ok(existsSync(startedPath(where)), 'the answer at the turn end waited for the next send');
 });

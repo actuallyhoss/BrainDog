@@ -151,6 +151,14 @@ export function turnOf(env: Env, id: string): Turn | null {
 export const PULSE_MS = 15_000;
 export const PULSE_HELD_MS = 5_000;
 
+/**
+ * HOW LONG A PULSE ASKS TO WAIT FOR NEWS, to a record that takes a wait (`takes` in its answer, 8 Dec): it is answered the
+ * moment something for the run moves, else after this, and the next goes out at once. One call where a pulse every
+ * fifteen seconds and a send of the lines were three; what he says reaches the inbox file within a second. The record
+ * holds no pulse longer than its own most (`PULSE_WAIT_MOST_MS`).
+ */
+export const PULSE_WAIT_MS = 45_000;
+
 /** A file older than this is a bridge that is gone or a host that is away, and every hook lets the call go on (§10.8). */
 export const STALE_MS = 120_000;
 
