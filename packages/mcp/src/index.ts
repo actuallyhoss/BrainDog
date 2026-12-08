@@ -168,6 +168,11 @@ type Row = { state?: string | null; fields: Record<string, unknown> };
  */
 export type McpSurface<C> = {
   boot(ctx: C): Answer<{ registers: { id: string; name: string }[] }>;
+  /**
+   * `boot`'s `now`, `zone`, `names`, `me` and `record` alone (the record's `peopleLook`), which is all an answer says of
+   * it. Optional: a surface without it is asked `boot`.
+   */
+  peopleLook?(ctx: C): Answer;
   version(ctx: C): Answer<{ version: number; slash?: boolean }>;
   whoami(ctx: C): Answer;
   schema(args: { register: string }, ctx: C): Answer;
@@ -1528,6 +1533,8 @@ type Turn = {
   text: boolean;
   titles: Map<string, string>;
   boot?: Promise<Result<unknown>>;
+  /** The record's `peopleLook`, where the answer needed no more of `boot` than that. */
+  look?: Promise<Result<unknown>>;
   /** The batch a write landed under, which its receipt hands to `undo`; or the question a `propose` filed, which `withdraw` takes back. */
   batch?: string | undefined;
   asks?: string;
@@ -2259,9 +2266,9 @@ export function tools<C>(surface: McpSurface<C>, origin?: string) {
       who = null;
     }
     const now = Date.now();
-    const had = who === null || turn.boot !== undefined ? undefined : byCaller?.get(who);
+    const had = who === null || turn.boot !== undefined || turn.look !== undefined ? undefined : byCaller?.get(who);
     if (had !== undefined && now - had.at >= 0 && now - had.at < SLUG_FOR) return had.slug;
-    const boot = await bootOf(ctx, turn);
+    const boot = await lookBootOf(ctx, turn);
     if (!boot.ok) return null;
     const named = isObject(boot.value) ? boot.value.record : undefined;
     const slug = isObject(named) && typeof named.slug === 'string' && named.slug !== '' ? named.slug : null;
@@ -2277,6 +2284,12 @@ export function tools<C>(surface: McpSurface<C>, origin?: string) {
 
   /** The one `boot` an answer asks, shared by the tool and its words. */
   const bootOf = (ctx: C, turn: Turn): Promise<Result<unknown>> => (turn.boot ??= surface.boot(ctx));
+  /**
+   * WHO, WHEN AND WHERE, AS `boot` SAYS THEM, from the answer's own `boot` where it read one and otherwise from the record's
+   * `peopleLook`, which reads those and nothing else: a whole `boot` after an agent's write was most of the write's cost.
+   */
+  const lookBootOf = (ctx: C, turn: Turn): Promise<Result<unknown>> =>
+    turn.boot ?? (surface.peopleLook === undefined ? bootOf(ctx, turn) : (turn.look ??= surface.peopleLook(ctx)));
 
   /**
    * The people an answer names, from `boot`: each by the name the record has for them, whom the questions wait on, and
@@ -2287,7 +2300,7 @@ export function tools<C>(surface: McpSurface<C>, origin?: string) {
    * and anybody else is told none, so a line says "Someone on this record" for them as the app does.
    */
   const peopleOf = async (ctx: C, turn: Turn): Promise<{ names: Map<string, string>; decider: string; now: number; zone?: string; locale?: string; run?: string; app?: string }> => {
-    const boot = await bootOf(ctx, turn);
+    const boot = await lookBootOf(ctx, turn);
     const value = boot.ok && isObject(boot.value) ? boot.value : {};
     const names = new Map<string, string>();
     if (isObject(value.names)) for (const [id, name] of Object.entries(value.names)) if (typeof name === 'string' && name.trim() !== '') names.set(id, name.trim());

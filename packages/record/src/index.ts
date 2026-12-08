@@ -2053,6 +2053,12 @@ export type Brief = { spoken: string; version: number; scope: 'project' | 'globa
  * anybody was in touch, each `null` when the list keeps none or the caller may not read the organisations. `self` is
  * the person whose record it is, whom the briefing does not count as somebody met.
  */
+/** What `peopleLook` answers: `boot`'s own `now`, `zone`, `names` and part of its `record` and `me`. */
+export type PeopleLook = Pick<Boot, 'now' | 'zone' | 'names'> & {
+  record: { slug: string; locale: string } | null;
+  me: Pick<Boot['me'], 'kind' | 'person' | 'name' | 'level' | 'run' | 'app'>;
+};
+
 export type PersonBrief = Brief & { name: string; role: string | null; org: string | null; in_touch: string | null; self: boolean };
 
 /**
@@ -11681,6 +11687,20 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     return kept;
   };
 
+  /* A GUEST HOLDS NO MEMBER ROW AND STILL HAS A NAME, the one the record keeps for her, so her face on the bar is
+     her own first letter and never the "Y" of "You". */
+  const myNameOf = (person: string | null): string | null =>
+    person === null
+      ? null
+      : (kernel.members().find((m) => m.person_id === person)?.name ?? sql.one<{ name: string | null }>('SELECT name FROM person WHERE id = ?', person)?.name ?? null);
+  /** A key's run, by its handle, and the app its label says, as `boot.me` says them; nothing for anybody who is no key. */
+  const tokenSaid = (ctx: CallContext): { run?: string; app?: string } => {
+    const p = ctx.principal;
+    if (p.kind !== 'token') return {};
+    const run = kernel.findRun(ctx.session ?? {}, p.id);
+    const label = sql.one<{ label: string | null }>('SELECT label FROM token WHERE id = ?', p.id)?.label ?? null;
+    return { ...(run === null ? {} : { run: kernel.nameOf(run.id) }), ...(label === null || label.trim() === '' ? {} : { app: agentSaid(label) }) };
+  };
   const shellFor = (ctx: CallContext, used: unknown = usedNow()): Pick<Boot, 'record' | 'currency' | 'money' | 'zone' | 'me' | 'pages' | 'pagesByRow' | 'home' | 'counts' | 'pen' | 'whatsNew' | 'bell' | 'names' | 'places' | 'computed'> => {
     const p = ctx.principal;
     const person = p.kind === 'person' ? p.id : p.kind === 'token' ? p.person : null;
@@ -11760,12 +11780,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     const pagesByRow: NonNullable<Boot['pagesByRow']> = [
       ...new Set([...opens.filter(fleeting), ...listed.filter((page) => !kept.has(page))].map((page) => page.about!.register)),
     ];
-    /* A GUEST HOLDS NO MEMBER ROW AND STILL HAS A NAME, the one the record keeps for her, so her face on the bar is
-       her own first letter and never the "Y" of "You". */
-    const myName =
-      person === null
-        ? null
-        : (kernel.members().find((m) => m.person_id === person)?.name ?? sql.one<{ name: string | null }>('SELECT name FROM person WHERE id = ?', person)?.name ?? null);
+    const myName = myNameOf(person);
     return {
       record: identity ? { slug: identity.slug, name: identity.name, locale: identity.locale, ...drawn } : null,
       ...drawn,
@@ -11800,12 +11815,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
         ...(ctx.grant === undefined ? {} : { grant: { ...ctx.grant } }),
         ...((lens) => (lens === null ? {} : { lens }))(lensMark(ctx)),
         /* NOT THEIR OWN TODAY'S BODY, which `today` draws: a few kilobytes on every boot, and no screen reads it here. */
-        ...(p.kind === 'token'
-          ? ((run, label) => ({
-              ...(run === null ? {} : { run: kernel.nameOf(run.id) }),
-              ...(label === null || label.trim() === '' ? {} : { app: agentSaid(label) }),
-            }))(kernel.findRun(ctx.session ?? {}, p.id), sql.one<{ label: string | null }>('SELECT label FROM token WHERE id = ?', p.id)?.label ?? null)
-          : {}),
+        ...tokenSaid(ctx),
         ...(p.kind === 'person' ? { prefs: ((own) => (Object.hasOwn(own, OWN_TODAY) || Object.hasOwn(own, OPENED) ? Object.fromEntries(Object.entries(own).filter(([k]) => k !== OWN_TODAY && k !== OPENED)) : own))(prefs as Record<string, unknown>) as Prefs } : {}),
       },
       pages,
@@ -15671,6 +15681,36 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
      * IT SAYS THE INTERSECTION, not the token's scope. A write token held by somebody with read
      * access reads, and reporting the scope alone would be reporting the half that is not binding.
      */
+    /**
+     * WHO AND WHEN AN AGENT'S ANSWER SAYS, AND NOTHING ELSE OF `boot`: the names the caller may be told, who they are, the
+     * record's clock, zone, address and language, each as `boot` answers it and refused as `boot` is. An answer read a
+     * whole `boot` to say "You", the owner's name and a decide link (`peopleOf` and `slugOf` in `@braindog/mcp`), and
+     * after a write that drew the rail, the pen and the bell again, most of what an agent's write cost the record.
+     */
+    async peopleLook(ctx: CallContext): Promise<Result<PeopleLook>> {
+      const stop = scoped(ctx, 'read');
+      /* AND THE PERSON OPENED THE RECORD, as `boot` writes it down for the same caller. */
+      if (stop === null || stop.at === APPEND_READ_AT) markOpened(ctx);
+      if (stop) return { ok: false, refusal: stop };
+      const p = ctx.principal;
+      const person = p.kind === 'person' ? p.id : p.kind === 'token' ? p.person : null;
+      const identity = kernel.identity();
+      const names = namesFor(ctx);
+      return ok({
+        now: new Date(clock.now()).toISOString(),
+        zone: readableZone(identity?.tz),
+        record: identity ? { slug: identity.slug, locale: identity.locale } : null,
+        me: {
+          kind: p.kind === 'person' || p.kind === 'token' ? p.kind : 'system',
+          person,
+          name: myNameOf(person),
+          level: p.kind === 'person' || p.kind === 'token' ? p.level : null,
+          ...tokenSaid(ctx),
+        },
+        ...(names === null ? {} : { names }),
+      });
+    },
+
     async whoami(ctx: CallContext) {
       const stop = guard(ctx, 'read');
       /* AND SOMEBODY WHO MAY ONLY ADD IS ANSWERED TOO (collab pass 4): every read of the record is refused her, and this
