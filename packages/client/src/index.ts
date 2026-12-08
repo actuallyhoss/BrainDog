@@ -1576,10 +1576,17 @@ let READ_BATCHING = false;
 export function batchReads(on: boolean): void {
   READ_BATCHING = on;
 }
-/** How long a wave waits with nothing new joining it before it goes. */
-export const READ_WAVE_QUIET_MS = 8;
+/**
+ * How long a wave waits with nothing new joining it before it goes.
+ *
+ * ONE SCREEN'S FIRST READS ARE ASKED OVER A FEW FRAMES, not in one: its page, then the lists it learns once a chunk has
+ * landed, then the copy's catch-up, 13 to 30 ms apart as the app works between them. At 8 ms each went as a request of
+ * its own, three or four into a record that answers one call at a time, each through every check in front of it; at
+ * 16 ms Today's still went as two.
+ */
+export const READ_WAVE_QUIET_MS = 32;
 /** The longest a wave waits from its first read, however many keep joining. */
-export const READ_WAVE_MOST_MS = 30;
+export const READ_WAVE_MOST_MS = 64;
 /** The most reads one `reads` carries, as the record takes them (`READS_MOST`). */
 const READS_WAVE_MOST = 32;
 /** The reads that always go by themselves. */
@@ -2301,8 +2308,22 @@ export function createClient(options: ClientOptions) {
     });
   }
 
-  /** A wave of reads, sent: by itself for one, else as one `reads`, each answered as it would have been alone. */
-  async function sendReadWave(asks: readonly ReadAsk[]): Promise<void> {
+  /**
+   * A wave of reads, sent: by itself for one, else as one `reads`, each answered as it would have been alone. THE SAME
+   * READ ASKED TWICE IN ONE WAVE GOES ONCE (a body asked by two screens' parts, which no read out yet could share), and
+   * every other asker of it is handed its own copy of the answer.
+   */
+  async function sendReadWave(all: readonly ReadAsk[]): Promise<void> {
+    const same = new Map<string, ReadAsk[]>();
+    for (const a of all) {
+      const key = `${a.name} ${a.url.toString()} ${a.sent ?? ''}`;
+      const was = same.get(key);
+      if (was) was.push(a);
+      else same.set(key, [a]);
+    }
+    const asks: ReadAsk[] = [...same.values()].map((group) =>
+      group.length === 1 ? group[0]! : { ...group[0]!, done: (r: Result<unknown>) => group.forEach((a, i) => a.done(i === 0 ? r : (structuredClone(r) as Result<unknown>))) },
+    );
     const alone = (a: ReadAsk): Promise<void> =>
       sendNow<unknown>(a.name, a.url, a.writes, a.sent, false, a.ahead).then(a.done, (e) => a.done({ ok: false, refusal: unreachable(e instanceof Error ? e.message : String(e)) }));
     if (asks.length === 1) return alone(asks[0]!);

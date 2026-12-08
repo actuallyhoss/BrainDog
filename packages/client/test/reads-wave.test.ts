@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { batchReads, busyWaits, createClient, forgetSchemas } from '../src/index.ts';
+import { READ_WAVE_MOST_MS, batchReads, busyWaits, createClient, forgetSchemas } from '../src/index.ts';
 
 const BUSY = { ok: false, refusal: { code: 'RECORD_UNAVAILABLE', fix: 'BrainDog is busy for a moment.', at: 'record', retry_after: 1 } };
 
@@ -30,7 +30,8 @@ function host(mode: Mode) {
       if (mode === 'old') return Response.json({ ok: false, refusal: { code: 'ROUTE_UNKNOWN', fix: 'There is no method called reads.' } }, { status: 404 });
       if (mode === 'busy') return Response.json(BUSY, { status: 503, headers: { 'retry-after': '1' } });
       if (mode === 'down') throw new TypeError('Failed to fetch');
-      for (const c of calls) assert.equal(typeof c.at, 'string', 'a read sent in a wave carries the address it would have had');
+      /* A READ SENT AS A WRITE (`previewPage`, a body) has no address to carry. */
+      for (const c of calls) if (c.method !== 'previewPage') assert.equal(typeof c.at, 'string', 'a read sent in a wave carries the address it would have had');
       return Response.json({ ok: true, value: { answers: calls.map((c) => one(c.method, c.args)) } });
     }
     asked.push(`${name}:${url.searchParams.get('register') ?? ''}`);
@@ -72,6 +73,29 @@ test('ONE READ BY ITSELF GOES AS IT ALWAYS DID, and the version poll never waits
     await c.list({ register: 'tasks' });
     await Promise.all([c.version(), c.list({ register: 'tasks', limit: 5 }), c.list({ register: 'things' })]);
     assert.deepEqual(h.asked, ['list:tasks', 'version:', 'reads(list:tasks,list:things)']);
+  }));
+
+test('A SCREEN\'S READS ASKED A FEW FRAMES APART GO AS ONE, and one asked after the wave went goes in the next', () =>
+  waved(async () => {
+    const h = host('reads');
+    const c = createClient({ base: 'https://a.example', fetch: h.fetch });
+    const later = (ms: number, register: string) => new Promise<unknown>((done) => setTimeout(() => done(c.list({ register })), ms));
+    await Promise.all([c.list({ register: 'tasks' }), later(15, 'things'), later(30, 'people')]);
+    assert.deepEqual(h.asked, ['reads(list:tasks,list:things,list:people)']);
+    await Promise.all([c.list({ register: 'tasks', limit: 2 }), later(READ_WAVE_MOST_MS + 40, 'things')]);
+    assert.deepEqual(h.asked.slice(1), ['list:tasks', 'list:things'], 'past the longest wait, a wave goes');
+  }));
+
+test('THE SAME READ ASKED TWICE IN ONE WAVE GOES ONCE, and each asker has its own copy', () =>
+  waved(async () => {
+    const h = host('reads');
+    const c = createClient({ base: 'https://a.example', fetch: h.fetch });
+    const body = { page: 'p', title: 'P', blocks: [] };
+    const [a, b, tasks] = await Promise.all([c.call('previewPage', { body }), c.call('previewPage', { body }), c.list({ register: 'tasks' })]);
+    assert.deepEqual(h.asked, ['reads(previewPage:,list:tasks)']);
+    assert.deepEqual(a, b);
+    assert.notEqual(a, b, 'a copy each, so one asker cannot reach into another\'s');
+    assert.equal(tasks.ok, true);
   }));
 
 test('OFF, every read is its own request', async () => {
