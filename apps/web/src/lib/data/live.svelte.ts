@@ -18,7 +18,7 @@ import type { createClient } from '@braindog/client';
 import { dev } from '$app/environment';
 import { tick } from 'svelte';
 
-import { endedBy, newerBuild, paced, poller, regranted, Wait, type LiveState, type Visibility } from './live.ts';
+import { endedBy, newerBuild, paced, poller, regranted, shownVersion, Wait, type LiveState, type Visibility } from './live.ts';
 /* THE LOCAL COPY IS ASKED FOR WHEN THE POLL HAS SOMETHING TO TELL IT, never with the shell: its reader carries the
    predicate engine, and the first paint draws nothing from it. Each of the three is fire-and-forget already. */
 const localTab = () => import('./local-tab.ts');
@@ -187,6 +187,8 @@ const tab: Visibility = {
  */
 function asker(base: string): () => Promise<number> {
   let client: Promise<ReturnType<typeof createClient>> | null = null;
+  /* THE VERSION LAST HANDED TO THE POLL, which a move over scripts' quiet runs alone leaves as it was (`shownVersion`). */
+  let seen: { told: number; heard: number } | null = null;
   return async () => {
     client ??= import('@braindog/client').then(({ createClient }) => createClient({ base }));
     /* THE PAGE THIS TAB IS ON RIDES WITH THE POLL, an app path and nothing else, so the record can say who else is on it. */
@@ -228,7 +230,8 @@ function asker(base: string): () => Promise<number> {
     const at = asked ?? '';
     if (here.join('\n') !== live.here.join('\n')) live.here = here;
     if (at !== live.hereAt) live.hereAt = at;
-    return out.value.version;
+    seen = shownVersion(seen, out.value);
+    return seen.told;
   };
 }
 

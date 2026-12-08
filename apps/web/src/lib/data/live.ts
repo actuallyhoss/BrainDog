@@ -222,6 +222,18 @@ export function poller({ ask, fast = 1_500, every = 15_000, most = 60_000, idle 
   };
 }
 
+/**
+ * THE VERSION THE SCREENS ARE TOLD OF, and the one the poll last heard: the one `version` answered, unless all that moved
+ * since the last answer was scripts' quiet runs (`Version.quiet`), when the screens keep the one they were told; and an
+ * answer the same as the last one heard moved nothing either. The scheduled drain writes a few every fifteen seconds,
+ * and each had every screen on every open tab ask again what it had just read, in front of his clicks. The client keeps
+ * every read across one (`keepOver`); only a script's own "last ran" waits for the next real move or the next open.
+ */
+export function shownVersion(was: { told: number; heard: number } | null, said: { version: number; quiet?: unknown }): { told: number; heard: number } {
+  const still = was !== null && (said.quiet === true || said.version === was.heard);
+  return { told: still ? was.told : said.version, heard: said.version };
+}
+
 /* ── a newer build: the tab is running an older one than the one live ─────────────────────────────────────────── */
 
 /**

@@ -16,7 +16,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { delayOf, endedBy, newerBuild, paced, poller, regranted, Wait, type LiveState, type Timers, type Visibility } from './live.ts';
+import { delayOf, endedBy, newerBuild, paced, poller, regranted, shownVersion, Wait, type LiveState, type Timers, type Visibility } from './live.ts';
 import { accessEnded } from './offline.ts';
 
 /**
@@ -431,4 +431,36 @@ test('the screens hear the record moved at most once a wait: the first at once, 
   told.stop();
   move(10_000);
   assert.deepEqual(heard, [1, 3, 4, 5], 'stopped, what was held is let go');
+});
+
+test('A MOVE OVER SCRIPTS\' QUIET RUNS ALONE IS NO MOVE TO THE SCREENS, nor the same version heard after it; the next real one is', async () => {
+  let seen = shownVersion(null, { version: 4, quiet: true });
+  assert.deepEqual(seen, { told: 4, heard: 4 }, 'the first answer is the baseline, quiet or not');
+  seen = shownVersion(seen, { version: 7, quiet: true });
+  assert.deepEqual(seen, { told: 4, heard: 7 }, 'quiet: the screens keep the version they were drawn at');
+  seen = shownVersion(seen, { version: 7 });
+  assert.deepEqual(seen, { told: 4, heard: 7 }, 'and the poll after it, which heard nothing move, does too');
+  seen = shownVersion(seen, { version: 9, quiet: 'yes' });
+  assert.deepEqual(seen, { told: 9, heard: 9 }, 'a real move is told, and only the record\'s own word is quiet');
+
+  /* AND THROUGH THE POLL: the quiet answers and the ones after them are unchanged answers, and onChange hears the real one. */
+  const timers = clock();
+  const said: { version: number; quiet?: true }[] = [{ version: 4 }, { version: 7, quiet: true }, { version: 7 }, { version: 8, quiet: true }, { version: 8 }, { version: 12 }];
+  let state: { told: number; heard: number } | null = null;
+  let asks = 0;
+  const changes: number[] = [];
+  const stop = poller({
+    ask: async () => {
+      asks += 1;
+      state = shownVersion(state, said.shift() ?? { version: 12 });
+      return state.told;
+    },
+    timers,
+    visible: tab(false),
+    onChange: (v) => changes.push(v),
+  });
+  await run(timers, 120_000, 1_000);
+  stop();
+  assert.ok(asks >= 6, String(asks));
+  assert.deepEqual(changes, [12]);
 });
