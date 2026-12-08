@@ -260,6 +260,11 @@ export function listGovernance(
   const limit = opts.every ? -1 : Math.min(Math.max(1, Math.floor(opts.limit ?? 50)), 200);
   const where: string[] = [];
   const params: (string | number)[] = [];
+  /* THE SHELF TOLD FROM THE ROWS THIS READS, WHEN IT READS EVERY ONE (`apartIdsOf`): `apartJson` read the open questions
+     a second time and parsed each body again to say which wait on the shelf, for a filter this read can apply itself.
+     A row this read leaves out, a doubtful arrival or one put off, is never on the shelf. A page that stops at a
+     number still asks in SQL, so the page is filled past the shelf. */
+  let shelf: 'only' | 'not' | null = null;
   if (register === 'suggestion' && opts.status !== 'all') {
     where.push('status = ?');
     params.push(opts.status ?? 'open');
@@ -273,8 +278,11 @@ export function listGovernance(
       /* AN AGENT'S SUGGESTION WAITS ON ITS SHELF, NOT IN NEEDS YOU (`apartOf`): left out of the open read every count
          takes, read alone with `apart: 'only'`, and both with `apart: 'with'` for an agent looking one up. */
       if (opts.apart !== 'with') {
-        where.push(opts.apart === 'only' ? ONLY_APART : NOT_APART);
-        params.push(apartJson(deps));
+        if (limit === -1) shelf = opts.apart === 'only' ? 'only' : 'not';
+        else {
+          where.push(opts.apart === 'only' ? ONLY_APART : NOT_APART);
+          params.push(apartJson(deps));
+        }
       }
     }
   }
@@ -312,7 +320,9 @@ export function listGovernance(
     ...waitAt,
     limit,
   );
-  const out = rows.map((r) => hydrate(register, r));
+  const read = rows.map((r) => hydrate(register, r));
+  const apart = shelf === null ? null : new Set(apartIdsOf(deps.sql, read as { id: string; body_kind: string | null; body: unknown; opened_by: string | null }[]));
+  const out = apart === null ? read : read.filter((r) => apart.has(String(r.id)) === (shelf === 'only'));
   if (register !== 'suggestion') return ok(out);
   /* UNWEIGHED, the rows as they are with how long each waits: weighing one is most of what a queue costs to read. */
   if (opts.weigh === false) return ok(out.map(({ waits, ...r }) => ({ ...r, ...(typeof waits === 'string' ? { waits } : {}) })));
