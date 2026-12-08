@@ -1564,7 +1564,10 @@ const TRANSIENT = new Set(['UNREACHABLE', 'INTERNAL', 'RECORD_UNAVAILABLE', 'RAT
  * difference. One read by itself goes as it always did.
  *
  * WHAT NEVER WAITS: the version poll (`ALONE`), which must not sit behind a screen's reads, `boot`, and a write. A read
- * kept at this version is answered from the kept copy before it gets here (`keptOr`), so a revisit pays nothing.
+ * kept at this version is answered from the kept copy before it gets here (`keptOr`), so a revisit pays nothing. BUT THE
+ * TAB'S FIRST VERSION OF A HOST RIDES WITH THE SCREEN'S FIRST READS (`firstVersion`): nothing has been heard to poll
+ * against yet, it was one more request beside them on every open, and the record answers it in the wave's order, so a
+ * read asked after it is answered after it, as when it went alone.
  *
  * WHEN `reads` FAILS: a host without it is asked one read a call from then on; one this browser could not reach is asked
  * one read a call now, which is what lets the service worker answer each from its copy offline; any other refusal (a
@@ -2272,7 +2275,8 @@ export function createClient(options: ClientOptions) {
     const host = `${base} ${options.token ?? ''}`;
     /* A CLIENT ASKED AHEAD FILLS A WAVE OF ITS OWN (speed-g SG1): joined to a screen's own reads, its answer waited for
        theirs and the whole request was the screen's, which is what asking ahead was for. */
-    if (READ_BATCHING && read && args !== undefined && !outlives && !ALONE.has(name) && !NO_READS.has(host) && !LEAVING)
+    const firstVersion = name === 'version' && args?.['since'] === undefined && !HEARD.has(host);
+    if (READ_BATCHING && read && args !== undefined && !outlives && (!ALONE.has(name) || firstVersion) && !NO_READS.has(host) && !LEAVING)
       return inReadWave<T>(ahead ? `${host} ahead` : host, { name, url, writes, sent, args, ahead });
     return sendNow<T>(name, url, writes, sent, outlives);
   }

@@ -18,7 +18,9 @@ type Mode = 'reads' | 'old' | 'busy' | 'down';
 function host(mode: Mode) {
   const asked: string[] = [];
   const one = (method: string, args: Record<string, unknown>) =>
-    method === 'list' && args['register'] === 'nowhere'
+    method === 'version'
+      ? { status: 200, body: { ok: true, value: { version: 7 } } }
+      : method === 'list' && args['register'] === 'nowhere'
       ? { status: 404, body: { ok: false, refusal: { code: 'REGISTER_UNKNOWN', fix: 'There is no list called nowhere.' } } }
       : { status: 200, body: { ok: true, value: { method, register: args['register'] ?? null, rows: [] } } };
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -35,7 +37,6 @@ function host(mode: Mode) {
       return Response.json({ ok: true, value: { answers: calls.map((c) => one(c.method, c.args)) } });
     }
     asked.push(`${name}:${url.searchParams.get('register') ?? ''}`);
-    if (name === 'version') return Response.json({ ok: true, value: 7 });
     const got = one(name, Object.fromEntries(url.searchParams));
     return Response.json(got.body, { status: got.status });
   }) as typeof globalThis.fetch;
@@ -71,8 +72,20 @@ test('ONE READ BY ITSELF GOES AS IT ALWAYS DID, and the version poll never waits
     const h = host('reads');
     const c = createClient({ base: 'https://a.example', fetch: h.fetch });
     await c.list({ register: 'tasks' });
+    await c.version();
     await Promise.all([c.version(), c.list({ register: 'tasks', limit: 5 }), c.list({ register: 'things' })]);
-    assert.deepEqual(h.asked, ['list:tasks', 'version:', 'reads(list:tasks,list:things)']);
+    assert.deepEqual(h.asked, ['list:tasks', 'version:', 'version:', 'reads(list:tasks,list:things)']);
+  }));
+
+test('THE TAB\'S FIRST VERSION RIDES WITH THE SCREEN\'S FIRST READS, in the order asked, and every one after it goes alone', () =>
+  waved(async () => {
+    const h = host('reads');
+    const c = createClient({ base: 'https://a.example', fetch: h.fetch });
+    const [first] = await Promise.all([c.version(), c.list({ register: 'tasks' }), c.list({ register: 'things' })]);
+    assert.deepEqual(h.asked, ['reads(version:,list:tasks,list:things)']);
+    assert.equal(first.ok && first.value.version, 7, 'answered as it would have been alone');
+    await Promise.all([c.version(), c.list({ register: 'people' }), c.list({ register: 'things', limit: 2 })]);
+    assert.deepEqual(h.asked.slice(1), ['version:', 'reads(list:people,list:things)']);
   }));
 
 test('A SCREEN\'S READS ASKED A FEW FRAMES APART GO AS ONE, and one asked after the wave went goes in the next', () =>
