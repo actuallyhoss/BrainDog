@@ -38,6 +38,18 @@ memory with that seed, makes one agent key, and runs this bench through `apps/cl
 with `pnpm --filter braindog-cli build`), so a host's costs show without the network and without his record.
 `--small` there keeps the plain seed.
 
+## One session's calls
+
+```
+node tools/agent-bench/hook-traffic.mjs [--minutes 5] [--json]
+```
+
+Plays one Claude Code session against the seed in memory: the bridge and the real hook script, turns of tool calls
+with a question, a permission notice and a turn's end in each, and two things the owner tells the run. It counts the
+calls the session makes to the record per minute, how long each conversation line took to reach it, and how long each
+tell took to reach the session's inbox file. `--cli <folder>` runs another copy of `apps/cli` (an older one, say);
+`--older-record` answers each pulse as a record from before 8 December 2026 does; `--dump <file>` writes every call.
+
 ## `--profile <file>`
 
 Written, not run on his record. It opens a restored copy of a record, never the live one, times `context`,
