@@ -261,6 +261,9 @@ export function metOf(lines: readonly string[]): Met[] {
     const said = IDS.reduce((t, re) => t.replace(re, ''), m ? m[2]! : line.trim())
       .replace(/\(\s*\)/gu, '')
       .replace(/\s{2,}/gu, ' ')
+      /* AN ADDRESS TAKEN OUT LEAVES NO SPACE BEFORE ITS COMMA: "Arrived in mail , 2 Dec" read as a slip. */
+      .replace(/\s+([,.;:])/gu, '$1')
+      .replace(/^[,.;:]\s*/u, '')
       .trim();
     if (said === '') continue;
     out.push({ day: m ? m[1]! : null, text: capital(said) });

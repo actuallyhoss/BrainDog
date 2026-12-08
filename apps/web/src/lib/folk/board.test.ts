@@ -155,6 +155,7 @@ test('where you met is dated lines, newest first, with no ids or addresses in th
   ]);
   assert.equal(touchSaid('2026-11-20', met, TODAY), '20 Nov, Mail from about the launch');
   assert.equal(touchSaid(TODAY, [], TODAY), 'Today');
+  assert.deepEqual(metOf(['2026-12-02 · Arrived in mail jo@example.com, 2 Dec; a session']), [{ day: '2026-12-02', text: 'Arrived in mail, 2 Dec; a session' }], 'no space is left before the comma');
 });
 
 test('the companies are the ones a person is with or a project is under; the rest are counted as payees', () => {
