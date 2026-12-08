@@ -34,6 +34,7 @@ import {
 } from './google-connect.ts';
 import { DESKTOP_ROUTES, serveDesktop } from './desktop-signin.ts';
 import { androidAssociation } from './android.ts';
+import { heldPulse } from './held-pulse.ts';
 import { appleAssociation } from './apple.ts';
 /* CLOSING AN ACCOUNT: the door is the host package's, and `account()` hands it this Worker's halves. */
 import { CLOSE_RECORDS_MOST, closeDoor, type Mirrored } from '@braindog/host/auth';
@@ -4802,7 +4803,8 @@ async function recordApi(request: Request, env: Env, slug: string | null, began 
        at once with the record's refusal. A HELD CLAIM WRITES NO `bearer-time` LINE: it is slow by design. */
     if (caller.ctx.principal.kind === 'runner' && claimAsked(inner.method, url.pathname)) return heldClaim(inner, env, caller.record, caller.ctx);
     const out = await clocked(clock, 'forward', () => forward(inner, env, caller.record, caller.ctx));
-    bearerTimeSaid(clock, doorPath(url.pathname), caller.record, out.status);
+    /* AND A PULSE THE RECORD LET WAIT FOR NEWS WRITES NONE EITHER (`heldPulse`): slow by design, as a held claim. */
+    if (!(await heldPulse(url.pathname, out, Date.now() - clock.began, BEARER_TIME_SLOW_MS))) bearerTimeSaid(clock, doorPath(url.pathname), caller.record, out.status);
     return out;
 }
 
