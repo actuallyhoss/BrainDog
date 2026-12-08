@@ -139,6 +139,22 @@ const kind = (list: string | null, verb: string, floor: Floor | null): ChangeKin
 });
 
 /**
+ * A list's shape as one write reads it: its fields by id, the identity and naming parts, and whether a field is sealed.
+ * Made once a shape and kept beside it (a shape is read, never changed), since a rowset of two hundred rows made each
+ * of these two hundred times over the same list.
+ */
+type ShapeRead = { fields: ReadonlyMap<string, ListShape['fields'][number]>; identity: ReadonlySet<string>; names: ReadonlySet<string>; sealed: boolean };
+const shapesRead = new WeakMap<ListShape, ShapeRead>();
+function shapeRead(shape: ListShape): ShapeRead {
+  let read = shapesRead.get(shape);
+  if (read === undefined) {
+    read = { fields: new Map(shape.fields.map((f) => [f.id, f])), identity: new Set(shape.identity ?? []), names: new Set(shape.names ?? []), sealed: shape.fields.some(sealed) };
+    shapesRead.set(shape, read);
+  }
+  return read;
+}
+
+/**
  * The floors that hold for every change to a row of this list, whatever the verb: a list of keys, and a row another
  * person made.
  *
@@ -151,7 +167,7 @@ const kind = (list: string | null, verb: string, floor: Floor | null): ChangeKin
  */
 function rowFloor(w: Pick<WriteSaid, 'op' | 'shape' | 'madeBy' | 'person'>): Floor | null {
   if (w.shape === null) return 'outside';
-  if (w.shape.fields.some(sealed)) return 'keys';
+  if (shapeRead(w.shape).sealed) return 'keys';
   if (w.op !== 'create' && w.madeBy && w.madeBy !== (w.person ?? null)) return 'others';
   return null;
 }
@@ -190,18 +206,19 @@ export function kindsOfWrite(w: WriteSaid): ChangeKind[] {
   if (w.op === 'delete') return [kind(w.list, 'delete', dearerFloor('delete', floor))];
   if (w.op === 'note') return [kind(w.list, 'note', floor)];
   const patch = obj(w.patch);
-  const fields = new Map((w.shape?.fields ?? []).map((f) => [f.id, f]));
+  const read = w.shape === null ? null : shapeRead(w.shape);
+  const fields = read?.fields ?? new Map<string, ListShape['fields'][number]>();
   /* A NEW ROW IS MONEY WHEN IT COMES WITH AN AMOUNT; A ROW THERE IS MONEY WHEN ONE IS SENT AT ALL, since clearing an
      amount changes it as much as setting one. */
   const money = (keys: string[], clearing: boolean): boolean =>
     keys.some((k) => fields.get(k)?.type === 'money' && patch[k] !== undefined && (clearing || patch[k] !== null));
-  const identity = new Set(w.shape?.identity ?? []);
+  const identity = read?.identity ?? new Set<string>();
   /* A NEW ROW IS WHO SOMEBODY IS WHEN IT IS MADE WITH MORE THAN NAMES: made already merged, as the
      record's own person, or holding the addresses, handles, keys or domain `meet` files arrivals by. An agent that may
      add people could otherwise make a second owner, or a row that takes someone's mail, without asking. A part sent
      empty, or `self` sent false, sets nothing. */
   if (w.op === 'create') {
-    const names = new Set(w.shape?.names ?? []);
+    const names = read?.names ?? new Set<string>();
     const joins = Object.keys(patch).some((k) => identity.has(k) && !names.has(k) && !emptied(patch[k]) && patch[k] !== false);
     return [kind(w.list, 'add', dearerFloor(money(Object.keys(patch), false) ? 'money' : joins ? 'identity' : null, floor))];
   }
