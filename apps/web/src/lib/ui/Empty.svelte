@@ -21,7 +21,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import * as clipboard from '../clipboard.ts';
-  import { copy } from '../copy.ts';
+  import { copy } from '../copy/frame.ts';
   import type { Snippet } from 'svelte';
 
   import CodeLine from './CodeLine.svelte';

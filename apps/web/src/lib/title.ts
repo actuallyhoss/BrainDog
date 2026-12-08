@@ -17,7 +17,7 @@
  * they ARE.
  */
 
-import { copy } from '$lib/copy.ts';
+import { copy } from '$lib/copy/frame.ts';
 import { ENV, named } from '$lib/env.ts';
 
 /** One place, because it appears seventeen times and a typo in one of them is invisible. */

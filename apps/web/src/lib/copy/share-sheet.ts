@@ -113,5 +113,4 @@ export const shareSheet = {
 
   seeAsBanner: (name: string): string => `Seeing as ${name}. Nothing you do here counts.`,
   seeAsExit: 'Exit',
-  seeAsRefused: (name: string): string => `You're seeing as ${name}. Exit to change things.`,
 } as const;

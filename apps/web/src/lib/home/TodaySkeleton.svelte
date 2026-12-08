@@ -9,7 +9,7 @@
   `Home.svelte`), so a quick answer never flashes it.
 -->
 <script lang="ts">
-  import { copy } from '$lib/copy.ts';
+  import { copy } from '$lib/copy/frame.ts';
   import SkeletonCard from '$lib/ui/SkeletonCard.svelte';
   import type { TodayShape } from './today-shape.ts';
 

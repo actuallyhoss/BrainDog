@@ -538,4 +538,11 @@ export const shell = {
    * CTA that means nothing to somebody arriving at it from the side.
    */
   addRow: 'Add',
+
+  /* TODAY'S FIRST LOAD DRAWS THESE, AND SO DO SCREENS IN OTHER AREAS: the button to an agent's key (Today, an append-only
+     seat, the invitation), the refusal of an arrangement the page moved under (Today, a page, the palette), and the
+     refusal while seeing as somebody (every write). Here so the first paint reads the frame's copy and not every area's. */
+  inviteMakeAgentKey: "Make your agent's key",
+  arrangeMoved: 'This page changed while it was being arranged. Open it again, then arrange it.',
+  seeAsRefused: (name: string): string => `You're seeing as ${name}. Exit to change things.`,
 } as const;

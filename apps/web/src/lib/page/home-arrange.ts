@@ -26,7 +26,7 @@
  */
 
 import { createClient } from '@braindog/client';
-import { copy } from '../copy.ts';
+import { copy } from '../copy/frame.ts';
 import type { Holds, HomeVoice, Week } from '../home/default-home.ts';
 import type { Shell } from '../record/boot-live.ts';
 import { REGISTERS } from '../record/held.ts';

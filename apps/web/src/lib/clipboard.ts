@@ -12,7 +12,7 @@
  */
 
 import { at } from './at.ts';
-import { copy } from './copy.ts';
+import { copy } from './copy/frame.ts';
 import { toasts } from './ui/toast.svelte.ts';
 
 /**

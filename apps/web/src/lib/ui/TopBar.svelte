@@ -22,7 +22,7 @@
   import { renamesPage } from '../things/page-verbs.ts';
   import { at, here as inside } from '../at.ts';
   import { page } from '$app/state';
-  import { copy } from '../copy.ts';
+  import { copy } from '../copy/frame.ts';
   import Bell from '../shell/Bell.svelte';
   import HereFaces from '$lib/shell/HereFaces.svelte';
   import { frame } from '../shell/frame.svelte.ts';

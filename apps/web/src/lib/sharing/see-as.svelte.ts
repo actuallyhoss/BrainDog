@@ -21,7 +21,7 @@
  * loading the page again.
  */
 
-import { copy } from '../copy.ts';
+import { copy } from '../copy/frame.ts';
 
 /** The header the host reads (`packages/host/src/auth.ts`, `SEE_AS_HEADER`). */
 export const SEE_AS_HEADER = 'x-braindog-as';

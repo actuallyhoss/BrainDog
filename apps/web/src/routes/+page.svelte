@@ -23,7 +23,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { slugOf } from '$lib/at.ts';
-  import { copy } from '$lib/copy.ts';
+  import { copy } from '$lib/copy/frame.ts';
   import { titleOf } from '$lib/title.ts';
   import Home from '$lib/home/Home.svelte';
   import PageHead from '$lib/ui/PageHead.svelte';

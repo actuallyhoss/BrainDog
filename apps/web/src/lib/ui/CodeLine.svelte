@@ -12,7 +12,7 @@
   INLINE (`inline`): a name in a sentence, 13px mono on `--tile-2` at radius 4, 2 by 6 in, no button.
 -->
 <script lang="ts">
-  import { copy } from '../copy.ts';
+  import { copy } from '../copy/frame.ts';
   import Button from './Button.svelte';
   import Icon from './Icon.svelte';
   import { toasts } from './toast.svelte.ts';

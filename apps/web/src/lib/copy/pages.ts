@@ -135,7 +135,6 @@ export const pages = {
   arrangeNothing: 'Nothing moved.',
   arranged: (title: string) => `${title} rearranged.`,
   arrangeTemplate: 'This page is drawn once for each item from one shared layout, so it cannot be rearranged from one of those items.',
-  arrangeMoved: 'This page changed while it was being arranged. Open it again, then arrange it.',
   blockAddedLive: (name: string) => `Added a ${name}. Press Done to keep it.`,
 
   cardFallback: 'The card',

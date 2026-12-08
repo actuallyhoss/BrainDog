@@ -29,7 +29,7 @@ import { forgetZone, learnZone } from './zone.ts';
 import { currencyOf } from './money.ts';
 import { learnPages, PAGES, REGISTERS } from './held.ts';
 import { learnRowPages } from './row-href.ts';
-import { copy } from '../copy.ts';
+import { copy } from '../copy/frame.ts';
 import { forgetKept } from '../data/kept.ts';
 import { forgetWalks as forgetRows } from '../data/rows-forget.ts';
 import { forgetToday } from '../home/today-kept.ts';

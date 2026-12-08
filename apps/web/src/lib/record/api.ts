@@ -30,7 +30,7 @@ import { amountOf, currencyOf } from './money.ts';
 import { isGlyph, type IconName } from '../ui/icons.ts';
 import { pictureOfRow, projectList } from '../picture/picture.ts';
 import type { RunPresence } from '../ui/presence-words.ts';
-import { copy } from '../copy.ts';
+import { copy } from '../copy/frame.ts';
 /* No cycle: `voice.ts` reads the copy and two word lists, never this file. */
 import { singularOf } from '../voice.ts';
 import { PAGES, REGISTERS, ROWS, TITLES } from './held.ts';

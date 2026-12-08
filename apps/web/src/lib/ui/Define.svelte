@@ -15,7 +15,8 @@
   reader is looking at it, or the one chance the word gets is spent off screen.
 -->
 <script lang="ts">
-  import { copy } from '$lib/copy.ts';
+  /* ITS ONE KEY IS THE PALETTE'S (`copy.defines`), read from that area alone so a screen's first load is not every area's words. */
+  import { palette as copy } from '$lib/copy/palette.ts';
   import { teach, type Noun } from '$lib/define.svelte.ts';
 
   let { noun }: { noun: Noun } = $props();

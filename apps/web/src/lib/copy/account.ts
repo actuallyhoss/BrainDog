@@ -707,7 +707,6 @@ export const account = {
   inviteLinkReady: (email: string) => `For ${email}. Shown once, so copy it now.`,
   inviteCopyLink: 'Copy link',
   inviteAddsOnlyNext: 'You add through your own agent. Make its key next.',
-  inviteMakeAgentKey: "Make your agent's key",
   inviteLinkLabel: 'the invitation link',
   inviteDone: 'Done',
   invitesWaiting: 'Waiting to be used',

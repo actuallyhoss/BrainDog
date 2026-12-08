@@ -66,7 +66,7 @@
   import { partsOf } from '$lib/shell/headline.ts';
   import { everyAsked, onAppendOnly, recordNow, type Shell } from '$lib/record/boot-live.ts';
   import { titleOf } from '$lib/title.ts';
-  import { copy } from '$lib/copy.ts';
+  import { copy } from '$lib/copy/frame.ts';
   import { heard, said } from '$lib/voice.svelte.ts';
   import { homeSlugOf } from '$lib/voice.ts';
   import type { LiveBlock, LivePageDecl, Opened } from '$lib/record/page-live.ts';
