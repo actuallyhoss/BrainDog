@@ -136,6 +136,8 @@ test('A RED CHECK IS NAMED BY ITS OWN SENTENCE, with no count of the rest, and o
   assert.equal(text(lead), 'The backup on 3 Sep did not run. Open it in Needs you');
   assert.deepEqual(links(lead), ['/decide/q1']);
   assert.equal(plainSign('Something went wrong, not a choice for you: The mail did not send.'), 'The mail did not send.');
+  assert.equal(plainSign('Messages came in that no list holds yet. Balance checks has no balance check yet.'), 'Messages came in that no list holds yet. No balance checks yet.');
+  assert.equal(plainSign('Receipts has no expense yet.'), 'Receipts has no expense yet.', 'a list and a row of other words keep their sentence');
   assert.ok(aboutCopies('The backup on 3 Sep did not run') && !aboutCopies('The mail did not send'));
   for (const one of [said, healthSaid(null, null, { faults: [PAIRS] })]) assert.doesNotMatch(text(one), /vital sign|and \d+ more|model/u);
 });

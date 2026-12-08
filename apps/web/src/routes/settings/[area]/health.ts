@@ -73,7 +73,16 @@ export const BACKUPS = 'Backups';
  * questions sign says "Something went wrong, not a choice for you: The backup on 3 Sep did not run." on the Health page,
  * where the framing tells it from the questions that are choices; on this one line it was eleven words before the news.
  */
-export const plainSign = (said: string): string => said.replace(/^Something went wrong, not a choice for you:\s*/u, '').trim();
+export const plainSign = (said: string): string => listHasNone(said.replace(/^Something went wrong, not a choice for you:\s*/u, '').trim());
+
+/**
+ * "Balance checks has no balance check yet" AS "No balance checks yet": the record names a list and then the one row it
+ * lacks, and where the two are the same word the sentence said it twice, with a plural that "has" does not fit.
+ */
+export const listHasNone = (said: string): string =>
+  said.replace(/\b([A-Z][\p{L}\p{N} ]*?) has no ([\p{L}\p{N} ]+?) yet\b/gu, (whole, list: string, one: string) =>
+    list.toLowerCase() === one.toLowerCase() || list.toLowerCase().startsWith(one.toLowerCase()) ? `No ${list.toLowerCase()} yet` : whole,
+  );
 
 /** Whether a sentence is about a copy of the record, so its link is Backups rather than the signs. */
 export const aboutCopies = (said: string): boolean => /\b(backups?|snapshots?|nightly cop(y|ies))\b/iu.test(said);
@@ -119,7 +128,8 @@ export function nightOf(said: string, now: number | undefined): string {
 export const KEEP_RATES = 'Keep rates current';
 /** Money's switch for it (`routes/addons/[id]/rates-switch.ts`). */
 
-export const OPEN_THEM = 'Open the inbox';
+/* THE MESSAGES ARE FILED WHERE THEY WAIT: "Open the inbox" named a place the sidebar no longer has. */
+export const OPEN_THEM = 'File them';
 
 /** The two signs about an old exchange rate, whose line links to what keeps rates current. */
 const RATE_SIGNS: ReadonlySet<string> = new Set(['rates-current', 'rate-age']);
