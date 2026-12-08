@@ -301,7 +301,7 @@ export function parse(src: string, opts: ParseOptions = {}): Segment[] {
 
     /* A FENCE THAT NAMES NO KIND OF OURS IS ORDINARY CODE: ` ```ts `, ` ```bash `, ` ```dockerfile `, or no word at all.
        A skill or a project note carries code the way every README does, and telling its author that "ts" is not one of
-       the sixty kinds sent them to fix a fence that was right, and counted it as a fault on the page. It is drawn
+       the sixty-one kinds sent them to fix a fence that was right, and counted it as a fault on the page. It is drawn
        as a `code` block, the word kept as its language. What still degrades is a fence that reads as a block of ours
        gone wrong: a pack's kind not installed, a word with a `|` heading after it, or a kind word with more after it. */
     if (!spec && !isPackKind(kind) && !info.includes('|')) {
@@ -330,7 +330,7 @@ export function parse(src: string, opts: ParseOptions = {}): Segment[] {
         fix: isPackKind(kind)
           ? `"${written}" is a block kind no installed pack declares. Install the pack that declares it. The block is shown as you wrote it.`
           : written
-          ? `"${written}" is not one of the sixty kinds. The block is shown as you wrote it.`
+          ? `"${written}" is not one of the sixty-one kinds. The block is shown as you wrote it.`
           : 'A fence with no kind is shown as you wrote it.',
         raw,
         info,

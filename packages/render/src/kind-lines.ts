@@ -79,7 +79,7 @@ export const KIND_LINES: Readonly<Record<Kind, KindLine>> = {
   leftout: { for: 'what a plan leaves out, and why', cells: 'parts: the lines, each with why' },
   unknowns: { for: 'what a plan has not settled yet, and by when', cells: 'parts: text, why, ask, by', reads: 'the questions it names' },
   carried: { for: 'what carried over from the plan before: changed, moved, dropped, new or kept', cells: 'parts: how, was, now; also' },
-  month: { for: "a project's month, or every project's: what shipped, what is due, the work in progress and what comes next", cells: 'about: the project; month: which month', reads: 'the work, the runs and their deploys' },
+  month: { for: "a project's month: what shipped, what is due and what comes next", cells: 'about: the project; month: which month', reads: 'the work and its deploys' },
 };
 
 /** The ten lines of what to reach for, in the order a page is usually built. */

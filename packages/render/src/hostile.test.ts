@@ -136,7 +136,7 @@ const SHAPES: Readonly<Record<string, { rows: string[][] }>> = {
  * its page is about, so none has a fence to be hostile in. The kinds a recap is written in are sent as data through the page
  * write, never typed in a fence: they are swept below, value by value, in what was sent.
  */
-const NO_FENCE = new Set(['table', 'form', 'kpis', 'drawn', 'project', ...RECAP_DRAWN]);
+const NO_FENCE = new Set(['table', 'form', 'kpis', 'drawn', 'project', 'month', ...RECAP_DRAWN]);
 
 /**
  * THE SWEEP IS THE POINT, not any one kind. A hole in this package is one drawer that forgot

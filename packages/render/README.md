@@ -57,7 +57,7 @@ a theme swap can never break a page, and an agent can never make a page ugly.
 
 ---
 
-## Sixty kinds over eight primitives
+## Sixty-one kinds over eight primitives
 
 Kinds are declarations over primitives, so primitives compose and kinds do not have to. `cards`,
 `section` and `feed` are page-only: a page's evaluator writes their rows and passes
@@ -69,11 +69,11 @@ and never a disabled field. `lede`, `numbers`, `prose`, `asks`, `shipped`, `comp
 `provenance` are the kinds a recap, a plan or a report is written in: page-only, never typed in a fence, each sent as
 data through the page write and drawn by `recapHTML` and `svelte/Recap.svelte` as one tree. `decisions`, `stages`,
 `costs`, `risks`, `leftout`, `unknowns` and `carried` are the kinds only a plan is written in, sent the same way and
-drawn by `planHTML` and `svelte/Plan.svelte` in the recap's frame.
+drawn by `planHTML` and `svelte/Plan.svelte` in the recap's frame. `month` is a project's month, page-only and worked out by the record on every read.
 
 | Primitive | Is | Kinds |
 |---|---|---|
-| `panel` | a bounded region with a tone and a nested document | `note` `quote` `section` `capture` `embed` `drawn` `project` `lede` `numbers` `prose` `asks` `shipped` `compare` `shots` `next` `dates` `provenance` `decisions` `stages` `costs` `risks` `leftout` `unknowns` `carried` |
+| `panel` | a bounded region with a tone and a nested document | `note` `quote` `section` `capture` `embed` `drawn` `project` `month` `lede` `numbers` `prose` `asks` `shipped` `compare` `shots` `next` `dates` `provenance` `decisions` `stages` `costs` `risks` `leftout` `unknowns` `carried` |
 | `grid` | *n* cells of label and figure | `stat` `board` `cards` `heat` `gallery` `kpis` |
 | `rows` | label · value · note, one per line | `spec` `params` `inputs` `form` |
 | `proportional` | rows whose number drives a drawn magnitude | `bar` `gauge` `sparkline` `split` `bridge` `series` `lines` `progress` `forecast` `ring` |
@@ -149,7 +149,7 @@ inlines**. Which is why a third party can add a kind without asking a designer: 
 it is a named composition of primitives shipped as data, and `PRIMITIVES_VERSION` is the integer a
 consumer checks.
 
-**The primitive set is the real API surface.** Eight is reviewable; sixty kinds plus unbounded
+**The primitive set is the real API surface.** Eight is reviewable; sixty-one kinds plus unbounded
 third-party kinds is not. Adding a primitive is easy; renaming or removing one breaks every pack ever
 written, so ship fewer than you think you need.
 
