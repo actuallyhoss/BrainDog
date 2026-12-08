@@ -22,7 +22,8 @@ import { shapeOf, type Shape } from './board.ts';
 import { TASKS } from './list.ts';
 import { readPermits } from './permit.ts';
 import { sessionsOf, type WorkRead } from './read.ts';
-import { questionsWhere, type ProjectAt } from '../page/project-sheet.ts';
+import { PROJECT_WORK_KEPT, questionsWhere, type ProjectAt } from '../page/project-sheet.ts';
+import { keptAnswer } from '../data/kept.ts';
 
 /* WHAT THE PAGE TAKES FROM HERE BESIDE ITS READ: what needs the reader, the row that answers one, and Work's kept read. */
 export { default as AskRow } from './AskRow.svelte';
@@ -78,6 +79,33 @@ async function questionsOf(wheres: readonly string[]): Promise<QueueQuestion[]> 
  * agents sent back and the permissions they wait on (which the page narrows to it as Work does). `null` where the tasks
  * could not be read or are not filed under this list of projects.
  */
+/** How long a project's work asked as its page opened waits for the sheet to take it. */
+const EARLY_MS = 15_000;
+/** A project's work asked as its page opened (`p/[slug]/+page.ts`), by record and row, with the version it was asked at. */
+const early = new Map<string, { at: number; version: number | null; got: Promise<WorkRead | null> }>();
+
+/**
+ * ASKED AS THE PAGE OPENS, BESIDE THE PAGE'S OWN READ: the sheet that draws it mounts only once the page has answered,
+ * and its work then went out after it, a second wait behind the first. The sheet takes this read (`takeEarly`) where
+ * the record has not moved since it was asked.
+ */
+export function askProjectWork(base: string, at: ProjectAt, version: number | null): void {
+  const key = `${base} ${at.spoken}`;
+  /* NOR WHERE THE SHEET HOLDS ITS OWN READ AT THIS VERSION, which it draws and asks nothing for. */
+  if (keptAnswer(PROJECT_WORK_KEPT, key, version)?.fresh === true) return;
+  const was = early.get(key);
+  if (was !== undefined && was.version === version && Date.now() - was.at < EARLY_MS) return;
+  early.set(key, { at: Date.now(), version, got: readProjectWork(at).catch(() => null) });
+}
+
+/** The work asked as the page opened, once, where it was asked at `version` and not long ago; `null` otherwise. */
+export function takeEarly(base: string, spoken: string, version: number | null): Promise<WorkRead | null> | null {
+  const key = `${base} ${spoken}`;
+  const was = early.get(key);
+  early.delete(key);
+  return was !== undefined && was.version === version && Date.now() - was.at < EARLY_MS ? was.got : null;
+}
+
 export async function readProjectWork(at: ProjectAt): Promise<WorkRead | null> {
   const src = await open();
   const schema = await src.schema(TASKS);

@@ -130,7 +130,9 @@
     const spoken = ref;
     if (spoken === null) return;
     const version = live.version;
-    const got = await (door ?? (await projectWork())).readProjectWork({ register: hold.register, seq: hold.seq, spoken }).catch(() => null);
+    const its = door ?? (await projectWork());
+    /* THE READ ASKED AS THE PAGE OPENED (`askProjectWork`), where it was asked at this version. */
+    const got = await (its.takeEarly(apiBase(), spoken, version) ?? its.readProjectWork({ register: hold.register, seq: hold.seq, spoken })).catch(() => null);
     if (got === null || spoken !== ref) return;
     work = got;
     keep(PROJECT_WORK_KEPT, keptKey(spoken), version, { ok: true, value: got });

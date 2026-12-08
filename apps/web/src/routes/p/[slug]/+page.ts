@@ -12,6 +12,7 @@ import { redirect, type LoadEvent } from '@sveltejs/kit';
 import { createClient } from '@braindog/client';
 
 import { apiBase, at } from '$lib/at.ts';
+import { live } from '$lib/data/live.svelte.ts';
 import { agentsPlace } from '$lib/nav/rail.ts';
 import { REGISTERS } from '$lib/record/held.ts';
 import { namedOutright, shellPlaces } from '$lib/record/nearest.ts';
@@ -42,6 +43,13 @@ export async function load({ params, url, parent, fetch }: Pick<LoadEvent, 'para
     if (REGISTERS[row.register] === undefined) await learn(createClient({ base: apiBase(url), ...(fetch ? { fetch } : {}) }).schema, row.register, asked).catch(() => undefined);
     const decl = REGISTERS[row.register];
     if (decl && (decl.meets !== undefined || decl.org !== undefined)) redirect(307, at(`/r/${row.register}/${row.seq}${url.search}`, url.pathname));
+    /* A PROJECT'S PAGE ASKS ITS WORK BESIDE THE PAGE (`askProjectWork`), not once the page has answered and its sheet is
+       drawn. Only in the app, where the sheet reads through the tab's own client. */
+    if (decl?.scopes !== undefined && parent) {
+      const base = apiBase(url);
+      const version = live.version;
+      void import('$lib/work/for-project.ts').then((m) => m.askProjectWork(base, { register: row.register, seq: row.seq, spoken: `${row.register}#${row.seq}` }, version));
+    }
   }
   /* THE AGENTS PAGE ON A RECORD THAT DOES NOT HOLD IT (empty states, 2 Nov): a new BrainDog has no agents pack, and an
      address kept from somewhere (an alert, a bookmark, an old link) answered "No page called agents". It goes to
