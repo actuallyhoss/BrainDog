@@ -179,6 +179,13 @@ export function withLine(reply: Reply, line: string): Reply {
 /** The least time between the starts of two pulses that follow each other at once (`PULSE_WAIT_MS`). */
 export const PULSE_GAP_MS = 1_000;
 
+/**
+ * The most lines a pulse carries again and still waits. A pulse ended by a line he waits on (`wake`) never hears what
+ * the record kept of its lines, so the next carries them again (the record keeps each once). Past this many, the next
+ * is answered at once instead, so they are settled and no pulse grows with them.
+ */
+export const RESEND_MOST = 100;
+
 /** The longest a tool call waits for the pulse that tells the record what the hooks showed first (`seenFirst`). */
 export const SEEN_FIRST_MS = 2_000;
 
@@ -637,6 +644,8 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
      which a word to send at once ends (`wake`). */
   let carries = false;
   let waitingNow: AbortController | null = null;
+  /* HOW MANY LINES THE LAST PULSE CUT SHORT CARRIED, which the next carries again (`RESEND_MOST`). */
+  let cutShort = 0;
   let pulseTimer: ReturnType<typeof setTimeout> | null = null;
   let seenTimer: ReturnType<typeof setInterval> | null = null;
   /* THE SESSION THE LAST PULSE WAS FOR, which `seenSoon` looks at without asking the app again. */
@@ -706,7 +715,7 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
       }
       carried = claimConvo(dir, fid);
     }
-    const wait = carrying && first === undefined && mine?.stop == null && !closing ? waitMs : 0;
+    const wait = carrying && first === undefined && mine?.stop == null && !closing && cutShort <= RESEND_MOST ? waitMs : 0;
     const holding = wait > 0 ? new AbortController() : null;
     waitingNow = holding;
     const got = await apiCall(
@@ -719,7 +728,11 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
       holding === null ? undefined : { waitMs: wait, signal: holding.signal },
     );
     if (waitingNow === holding) waitingNow = null;
-    if (carried.length > 0) settleConvo(dir, fid, carriedOf(got));
+    if (carried.length > 0) {
+      const out = carriedOf(got);
+      settleConvo(dir, fid, out);
+      cutShort = out.ok ? 0 : got.kind === 'gone' && holding?.signal.aborted === true ? carried.length : cutShort;
+    }
     /* A RECORD THAT DOES NOT TAKE THEM AFTER ALL (an older one again): plain pulses and sends of their own from now. */
     if (got.kind === 'refused' && got.code === 'FIELD_UNKNOWN') carries = false;
     if (got.kind === 'refused') {

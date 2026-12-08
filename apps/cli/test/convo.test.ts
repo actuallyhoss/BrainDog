@@ -486,9 +486,15 @@ test('WHAT HE IS WAITING ON IS MARKED TO GO AT ONCE, and no hook starts a send w
   assert.ok(existsSync(nowPath(where, fid)), 'a question was not marked to go at once');
   assert.equal(existsSync(startedPath(where)), false, 'a hook started a send while the bridge carries the lines');
 
-  /* NO BRIDGE CARRIES THEM: a question starts a send at once, however recently the lines went. */
+  /* NO BRIDGE CARRIES THEM (a record that does not take them): the hooks send as they always did, the answer too, so a
+     newer command makes no more calls than the one before it. */
   rmSync(bridgePath(where, fid));
-  writeFileSync(sentPath(where, fid), new Date().toISOString());
+  const sent = new Date().toISOString();
+  writeFileSync(sentPath(where, fid), sent);
   assert.equal(say(JSON.stringify(base('Stop', { last_assistant_message: 'Done.' })), env, where, fileId, main), 1);
-  assert.ok(existsSync(startedPath(where)), 'the answer at the turn end waited for the next send');
+  assert.equal(existsSync(startedPath(where)), false, 'a hook started a send the one before it would not have');
+  const old = (Date.now() - 60_000) / 1000;
+  utimesSync(sentPath(where, fid), old, old);
+  assert.equal(say(JSON.stringify(base('Stop', { last_assistant_message: 'Done again.' })), env, where, fileId, main), 1);
+  assert.ok(existsSync(startedPath(where)), 'lines that had not gone for a minute waited for another send');
 });

@@ -88,9 +88,6 @@ export const bridgePath = (dir: string, fid: string): string => join(dir, `${fid
  */
 export const BRIDGE_FRESH_MS = 90_000;
 
-/** How soon after one started a hook starts another send for a line he is waiting on, when no bridge carries the lines. */
-export const URGENT_SEND_GAP_MS = 2_000;
-
 /**
  * WHAT HE IS WAITING ON GOES AT ONCE, everything else with the next pulse or the turn's end: a question for him or a plan
  * to approve, a permission asked, a notice (Claude Code waiting on him), the turn's answer, or its error. A step, his
@@ -570,10 +567,11 @@ export function say(stdin: string, env: Env, dir: string, fileIdOf: (id: string)
     } catch {
       /* The line goes with the next pulse instead. */
     }
-  /* A BRIDGE CARRIES THIS SESSION'S LINES (`bridgePath`): it sends them, and an urgent one within two seconds. */
+  /* A BRIDGE CARRIES THIS SESSION'S LINES (`bridgePath`): it sends them, and an urgent one within two seconds. With none
+     (a record that does not take them, or no bridge), the hooks send as they always did, so a command newer than its
+     record makes no more calls than the one before it. */
   if (ageOf(bridgePath(dir, fid), now) < BRIDGE_FRESH_MS) return added;
-  const due = urgent ? ageOf(startedPath(dir), now) > URGENT_SEND_GAP_MS : ageOf(sentPath(dir, fid), now) > SEND_AFTER_MS && ageOf(startedPath(dir), now) > SEND_AFTER_MS / 2;
-  if (added > 0 && main !== undefined && main !== '' && due) {
+  if (added > 0 && main !== undefined && main !== '' && ageOf(sentPath(dir, fid), now) > SEND_AFTER_MS && ageOf(startedPath(dir), now) > SEND_AFTER_MS / 2) {
     try {
       writeFileSync(startedPath(dir), String(now), { mode: 0o600 });
       /* NO WINDOW ON WINDOWS, where a detached Node gets a console of its own every fifteen seconds otherwise. */

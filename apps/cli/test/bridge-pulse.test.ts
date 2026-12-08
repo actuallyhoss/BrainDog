@@ -23,7 +23,7 @@ import { PassThrough } from 'node:stream';
 
 import { openKeyStore, recordKeys } from '../../selfhost/src/keys.ts';
 import { start } from '../../selfhost/src/server.ts';
-import { CHANNEL_CAPABILITY, CHANNEL_METHOD, CHANNEL_REVISION, channelHello, channelOn, serveBridge } from '../src/bridge.ts';
+import { CHANNEL_CAPABILITY, CHANNEL_METHOD, CHANNEL_REVISION, channelHello, channelOn, RESEND_MOST, serveBridge } from '../src/bridge.ts';
 import { hookStart, readSession, sessionPath } from '../src/hooks.ts';
 import { fileId, flagsPath, inboxPath, readInbox, readState, runHook, sessionsDir, SHOWN_MOST, statePath, writeState } from '../src/inbox-file.ts';
 import { bridgePath, nowPath, spool, spoolPath } from '../src/convo.ts';
@@ -463,4 +463,36 @@ test('A RECORD THAT SAYS NOTHING OF IT IS PULSED AND SENT LINES AS BEFORE, and o
   assert.equal(existsSync(inflightPath(cdir, fid)), false);
   c.input.end();
   await c.done;
+});
+
+test('PAST RESEND_MOST LINES CARRIED AGAIN, the next pulse is answered at once, so they settle and no pulse grows with them', async () => {
+  const h = waitingHost();
+  const b = open(h.fetch, { pulseMs: 40, waitMs: 8_000 });
+  const dir = sessionsDir(b.env);
+  const fid = fileId('sess-1');
+  b.hello();
+  await until(() => h.pulses().some((p) => p.body.wait !== undefined));
+  const now = Date.now();
+  spool(dir, fid, Array.from({ length: RESEND_MOST + 20 }, (_, i) => ({ k: 'step', tool: 'Read', label: `Read ${String(i)}.ts` })), now);
+  writeFileSync(nowPath(dir, fid), String(now));
+  await until(() => h.pulses().some((p) => p.body.convo !== undefined), 4_000);
+  const held = h.pulses().find((p) => p.body.convo !== undefined)!;
+  assert.equal(held.body.wait, 8_000);
+
+  /* HIS QUESTION ENDS THAT WAIT: the next carries them all again and the question, and asks for no wait. */
+  spool(dir, fid, [{ k: 'doing', tool: 'AskUserQuestion', label: 'Asking you', q: 'Ship it?' }], Date.now());
+  writeFileSync(nowPath(dir, fid), String(Date.now()));
+  await until(() => h.pulses().filter((p) => p.body.convo !== undefined).length >= 2, 4_000);
+  const again = h.pulses().filter((p) => p.body.convo !== undefined)[1]!;
+  assert.equal((again.body.convo as unknown[]).length, RESEND_MOST + 21);
+  assert.equal(again.body.wait, undefined, 'a pulse carrying that many again waited');
+
+  /* ANSWERED, THEY ARE SETTLED: the next waits again and carries nothing. */
+  const at = h.pulses().indexOf(again);
+  await until(() => h.pulses().length > at + 1);
+  const next = h.pulses()[at + 1]!;
+  assert.deepEqual(next.body, { stamp: 'v1', wait: 8_000 });
+  assert.equal(existsSync(inflightPath(dir, fid)), false);
+  b.input.end();
+  await b.done;
 });
