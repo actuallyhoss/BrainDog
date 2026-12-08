@@ -1277,11 +1277,12 @@ Since 8 Dec 2026 every answer that finds a run also says `takes`, and a bridge t
 two more. `convo` is the session's conversation lines, kept at once as `conversationAdd` keeps them, and answered as
 `convo: {kept, dropped, off}`. `wait` (ms, at most 45,000) lets a pulse with nothing new wait. It is answered the moment
 an instruction, a stop or the run's own row moves, or when the wait runs out, and says how it ended in `held` (`moved`,
-`time`, or `over` when a newer pulse from the same run took its place). The bridge then sends the next one at once, so
-one call stands where a pulse every 15 s and a send of the lines stood. A line he is waiting on (a question, a
-permission, a notice, the turn's answer or error) ends the wait within 2 s and goes with the next pulse. A pulse that
-says what was shown, or one for a stopped run, never waits. A record that says nothing of `takes` is pulsed and sent
-lines as before.
+`time`, or `over` when a newer pulse from the same run came). The bridge then sends the next one at once, so one call
+stands where a pulse every 15 s and a send of the lines stood. The bridge never ends a wait itself: a line he is waiting
+on (a question, a permission, a notice, the turn's answer or error) goes within 2 s on a newer pulse, and any other line
+within 8 s; the record answers the waiting one at once with `held: over` and what it kept of its lines, so no line is
+sent twice. A pulse that says what was shown, or one for a stopped run, never waits. A record that says nothing of
+`takes` is pulsed and sent lines as before.
 
 The record keeps the first way a run saw an instruction. So before the bridge sends a tool call, it sends the pulse that
 reports what the hooks showed since the last one, when one waits, and waits for it up to 2 seconds. A run that takes an
