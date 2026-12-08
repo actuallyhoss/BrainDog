@@ -467,6 +467,11 @@
       padding: 0 0 0 40px;
       justify-content: space-between;
     }
+    /* A PAGE THAT WAITS ON NOBODY HAS NOTHING FOR THAT LINE, and a line holding only a chevron read as a row of its own;
+       the whole row is the link, so the chevron goes with it. */
+    .pl-nend:not(:has(.pl-w[data-tone])) {
+      display: none;
+    }
     /* THE KINDS ON ONE LINE AND THE PROJECT UNDER THEM, at the start: a row that scrolls hid the project. */
     .pl-filter {
       justify-content: flex-start;
