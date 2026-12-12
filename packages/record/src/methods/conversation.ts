@@ -31,6 +31,7 @@ import {
   keepConvo,
   liveStateOf,
   sessionDeclaration,
+  type CheckSaid,
   type Entry,
   type Instr,
   type KeptLine,
@@ -39,7 +40,8 @@ import {
 
 import type { CallContext } from '../index.ts';
 import type { RecordDeps } from './index.ts';
-import { OWN_RUN } from './instructions.ts';
+import { OWN_RUN, trailOf } from './instructions.ts';
+import { checksFor, duetRunsToday, runExtras } from './duet.ts';
 import { AWAKE_MS, restarts, resumable } from './restart.ts';
 import { STATE_ORDER, dayStart, laneOf, leftOf, sessionOf, sheetOf, turnsOf, type Lane, type Project, type Relay, type RunFacts, type Session, type Sheet, type Turn } from './conversation-turns.ts';
 
@@ -100,12 +102,14 @@ export function keepLinesFor(deps: Pick<RecordDeps, 'sql' | 'clock'>, ctx: CallC
   return { kept: keepConvo(deps.sql, runId, lines), dropped: raw.length - lines.length, off: false };
 }
 export type AgentsBoard = {
-  today: { since: string; asks: number; steps: number; sessions: number; builders: number; tokens: number | null };
+  /** `checks`: Claude Duet's checks since 00:00 (`duet.ts`). */
+  today: { since: string; asks: number; steps: number; sessions: number; builders: number; tokens: number | null; checks: number };
   sessions: Session[];
   lanes: Lane[];
   relay: Relay[];
 };
-export type Conversation = { session: Session; turns: Turn[]; total: number; sheet: Sheet };
+/** `checks`: a check-in agent's checks, oldest first; empty for a session that is not one (`checksFor` in `duet.ts`). */
+export type Conversation = { session: Session; turns: Turn[]; total: number; sheet: Sheet; checks: CheckSaid[] };
 
 export function methods(deps: RecordDeps) {
   const { kernel, sql, guard, admin, no, clock, tail } = deps;
@@ -176,6 +180,10 @@ export function methods(deps: RecordDeps) {
           read: i.seen_at,
           answered: i.replied_at,
           ...(started === null ? {} : { restart: started }),
+          lease_until: i.lease_until,
+          passable: i.passable,
+          pass_note: i.pass_note,
+          trail: trailOf(sql, kernel, i, ctx.principal.kind === 'person' ? ctx.principal.id : null),
         };
       });
     /* A RUN THAT HANDED OVER, to the run that took it or to whoever comes next. */
@@ -296,8 +304,10 @@ export function methods(deps: RecordDeps) {
       const ids = new Set<string>();
       for (const r of kernel.presentRuns()) ids.add(r.id);
       for (const r of convoRuns(sql, since)) ids.add(r.run);
+      /* AND CLAUDE DUET, heard today: it keeps no lines and is gone between its checks, and it is still today's session. */
+      for (const r of duetRunsToday(deps)) ids.add(r.id);
       const relays = relaysOf(ctx, since, null, await kernel.jobs.heard(AWAKE_MS));
-      const today = { since, asks: 0, steps: 0, sessions: 0, builders: 0, tokens: null as number | null };
+      const today = { since, asks: 0, steps: 0, sessions: 0, builders: 0, tokens: null as number | null, checks: 0 };
       const shown: { session: Session; lane: Lane }[] = [];
       for (const id of ids) {
         const e = kernel.get(id);
@@ -317,8 +327,10 @@ export function methods(deps: RecordDeps) {
         const facts = factsOf(ctx, e, asked, now, marks);
         const mine = relays.filter((r) => r.from.run === facts.run || r.to?.run === facts.run);
         const turns = turnsOf(all, mine);
-        const session = sessionOf(facts, all, turns, now);
-        if (day.n > 0) today.sessions++;
+        const extras = runExtras(deps, e);
+        const session: Session = { ...sessionOf(facts, all, turns, now), ...extras };
+        if (day.n > 0 || extras.reach === 'next_check') today.sessions++;
+        today.checks += extras.checks_today ?? 0;
         today.asks += Number(day.asks);
         today.steps += Number(day.steps);
         today.builders += Number(day.builders);
@@ -357,7 +369,7 @@ export function methods(deps: RecordDeps) {
         first !== undefined &&
         sql.one<{ n: number }>('SELECT count(*) AS n FROM (SELECT 1 FROM convo_line WHERE run = ? AND (at < ? OR (at = ? AND seq < ?)) LIMIT 1)', e.id, first.at, first.at, first.seq)?.n === 1;
       const turns = turnsOf(lines, relays, earlier);
-      const session = { ...sessionOf(facts, lines, turns, now), ...(resumable(e) ? { resumes: true } : {}) };
+      const session = { ...sessionOf(facts, lines, turns, now), ...runExtras(deps, e), ...(resumable(e) ? { resumes: true } : {}) };
       const total = turns.length;
       const to = Math.min(typeof a.to === 'number' ? a.to : total, total);
       const from = Math.max(1, typeof a.from === 'number' ? a.from : to - TURNS_MOST + 1);
@@ -365,7 +377,7 @@ export function methods(deps: RecordDeps) {
       const task = text(f, 'task');
       const held = task === null ? null : kernel.get(task);
       const tasks = task === null ? [] : [{ id: task, title: held ? kernel.titleOfRow(held.id) : null, state: held?.state ?? null }];
-      return ok({ session, turns: turns.slice(from - 1, Math.max(from - 1, to)), total, sheet: sheetOf(session, lines, turns, relays, tasks) });
+      return ok({ session, turns: turns.slice(from - 1, Math.max(from - 1, to)), total, sheet: sheetOf(session, lines, turns, relays, tasks), checks: checksFor(deps, e) });
     },
 
     /** "Forget this conversation": every line of one session taken away, for good. The owner's, in a browser. */

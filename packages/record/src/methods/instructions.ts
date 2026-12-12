@@ -40,6 +40,8 @@ import {
   SESSION_PREFIX,
   ANSWERS_MOST,
   agentOf as kindOf,
+  DUET,
+  DUET_NAME,
   instructionsTakenBy,
   threadMessages,
   REPLIED_FIELD,
@@ -323,7 +325,40 @@ const SEEN_MOST = 50;
 const BROWSER_ONLY = 'Only a person tells an agent, signed in to BrainDog. An agent answers with instructions.';
 
 /** One thread of `instructionList`: the instruction, who was shown it and how, and what the run did while it held it. */
-export type Thread = Told & { seen: { run: string; how: SeenHow; at: string }[]; receipts: Receipts | null; replies: Reply[] };
+export type Thread = Told & { seen: { run: string; how: SeenHow; at: string }[]; receipts: Receipts | null; replies: Reply[]; trail: TrailSaid[] };
+
+/**
+ * One step of an instruction's trail as a screen says it (Claude Duet's build): told, taken, passed, answered, let go,
+ * each by its name ("Claude Duet", a session's handle, a person's name), the run when a run did it, and its note: the
+ * pass's note, the answer's words, "Claude Duet let it go".
+ */
+export type TrailSaid = { step: 'told' | 'taken' | 'passed' | 'answered' | 'let_go'; at: string; by: string; run: string | null; note?: string };
+
+/** The first line of an answer, cut for a trail step. */
+const firstLine = (said: string | null): string => {
+  const line = (said ?? '').split(/\r?\n/u).find((l) => l.trim() !== '')?.trim() ?? '';
+  return [...line].length > 140 ? `${[...line].slice(0, 139).join('').trimEnd()}…` : line;
+};
+
+/** An instruction's trail, oldest first, each step by its name (`TrailSaid`); `me`, the reader, is "You". */
+export function trailOf(sql: Sql, kernel: Kernel, i: Pick<Instr, 'id'>, me: string | null = null): TrailSaid[] {
+  const named = new Map<string, string>();
+  const runNamed = (spoken: string): string => {
+    const held = named.get(spoken);
+    if (held !== undefined) return held;
+    const e = kernel.get(spoken, { includeDeleted: true });
+    const name = e !== null && e.fields.agent === DUET ? DUET_NAME : spoken;
+    named.set(spoken, name);
+    return name;
+  };
+  return kernel.instructionTrail(i.id).map((t) => ({
+    step: t.step,
+    at: t.at,
+    by: t.run !== null ? runNamed(t.run) : t.by !== null && t.by === me ? 'You' : personNamed(sql, t.by),
+    run: t.run,
+    ...((n) => (n === '' ? {} : { note: n }))(t.step === 'answered' ? firstLine(t.note) : (t.note ?? '')),
+  }));
+}
 
 /**
  * One answer the run gave, as the log keeps it: its words, the state it answered with and when. A run that asked him
@@ -890,7 +925,13 @@ export function methods(deps: RecordDeps) {
       const runRow = run === null ? null : ((r) => (r !== null && sight.admits(ctx, r) ? r : null))(kernel.get(run, { includeDeleted: true }));
       const runSaid = run === null ? null : runRow === null ? run : kernel.nameOf(runRow.id);
       const now = nowIso();
-      const threadOf = (i: Instr): Thread => ({ ...toldOf(sql, i), seen: kernel.instructionSeen(i.id), receipts: receiptsOf(sql, kernel, i, now, ctx, sight), replies: repliesOf(sql, i) });
+      const threadOf = (i: Instr): Thread => ({
+        ...toldOf(sql, i),
+        seen: kernel.instructionSeen(i.id),
+        receipts: receiptsOf(sql, kernel, i, now, ctx, sight),
+        replies: repliesOf(sql, i),
+        trail: trailOf(sql, kernel, i, ctx.principal.kind === 'person' ? ctx.principal.id : null),
+      });
       /* ONE THREAD WHOLE, oldest first: its first instruction and every reply he sent inside it. */
       const threadSaid = text(a.thread);
       if (threadSaid !== null) {
@@ -989,7 +1030,9 @@ export function methods(deps: RecordDeps) {
            sentence is the kernel's for an instruction that is not this run's to take. A THREAD'S NAME TAKES ITS NEWEST
            REPLY (`inThread`), so an agent holding IN2 takes his follow-up there by the id it knows. */
         const asked = inThread(run.value, a.take.trim(), ctx);
-        if (readable(ctx, INSTRUCTIONS) !== null && !pendingFor(run.value, ctx).some((i) => i.id === asked))
+        /* ONE PASSED ON BY ITS HANDLE, OR HELD BY AN EARLIER SESSION OF THE SAME CHECK-IN AGENT, is this run's to take too
+           (`holdsOver`, Claude Duet's build): its handle is what it was given. */
+        if (readable(ctx, INSTRUCTIONS) !== null && !pendingFor(run.value, ctx).some((i) => i.id === asked) && !kernel.holdsOver(asked, run.value))
           return tail(no('ROW_UNKNOWN', `There is no open instruction called ${asked} for this run.`, { at: 'take' }));
         const taken = kernel.takeInstruction(asked, run.value);
         if (!taken.ok) return tail(taken as Result<never>);

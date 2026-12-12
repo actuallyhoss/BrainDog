@@ -19,6 +19,7 @@ import { readSight } from '../sight.ts';
 import { appOfRun, verifiedBy, type RunToken } from '../run-verified.ts';
 import { OWN_RUN, stopLine, toldOf, toldTo, type Told } from './instructions.ts';
 import { keepLinesFor, type LinesKept } from './conversation.ts';
+import { duetRunsToday, runExtras } from './duet.ts';
 
 /** One run's use of a key or a tool: the run by its spoken id, its agent and machine, when it last used it, and how often. */
 export type UsedByRun = { run: string; agent: string | null; machine: string | null; at: string; count: number };
@@ -188,8 +189,20 @@ export type PresenceRow = {
   heard_s: number;
   /** Seconds since its last call, `null` when it has made none: how long a run that waits on him has been quiet. */
   quiet_s: number | null;
-  /** `hooks`: a stop halts its next tool call. `next_call`: it is told at its next BrainDog call, and keeps editing till then. */
-  reach: 'hooks' | 'next_call';
+  /**
+   * `hooks`: a stop halts its next tool call. `next_call`: it is told at its next BrainDog call, and keeps editing till
+   * then. `next_check`: an agent that checks in on its own (Claude Duet) reads it at its next check, with when that is.
+   */
+  reach: 'hooks' | 'next_call' | 'next_check';
+  next_check_at?: string | null;
+  last_check_at?: string | null;
+  checks_today?: number;
+  quiet_checks_today?: number;
+  cadence_min?: number;
+  /** A session a pass-on started: the handle it took, who passed it, when. */
+  started_with?: string;
+  started_by?: string;
+  started_at?: string;
   /** Its key proves the app it says it is (`run-verified.ts`): a checked client document, or a key made for that app. */
   verified: boolean;
   /** The app its client says it is, by name ("Claude Code", `appOfRun`), or `null` where it names no client. */
@@ -606,7 +619,9 @@ export function methods(deps: RecordDeps) {
       const now = clock.now();
       /* THE RUNS SHE IS SHOWN, under her grant on the runs list and never one kept private from her. */
       const sight = readSight(kernel);
-      const present = kernel.presentRuns();
+      /* AND CLAUDE DUET'S RUN OF THE DAY between its checks (`duetRunsToday`), so Tell an agent always has it. */
+      const live = kernel.presentRuns();
+      const present = [...live, ...duetRunsToday(deps).filter((d) => !live.some((r) => r.id === d.id))] as typeof live;
       const shown = sight.admitted(ctx, RUN.id, present.map((r) => r.id));
       const rows = present.filter((r) => shown.has(r.id));
       const of = (f: Record<string, unknown>, key: string): string | null => (typeof f[key] === 'string' && (f[key] as string).trim() !== '' ? (f[key] as string) : null);
@@ -667,12 +682,12 @@ export function methods(deps: RecordDeps) {
           const f = r.fields as Record<string, unknown>;
           const agent = of(f, 'agent');
           const heard = [of(f, 'last_seen'), of(f, 'pulse_at')].filter((v): v is string => v !== null).sort().at(-1) ?? null;
-          const profile = kernel.profileFor({ kind: agent, token: of(f, 'token_id'), host: of(f, 'host'), seat: of(f, 'seat') });
+          const extras = runExtras(deps, r);
           const stopped = f.stopped === 'stop' || f.stopped === 'pause' ? f.stopped : null;
+          const live = liveStateOf(r, now);
           return {
             run: spoken(r),
             name: of(f, RUN_TITLE),
-            agent,
             machine: of(f, 'host'),
             seat: of(f, 'seat'),
             project: of(f, 'project'),
@@ -680,7 +695,7 @@ export function methods(deps: RecordDeps) {
             worktree: of(f, 'worktree'),
             branch: of(f, 'branch'),
             doing: of(f, 'doing'),
-            state: liveStateOf(r, now),
+            state: extras.reach === 'next_check' && live === 'gone' ? 'waiting' : live,
             instruction: of(f, 'instruction'),
             task: of(f, 'task'),
             stopped,
@@ -689,7 +704,7 @@ export function methods(deps: RecordDeps) {
             for_s: secs(began(r)),
             heard_s: secs(heard),
             quiet_s: of(f, 'last_seen') === null ? null : secs(of(f, 'last_seen')),
-            reach: agent === 'claude' && profile.enforce.hooks ? 'hooks' : 'next_call',
+            ...extras,
             verified: verifiedBy(f, keys.get(of(f, 'token_id') ?? '') ?? null),
             app: of(f, 'client') === null ? null : appOfRun(f),
             cwd: of(f, 'cwd'),

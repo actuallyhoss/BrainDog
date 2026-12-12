@@ -33,6 +33,13 @@ export type Relay = {
   answered: string | null;
   /** His message to a session that was not there: "Started it again", "Held until the MacBook wakes" (`restart.ts`). */
   restart?: { state: 'starting' | 'held' | 'started' | 'failed'; at: string | null; text: string };
+  /** WHILE A CHECK-IN AGENT HOLDS IT: when it goes back to waiting if nobody answers (Claude Duet's build). */
+  lease_until?: string | null;
+  /** Passed on by its handle and not taken yet, with the note it was passed with. */
+  passable?: boolean;
+  pass_note?: string | null;
+  /** Told, taken, passed, answered, let go, oldest first (`trailOf` in `instructions.ts`). */
+  trail?: import('./instructions.ts').TrailSaid[];
 };
 export type Asking = { id: string | null; q: string; effect: string | null; options: { label: string; value: string }[] };
 export type Project = { id: string; name: string; mark: string | null; hue: number | null };
@@ -59,6 +66,20 @@ export type Session = {
   left: Left[];
   /** His "Mark checked", as the time of the newest thing it covered (`conversationCheck`); one left after it waits. */
   checked: string | null;
+  /**
+   * ITS KIND AND HOW A WORD REACHES IT (Claude Duet's build): `next_check` for an agent that checks in on its own, with
+   * when it is expected next, its checks today and its learned cadence; and the handle a pass-on started it with.
+   */
+  agent?: string | null;
+  reach?: 'hooks' | 'next_call' | 'next_check';
+  next_check_at?: string | null;
+  last_check_at?: string | null;
+  checks_today?: number;
+  quiet_checks_today?: number;
+  cadence_min?: number;
+  started_with?: string;
+  started_by?: string;
+  started_at?: string;
 };
 export type Card =
   | { kind: 'shot'; sha: string | null; caption: string; at: string }
