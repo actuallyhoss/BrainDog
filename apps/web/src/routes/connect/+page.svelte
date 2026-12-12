@@ -21,6 +21,13 @@
   kept for; `PageHead` is the shell's title row, and on a surface drawn bare its phone bar carried a search circle
   that opens a palette this surface does not mount, a button that did nothing.
 
+  WHAT IT MAY DO IS THREE CARDS (the Duet build, 12 Dec): each reach by its word and what it means in practice, so the
+  choice is read rather than guessed (`choices.ts`). WHEN THE APP SAYS IT IS CLAUDE DUET, the screen names it ("Claude
+  Duet wants to use your BrainDog"), draws BrainDog's mark and Duet's side by side, says where it asked from and who is
+  signed in here once the door checked it, tags Suggest as the one for Duet, warns on Read that Duet would never hear
+  what it is told, and says in one line that everything an agent reading email changes comes as a question. Any other
+  app keeps its own heading and lines.
+
   NOTHING HERE IS A FAILURE BUT A FAILED READ. No request in the address is a person who opened the page by hand, and a
   sign-in that ended is the host saying so; both are designed states and neither marks the screen refused.
 -->
@@ -39,12 +46,15 @@
   import CodeLine from '$lib/ui/CodeLine.svelte';
   import Empty from '$lib/ui/Empty.svelte';
   import Face from '$lib/ui/Face.svelte';
+  import Icon from '$lib/ui/Icon.svelte';
   import IconWell from '$lib/ui/IconWell.svelte';
+  import Mark from '$lib/ui/Mark.svelte';
   import ReadState from '$lib/ui/ReadState.svelte';
   import { closed, opened } from '$lib/ui/screen.svelte.ts';
   import Entry from '../signin/Entry.svelte';
   import { answer, choicesOf, readConsent, type Scope } from './consent.ts';
   import { markFor, provenLine } from './proven.ts';
+  import { choiceWords, isDuet, scopeCards } from './choices.ts';
 
   const shell = $derived(page.data as unknown as Shell);
   const request = $derived(page.url.searchParams.get('request'));
@@ -114,7 +124,13 @@
     if (back) await send('approve');
   }
 
-  const title = $derived(consent ? copy.consentNamed(consent.client_name) : copy.consentTitle);
+  /* CLAUDE DUET, BY THE NAME THE APP GAVE, and its lines only then (`choices.ts`). */
+  const duet = $derived(consent !== null && isDuet(consent.client_name));
+  const title = $derived(consent ? (duet ? choiceWords.wants(consent.client_name) : copy.consentNamed(consent.client_name)) : copy.consentTitle);
+  const cards = $derived(consent === null ? [] : scopeCards(consent.offers, duet));
+  /* WHO IS SIGNED IN HERE, said beside where the app asked from once the door checked it. */
+  const me = $derived((shell.me as { name?: string }).name?.trim() || null);
+  const checked = $derived(duet && proven !== null && proven.tone === 'good' && consent !== null);
   /* A KNOWN AGENT WEARS ITS MAKER'S MARK, as it does on Connect your agent (first F11), but only when its document came
      from that maker's own host (`markFor`); any other app its initials, whatever name it chose. */
   const marked = $derived(consent ? markFor(consent) : null);
@@ -129,8 +145,19 @@
     <!-- THE ONE HEADING, IN EVERY STATE, and beside it the app's own face once the app is known: its initials on its own
          hue in the rounded square a thing wears, so the name that asks is also a shape. `dir="auto"` on what the app
          wrote: its name is its own, in whatever script it chose. -->
-    <header class="who">
-      {#if marked !== null}
+    <header class="who" data-pair={duet ? '' : undefined}>
+      {#if duet}
+        <!-- THE TWO MARKS SIDE BY SIDE, joined by a link: BrainDog's, and Duet's own where the door vouched for it. -->
+        <span class="pair" aria-hidden="true">
+          <span class="pair-well pair-bd"><Mark height={18} /></span>
+          <span class="pair-link"><i></i><span class="pair-knot"><Icon name="link" size="s" /></span><i></i></span>
+          {#if marked !== null}
+            <span class="pair-well agent-disc"><AgentMark kind={marked} size="m" /></span>
+          {:else if consent !== null}
+            <Face name={consent.client_name} of="record" size="l" />
+          {/if}
+        </span>
+      {:else if marked !== null}
         <span class="agent-disc" aria-hidden="true"><AgentMark kind={marked} size="m" /></span>
       {:else if consent !== null}
         <Face name={consent.client_name} of="record" size="l" />
@@ -161,8 +188,16 @@
     {:else if gone !== null}
       <div class="state"><Empty kind="no-data-yet" title={copy.consentGone} body={gone} /></div>
     {:else if consent !== null}
-      <p class="asks" dir="auto">{copy.consentAsks(consent.client_name, recordName, consent.redirect_host)}</p>
-      {#if proven !== null}
+      {#if checked}
+        <!-- WHERE IT ASKED FROM AND WHO IS SIGNED IN, and that the door checked it, in one line. -->
+        <p class="asks asked" dir="auto">
+          <span>{choiceWords.askedFrom(consent.redirect_host, me)}</span>
+          <span class="verified"><Icon name="vault" size="s" />{choiceWords.verified}</span>
+        </p>
+      {:else}
+        <p class="asks" dir="auto">{copy.consentAsks(consent.client_name, recordName, consent.redirect_host)}</p>
+      {/if}
+      {#if proven !== null && !checked}
         <p class="proven" data-intent={proven.tone}>
           <span class="glyph" role="img" aria-label={TONES[proven.tone].label}>{TONES[proven.tone].glyph}</span>
           {proven.text}
@@ -202,18 +237,34 @@
               <p class="fact">{copy.consentScope[consent.suggested]}</p>
             </div>
           {:else}
+            <!-- EACH REACH A CARD, its word and what it means; the whole card is the target, and the radio inside it is
+                 the one control a keyboard and a screen reader meet. -->
             <fieldset class="pick">
               <legend class="fact-label">{copy.consentReach}</legend>
-              {#each consent.offers as s (s)}
-                <label class="option">
-                  <input type="radio" name="scope" value={s} checked={scope === s} onchange={() => (chosenScope = s)} />
-                  <span>{copy.consentScope[s]}</span>
-                </label>
-              {/each}
+              <div class="cards">
+                {#each cards as c (c.scope)}
+                  <label class="card" data-on={scope === c.scope ? '' : undefined}>
+                    <input class="card-radio" type="radio" name="scope" value={c.scope} checked={scope === c.scope} onchange={() => (chosenScope = c.scope)} aria-describedby="scope-{c.scope}" />
+                    <span class="card-words">
+                      <span class="card-title">{c.title}{#if c.tag}<span class="card-tag">{c.tag}</span>{/if}</span>
+                      <span class="card-line" id="scope-{c.scope}"
+                        >{c.line}{#if c.warn}<span class="card-warn"
+                            ><span class="card-warn-mark"><Icon name="alert" size="s" /></span><span>{c.warn}</span></span
+                          >{/if}</span
+                      >
+                    </span>
+                  </label>
+                {/each}
+              </div>
             </fieldset>
           {/if}
 
-          <p class="lasts">{copy.consentLasts}</p>
+          {#if duet}
+            <!-- WHY EVERYTHING IT CHANGES COMES AS A QUESTION: it reads email and the web (the outside-text rule). -->
+            <p class="outside"><Icon name="vault" size="s" /><span>{choiceWords.outside}</span></p>
+          {/if}
+
+          <p class="lasts">{duet ? choiceWords.lasts : copy.consentLasts}</p>
         {/if}
 
         <!-- DENY FIRST IN THE DOCUMENT AND ALLOW LAST, so Allow is the trailing button at 1440 and the lowest one on a
@@ -436,5 +487,187 @@
     margin: 0;
     color: var(--ink-2);
     font-size: var(--fs-body);
+  }
+  /* ── when Claude Duet asks ── */
+
+  /* THE TWO MARKS OVER THE HEADING, which then has the whole width of the sheet to break in. */
+  .who[data-pair] {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-3);
+  }
+
+  .pair {
+    display: flex;
+    align-items: center;
+  }
+
+  .pair-well {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 40px;
+    block-size: 40px;
+  }
+
+  /* BRAINDOG'S MARK ON ITS OWN TINT, in the rounded square a thing wears; Duet's in the round well an agent wears. */
+  .pair-bd {
+    background: var(--red-tint);
+    border-radius: var(--r-pop);
+  }
+
+  /* THE LINK BETWEEN THEM: two short dashes and the link glyph in a small well between. */
+  .pair-link {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding-inline: 5px;
+    color: var(--ink-3);
+  }
+
+  .pair-link > i {
+    inline-size: 9px;
+    border-block-start: 1.5px dashed var(--rule-strong);
+  }
+
+  .pair-knot {
+    display: grid;
+    place-items: center;
+    inline-size: 24px;
+    block-size: 24px;
+    background: var(--tile-2);
+    border-radius: var(--r-round);
+  }
+
+  /* WHERE IT ASKED FROM, AND THE CHECK BESIDE IT AS A SMALL GREEN WORD: the door's proof, said once. */
+  .asked {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1) var(--sp-2);
+  }
+
+  .verified {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-1);
+    padding: 1px var(--sp-2) 1px 6px;
+    background: var(--good-tint);
+    border-radius: var(--r-round);
+    color: var(--good);
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semi);
+    line-height: calc(20px * var(--type, 1));
+  }
+
+  /* ── what it may do: a card each ── */
+
+  .cards {
+    display: grid;
+    gap: var(--sp-2);
+  }
+
+  /* THE WHOLE CARD IS THE TARGET, as Add a kind's ways to start are (`NewKind.svelte`): a row on the soft fill, the
+     picked one on the chosen wash, and its radio (ink when on) says which. Red is never "chosen" in this look. */
+  .card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-3);
+    background: var(--soft-fill);
+    border-radius: var(--r-field);
+    cursor: pointer;
+    transition: background-color var(--d-state, 120ms) var(--ease-out, ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .card:not([data-on]):hover {
+      background: var(--soft-fill-hover);
+    }
+  }
+
+  .card[data-on] {
+    background: var(--chosen);
+  }
+
+  .card:has(input:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 0;
+  }
+
+  .card-radio {
+    margin: 1px 0 0;
+  }
+
+  .card-words {
+    display: grid;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+
+  .card-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-1) var(--sp-2);
+    color: var(--ink);
+    font-size: var(--fs-body);
+    font-weight: var(--fw-semi);
+    line-height: calc(20px * var(--type, 1));
+  }
+
+  /* THE TAG IN DUET'S OWN SKY, the colour of the cloud on its mark: a pointer, not a warning. */
+  .card-tag {
+    padding: 0 var(--sp-2);
+    background: var(--cat-sky-tint);
+    border-radius: var(--r-round);
+    color: var(--cat-sky);
+    font-size: var(--fs-cap);
+    font-weight: var(--fw-semi);
+    line-height: calc(20px * var(--type, 1));
+  }
+
+  .card-line {
+    display: grid;
+    gap: var(--sp-1);
+    color: var(--ink-2);
+    font-size: var(--fs-meta);
+    line-height: calc(20px * var(--type, 1));
+    text-wrap: pretty;
+  }
+
+  /* A WARNING ON A REACH, in the warn ink with its glyph, never the colour alone. */
+  .card-warn {
+    display: flex;
+    gap: 6px;
+    color: var(--warn);
+    font-weight: var(--fw-medium);
+  }
+
+  .card-warn-mark {
+    display: grid;
+    flex: none;
+    block-size: calc(20px * var(--type, 1));
+    place-items: center;
+  }
+
+  /* THE ONE LINE ABOUT OUTSIDE TEXT, on the sky's tint with the shield. */
+  .outside {
+    display: flex;
+    gap: var(--sp-2);
+    margin: 0;
+    padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-3);
+    background: var(--cat-sky-tint);
+    border-radius: var(--r-pop);
+    color: var(--ink);
+    font-size: var(--fs-meta);
+    line-height: calc(20px * var(--type, 1));
+    text-wrap: pretty;
+  }
+
+  .outside :global(svg) {
+    flex: none;
+    margin-block-start: 2px;
+    color: var(--cat-sky);
   }
 </style>

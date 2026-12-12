@@ -78,7 +78,7 @@ export const AGENT_MARKS: Record<MarkedAgent, AgentMarkShape> = {
     tone: 'claude',
     rule: 'nonzero',
     d: CLAUDE_D,
-    badge: { d: CLOUD_D, cx: 19.6, cy: 19.6, r: 7, scale: 0.6, tone: 'sky' },
+    badge: { d: CLOUD_D, cx: 19.6, cy: 19.6, r: 7.5, scale: 0.6, tone: 'sky' },
   },
   windsurf: {
     maker: 'Windsurf',
