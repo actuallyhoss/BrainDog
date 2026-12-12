@@ -30,6 +30,7 @@ import { DOOR_KINDS, endedByCutOff, type WriteContext } from '@braindog/kernel';
 
 import type { CallContext } from '../index.ts';
 import { firsts, markFirst, type Firsts } from '../firsts.ts';
+import { duetCall } from './duet.ts';
 import type { RecordDeps } from './index.ts';
 
 type Heard = ReturnType<Kernel['heard']>;
@@ -44,6 +45,9 @@ export const HEARD_TAKES = ['kind', 'n', 'ms', 'build', 'client'] as const;
  * list's sign and `door_used` green on its own say.
  */
 export const DOOR_ONLY = ['hello', 'listed', 'called', 'internal'] as const;
+
+/** The door's mark of a Claude Duet call answered, with `n` the characters it was handed: counted on its check, not kept. */
+export const ANSWERED = 'answered';
 
 /** The marks a caller may post with `heard`: the start hook's time, the one mark a command really sends (`hooks.ts`). */
 export const HEARD_KINDS = ['hook'] as const;
@@ -339,6 +343,13 @@ export function methods(deps: RecordDeps) {
     async doorHeard(args: unknown, ctx: CallContext): Promise<Heard> {
       const stop = scoped(ctx, 'read') && scoped(ctx, 'propose');
       if (stop) return { ok: false, refusal: stop } as Heard;
+      /* A CALL OF CLAUDE DUET ANSWERED (`answered`, the door's own, with how much it was handed): counted on its check of
+         the day (`duetCall`), never kept as a door mark, since the signs count sessions and calls, not checks. */
+      if (args !== null && typeof args === 'object' && (args as Record<string, unknown>).kind === ANSWERED) {
+        const n = (args as Record<string, unknown>).n;
+        duetCall(deps, ctx, { ...(typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? { chars: n } : {}) });
+        return { ok: true, value: { marked: true } } as Heard;
+      }
       return mark(args, ctx, 'doorHeard');
     },
 

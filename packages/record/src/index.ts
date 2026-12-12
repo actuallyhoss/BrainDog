@@ -47,12 +47,13 @@ import { boardStepsOn, stepsOf, type BoardBody, type BoardStep } from './board-s
 import { ACCENTS, nextAccentHue } from '@braindog/theme';
 import type { ContactArgs, ContactMet, EraseReport, EraseRequest } from '@braindog/kernel';
 import { NOBODY, subjectsOf, admitHostSources, costRows, localDays, railRoom, raiseFault, readableZone, rememberedLine, viewerOfRead, type Remembered } from '@braindog/kernel';
-import { bellNever, bellWorthy, runFailed } from '@braindog/kernel';
+import { bellNever, bellWorthy, duetSaid, runFailed } from '@braindog/kernel';
 /* WHAT HE TELLS AN AGENT AND THE SETTINGS IT WORKS UNDER (agents and MCP plan §2, §5, §8.2): the guard reads a token's
    settings row and its run's stop, and the briefing hands on what he told the run, in the words those doors use. */
 import { JOINED_AT, PUSH_KINDS, SAID_MOST, clientFor, mayOf, openInstructions, shareMeOf, tokenOfRun, type Instr, type Profile, type Stop } from '@braindog/kernel';
 import { OWN_RUN, nameMid, personNamed, stopLine, toldOf, toldTo, type Told } from './methods/instructions.ts';
 import { saysOf } from './methods/agent-profile.ts';
+import { DUET_CONTEXT_LINE, duetCall } from './methods/duet.ts';
 import type { Grant, InvitationRow } from '@braindog/kernel';
 import type { Backlinks } from '@braindog/kernel';
 import type { ViewRow } from '@braindog/kernel';
@@ -2358,7 +2359,7 @@ export const CONTEXT_DEPTHS = ['card', 'brief', 'task', 'full'] as const;
 export type ContextDepth = (typeof CONTEXT_DEPTHS)[number];
 
 /** What `context` takes. Every key is optional; `since` answers a delta (`ContextSince`) in place of the briefing. */
-export type ContextArgs = { task?: string; project?: string; depth?: ContextDepth; since?: string; format?: 'full' | 'brief'; topic?: string };
+export type ContextArgs = { task?: string; project?: string; depth?: ContextDepth; since?: string; format?: 'full' | 'brief'; topic?: string; check?: string };
 
 /**
  * A task as `context { task }` hands it: by its spoken name and version, its fields, its project, and its last three
@@ -16548,8 +16549,13 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const stop = scoped(ctx, 'read');
       if (stop) return { ok: false, refusal: stop };
       const said = (args ?? {}) as Record<string, unknown>;
-      const wrong = stray(said, ['task', 'project', 'depth', 'since', 'format', 'topic']);
+      const wrong = stray(said, ['task', 'project', 'depth', 'since', 'format', 'topic', 'check']);
       if (wrong) return { ok: false, refusal: wrong };
+      /* A CHECK-IN AGENT SAYS WHICH CHECK THIS IS (`check`, "Morning brief"): Claude Duet's call is counted on its run of
+         the day, a check begun after a gap (`duetCall`). Anybody else's `check` is read and changes nothing. */
+      if (said.check !== undefined && said.check !== null && (typeof said.check !== 'string' || said.check.trim() === '' || [...said.check.trim()].length > 40))
+        return no('VALUE_MALFORMED', 'check is what this check-in is, in a few words, at most 40 characters: "Morning brief".', { at: 'check' });
+      const duet = ctx.principal.kind === 'token' && duetSaid(ctx.session) ? duetCall({ kernel, sql, clock }, ctx, { kind: typeof said.check === 'string' ? said.check : null }) : null;
       if (said.topic !== undefined && said.topic !== null && (typeof said.topic !== 'string' || said.topic.trim() === '' || [...said.topic.trim()].length > TOPIC_MAX))
         return no('VALUE_MALFORMED', `topic is what the person is working on, in a few words, at most ${String(TOPIC_MAX)} characters: "Kiln works".`, { at: 'topic' });
       for (const key of ['task', 'project', 'since'] as const)
@@ -16599,7 +16605,9 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
          task of Kiln's. */
       const project = typeof said.project === 'string' ? said.project.trim() : (task?.project ?? null);
       const told = briefing(asked, { ...(project === null ? {} : { project }), depth, ...(task === null ? {} : { task }) });
-      return ok(sight.mask(ctx, { ...told, depth, ...(task === null ? {} : { task }) })) as Out;
+      /* CLAUDE DUET IS TOLD HOW A CHECK GOES: since, then seen (`DUET_CONTEXT_LINE`), ahead of what to call next. */
+      const next = duet === null ? {} : { next: `${DUET_CONTEXT_LINE} ${told.next}` };
+      return ok(sight.mask(ctx, { ...told, ...next, depth, ...(task === null ? {} : { task }) })) as Out;
     },
 
     /* ── PEOPLE ─────────────────────────────── */

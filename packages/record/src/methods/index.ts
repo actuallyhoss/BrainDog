@@ -103,6 +103,7 @@ import { methods as permitsMethods } from './permits.ts';
 import { methods as relayMethods } from './relay.ts';
 import { methods as pageWriteMethods } from './page-write.ts';
 import { methods as pageReadMethods } from './page-read.ts';
+import { methods as duetMethods } from './duet.ts';
 /* END METHODS */
 
 /**
@@ -363,6 +364,7 @@ export function methods(deps: RecordDeps) {
     ...relayMethods(deps),
     ...pageWriteMethods(deps),
     ...pageReadMethods(deps),
+    ...duetMethods(deps),
     /* END METHODS */
   };
 }

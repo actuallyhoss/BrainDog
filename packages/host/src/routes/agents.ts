@@ -11,6 +11,10 @@
  * `router-groups` holds each row's group to `docs/30-BLUEPRINT.md` §5, and `guards` holds the record method of the same
  * name to the guard its group implies.
  *
+ * `since`, `seen` AND `pass` ARE AN AGENT'S OWN, DATA (`methods/duet.ts`): what is new for it since its mark, the mark
+ * moved, and an instruction it holds passed on by its handle. `since` is routed as a write because it opens the agent's
+ * run of the day and marks its check, as `pulse` does, though it changes no row.
+ *
  * `end` IS A DATA WRITE, as `attach` and `handoff` are in `index.ts`: a token's call needing `propose`, the end hook's
  * one write, and the record picks the state. `beat` IS ONE TOO, in the same group for the same caller, though it changes
  * no version and writes no history: a session saying it is still working moves its run's clock in place.
@@ -51,6 +55,9 @@ export const ROUTES: readonly Route[] = [
   { name: 'sendWithdraw', group: 'DATA', writes: true, what: 'Take back a request you sent: one no run has taken is withdrawn, and one a machine is working on is stopped. A person only.' },
   { name: 'sendReply', group: 'DATA', writes: true, what: 'Follow up a request you sent with a few more words, to the same run while it is open, else the same way the first went. A person only.' },
   { name: 'instructionsMine', group: 'DATA', writes: true, what: 'An agent reads what it was told and marks it seen, takes one, or answers one with done, needs_you or declined. An agent only.' },
+  { name: 'since', group: 'DATA', writes: true, what: 'What is new for this agent since its own mark: what it was told, tasks of its name that changed, its questions answered, deadlines before its next check. An agent only.' },
+  { name: 'seen', group: 'DATA', writes: true, what: 'Move this agent’s own mark to the up_to that since answered, once it has read it; a check may say what it did. An agent only.' },
+  { name: 'pass', group: 'DATA', writes: true, what: 'Pass an instruction this session holds on to another session by its handle, with a note. The first other session to take it holds it. An agent only.' },
   { name: 'agentProfiles', group: 'READ+', writes: false, what: 'The settings each kind of agent works under, with what each lets it do and when it was last heard. The owner only.',
     takes: { retired: 'json' } },
   { name: 'setAgentProfile', group: 'ADMIN', writes: true, what: 'Make, change or retire one agent’s settings: how far it may go, where, which tools, its brief. The owner, signed in.' },

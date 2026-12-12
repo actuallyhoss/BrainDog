@@ -358,6 +358,7 @@ import {
   closeInstruction as closeInstructionFor,
   passInstruction as passInstructionFor,
   releaseLeases as releaseInstructionLeases,
+  handsOver as handsOverRun,
   instructionTrail,
   type Delta,
   type InstructInput,
@@ -14984,6 +14985,12 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       const barred = schemaRefusal(state);
       if (barred) return barred;
       return attempt(sql, transaction, () => passInstructionFor(instructionDeps(), id, runId, note));
+    },
+    /** Whether run `runId` may hold `id` in its holder's place: passed on to anyone, or held by its own earlier session. */
+    holdsOver: (id: string, runId: string): boolean => {
+      const i = instructionOf(sql, typeof id === 'string' ? id : '');
+      const run = i === null ? null : instructedRun(sql, runId);
+      return i !== null && run !== null && handsOverRun(sql, i, run);
     },
     /** Every instruction whose lease ran out goes back to waiting, his phones told: answers how many. */
     releaseLeases: (): number => (schemaRefusal(state) ? 0 : letGoLeases()),
