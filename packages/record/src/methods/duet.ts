@@ -313,7 +313,7 @@ const labelOf = (words: string): string => words.charAt(0).toUpperCase() + words
 
 /**
  * Claude Duet's row as Settings reads it: outside text always on, reached at its next check, its cadence, what he kept
- * of what it asked, by kind, and the other apps on its key. `keptOf` and `grantNamed` are the ladder's.
+ * of what it asked, by kind, and the other apps on its key. `keptOf` is the ladder's `keptByRuns`, `grantNamed` its own.
  */
 export function duetSettings(
   deps: Pick<RecordDeps, 'sql' | 'kernel' | 'clock'>,

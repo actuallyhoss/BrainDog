@@ -54,6 +54,7 @@ import { JOINED_AT, PUSH_KINDS, SAID_MOST, clientFor, mayOf, openInstructions, s
 import { OWN_RUN, nameMid, personNamed, stopLine, toldOf, toldTo, type Told } from './methods/instructions.ts';
 import { saysOf } from './methods/agent-profile.ts';
 import { DUET_CONTEXT_LINE, duetCall } from './methods/duet.ts';
+import { newsCards } from './news-card.ts';
 import type { Grant, InvitationRow } from '@braindog/kernel';
 import type { Backlinks } from '@braindog/kernel';
 import type { ViewRow } from '@braindog/kernel';
@@ -1928,6 +1929,8 @@ export type EventLine = Omit<LogLine, 'rowid'> & {
    */
   pass?: import('./update-pass.ts').PassSaid;
   steps?: EventLine[];
+  /** On a line `whatsNew` answers: who did it, a title, the line under it and its tone (`news-card.ts`). */
+  card?: import('./news-card.ts').NewsCard;
 } & Partial<import('./settling.ts').Settled>;
 
 /**
@@ -11314,9 +11317,12 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const you = yours(made);
       return you === null ? made : { ...made, you };
     };
+    /* AND EACH LINE'S CARD (`news-card.ts`): who, a title, the line under it and its tone, for Today and the bell. */
+    const settled = withSettling(sql, events).map((line) => shown(ctx, marked(line)));
+    const cards = newsCards(sql, kernel, reader, settled);
     return {
       /* AND WHO SUGGESTED, DRAFTED AND SETTLED, read once for the page (`settling.ts`). */
-      events: withSettling(sql, events).map((line) => shown(ctx, marked(line))),
+      events: settled.map((line, n) => ({ ...line, card: cards[n]! })),
       upTo: events[0] ? pointAt(ctx, events[0]) : null,
       sinceCapped: next !== null || lines.length > NEWS,
       byWho: byWhoOf(events, reader),
