@@ -23,6 +23,12 @@ type Flags = { legal: boolean; repo: boolean; public: boolean };
 /** Where a developer is sent from the footer: connecting an AI tool, the docs' first page for them. */
 export const DEVELOPERS = `${DOCS}/agents/connect`;
 
+/**
+ * /duet's link in words that name no product: the footer is on the home page too, and only /duet itself names
+ * Claude Duet (his rule, 11 Dec).
+ */
+const ALWAYS_ON = 'Always-on agents';
+
 /** The footer's groups under these flags, each link in the order the design gives it. */
 export const footerGroups = (launch: Flags = LAUNCH): FootGroup[] => {
   const live = new Map(reachable(launch).map((p) => [p.path, p.label]));
@@ -32,7 +38,7 @@ export const footerGroups = (launch: Flags = LAUNCH): FootGroup[] => {
   return [
     {
       title: f.groups.product,
-      links: [...page('/slash'), ...page('/agents'), ...page('/duet'), ...page('/pricing'), ...page(SECURITY), ...page('/download'), ...page('/plugins'), ...page('/changelog')],
+      links: [...page('/slash'), ...page('/agents'), ...page('/duet', ALWAYS_ON), ...page('/pricing'), ...page(SECURITY), ...page('/download'), ...page('/plugins'), ...page('/changelog')],
     },
     {
       title: f.groups.who,
