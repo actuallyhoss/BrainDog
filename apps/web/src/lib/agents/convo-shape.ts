@@ -56,7 +56,61 @@ export type Session = {
   left?: Left[];
   /** His Mark checked, as the time of the newest thing it covered; one left after it waits on him. */
   checked?: string | null;
+} & DuetFacts;
+
+/** How a session hears him: hooks within seconds, at its next BrainDog call, or at its next check (Claude Duet). */
+export type Reach = 'hooks' | 'next_call' | 'next_check';
+const REACHES: readonly Reach[] = ['hooks', 'next_call', 'next_check'];
+
+/**
+ * WHAT THE DUET BUILD ADDS TO A SESSION (12 Dec, `contract.md` §2; `lib/agents/duet.ts` says it): its kind of agent and
+ * how it hears him; for one reached at its next check (Claude Duet), when that is, when its newest check began, how
+ * many it made today and how many found nothing, and its cadence; and for a session started by a pass-on, the
+ * instruction it was started with, who passed it on and when it took it. Each is absent where the record does not say
+ * it, and nothing is drawn of it.
+ */
+export type DuetFacts = {
+  agent?: string | null;
+  reach?: Reach | null;
+  nextCheckAt?: string | null;
+  lastCheckAt?: string | null;
+  checksToday?: number | null;
+  quietChecksToday?: number | null;
+  cadenceMin?: number | null;
+  startedWith?: string | null;
+  startedBy?: string | null;
+  startedAt?: string | null;
 };
+
+/** The Duet facts of one session as the record answered it, by the contract's names, only the ones it said. */
+export function duetFactsOf(o: Record<string, unknown>): DuetFacts {
+  const out: DuetFacts = {};
+  const agent = text(o.agent);
+  if (agent !== null) out.agent = agent;
+  const reach = text(o.reach);
+  if (REACHES.includes(reach as Reach)) out.reach = reach as Reach;
+  const at = (k: 'nextCheckAt' | 'lastCheckAt' | 'startedAt', v: unknown): void => {
+    const x = iso(v);
+    if (x !== null) out[k] = x;
+  };
+  const n = (k: 'checksToday' | 'quietChecksToday' | 'cadenceMin', v: unknown): void => {
+    const x = count(v);
+    if (x !== null) out[k] = x;
+  };
+  const t = (k: 'startedWith' | 'startedBy', v: unknown): void => {
+    const x = text(v);
+    if (x !== null) out[k] = x;
+  };
+  at('nextCheckAt', o.next_check_at);
+  at('lastCheckAt', o.last_check_at);
+  at('startedAt', o.started_at);
+  n('checksToday', o.checks_today);
+  n('quietChecksToday', o.quiet_checks_today);
+  n('cadenceMin', o.cadence_min);
+  t('startedWith', o.started_with);
+  t('startedBy', o.started_by);
+  return out;
+}
 
 /** A thing a turn left him to check, with its time. */
 export type Left =
@@ -94,7 +148,16 @@ const RESTART_STATES: readonly Restart['state'][] = ['starting', 'held', 'starte
 /** The words a restart is said in, with its time when it was started: "Started it again 14:02". */
 export const restartSaid = (r: Restart, clockOf: (iso: string) => string): string => (r.state === 'started' && r.at !== null ? `${r.text} ${clockOf(r.at)}` : r.text);
 
-export type Today = { since: string | null; asks: number | null; steps: number | null; sessions: number | null; builders: number | null; tokens: number | null };
+export type Today = {
+  since: string | null;
+  asks: number | null;
+  steps: number | null;
+  sessions: number | null;
+  builders: number | null;
+  tokens: number | null;
+  /** Claude Duet's checks since 00:00, where the record holds a Duet session (the Duet build); absent before. */
+  checks?: number | null;
+};
 
 export type Board = {
   today: Today;
@@ -152,8 +215,11 @@ export type Sheet = {
   size: { tokens: number | null; compactions: number | null };
 };
 
-/** One session as a conversation. `total` is how many turns it has; `turns` may be the latest of them only. */
-export type Conversation = { session: Session; turns: Turn[]; total: number; sheet: Sheet; thin: boolean };
+/**
+ * One session as a conversation. `total` is how many turns it has; `turns` may be the latest of them only. `checks` is
+ * a check-in agent's day (Claude Duet), as the record answered it, read by `duet.ts` `checksOf`; absent for any other.
+ */
+export type Conversation = { session: Session; turns: Turn[]; total: number; sheet: Sheet; thin: boolean; checks?: unknown[] };
 
 /* ── reading an answer ──────────────────────────────────────────────────── */
 
@@ -256,6 +322,7 @@ export function sessionOf(v: unknown): Session | null {
     ...(o.resumes === true ? { resumes: true } : {}),
     left: some(o.left, leftOf),
     checked: iso(o.checked),
+    ...duetFactsOf(o),
   };
 }
 
@@ -373,7 +440,15 @@ export function boardOf(v: unknown): Board | null {
   const hints = new Map(arr(o.sessions).flatMap((x) => (text(obj(x)?.run) !== null ? [[text(obj(x)?.run)!, [text(obj(x)?.name)]] as const] : [])));
   return namesApart(
     {
-      today: { since: iso(t.since), asks: count(t.asks), steps: count(t.steps), sessions: count(t.sessions), builders: count(t.builders), tokens: count(t.tokens) },
+      today: {
+        since: iso(t.since),
+        asks: count(t.asks),
+        steps: count(t.steps),
+        sessions: count(t.sessions),
+        builders: count(t.builders),
+        tokens: count(t.tokens),
+        ...(count(t.checks) === null ? {} : { checks: count(t.checks) }),
+      },
       sessions: some(o.sessions, sessionOf),
       lanes: some(o.lanes, laneOf),
       relay: some(o.relay, relayOf),
@@ -521,7 +596,15 @@ export function conversationOf(v: unknown): Conversation | null {
     .map((t, i) => turnOf(t, i))
     .filter((t): t is Turn => t !== null)
     .sort((a, b) => a.n - b.n || Date.parse(a.at) - Date.parse(b.at));
-  return { session, turns: settled(turns), total: Math.max(count(o.total) ?? 0, turns.at(-1)?.n ?? 0, turns.length), sheet: sheetOf(o.sheet), thin: false };
+  const checks = Array.isArray(o.checks) ? o.checks : Array.isArray(obj(o.session)?.checks) ? (obj(o.session)!.checks as unknown[]) : null;
+  return {
+    session,
+    turns: settled(turns),
+    total: Math.max(count(o.total) ?? 0, turns.at(-1)?.n ?? 0, turns.length),
+    sheet: sheetOf(o.sheet),
+    thin: false,
+    ...(checks === null ? {} : { checks }),
+  };
 }
 
 /**
@@ -606,6 +689,7 @@ function sessionFromToday(r: LiveRun, threads: readonly Thread[], projects: Read
     lastAt: lastMoved(r, last, now),
     where: { host: r.machine, cwd: r.cwd ?? null },
     asking: asking ?? (r.asked?.trim() ? { id: '', q: oneLine(r.asked, 160), effect: '', options: [] } : null),
+    ...duetFactsOf(r as unknown as Record<string, unknown>),
   };
 }
 

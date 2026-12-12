@@ -65,6 +65,7 @@ export const KIND_NAMES: Readonly<Record<string, string>> = {
   gemini: 'Gemini',
   copilot: 'Copilot',
   windsurf: 'Windsurf',
+  duet: 'Claude Duet',
   other: 'Other apps',
   runner: 'Runner',
   script: 'Scripts',
