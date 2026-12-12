@@ -233,6 +233,8 @@ export async function readBriefingSign(deps: RecordSignsDeps, nowMs: number): Pr
 /** A client as a person names it: the names the common ones send, else what it sent with its dashes as spaces. */
 const CLIENTS: Readonly<Record<string, string>> = {
   'claude-code': 'Claude Code',
+  'claude-duet': 'Claude Duet',
+  duet: 'Claude Duet',
   'claude-ai': 'Claude',
   claude: 'Claude',
   codex: 'Codex',

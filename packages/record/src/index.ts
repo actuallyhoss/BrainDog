@@ -8889,7 +8889,9 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     const conv = typeof ctx.session?.client_id === 'string' && ctx.session.client_id.trim() !== '' ? ctx.session.client_id.trim() : null;
     /* WITHOUT ASKING ONLY WHILE THE WRAPPER SAID SO FOR THIS CALL (`bypassOf`), and only for the owner this grant is his. */
     const bypass = ctx.bypass !== undefined && ctx.bypass === grant.person ? { bypass: true as const } : {};
-    return { token: ctx.principal.id, scope: grant.scope, person: grant.person, run: run === null ? null : kernel.nameOf(run.id), app, conv, ...bypass };
+    /* CLAUDE DUET ALWAYS READ OUTSIDE TEXT (`DUET_OUTSIDE` in `ladder.ts`): its call says so, or its run is Duet's. */
+    const duet = duetSaid(ctx.session) || run?.fields.agent === 'duet' ? { duet: true as const } : {};
+    return { token: ctx.principal.id, scope: grant.scope, person: grant.person, run: run === null ? null : kernel.nameOf(run.id), app, conv, ...bypass, ...duet };
   };
 
   /** What the ladder says an agent and a list are called: the grant's label, and the list's own name. */

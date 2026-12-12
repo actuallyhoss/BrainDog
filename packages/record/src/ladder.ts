@@ -207,7 +207,14 @@ export type LadderDeps = { sql: Sql; kernel: Kernel; now: () => number };
  * `bypassOf` in `index.ts`, which the record works out for itself on every call and never takes from the caller. With
  * it, `gate` lets every write through at Do and tell, floors and outside text included, and counts it towards no rung.
  */
-export type Caller = { token: string; scope: Scope; person: string; run: string | null; app: string | null; conv?: string | null; bypass?: true };
+export type Caller = { token: string; scope: Scope; person: string; run: string | null; app: string | null; conv?: string | null; bypass?: true; duet?: true };
+
+/**
+ * WHAT CLAUDE DUET READ, ALWAYS (Duet build of 12 Dec): it reads mail, calendars and pages outside BrainDog on its own
+ * between checks, and BrainDog never sees that, so every call of it counts as a run that read outside text (`duet` on
+ * the caller, set by the record from the call's own claim or its run's kind). Said where a mark's source is said.
+ */
+export const DUET_OUTSIDE = 'text from outside BrainDog, as Claude Duet always may';
 
 /** The record's per-agent memory of one kind: when each change was kept, newest last, and the declines in a row. */
 type Kept = { kept: string[]; declines: number };
@@ -253,7 +260,8 @@ export function ladder(deps: LadderDeps) {
    * since nothing tells its sessions apart, and every call on the key reads that one.
    */
   const preRun = (c: Pick<Caller, 'token' | 'conv'>): string => (c.conv ? `token:${c.token}:${c.conv}` : `token:${c.token}`);
-  const untrusted = (c: Pick<Caller, 'token' | 'run' | 'conv'>): string | null => {
+  const untrusted = (c: Pick<Caller, 'token' | 'run' | 'conv' | 'duet'>): string | null => {
+    if (c.duet === true) return DUET_OUTSIDE;
     if (c.run !== null) {
       const own = prefRead(MARKS, c.run) as { from?: unknown } | undefined;
       if (own && typeof own.from === 'string') return own.from;
@@ -767,6 +775,58 @@ export function ladder(deps: LadderDeps) {
     return out;
   };
 
+  /**
+   * THE KEPT SHARE OF THE QUESTIONS SOME RUNS FILED (Claude Duet's sessions, by their spoken names), as `keptShares`
+   * reads one grant's: over `KEPT_SHARE_DAYS`, of those he answered, how many he took as filed, and by kind, each with
+   * its key and its words. One grant can carry Claude chat and Duet both, so Duet's share is read by its runs.
+   */
+  const keptByRuns = (actors: readonly string[]): (KeptShare & { days: number; kinds: (KeptShare & { kind: string; key: string })[] }) | null => {
+    if (actors.length === 0) return null;
+    const since = iso(deps.now() - KEPT_SHARE_DAYS * 86_400_000);
+    const rows = sql.all<Answered>(
+      `SELECT s.opened_by AS by, s.kind AS kind, s.status AS status, s.resolved_as AS resolved_as,
+         (SELECT json_extract(d.to_v, '$.answer') ${DECIDED_Q} ORDER BY r.rowid DESC LIMIT 1) AS answer,
+         (EXISTS (SELECT 1 ${DECIDED_Q} AND json_type(d.to_v, '$.rows') IS NOT NULL)
+           OR EXISTS (SELECT 1 FROM event n WHERE n.target = ${ON_Q} AND n.kind = 'note' AND n.to_v LIKE 'taken:%')) AS in_part,
+         EXISTS (SELECT 1 FROM event u WHERE u.target = ${ON_Q} AND u.actor <> 'system'
+           AND ((u.kind = 'suggest' AND u.to_v IN ('reopened', '"reopened"')) OR (u.kind = 'resolve' AND u.to_v IN ('undone', '"undone"')))) AS undone
+       FROM suggestion s
+       WHERE s.kind IS NOT NULL AND s.opened_at >= ? AND s.opened_by IN (SELECT value FROM json_each(?))
+       ORDER BY s.opened_at DESC, s.rowid DESC LIMIT ?`,
+      since,
+      JSON.stringify(actors),
+      KEPT_SHARE_READ,
+    );
+    const listName = (id: string): string => kernel.register(id)?.name ?? id;
+    let accepted = 0;
+    let answered = 0;
+    const kinds = new Map<string, { words: string; accepted: number; answered: number }>();
+    for (const q of rows) {
+      const took = takenAsFiled(q);
+      if (took === null) continue;
+      const key = keysOfStamp(q.kind)[0];
+      if (key === undefined) continue;
+      let k = kinds.get(key);
+      if (!k) kinds.set(key, (k = { words: stampWords(key, listName), accepted: 0, answered: 0 }));
+      answered += 1;
+      k.answered += 1;
+      if (took) {
+        accepted += 1;
+        k.accepted += 1;
+      }
+    }
+    return {
+      ...shareOf(accepted, answered),
+      days: KEPT_SHARE_DAYS,
+      kinds: [...kinds]
+        .map(([key, k]) => ({ kind: k.words, key, ...shareOf(k.accepted, k.answered) }))
+        .sort((a, b) => b.answered - a.answered || (a.kind < b.kind ? -1 : 1)),
+    };
+  };
+
+  /** The name `standing` says one grant by (a second grant of one name with its number), or `null` for none live. */
+  const grantNamed = (token: string, validFrom?: string): string | null => listed(validFrom).find((a) => a.id === token)?.agent ?? null;
+
   /** `standing` with what a person never reads kept beside it: each agent's grant (or Slash) and each kind's key. */
   const listed = (validFrom?: string): Listed[] => {
     const at = iso();
@@ -869,7 +929,7 @@ export function ladder(deps: LadderDeps) {
     return { agent: plain(after ?? found) };
   };
 
-  return { standing, takeBack, importsFound, adopt, importActors, grantOf, untrusted, markUntrusted, gate, rungFor, noteFault, kept, declined, drop, anomaly, clientChanged, answered, offered, agentOfActor, landed };
+  return { standing, takeBack, keptByRuns, grantNamed, importsFound, adopt, importActors, grantOf, untrusted, markUntrusted, gate, rungFor, noteFault, kept, declined, drop, anomaly, clientChanged, answered, offered, agentOfActor, landed };
 }
 
 /** The floors as a person reads them, each the start of a sentence. */

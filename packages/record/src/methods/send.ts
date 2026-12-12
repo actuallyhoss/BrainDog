@@ -87,6 +87,7 @@ const REPLY_TAKES = ['id', 'note'] as const;
 /** Each agent as a person calls it. */
 const AGENT_SAID: Readonly<Record<string, string>> = {
   claude: 'Claude Code',
+  duet: 'Claude Duet',
   codex: 'Codex',
   cursor: 'Cursor',
   gemini: 'Gemini',

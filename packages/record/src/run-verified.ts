@@ -15,6 +15,8 @@ import { agentName, machineOf } from './card.ts';
 
 /** The app a run's own client name says, before its agent kind: `agent` is a kind of four and `claude` is two apps. */
 const CLIENT_APPS: readonly (readonly [RegExp, string])[] = [
+  /* CLAUDE DUET FIRST, whatever it calls itself around the word, as the kernel's own client list reads it. */
+  [/duet/u, 'Claude Duet'],
   [/^claude[\s._-]*code/u, 'Claude Code'],
   [/^(?:claude|anthropic)/u, 'Claude'],
   [/^(?:openai[\s._-]*)?codex/u, 'Codex'],

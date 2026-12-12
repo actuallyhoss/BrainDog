@@ -235,7 +235,7 @@ export function moneyPlain(text: string): string {
 const ROW_ID = /\b[0-9A-HJKMNP-TV-Z]{26}\b/gu;
 
 /** The apps a run's `agent` names, as a person says them. `other` is nobody in particular, so it is no name at all. */
-const APPS: Record<string, string> = { claude: 'Claude Code', 'claude-code': 'Claude Code', codex: 'Codex', cursor: 'Cursor' };
+const APPS: Record<string, string> = { claude: 'Claude Code', 'claude-code': 'Claude Code', duet: 'Claude Duet', codex: 'Codex', cursor: 'Cursor' };
 
 /** An agent as the card names it: `claude` is Claude Code; a name the record already wrote out is kept. */
 export function agentName(agent: unknown): string | null {
