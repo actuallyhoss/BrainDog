@@ -23,9 +23,37 @@ import { no, ok } from '@braindog/ports';
 
 import { SEAT_NAME } from './instruction.ts';
 import { jcs } from './jcs.ts';
-import { PROFILE_KINDS } from './migrations/0042_agents.ts';
+import { PROFILE_KINDS as KINDS_42 } from './migrations/0042_agents.ts';
+import { DUET, DUET_NAME } from './duet.ts';
 
-export { PROFILE_KINDS };
+/**
+ * The agent kinds a settings row may match: migration 42's, and Claude Duet's since migration 50, which has its own row
+ * ("Claude Duet") the first time one of its sessions opens (`seatDuetProfile`).
+ */
+export const PROFILE_KINDS = [...KINDS_42, DUET] as const;
+
+/** The id of Claude Duet's own settings row, as migration 42's data step names every kind's row. */
+export const DUET_PROFILE_ID = `kind-${DUET}`;
+
+/**
+ * CLAUDE DUET'S ROW, MADE ONCE, the first time a Duet session opens: at Suggest (`propose`), matched on its kind, with no
+ * hooks to hold it to (it has none; it hears him at its next check). `INSERT OR IGNORE`, so a row he changed or retired
+ * is never made again. Answers whether it made one.
+ */
+export function seatDuetProfile(sql: Sql, now: string): boolean {
+  if (sql.one<{ id: string }>('SELECT id FROM agent_profile WHERE id = ?', DUET_PROFILE_ID)) return false;
+  sql.exec(
+    'INSERT OR IGNORE INTO agent_profile (id, name, match, ceiling, enforce, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    DUET_PROFILE_ID,
+    DUET_NAME,
+    JSON.stringify({ kind: DUET }),
+    'propose',
+    JSON.stringify({ hooks: false, channel: false }),
+    now,
+    now,
+  );
+  return true;
+}
 
 /** The scopes a token holds and a row's ceiling takes, narrowest first: Read, Suggest, Write. */
 export const CEILINGS = ['read', 'propose', 'write'] as const;
@@ -244,6 +272,9 @@ export function profileFor(sql: Sql, who: ProfileWho): Profile {
   };
   const onKind = (m: ProfileMatch): boolean => m.token === undefined && m.kind !== undefined;
   return (
+    /* CLAUDE DUET BY ITS KIND BEFORE ITS KEY: it shares its sign-in with Claude chat and cloud Claude Code, so a row for
+       that key is the chat's, and Duet's own row ("Claude Duet") is what it works under. */
+    (kind === DUET ? pick('kind', (m) => onKind(m) && m.kind === DUET && m.seat === undefined && m.host === undefined) : null) ??
     (token !== null ? pick('token', (m) => m.token !== undefined) : null) ??
     (seat !== null && host !== null && kind !== null ? pick('seat', (m) => onKind(m) && m.seat !== undefined && m.host !== undefined) : null) ??
     (seat !== null && kind !== null ? pick('seat', (m) => onKind(m) && m.seat !== undefined && m.host === undefined) : null) ??

@@ -63,8 +63,8 @@ export const HINTS: Readonly<Record<Key, { header: string; grammar: RegExp }>> =
   worktree: { header: 'x-braindog-worktree', grammar: /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ },
   remote: { header: 'x-braindog-remote', grammar: printable(256) },
   cwd: { header: 'x-braindog-cwd', grammar: printable(512) },
-  /* The `agent` field's seven values since migration 22. Anything else would refuse the run the ladder opens. */
-  agent: { header: 'x-braindog-agent', grammar: /^(?:claude|codex|cursor|gemini|copilot|windsurf|other)$/ },
+  /* The `agent` field's values: seven since migration 22, and `duet` since 50. Anything else would refuse the run the ladder opens. */
+  agent: { header: 'x-braindog-agent', grammar: /^(?:claude|codex|cursor|gemini|copilot|windsurf|duet|other)$/ },
   /* THE APP'S OWN NAME, which is not an id: `Claude Code` and `GitHub Copilot` have spaces and capitals. Its own header,
      because `x-braindog-client` was already the run's `client_id`. */
   client: { header: 'x-braindog-client-name', grammar: printable(128) },

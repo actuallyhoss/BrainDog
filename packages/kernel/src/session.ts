@@ -25,7 +25,8 @@ import { STALE_MS, heardAt, presenceOf } from './presence.ts';
 
 import type { Json } from './coerce.ts';
 import type { Declaration } from './declare.ts';
-import { SESSION_BODY } from './migrations/0044_seat.ts';
+import { SESSION_BODY } from './migrations/0050_duet.ts';
+import { DUET, duetJoinSince } from './duet.ts';
 
 /** The register's id. */
 export const SESSION = 'session';
@@ -327,6 +328,9 @@ export function findSession(sql: Sql, hints: SessionHints, nowMs: number, token?
     const repo = hints.repo || null;
     const kind = kindSaid(hints);
     const client = appKey(hints.client);
+    /* CLAUDE DUET'S CALLS ON ONE DAY ARE ONE RUN (`duet.ts`): its run is joined twelve hours after its last call, on the
+       same day in the record's zone, where any other agent's goes stale in `STALE_MS`. Only a call that says it is Duet. */
+    const heardSince = kind === DUET ? duetJoinSince(nowMs, sql.one<{ tz: string | null }>('SELECT tz FROM record LIMIT 1')?.tz) : since;
     /* THE APP AND THE KIND ARE FILTERS TOO, and read in code because an app's name is matched as `clientOf` reads it.
        `other` is every ChatGPT, VS Code and unknown run, so as a kind it said nothing: a ChatGPT call on a key Claude
        also holds joined Claude's open run, and the run's app and name flipped with every call after. Now a run of
@@ -340,7 +344,7 @@ export function findSession(sql: Sql, hints: SessionHints, nowMs: number, token?
          AND coalesce(json_extract(fields, '$.host') = ?, 1) AND coalesce(json_extract(fields, '$.repo') = ?, 1)
        ORDER BY (json_extract(fields, '$.host') IS ? AND json_extract(fields, '$.repo') IS ?) DESC,
          (json_extract(fields, '$.host') IS ?) DESC, json_extract(fields, '$.last_seen') DESC LIMIT 32`,
-      since,
+      heardSince,
       token,
       host,
       repo,
@@ -348,7 +352,8 @@ export function findSession(sql: Sql, hints: SessionHints, nowMs: number, token?
       repo,
       host,
     );
-    const run = rows.find((r) => sameAgent(kind, client, r.agent, r.client));
+    /* AND A DUET RUN IS JOINED BY A DUET CALL ALONE, both ways: Claude chat on the same sign-in never becomes Duet. */
+    const run = rows.find((r) => (kind === DUET || r.agent === DUET ? kind === DUET && r.agent === DUET : sameAgent(kind, client, r.agent, r.client)));
     return run ? { id: run.id, seq: run.seq, state: run.state, project: run.project ?? null, by: 'adopted', foreign: false } : null;
   }
 
@@ -514,6 +519,7 @@ const KIND_NAMES: Readonly<Record<string, string>> = {
   gemini: 'Gemini',
   copilot: 'Copilot',
   windsurf: 'Windsurf',
+  duet: 'Claude Duet',
   other: 'Agent',
 };
 
@@ -525,6 +531,8 @@ const KIND_NAMES: Readonly<Record<string, string>> = {
  * app's glyph until a version of the register lists `gemini`. An agent nobody listed is `other` and named for its kind.
  */
 const CLIENTS: readonly { name: RegExp; agent: string; called: string }[] = [
+  /* CLAUDE DUET FIRST, ahead of every Claude (migration 50): whatever else its app's name says, "duet" in it is Duet. */
+  { name: /duet/u, agent: 'duet', called: 'Claude Duet' },
   { name: /^claude[\s._-]*code/u, agent: 'claude', called: 'Claude Code' },
   { name: /^(?:claude|anthropic)/u, agent: 'claude', called: 'Claude' },
   { name: /^(?:openai[\s._-]*)?codex/u, agent: 'codex', called: 'Codex' },
