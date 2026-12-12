@@ -12,6 +12,9 @@
 
   READ THROUGH ONE READER (`conversation-live.ts`): the record's `conversation`, or, on a record that does not keep
   conversations, what he sent the session from BrainDog, said plainly at the top.
+
+  CLAUDE DUET'S SESSION IS ITS DAY, not a conversation (`DuetDay.svelte`): checks on a timeline, what it took and passed
+  on, and its next check.
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
@@ -28,6 +31,7 @@
   import ReadState from '../ui/ReadState.svelte';
   import Sheet from '../ui/Sheet.svelte';
   import Composer from './Composer.svelte';
+  import DuetDay from './DuetDay.svelte';
   import SessionMark from './SessionMark.svelte';
   import SessionSheet from './SessionSheet.svelte';
   import StateWord from './StateWord.svelte';
@@ -35,6 +39,7 @@
   import TurnView from './TurnView.svelte';
   import { FOLLOW_FIRST_MS, clock, dur, followAfter, hm, hostSaid, minsBetween, modelSaid, pl, routeLine, routeShort, toneOf, trackOf, wordOf } from './board.ts';
   import { restartSaid, type Conversation } from './convo-shape.ts';
+  import { isDuet } from './duet.ts';
   import { boardHeard, boardName, heardBoard, namedAs } from './board-names.ts';
   import { boardWorking } from './working.ts';
   import { heardWorking } from '$lib/home/waits.svelte.ts';
@@ -438,6 +443,8 @@
       <ReadState state={convo.state === 'ready' ? 'waiting' : convo.state} refusal={convo.refusal} onretry={convo.reread} />
     {/if}
   </div>
+{:else if isDuet(s)}
+  <DuetDay convo={c} {home} {now} {zone} {owner} />
 {:else if wide.current}
   <div class="cv" {@attach fill}>
     <div class="cmain">
