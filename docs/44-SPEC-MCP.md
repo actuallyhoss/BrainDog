@@ -662,8 +662,10 @@ stranger's body is never parsed.
 1. **Method.** Not `POST`: `405`, `Allow: POST`, and one sentence (`ROUTE_UNKNOWN`, the code every other door answers a
    method with). There is no `GET` stream and no `DELETE`, because the server keeps no session (10 §1). Never `404`,
    which a Streamable HTTP client reads as the session or the endpoint gone (D38).
-2. **Origin.** Any `Origin` header: `403`. Only a browser page sends one, no page is served this endpoint, and there
-   is no CORS.
+2. **Origin.** An `Origin` header other than Claude's own (`https://claude.ai`, `https://claude.com`, compared without
+   case): `403`, and the refused origin and user agent are logged (`mcp.origin_refused`), so a failing live call says
+   why. Claude's own pass to the bearer, which is still required. Claude's calls come today with no `Origin` at all
+   (user agent `Claude-User`); the two are let through for the day one does. There is no CORS.
 3. **Content type.** Not `application/json`, parameters ignored: `415`.
 4. **Caller.** `ctx` is `null`: `401`, `WWW-Authenticate: Bearer`, and the body
    `{ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'UNAUTHORIZED' } }` and nothing else (12 §8).
@@ -1496,3 +1498,28 @@ door's `packages/mcp/test/on-word.test.ts`.
 ---
 
 *Next: [45-SPEC-RECORD](45-SPEC-RECORD.md).*
+
+## 16 · Claude Duet (12 December 2026)
+
+Claude Duet is the agent that checks in on its own, every few hours, with no hooks and no machine. It reaches the
+record through the claude.ai connector, the same grant a Claude chat and cloud Claude Code use, so a call is Duet's
+only when it says so.
+
+**The claim.** Any tool takes `agent: "duet"` on its arguments; `claimOf` in `rpc.ts` takes it off before the tool reads
+them and puts it on the call's session hints, as `_meta.session.agent` does. A client whose name matches `/duet/i` is
+Duet without claiming. A call on the shared grant with neither is what its app says it is, and never joins a Duet run.
+
+**What it reads.** Every answer to a Duet call leaves one `answered` mark with its size (`doorHeard`), which the record
+counts on the check of the day (`duetCall`). `context {check: "Morning brief"}` names the check, and a Duet caller's
+`next` leads with how a check goes.
+
+**Three calls through `act`**, so the tool list pays nothing (DATA, the agent's own):
+
+- `act {call: "since"}`: what is new for its own identity (key and kind) since its mark: instructions waiting, tasks of
+  its name that changed or were deleted, its questions answered, deadlines before its next check, `up_to`, and `say`
+  ("Nothing new since 13:30." when nothing).
+- `act {call: "seen", args: {up_to, kind?, did?, out?}}`: moves the mark, and only then.
+- `act {call: "pass", args: {instruction, note}}`: the session holding an instruction passes it on by its handle.
+
+`act` is hinted destructive, as it always was, so a host that asks before a destructive tool asks before these too.
+

@@ -1337,6 +1337,43 @@ Each amends the named document in the same revision (35 §1).
 - [ ] Every §10 line is in the file it names, verbatim `ponytail:`.
 - [ ] Every §13 amendment is applied to its design document in this revision; 41 exports `actor(ctx)` and carries `device_grant.reach`; 46, 47, 49 and 51 call the shapes of §2.
 
+## 15 · Claude Duet (migration 50, 12 December 2026)
+
+**Migration 50** (`0050_duet.ts`) adds `duet` to the runs list's `agent` values and one transition to instructions,
+`working → seen`, which the lease takes. No table: the bodies are re-declared and re-seated, as 44 did.
+
+**The kind.** `duet`, said "Claude Duet", in `PROFILE_KINDS`. A call is Duet's by its claim (`agent: "duet"`) or a client
+name matching `/duet/i`. Its first run seats the settings row `kind-duet` at `propose`.
+
+**One run a day.** `findSession` joins a Duet call to a Duet run of the same key heard within 12 hours and since midnight
+in the record's zone; a Duet run is joined only by Duet calls and a Duet call joins only a Duet run. Its checks are a
+pref keyed by the run (`braindog:duet-checks`): a call 20 minutes or more after the last starts one. Each check start is
+kept per identity (`braindog:duet-starts`, `token:duet`), and the cadence is the median gap under 12 hours, 3 hours until
+two gaps are known.
+
+**The lease.** An instruction a Duet run takes is stamped `lease_until`, two cadences on. The hourly sweep
+(`releaseLeases`) sends one still working past it back to `seen`, nobody holding it, writes the trail's `let_go` and
+rings his phone once (the `agents` push, content free, opening the session). A take after the lease ran out lets it go
+first.
+
+**Pass on, and the same identity.** `passInstruction` stamps `passed_by`, `passed_at`, `pass_note` on one the run holds;
+the first other session of the same person to take or answer it holds it (`passed_to`), and that run is stamped
+`started_with`, `started_by`, `started_at`. A later Duet run of the same key takes over one an earlier Duet run holds.
+
+**The trail.** Note lines on the instruction, field `trail`, `{step, run, note?}`, for taken, passed and let go; told is
+its `create`, answered its `replied` lines (which now carry `run`).
+
+**Since and seen.** `since` reads, per identity (key and kind), what moved since its mark (`braindog:agent-since`);
+`seen` moves the mark and closes the check's words. Both and `pass` are DATA routes, reached by `act`.
+
+**Outside text.** A Duet caller always counts as having read outside text (`DUET_OUTSIDE` in `ladder.ts`): its writes are
+filed as questions and `said` is refused, unless he lets agents do everything without asking.
+
+**Reads.** The board and `presence` keep Duet's run of the day with `reach: 'next_check'`, `next_check_at`,
+`last_check_at`, `checks_today`, `quiet_checks_today` and `cadence_min`; `conversation` answers its `checks`;
+instruction reads carry `lease_until`, `passable`, `pass_note` and `trail`; the `kind-duet` settings row carries
+`outside_text`, `cadence_min`, `kept` per kind over 90 days, `grant` and `same_grant`; `whatsNew` lines carry `card`.
+
 ---
 
 *Previous: [44-SPEC-MCP](44-SPEC-MCP.md). Next: [46-SPEC-SLASH](46-SPEC-SLASH.md).*

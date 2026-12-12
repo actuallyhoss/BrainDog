@@ -565,6 +565,24 @@ version and no history. A WebSocket is not used (ADR-075).
 
 **Refusals added:** `PATCH_EMPTY`, `NAME_AMBIGUOUS`, `TOOL_OFF`, `RUN_STOPPED`, `RUN_PAUSED`.
 
+## 10 · Claude Duet
+
+Built on 12 December 2026. The spec is [44-SPEC-MCP](44-SPEC-MCP.md) §16 and [45-SPEC-RECORD](45-SPEC-RECORD.md) §15.
+
+**A call is Duet's when it says so.** Duet shares the claude.ai grant with Claude chat and cloud Claude Code, so it adds
+`agent: "duet"` to its calls (or its client name says Duet). An unclaimed call stays Claude.
+
+**One session a day, checks inside it.** Its calls on one day join one run; a call after 20 minutes quiet starts a check.
+The board shows when it is expected next, learned from how often it checks in.
+
+**It asks.** Everything Duet reads counts as outside text, so its changes are questions, even on his word.
+
+**Since, seen, pass.** `act since` says what is new for it, `act seen` moves its mark, and `act pass` hands an instruction
+on to another session by its handle. An instruction Duet took and did not answer in two of its cadences goes back to
+waiting, and his phone is told.
+
+**The door.** Claude's own origins pass the Origin check (the bearer is still required), and a refused origin is logged.
+
 ---
 
 *Next: [11-ASSISTANT](11-ASSISTANT.md), Slash.*
