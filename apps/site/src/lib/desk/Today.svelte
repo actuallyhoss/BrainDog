@@ -1,62 +1,69 @@
 <!--
-  The desk's Today, as the app's Today draws it since 30 October: the greeting alone (DIRECTION §51), then a board of
-  widgets, each at its own size on one twelve-column grid as the app packs them: Needs you wide beside Cash ahead,
-  then Working now, Coming up and a widget Claude made that is still a draft (dashed, with Keep and Throw away), then
-  the projects across the row. "Edit Today" and "Add widget" sit at the board's foot, as in the app.
+  The desk's Today, as the app's Today draws it: the greeting alone (DIRECTION §51), then a board of widgets on one
+  twelve-column grid. Since 12 December it shows what came in from the five kinds of writer the hero's chips name, and
+  never a maker's name: Needs you with one question in full (who asked, what it would do, and the two answers), the
+  decision the chat assistant wrote down this week, and the Work widget with the coding agent's task just moved from
+  Doing to To check. "Edit Today" and "Add widget" sit at the board's foot, as in the app.
 
-  Answering on the Needs you tile moves the ask out with an Undo, and the count in the sidebar follows, because both
-  read one store.
+  Answering the question moves it out with an Undo, the next one takes its place, and the count in the sidebar
+  follows, because both read one store.
 
   With scripting off every word is still here; the answer buttons are drawn for a page whose script runs.
 -->
 <script lang="ts">
-  import AgentMark from '../AgentMark.svelte';
   import Icon from '../Icon.svelte';
   import { onMount } from 'svelte';
-  import { CONNECTED, FOUNDER, NEEDS, PROJECT_ORDER, PROJECTS, TODAY, slotVars, usd } from '../demo/maya.ts';
-  import { AREA, area, spark } from './draw.ts';
+  import { BOARD, DECIDED, FOUNDER, NEEDS, PROJECTS, SOURCES, slotVars, sourceName, type BoardCard } from '../demo/maya.ts';
   import { needs } from './needs.svelte.ts';
   import { DESK } from './words.ts';
 
-  const cash = area(TODAY.cash.series);
+  const T = DESK.today;
   const byId = new Map(NEEDS.map((n) => [n.id, n]));
   const open = $derived(needs.open.map((id) => byId.get(id)!).filter(Boolean));
   const done = $derived(needs.done.map((id) => byId.get(id)!).filter(Boolean));
-
-  /* THE DRAFT WIDGET: kept turns it into an ordinary tile, thrown away takes it off with an Undo, as the app's does. */
-  let draft = $state<'draft' | 'kept' | 'gone'>('draft');
-  const maker = CONNECTED.find((c) => c.agent === TODAY.draft.by)?.name ?? 'An agent';
-  const most = Math.max(...TODAY.draft.weeks.map((w) => w.cents));
-  const signed = (cents: number): string => (cents < 0 ? `−${usd(-cents)}` : `+${usd(cents)}`);
+  const first = $derived(open[0]);
+  const dp = PROJECTS[DECIDED.project];
+  const iconOf = (id: BoardCard['by']) => SOURCES.find((s) => s.id === id)?.icon ?? 'agent';
 
   /* THE GREETING ALONE (§51), by the visitor's own clock once the page runs, as the app's `greetingOf` says it. */
   let greeting = $state(DESK.greet(9, FOUNDER.short));
   onMount(() => void (greeting = DESK.greet(new Date().getHours(), FOUNDER.short)));
 </script>
 
+{#snippet card(c: BoardCard, tag?: string)}
+  {@const p = PROJECTS[c.project]}
+  <div class="card" class:moved={tag !== undefined}>
+    {#if tag}<p class="tag"><Icon name="arrow-right" />{tag}</p>{/if}
+    <p class="ct">{c.title}</p>
+    <p class="cp" style={slotVars(p.slot)}><span class="pm">{p.name.charAt(0)}</span>{p.name}</p>
+    {#if c.proof}<p class="ok"><Icon name="check" />{c.proof}</p>{/if}
+    <p class="meta">
+      {#if c.live}<i class="dot" aria-hidden="true"></i>{:else}<Icon name={iconOf(c.by)} />{/if}{sourceName(c.by)} · {c.when}
+    </p>
+  </div>
+{/snippet}
+
 <h2 class="greet">{greeting}</h2>
 
 <div class="board">
-  <section class="t w7 needs-tile" aria-label={TODAY.heads.needs}>
+  <section class="t w7 needs-tile" aria-label={DESK.tabs.needs}>
     <p class="thd">
-      <span class="well"><Icon name="inbox" /></span>{TODAY.heads.needs}
+      <span class="well"><Icon name="inbox" /></span>{DESK.tabs.needs}
       {#if open.length}<span class="count num">{open.length}</span>{/if}
     </p>
-    {#each open as n (n.id)}
-      <div class="need">
-        <span class="well l" class:late={n.late}><Icon name={n.late ? 'alert' : 'calendar'} /></span>
-        <div class="grow">
-          <b>{n.what}</b>
-          {#if n.late}{@const [first, ...rest] = n.sub.split(' · ')}<span
-              ><strong class="late-word">{first}</strong>{rest.length ? ` · ${rest.join(' · ')}` : ''}</span
-            >{:else}<span>{n.sub}</span>{/if}
-        </div>
-        <div class="end">
-          <span class="fig">{n.amount}</span>
-          <button type="button" class="dbtn ink desk-js" onclick={() => needs.answer(n.id, true)}>{n.yes}</button>
+    {#if first}
+      {@const p = PROJECTS[first.project]}
+      <div class="q">
+        <p class="from"><b>{p.name}</b> · {first.by}</p>
+        <p class="ask">{first.ask}</p>
+        <p class="why">{first.why}</p>
+        <div class="acts desk-js">
+          <button type="button" class="dbtn ink" onclick={() => needs.answer(first.id, true)}>{first.yes}</button>
+          <button type="button" class="dbtn" onclick={() => needs.answer(first.id, false)}>{first.no}</button>
         </div>
       </div>
-    {/each}
+      {#if open.length > 1}<p class="sub after">{T.after(open.length - 1)}</p>{/if}
+    {/if}
     {#each done as n (n.id)}
       <div class="done">
         <Icon name="check" />
@@ -67,94 +74,32 @@
     {#if open.length === 0 && done.length === 0}<p class="sub">{DESK.needs.empty}</p>{/if}
   </section>
 
-  <section class="t w5" aria-label={TODAY.cash.head}>
-    <p class="thd"><span class="well"><Icon name="money" /></span>{TODAY.cash.head}</p>
-    <p class="cashfig"><span class="big">{TODAY.cash.figure}</span> <span class="sub">{TODAY.cash.say}</span></p>
-    <svg class="area" viewBox="0 0 {AREA.w} {AREA.h}" preserveAspectRatio="none" aria-hidden="true">
-      <path class="a" d={cash.fill} /><path class="l" d={cash.line} vector-effect="non-scaling-stroke" />
-    </svg>
-    <p class="sub foot">{TODAY.cash.foot}</p>
-  </section>
-
-  <section class="t w4 hide-phone" aria-label={TODAY.heads.working}>
-    <p class="thd"><span class="well"><Icon name="agent" /></span>{TODAY.heads.working}<span class="r num">{TODAY.working.length}</span></p>
-    <div class="list">
-      {#each TODAY.working as w (w.agent)}
-        <div class="li">
-          <span class="aface on"><AgentMark id={w.agent} size={16} /></span>
-          <div class="grow"><b>{w.what}</b><span>{w.sub}</span></div>
-        </div>
-      {/each}
+  <section class="t w5 decided" aria-label={T.decided}>
+    <p class="thd"><span class="well"><Icon name="flag" /></span>{T.decided}<span class="r">{T.week}</span></p>
+    <div class="dec">
+      <span class="pm l" style={slotVars(dp.slot)}>{dp.name.charAt(0)}</span>
+      <div class="grow"><b>{DECIDED.title}</b><span>{DECIDED.sub}</span></div>
     </div>
+    <p class="by"><Icon name={iconOf(DECIDED.by)} />{T.writtenBy(sourceName(DECIDED.by), DECIDED.when)}</p>
   </section>
 
-  <section class="t w4 hide-phone" aria-label={DESK.board.coming}>
-    <p class="thd"><span class="well"><Icon name="calendar" /></span>{DESK.board.coming}<span class="r num">{TODAY.coming.length}</span></p>
-    <div class="list">
-      {#each TODAY.coming as c (c.name)}
-        <div class="li due">
-          <span class="dchip"><span>{c.day}</span><b class="num">{c.date}</b></span>
-          <div class="grow"><b>{c.name}</b></div>
-          <b class="num amt" class:pos={c.cents > 0}>{signed(c.cents)}</b>
-        </div>
-      {/each}
-    </div>
-  </section>
-
-  {#if draft !== 'gone'}
-    <section class="t w4 draft" class:kept={draft === 'kept'} aria-label={TODAY.draft.title}>
-      <p class="thd"><span class="well"><Icon name="bars" /></span>{TODAY.draft.title}</p>
-      {#if draft === 'draft'}
-        <p class="by"><span class="aface xs"><AgentMark id={TODAY.draft.by} size={12} /></span>{DESK.board.draftBy(maker)}</p>
-      {/if}
-      <div class="wk" aria-hidden="true">
-        {#each TODAY.draft.weeks as w (w.label)}
-          <span class="wcol"><i style="block-size:{Math.max(8, Math.round((w.cents / most) * 100))}%"></i><span>{w.label}</span></span>
-        {/each}
+  <section class="t w12 work" aria-label={T.work}>
+    <p class="thd"><span class="well"><Icon name="work" /></span>{T.work}<span class="r">{T.toCheck(1)}</span></p>
+    <div class="cols3">
+      <div class="col hide-phone">
+        <p class="ch">{T.cols.doing}<span class="num">1</span></p>
+        {@render card(BOARD.doing)}
+        <p class="ghost"><Icon name="arrow-right" />{T.movedOn(BOARD.left)}</p>
       </div>
-      <p class="sub">{TODAY.draft.weeks.map((w) => `${w.label} ${usd(w.cents)}`).join(' · ')}</p>
-      {#if draft === 'draft'}
-        <div class="acts desk-js">
-          <button type="button" class="dbtn ink" onclick={() => (draft = 'kept')}>{DESK.board.keep}</button>
-          <button type="button" class="dbtn" onclick={() => (draft = 'gone')}>{DESK.board.toss}</button>
-        </div>
-      {/if}
-    </section>
-  {:else}
-    <div class="t w4 gone">
-      <p class="sub">{DESK.board.tossed}</p>
-      <button type="button" class="undo desk-js" onclick={() => (draft = 'draft')}>{DESK.board.undo}</button>
-    </div>
-  {/if}
-
-  <section class="t w12 hide-phone projects" aria-label={TODAY.heads.projects}>
-    <p class="thd"><span class="well"><Icon name="projects" /></span>{TODAY.heads.projects}<span class="r">{TODAY.heads.all} →</span></p>
-    <div class="cards">
-      {#each PROJECT_ORDER as id (id)}
-        {@const p = PROJECTS[id]}
-        {@const c = TODAY.cards[id]}
-        <div class="pcard" style={slotVars(p.slot)}>
-          <div class="ra">
-            <span class="pwell"><Icon name={p.icon} /></span>
-            <div class="pname"><b>{p.name}</b><span>{p.lane}</span></div>
-            {#if c.late}<span class="lateflag"><i aria-hidden="true"></i>{c.late}</span>{/if}
-          </div>
-          <div class="rb">
-            <p><span class="pbig">{c.big}</span> <span class="sub">{c.label}</span></p>
-            {#if c.series && c.series.length >= 3}
-              {@const line = spark(c.series, 84, 28)}
-              <svg class="spark" viewBox="0 0 84 28" aria-hidden="true"><path class="a" d={line.fill} /><path class="l" d={line.line} /></svg>
-            {/if}
-          </div>
-          {#if c.meter}
-            <div class="rc">
-              <span class="meter" aria-hidden="true"><i style="width:{c.meter.percent}%"></i></span>
-              <span class="sub">{c.meter.sub}</span>
-            </div>
-          {/if}
-          <p class="rd"><Icon name="arrow-right" /><span>{c.next}</span></p>
-        </div>
-      {/each}
+      <div class="col check">
+        <p class="ch">{T.cols.check}<span class="num">1</span></p>
+        {@render card(BOARD.check, T.movedFrom)}
+      </div>
+      <div class="col hide-phone">
+        <p class="ch">{T.cols.done}<span class="num">{BOARD.doneMore + 1}</span></p>
+        {@render card(BOARD.done)}
+        <p class="more">{T.doneMore(BOARD.doneMore)}</p>
+      </div>
     </div>
   </section>
 </div>
@@ -179,11 +124,7 @@
     display: grid;
     grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 14px;
-    align-items: start;
-  }
-
-  .w4 {
-    grid-column: span 4;
+    align-items: stretch;
   }
 
   .w5 {
@@ -198,164 +139,54 @@
     grid-column: span 12;
   }
 
-  /* COMING UP, as the app's tile: a day chip, the name, and the amount signed by the way it goes, money in in green. */
-  .due {
-    gap: 10px;
-  }
-
-  .dchip {
-    display: grid;
-    flex: none;
-    place-items: center;
-    inline-size: 36px;
-    padding: 3px 0;
-    border-radius: 10px;
-    background: var(--soft);
-    line-height: 1.1;
-  }
-
-  .dchip span {
-    color: var(--muted);
-    font-size: var(--t-app-xs);
-  }
-
-  .dchip b {
-    font-size: var(--t-site-14);
-  }
-
-  .amt {
-    margin-inline-start: auto;
-    white-space: nowrap;
-  }
-
-  .amt.pos {
-    color: var(--good);
-  }
-
-  /* A DRAFT WIDGET: a dashed edge on the board's own ground until it is kept, who made it under its name, and Keep or
-     Throw away under what it draws. Kept, it is a tile like the rest. */
-  .draft {
-    background: transparent;
-    outline: 1.5px dashed var(--rule-strong, var(--muted));
-    outline-offset: -1.5px;
-  }
-
-  .draft.kept {
-    background: var(--tile);
-    outline: 0;
-  }
-
-  .by {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: -6px 0 10px;
-    color: var(--muted);
-    font-size: var(--t-site-13);
-  }
-
-  .by .xs {
-    inline-size: 20px;
-    block-size: 20px;
-  }
-
-  .wk {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    align-items: end;
-    block-size: 72px;
-    margin-block-end: 8px;
-  }
-
-  .wcol {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    gap: 4px;
-    block-size: 100%;
-    color: var(--muted);
-    font-size: var(--t-app-xs);
-    text-align: center;
-  }
-
-  .wcol i {
-    display: block;
-    border-radius: 4px 4px 2px 2px;
-    background: var(--ink2);
-  }
-
-  .acts {
-    display: flex;
-    gap: 8px;
-    margin-block-start: 12px;
-  }
-
-  .gone {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: transparent;
-    outline: 1.5px dashed var(--rule);
-    outline-offset: -1.5px;
-  }
-
-  .gone p {
-    margin: 0;
-  }
-
-  /* THE BOARD'S FOOT: "Add widget" and "Edit Today", quiet buttons at its end. */
-  .bfoot {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin: 12px 0 0;
-  }
-
-  .bbtn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    block-size: 32px;
-    padding: 0 14px;
-    border-radius: 999px;
-    background: var(--g-fill);
-    box-shadow: inset 0 0 0 0.5px var(--g-line);
-    color: var(--ink);
-    font: 500 13.5px/1 var(--ui);
-  }
-
-  .bbtn :global(.icon) {
-    inline-size: 16px;
-    block-size: 16px;
-  }
-
   .count {
     /* THE COUNT IN A CARD'S HEAD is the red figure beside the name, as the app's heads draw it. */
     color: var(--red);
     font: 500 14px/20px var(--ui);
   }
 
-  .need {
+  /* ONE QUESTION AS NEEDS YOU ASKS IT: where it is and who asked, the question, what would happen, and the answers. */
+  .q {
+    display: grid;
+    gap: 4px;
+  }
+
+  .q p {
+    margin: 0;
+  }
+
+  .from {
+    color: var(--muted);
+    font-size: var(--t-site-13);
+  }
+
+  .from b {
+    color: var(--ink2);
+    font-weight: 600;
+  }
+
+  .ask {
+    color: var(--ink);
+    font: 600 16px/1.35 var(--ui);
+    letter-spacing: -0.01em;
+    text-wrap: pretty;
+  }
+
+  .why {
+    color: var(--ink2);
+    font-size: var(--t-site-13);
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+
+  .acts {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 12px 0;
+    gap: 8px;
+    margin-block-start: 10px;
   }
 
-  .need:first-of-type {
-    padding-block-start: 0;
-  }
-
-  .end {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-  }
-
-  .end .fig {
-    font-size: var(--t-site-15);
+  .after {
+    margin: 12px 0 0;
   }
 
   .done {
@@ -388,189 +219,220 @@
     }
   }
 
-  .cashfig {
-    margin: 0;
+  /* THE DECISION: the project's letter, what was decided and with whom, and who wrote it down, at the tile's foot. */
+  .decided {
+    display: flex;
+    flex-direction: column;
   }
 
-  /* "at this pace" under the figure, so a narrow tile never leaves its last word alone on a line. */
-  .cashfig .sub {
-    display: block;
-  }
-
-  .foot {
-    margin: 8px 0 0;
-  }
-
-  /* THE PROJECT CARDS, the app's card (proj section 4): no top stripe, the slot's well, figure and spark. */
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .dec {
+    display: flex;
+    align-items: flex-start;
     gap: 12px;
   }
 
-  /* A PROJECT IN THE PROJECTS WIDGET: the app's card on the tile's second fill. */
-  .pcard {
-    display: flex;
-    flex-direction: column;
-    min-inline-size: 0;
-    padding: 14px;
-    background: var(--soft);
-    border-radius: 12px;
+  .dec b {
+    font-size: var(--t-site-15);
+    line-height: 1.35;
   }
 
-  .ra {
+  .dec .grow span {
+    margin-block-start: 2px;
+  }
+
+  .by {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 6px 12px;
-  }
-
-  .pwell {
-    display: grid;
-    flex: none;
-    place-items: center;
-    inline-size: 40px;
-    block-size: 40px;
-    border-radius: 50%;
-    background: var(--ph-tint);
-    color: var(--ph);
-  }
-
-  .pwell :global(.icon) {
-    inline-size: 20px;
-    block-size: 20px;
-  }
-
-  /* THE NAME TAKES THE ROW, and "1 late" goes under it rather than squeezing a word in two. */
-  .pname {
-    min-inline-size: 0;
-    flex: 1 1 7em;
-  }
-
-  /* A PROJECT'S NAME WRAPS AND IS NEVER CUT ("Northb…" on the phone, 30 October), as the app's cards keep a name whole. */
-  .pname b {
-    display: block;
-    font: 600 17px/22px var(--ui);
-    overflow-wrap: break-word;
-  }
-
-  .pname span {
+    gap: 6px;
+    margin: auto 0 0;
+    padding-block-start: 14px;
     color: var(--muted);
     font-size: var(--t-site-13);
   }
 
-  /* "1 late" (SPEC 0.2): a red dot and a 13/600 red word, no fill. */
-  .lateflag {
+  .by :global(.icon),
+  .meta :global(.icon),
+  .ok :global(.icon),
+  .tag :global(.icon),
+  .ghost :global(.icon) {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  /* A PROJECT'S LETTER IN ITS SLOT, as the sidebar draws it: 18 in a card, 28 beside a decision. */
+  .pm {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    inline-size: 18px;
+    block-size: 18px;
+    border-radius: 6px;
+    background: var(--ph-tint);
+    color: var(--ph);
+    font: 600 11px/1 var(--ui);
+  }
+
+  .pm.l {
+    inline-size: 28px;
+    block-size: 28px;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+
+  /* THE WORK WIDGET: three of the board's columns on the tile's second fill, To check lit where the card has moved. */
+  .cols3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-inline-size: 0;
+    padding: 10px;
+    border-radius: 12px;
+    background: var(--soft);
+  }
+
+  .col.check {
+    background: var(--red-tint);
+    box-shadow: inset 0 0 0 1px var(--red-rule, var(--red-tint-2));
+  }
+
+  .ch {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 4px 2px;
+    color: var(--ink);
+    font: 600 13px/1.2 var(--ui);
+  }
+
+  .ch .num {
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  .card {
+    display: grid;
+    gap: 6px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--tile);
+    box-shadow: var(--shadow-card);
+  }
+
+  .card p {
+    margin: 0;
+  }
+
+  .card.moved {
+    box-shadow:
+      0 0 0 1.5px var(--red-fill),
+      var(--shadow-card);
+  }
+
+  .tag {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--red);
+    font: 600 12px/1.2 var(--ui);
+  }
+
+  .ct {
+    color: var(--ink);
+    font: 600 14px/1.35 var(--ui);
+  }
+
+  .cp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: var(--t-site-13);
+  }
+
+  .ok {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--good);
+    font: 500 12.5px/1.2 var(--ui);
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-block-start: 6px;
+    border-block-start: 1px solid var(--sep);
+    color: var(--muted);
+    font-size: var(--t-site-13);
+  }
+
+  .dot {
+    flex: none;
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: var(--live);
+  }
+
+  .ghost {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 9px 10px;
+    border: 1px dashed var(--rule-strong, var(--rule));
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: var(--t-site-13);
+  }
+
+  .more {
+    margin: 0 4px;
+    color: var(--muted);
+    font-size: var(--t-site-13);
+  }
+
+  /* THE BOARD'S FOOT: "Add widget" and "Edit Today", quiet buttons at its end. */
+  .bfoot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin: 12px 0 0;
+  }
+
+  .bbtn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--red);
-    font-size: var(--t-site-13);
-    font-weight: 600;
-    white-space: nowrap;
+    block-size: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--g-fill);
+    box-shadow: inset 0 0 0 0.5px var(--g-line);
+    color: var(--ink);
+    font: 500 13.5px/1 var(--ui);
   }
 
-  .lateflag i {
-    inline-size: 8px;
-    block-size: 8px;
-    border-radius: 50%;
-    background: var(--red);
-  }
-
-  .rb {
-    display: flex;
-    align-items: end;
-    justify-content: space-between;
-    gap: 8px;
-    margin-block-start: 16px;
-  }
-
-  .rb p {
-    margin: 0;
-    white-space: nowrap;
-  }
-
-  .pbig {
-    font: 600 28px/34px var(--head);
-    letter-spacing: -0.024em;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* THE SPARK GIVES WAY to the figure, so it never runs past the card's edge. */
-  .spark {
-    flex: 0 1 84px;
-    min-inline-size: 0;
-    inline-size: 84px;
-    block-size: 28px;
-    overflow: visible;
-  }
-
-  .spark .l {
-    fill: none;
-    stroke: var(--ph);
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .spark .a {
-    fill: color-mix(in srgb, var(--ph) 12%, transparent);
-  }
-
-  .rc {
-    display: grid;
-    gap: 6px;
-    margin-block-start: 12px;
-  }
-
-  .meter {
-    display: block;
-    block-size: 6px;
-    border-radius: 4px;
-    background: var(--soft);
-    overflow: hidden;
-  }
-
-  .meter i {
-    display: block;
-    block-size: 100%;
-    background: var(--ph);
-  }
-
-  .rd {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 12px 0 0;
-    color: var(--ink2);
-    font-size: var(--t-site-14);
-  }
-
-  .rd :global(.icon) {
+  .bbtn :global(.icon) {
     inline-size: 16px;
     block-size: 16px;
-    color: var(--ph);
   }
-
-  .rd span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
 
   @media (max-width: 1060px) {
-    .w4,
     .w5,
     .w7 {
       grid-column: span 6;
     }
-
-    .cards {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
 
+  /* THE PHONE: the question, then the moved card alone, then the decision; the frame clips what is under them. */
   @media (max-width: 760px) {
     .greet {
       font-size: var(--t-site-22);
@@ -578,6 +440,22 @@
 
     .board > * {
       grid-column: 1 / -1;
+    }
+
+    .work {
+      order: 1;
+    }
+
+    .decided {
+      order: 2;
+    }
+
+    .cols3 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ask {
+      font-size: 15px;
     }
 
     .bfoot {

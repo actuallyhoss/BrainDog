@@ -310,6 +310,9 @@ export type Need = {
   no: string;
   done: string;
   evidence: EvidenceKey;
+  /** The project it is on, and who asked, as Today's question says it: "Northbound · asked by ...". */
+  project: ProjectId;
+  by: string;
 };
 
 export const NEEDS: Need[] = [
@@ -325,6 +328,8 @@ export const NEEDS: Need[] = [
     no: 'Not now',
     done: 'Reminder to Sam Patel drafted in your words',
     evidence: 'inv',
+    project: 'northbound',
+    by: 'asked by an always-on agent at its 09:00 check',
   },
   {
     id: 'pay',
@@ -338,8 +343,82 @@ export const NEEDS: Need[] = [
     no: 'Not now',
     done: "Dana's invoice is planned for Friday, with the salaries",
     evidence: 'dana',
+    project: 'tidepool',
+    by: 'asked by an always-on agent, from your email',
   },
 ];
+
+/**
+ * WHO WRITES TO MAYA'S RECORD, AS THE HOME PAGE'S HERO SAYS IT: five kinds of writer and never a maker's name (the
+ * owner's rule since 3 November, "just say agents"; 12 December, "the home page names no product"). The chips over
+ * the desk and the bylines on its Today read these, so the two always agree. The coding agent is the one the Tools
+ * band calls Claude and the editor is Cursor, on the same story: retries shipped at 11:02, onboarding since 10:40.
+ */
+export type SourceId = 'always' | 'coding' | 'chat' | 'editor' | 'cofounder';
+
+export const SOURCES: { id: SourceId; name: string; say?: string; icon: IconName }[] = [
+  { id: 'always', name: 'An always-on agent', say: 'checks every few hours', icon: 'clock' },
+  { id: 'coding', name: 'A coding agent', say: 'in your repo', icon: 'terminal' },
+  { id: 'chat', name: 'A chat assistant', icon: 'message' },
+  { id: 'editor', name: 'An editor', icon: 'code' },
+  { id: 'cofounder', name: 'Your cofounder', icon: 'person' },
+];
+
+/** A writer's name by its id, as a byline says it. */
+export const sourceName = (id: SourceId): string => SOURCES.find((s) => s.id === id)?.name ?? '';
+
+/** ONE DECISION ON TODAY, written down by the chat assistant after Tuesday's call (the Tools band's ChatGPT note). */
+export const DECIDED: { project: ProjectId; title: string; sub: string; by: SourceId; when: string } = {
+  project: 'northbound',
+  title: 'The April sprint moves a week later.',
+  sub: "Agreed with Sam Patel on Tuesday's call.",
+  by: 'chat',
+  when: 'Tuesday',
+};
+
+/** A card on Today's Work widget: its title, project, who is on it and when, and what it carries. */
+export type BoardCard = { title: string; project: ProjectId; by: SourceId; when: string; proof?: string; live?: boolean };
+
+/**
+ * TODAY'S WORK WIDGET: three columns of the board, with the coding agent's task just moved from Doing to To check
+ * (never to Done: a person checks it), the editor still at work, and what got done this week.
+ */
+export const BOARD: {
+  doing: BoardCard;
+  /** Where the moved card stood, and when it left. */
+  left: string;
+  check: BoardCard;
+  done: BoardCard;
+  /** Done this week besides the card drawn. */
+  doneMore: number;
+} = {
+  doing: { title: 'Finish the onboarding screens', project: 'pocketlab', by: 'editor', when: 'working since 10:40', live: true },
+  left: '11:02',
+  check: { title: 'Ship webhook retries', project: 'tidepool', by: 'coding', when: '11:02', proof: '18 tests pass' },
+  done: { title: 'Pack the Hart Street Grocer order', project: 'ferment', by: 'cofounder', when: 'yesterday' },
+  doneMore: 2,
+};
+
+/**
+ * THE /duet PAGE'S STORY ON MAYA'S RECORD: her Claude Duet's 08:00 check, what it wrote, and the coding session that
+ * read it; then her team, each person with their own Duet connected to the same BrainDog and its last check.
+ */
+export const DUET: {
+  check: { at: string; read: string };
+  read: { who: string; at: string; what: string };
+  team: { name: string; initials: string; slot: Slot; access: string; at: string; did: string }[];
+  waiting: number;
+} = {
+  check: { at: '08:00', read: "Read Maya's inbox and BrainDog. Northbound's invoice is still unpaid." },
+  read: { who: 'Claude Code', at: '08:04', what: 'before it started on invoicing' },
+  team: [
+    { name: FOUNDER.name, initials: FOUNDER.initials, slot: FOUNDER.slot, access: 'Owner', at: '16:02', did: "Wrote the week's recap as a page" },
+    { name: PEOPLE.dana.name, initials: PEOPLE.dana.initials, slot: PEOPLE.dana.slot, access: 'Can edit', at: '15:40', did: 'Suggested 2 tasks from email' },
+    { name: PEOPLE.leo.name, initials: PEOPLE.leo.initials, slot: PEOPLE.leo.slot, access: 'Can add', at: '14:10', did: 'Filed 3 receipts, asked first' },
+    { name: PEOPLE.sam.name, initials: PEOPLE.sam.initials, slot: PEOPLE.sam.slot, access: `${PROJECTS.northbound.name} only`, at: '12:30', did: 'Read Northbound, nothing new' },
+  ],
+  waiting: 3,
+};
 
 /** A question the chores band shows: something only a person decides, that the desk does not show. */
 export type Asked = { id: string; kind: string; by: string; ask: string; why: string; yes: string; no: string; done: string };

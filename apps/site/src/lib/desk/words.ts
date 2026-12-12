@@ -28,18 +28,24 @@ export const DESK = {
     empty: 'Nothing needs you. Everything else is handled.',
   },
   money: { cash: 'Cash ahead' },
-  /* TODAY IS A BOARD OF WIDGETS (the 30 October app): each tile a widget at its own size, one an agent made and is
-     still a draft, and the way to change the board at its foot. */
+  /* TODAY IS A BOARD OF WIDGETS (the 30 October app): each tile a widget at its own size, and the way to change the
+     board at its foot. */
   board: {
-    coming: 'Coming up',
     edit: 'Edit Today',
     add: 'Add widget',
-    draftBy: (who: string) => `${who} added this`,
-    keep: 'Keep',
-    toss: 'Throw away',
-    kept: 'Kept on Today.',
-    tossed: 'Thrown away.',
-    undo: 'Undo',
+  },
+  /* TODAY SINCE 12 DECEMBER: one question, one decision and the work board, each saying who wrote it. */
+  today: {
+    decided: 'Decided',
+    week: 'this week',
+    work: 'Work',
+    toCheck: (n: number) => `${n} to check`,
+    cols: { doing: 'Doing', check: 'To check', done: 'Done' },
+    movedFrom: 'Moved from Doing',
+    movedOn: (at: string) => `Moved on at ${at}`,
+    doneMore: (n: number) => (n === 1 ? 'and 1 more this week' : `and ${n} more this week`),
+    writtenBy: (who: string, when: string) => `Written down by ${who.charAt(0).toLowerCase()}${who.slice(1)} · ${when}`,
+    after: (n: number) => (n === 1 ? '1 more waits after this one.' : `${n} more wait after this one.`),
   },
   agents: { connected: 'Connected', working: 'Working now', terminal: 'A terminal: the briefing for Tidepool, a key put away, and a check of this machine' },
 } as const;
