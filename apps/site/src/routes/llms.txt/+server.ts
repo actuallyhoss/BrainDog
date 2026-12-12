@@ -32,6 +32,7 @@ export const GET = (): Response => {
     { path: '/', name: w.pages.home, says: shell.meta.home.description },
     { path: '/slash', name: w.pages.slash, says: shell.meta.slash.description },
     { path: '/agents', name: w.pages.agents, says: shell.meta.agents.description },
+    { path: '/duet', name: w.pages.duet, says: shell.meta.duet.description },
     { path: '/pricing', name: w.pages.pricing, says: shell.meta.pricing.description },
     { path: '/download', name: w.pages.download, says: shell.meta.download.description },
     { path: '/plugins', name: w.pages.plugins, says: packs.packs.meta.description },

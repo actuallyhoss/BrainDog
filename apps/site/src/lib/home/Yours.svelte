@@ -9,6 +9,9 @@
   import { TABLE } from '$lib/plans.ts';
   import Start from '$lib/site/Start.svelte';
 
+  /* `/duet` ends on this tile too, with its own line under the title (Duet in two minutes). */
+  let { say }: { say?: string } = $props();
+
   const f = home.free;
 </script>
 
@@ -17,7 +20,7 @@
     <article class="ftile free">
       <div class="words">
         <h3>{f.title}</h3>
-        <p class="say">{f.say}</p>
+        <p class="say">{say ?? f.say}</p>
         <p class="figs">{f.figures(TABLE.free.agents, TABLE.free.credits)}</p>
       </div>
       <div class="go-btn"><Start /></div>

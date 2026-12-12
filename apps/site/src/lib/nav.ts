@@ -46,6 +46,7 @@ const person = (id: keyof typeof forPages.person.who): Place => ({
 export const PLACES: readonly Place[] = [
   place('/slash', 'slash', false),
   place('/agents', 'agents', true),
+  place('/duet', 'duet', false),
   place(PLUGINS, 'packs', false),
   place('/pricing', 'pricing', true),
   place(SECURITY, 'security', false),

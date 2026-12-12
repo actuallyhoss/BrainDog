@@ -26,6 +26,12 @@ export const shell = {
         : 'BrainDog is free for now: every feature, 75 connected agents and 400 questions to the built-in assistant a ' +
           'month. Paid plans come back later.',
     },
+    /* The one page that names Claude Duet (12 December); its words are `copy/duet.ts`. */
+    duet: {
+      title: 'BrainDog for Claude Duet: one record your Duet works from',
+      description:
+        'Connect BrainDog to Claude Duet in two minutes. Duet reads your work at every check and writes back to one record your agents and team share.',
+    },
     agents: {
       title: 'One memory for Claude Code, ChatGPT and Cursor · BrainDog',
       description:
@@ -60,6 +66,7 @@ export const shell = {
     home: 'Home',
     slash: 'Slash',
     agents: 'Agents',
+    duet: 'Claude Duet',
     packs: 'Plugins',
     pricing: 'Pricing',
     download: 'Download',

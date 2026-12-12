@@ -109,6 +109,7 @@ export const docsWords = {
       home: 'Home',
       slash: 'Slash',
       agents: 'Connect your agents',
+      duet: 'Claude Duet with BrainDog',
       pricing: 'Pricing',
       download: 'Download',
       plugins: 'Plugins',

@@ -20,6 +20,7 @@ import { home } from '../copy/home.ts';
 import { agents } from '../copy/agents.ts';
 import { pricing } from '../copy/pricing.ts';
 import { slashPage } from '../copy/slash.ts';
+import { duetPage } from '../copy/duet.ts';
 import { trust } from '../copy/trust.ts';
 import { packs } from '../copy/packs.ts';
 import { changelog } from '../copy/changelog.ts';
@@ -49,6 +50,7 @@ const CARDS: Record<string, Card> = {
     ? { image: '/shots/og-pricing.png', title: p.title, sub: p.sub }
     : { image: '/shots/og-pricing.png', title: p.early.title, sub: p.early.lede },
   '/slash': { image: '/shots/og-slash.png', title: slashPage.head.title, sub: slashPage.head.lead },
+  '/duet': { image: '/shots/og-duet.png', title: duetPage.head.title, sub: duetPage.head.lead },
   '/security': { image: '/shots/og-security.png', title: trust.security.title, sub: trust.security.lede },
   '/support': { image: '/shots/og-support.png', title: trust.support.title, sub: trust.support.lede },
   '/docs': { image: '/shots/og-docs.png', title: docsWords.title, sub: docsWords.lede },

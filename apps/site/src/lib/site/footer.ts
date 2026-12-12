@@ -32,7 +32,7 @@ export const footerGroups = (launch: Flags = LAUNCH): FootGroup[] => {
   return [
     {
       title: f.groups.product,
-      links: [...page('/slash'), ...page('/agents'), ...page('/pricing'), ...page(SECURITY), ...page('/download'), ...page('/plugins'), ...page('/changelog')],
+      links: [...page('/slash'), ...page('/agents'), ...page('/duet'), ...page('/pricing'), ...page(SECURITY), ...page('/download'), ...page('/plugins'), ...page('/changelog')],
     },
     {
       title: f.groups.who,

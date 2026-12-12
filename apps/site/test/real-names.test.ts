@@ -114,7 +114,7 @@ function filesUnder(dir: string, keep: (file: string) => boolean = () => true): 
 }
 
 const SOURCES = [
-  ...['demo', 'copy', 'home', 'desk', 'slash', 'connect'].flatMap((d) => filesUnder(join(SITE, 'src/lib', d))),
+  ...['demo', 'copy', 'home', 'desk', 'slash', 'connect', 'duet'].flatMap((d) => filesUnder(join(SITE, 'src/lib', d))),
   ...filesUnder(join(SITE, 'src/routes'), (f) => f.endsWith('.svelte')),
 ];
 
