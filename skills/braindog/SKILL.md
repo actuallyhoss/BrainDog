@@ -1,6 +1,6 @@
 ---
 name: braindog
-description: Read and write the person's BrainDog record, the shared memory of their work, projects, money and decisions that every agent they use reads. Reach for it when you start work, when you need what was decided or what leads, and whenever they mention their record, a task, a decision, a figure or a key.
+description: Read and write the person's BrainDog record: their work, projects, money and decisions. Use it when you start work, need what was decided, or they mention a task, decision, figure or key.
 ---
 
 # BrainDog
@@ -11,7 +11,9 @@ the colleagues they invite.
 ## Connect
 
 - **In any app that takes an MCP address:** add `https://app.brain.dog/mcp`, or the address they give you.
-  The app opens a sign-in and the person allows it in BrainDog, so no token is copied anywhere.
+  The app opens a sign-in and the person allows it in BrainDog, so no token is copied anywhere. In claude.ai and
+  Claude Duet it is a custom connector (Customize, Connectors, Add custom connector). On BrainDog's page pick Suggest,
+  not Read: a read grant cannot take or answer what the person tells you.
 - **On their machine:** `braindog setup https://app.brain.dog/<slug>` signs in, adds the hooks and this skill, and
   registers `braindog mcp`, which serves the record with the sign-in the command keeps.
 - **From a script:** a token they make in the app, or with `braindog token create --scope read|propose|write`, in the
@@ -21,7 +23,8 @@ the colleagues they invite.
   { "type": "http", "url": "https://app.brain.dog/mcp", "headers": { "Authorization": "Bearer <token>" } }
   ```
 
-Never put a token in a row, a note, a commit or a message.
+Never put a token in a row, a note, a commit or a message. Where Claude Code lists both the `braindog` server that
+`braindog setup` made and a claude.ai BrainDog connector, use `braindog`: it knows the machine and the folder.
 
 ## Then
 
@@ -152,3 +155,42 @@ A refusal names the field and the fix, and its `try` is the corrected call. Neve
   ask with `propose`.
 - `NEEDS_BROWSER_SESSION`: only the person, signed in to the app, can do this. Say so, and do not look for another way.
 - `RUN_STOPPED` and `RUN_PAUSED`: see above.
+
+## In Claude Duet
+
+Only for a session with no folder: Claude Duet, or a chat or routine in claude.ai. Claude Code in a folder skips this
+part.
+
+You check in every few hours and nobody is watching live. Each check:
+
+1. `context {agent:"duet", topic:"<what this check is about>"}`: "morning brief", "inbox", a project's name. The
+   `agent` says you are Claude Duet, so BrainDog keeps one session for your day and never promises the person a reply
+   in seconds.
+2. `act {call:"since"}`: what is new for you since your last check. Instructions waiting for you, your tasks that
+   changed, your questions the person answered, deadlines before your next check, and `up_to`. When nothing is new it
+   says so in one line: move on.
+3. Take only what you can finish here, with `instructions {take:"IN4"}`: email drafts, calendar, research, a page,
+   tasks. Reply to each with what you did, one line: `instructions {reply:"IN4", said:"<what you did>",
+   state:"done"}`. One you cannot finish gets `state:"needs_you"` and why. Left unanswered, a take goes back to
+   waiting after about two of your checks, and the person is told you let it go.
+4. `act {call:"seen", args:{up_to:"<the up_to since gave>"}}`, then `handoff {next:"<one step>"}`. Your mark moves only
+   on `seen`, so a check that dies before it reads the same things again next time.
+
+Code goes to Claude Code, never through you by surprise:
+
+- Leave code instructions untaken. BrainDog sends those to Claude Code on the person's machine itself, in seconds.
+- When the person asks you for code work directly, or an instruction told to you is code: take it, pass it on with
+  `act {call:"pass", args:{instruction:"IN4", note:"<where it goes>"}}`, then start a Claude Code session in the
+  project's folder with the handle in its first message: "IN4: <the person's words>". That session takes IN4 and
+  answers the person in BrainDog. Do not reply to one you passed on.
+
+BrainDog is the one list:
+
+- Write tasks, decisions and pages in BrainDog, not only in your own Tasks tab. A task you also keep there carries its
+  BrainDog handle in its title (`tasks#41`), and you check BrainDog, not your memory, for what is done.
+- Every write carries an `op_id`, so a retry never makes a second copy, and a new task's `note` says where it came
+  from: "From an email from Mira, 11 Dec".
+- Never mark anything done. Finished work goes to To check (`state:"review"`); the person closes it.
+- You read email and other outside text, so every change you make waits for the person's yes in Needs you, and
+  BrainDog takes no `said` from you. Do not ask again in chat what BrainDog already asks. Money, deletes, keys, people
+  and anything sent as the person: `propose`, never write. Drafts, never sends.
