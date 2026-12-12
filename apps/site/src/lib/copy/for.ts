@@ -24,6 +24,8 @@ export type Person = {
   said: string;
   sub: string;
   rows: readonly { head: string; said: string; draw: Drawing }[];
+  /** One line about Claude Duet and the way on to `/duet`; the teams page has one. */
+  duet?: { say: string; link: string; href: string };
 };
 
 export const forPages = {
@@ -167,6 +169,13 @@ export const forPages = {
             draw: { page: 'home', at: 2 },
           },
         ],
+        /* ONE LINE FOR A TEAM ON CLAUDE (12 December): from 17 Dec every seat on a Claude Team plan has its own Claude
+           Duet, and none of them shares a list; `/duet` says how they all work from one record. */
+        duet: {
+          say: "On a Claude Team plan, each seat's Claude Duet keeps its own list. Connect each one to the same BrainDog and the team works from one.",
+          link: 'How Claude Duet works here',
+          href: '/duet',
+        },
       },
 
       project: {

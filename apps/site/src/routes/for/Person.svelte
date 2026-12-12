@@ -21,6 +21,7 @@
   import EarlyStrip from '$lib/site/EarlyStrip.svelte';
   import PageHead from '$lib/site/PageHead.svelte';
   import Start from '$lib/site/Start.svelte';
+  import DuetMark from '$lib/duet/DuetMark.svelte';
 
   let { id }: { id: Example['id'] } = $props();
 
@@ -29,6 +30,8 @@
   const person = $derived(f.who[id]);
   const example = $derived(EXAMPLES.find((c) => c.id === id));
   const here = $derived(w.moreFor[id].href);
+  /* The teams page's line about Claude Duet, the one page of these that has one. */
+  const duet = $derived('duet' in person ? person.duet : null);
   /* Only the pages a visitor can reach: the others are held, and a link to one would land on the 404. */
   const others = $derived(EXAMPLES.filter((c) => c.id !== id && FOR_SHOWN.includes(w.moreFor[c.id].href)));
 
@@ -66,6 +69,14 @@
       </div>
     </article>
   {/each}
+
+  {#if duet}
+    <aside class="card paper duet">
+      <DuetMark size={24} />
+      <p>{duet.say}</p>
+      <a class="onward" href={duet.href}>{duet.link}<Icon name="arrow-right" size="s" /></a>
+    </aside>
+  {/if}
 
   <!-- ── The other page written for someone else: only its link, the words its name (site 2b) ── -->
   <nav class="others" aria-label={f.others}>
@@ -132,6 +143,28 @@
     margin-block-end: 0;
   }
 
+  /* ── A team on Claude Duet: one line and the way to /duet ─────────────── */
+
+  .duet {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    --duet-ground: var(--paper);
+  }
+
+  .duet p {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    font-size: var(--t-say);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+
+  .duet .onward {
+    flex: none;
+  }
+
   /* ── The pages written for someone else ──────────────────────────────── */
 
   /* THE OTHER PAGE, the site's one way on (`.onward`), in the ink: it was the only red link on the page. */
@@ -147,6 +180,19 @@
   }
 
   @media (max-width: 760px) {
+    .duet {
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+
+    .duet p {
+      flex-basis: calc(100% - 48px);
+    }
+
+    .duet .onward {
+      margin-inline-start: 40px;
+    }
+
     .actions :global(.btn) {
       flex: 1 1 auto;
     }
