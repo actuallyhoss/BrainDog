@@ -14,6 +14,7 @@ type Raw = Readonly<Record<string, unknown>>;
 
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
 
 /** The three things a page is written as. */
 export type DocKind = 'recap' | 'plan' | 'report';
@@ -26,7 +27,15 @@ export type DocHead = {
   /** The session that wrote it, by its spoken id (`S12`), or null where a person wrote it. */
   by: string | null;
   written: string | null;
-  made: { name: string | null; agent: string | null; client: string | null; model: string | null };
+  made: {
+    name: string | null;
+    agent: string | null;
+    client: string | null;
+    model: string | null;
+    /** How many rows the session read for the page, and how many it changed, when the record stamps them. */
+    rows_read?: number | null;
+    rows_changed?: number | null;
+  };
 };
 
 const KINDS: readonly DocKind[] = ['recap', 'plan', 'report'];
@@ -52,7 +61,7 @@ export function docOf(page: unknown): DocHead | null {
     period,
     by: str(d.by),
     written: str(d.written),
-    made: { name: str(m.name), agent: str(m.agent), client: str(m.client), model: str(m.model) },
+    made: { name: str(m.name), agent: str(m.agent), client: str(m.client), model: str(m.model), rows_read: count(m.rows_read), rows_changed: count(m.rows_changed) },
   };
 }
 
@@ -65,6 +74,16 @@ export const DOC_WORDS = {
   session: (name: string | null): string => (name ? `${name} session` : 'session'),
   writtenBy: 'Written by the',
   writtenByYou: 'Written by you',
+  /** A page Claude Duet wrote names it, never "the … session": it is one agent that checks in, not a session he started. */
+  duet: 'Claude Duet',
+  writtenByAgent: 'Written by',
+  rowsRead: (n: number): string => `read ${n.toLocaleString('en-GB')} ${n === 1 ? 'row' : 'rows'}`,
+  rowsChanged: (n: number): string => (n === 0 ? 'changed nothing' : `changed ${n.toLocaleString('en-GB')} ${n === 1 ? 'row' : 'rows'}`),
+  showDuetWrote: 'Show what Duet wrote',
+  openDuetDay: 'Open Duet’s day',
+  duetSent: (blocks: number, kinds: number): string =>
+    `Claude Duet sent ${blocks} ${blocks === 1 ? 'block' : 'blocks'} of ${kinds} ${kinds === 1 ? 'kind' : 'kinds'} through one checked tool.`,
+  duetBlockSent: (key: string): string => `Block ${key}, sent by Claude Duet.`,
   /** A recap the record wrote itself, from what it holds and no model. */
   writtenByRecord: 'Written by BrainDog',
   recordMade: 'From the record, with no model',

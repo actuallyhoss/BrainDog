@@ -86,6 +86,18 @@
   const who = $derived(byRecord(head) ? 'record' : W.session(head?.made.name ?? null));
   const agent = $derived(agentKindOf(head?.made.agent ?? head?.made.client ?? null));
   const madeLine = $derived([head?.made.model, head?.made.client ?? head?.made.agent].filter((x): x is string => typeof x === 'string' && x !== '').join(' · '));
+  /* A PAGE CLAUDE DUET WROTE (the Duet build of 12 Dec) is signed with its name and mark, not "the … session": the
+     routine that wrote it and its session go under the name in the rail, and the rows it read and changed join the
+     byline when the record stamped them. Any other page reads as it did. */
+  const duet = $derived(!byRecord(head) && agent === 'duet');
+  const duetLine = $derived([head?.made.name, head?.by].filter((x): x is string => typeof x === 'string' && x !== '').join(' · '));
+  const rowFacts = $derived(
+    duet && head
+      ? [head.made.rows_read != null ? W.rowsRead(head.made.rows_read) : null, head.made.rows_changed != null ? W.rowsChanged(head.made.rows_changed) : null].filter(
+          (x): x is string => x !== null,
+        )
+      : [],
+  );
 
   /* A GLYPH NAMED IN A BLOCK IS DRAWN BY THE HOST, as every block's is (`BlockSlot`'s `icon`). */
   const icon = (name: string): string | null => (isGlyph(name) ? (pathOf(name, glyphSetNow()) ?? null) : null);
@@ -338,10 +350,14 @@
       <div class="pg-rh">{W.madeBy}</div>
       <div class="pg-rmw">
         <span class="pg-rmk"><AgentMark kind={agent} size="s" /></span>
-        <span><b>{who.replace(/^./u, (c) => c.toUpperCase())}</b>{#if madeLine}<i>{madeLine}</i>{/if}</span>
+        {#if duet}
+          <span><b>{W.duet}</b>{#if duetLine}<i>{duetLine}</i>{/if}{#if rowFacts.length > 0}<i>{rowFacts.join(' · ')}</i>{/if}</span>
+        {:else}
+          <span><b>{who.replace(/^./u, (c) => c.toUpperCase())}</b>{#if madeLine}<i>{madeLine}</i>{/if}</span>
+        {/if}
       </div>
       <!-- THE TURN THAT WROTE IT IS ITS RUN'S CONVERSATION, the owner's to open; anybody else reads the kind of agent. -->
-      {#if owner && head?.by}<a class="lnk" href={inApp(`/agents/${head.by}`)}>{W.openTurn}</a>{/if}
+      {#if owner && head?.by}<a class="lnk" href={inApp(`/agents/${head.by}`)}>{duet ? W.openDuetDay : W.openTurn}</a>{/if}
     </div>
   {/if}
   {#if head?.kind === 'recap' && read.next_at}
@@ -361,7 +377,7 @@
     <button type="button" class="pg-q" onclick={exportPage}><Icon name="printer" size="s" />{W.exportPage}</button>
   </div>
   <button type="button" class="pg-sw" role="switch" aria-checked={showing} onclick={() => ((showing = !showing), (sheet = false))}
-    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{byRecord(head) ? W.showRecordWrote : W.showWritten}</span></button
+    ><span class="pg-swk" aria-hidden="true" data-on={showing ? '' : undefined}></span><span>{byRecord(head) ? W.showRecordWrote : duet ? W.showDuetWrote : W.showWritten}</span></button
   >
 {/snippet}
 
@@ -389,8 +405,18 @@
             {#if head.period}<span>{periodWords(head.period, zone)}</span>{/if}
             {#if byRecord(head)}
               <span>{W.writtenByRecord}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
+            {:else if duet}
+              <!-- CLAUDE DUET BY NAME AND MARK, its day one press away for the owner; then when, and what it read and changed. -->
+              <span
+                ><span class="pg-bym"><AgentMark kind="duet" size="s" /></span>{W.writtenByAgent}
+                <a class="lnk" href={inApp(owner && head.by ? `/agents/${head.by}` : '/p/agents')}>{W.duet}</a></span
+              >
+              {#if head.written}<span>{writtenWords(head.written, opts)}</span>{/if}
+              {#each rowFacts as f (f)}<span>{f}</span>{/each}
             {:else if head.by || head.made.name}
-              <span>{W.writtenBy} <a class="lnk" href={inApp('/p/agents')}>{who}</a>{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
+              <span
+                ><span class="pg-bym"><AgentMark kind={agent} size="s" /></span>{W.writtenBy} <a class="lnk" href={inApp('/p/agents')}>{who}</a>{#if head.written}, {writtenWords(head.written, opts)}{/if}</span
+              >
             {:else}
               <span>{W.writtenByYou}{#if head.written}, {writtenWords(head.written, opts)}{/if}</span>
             {/if}
@@ -403,7 +429,7 @@
           <div class="pg-wrote">
             <Icon name="blocks" size="s" />
             <div>
-              <b>{W.sent(head.by || head.made.name ? who : 'agent', raw.length, sent.length)}</b>
+              <b>{duet ? W.duetSent(raw.length, sent.length) : W.sent(head.by || head.made.name ? who : 'agent', raw.length, sent.length)}</b>
               {W.sentRest}
               <div class="pg-wk">{#each sent as k (k.kind)}<span>{k.kind} <b>{k.n}</b></span>{/each}</div>
             </div>
@@ -451,7 +477,7 @@
     {#if looked}
       <div class="pg-dpb">
         {#if W.kindSaid[looked.kind]}<p class="pg-dps">{W.kindSaid[looked.kind]}</p>{/if}
-        <div class="pg-dpm"><AgentMark kind={agent} size="s" /><span>{W.blockSent(looked.anchor, head.by || head.made.name ? who : 'agent')} {W.blockRest}</span></div>
+        <div class="pg-dpm"><AgentMark kind={agent} size="s" /><span>{duet ? W.duetBlockSent(looked.anchor) : W.blockSent(looked.anchor, head.by || head.made.name ? who : 'agent')} {W.blockRest}</span></div>
         <pre class="pg-json">{jsonOf(sentOf(raw[looking ?? 0] ?? {}))}</pre>
       </div>
     {/if}
@@ -540,6 +566,17 @@
   }
   .pg-sep {
     color: var(--ink-3);
+  }
+  /* THE WRITER'S MARK LEADS ITS NAME, 14 on the line, inline so the words after it keep their own spacing. */
+  .pg-bym {
+    display: inline-block;
+    margin-inline-end: 5px;
+    vertical-align: -2px;
+  }
+  .pg-bym :global(.agent-mark) {
+    display: block;
+    inline-size: 14px;
+    block-size: 14px;
   }
   .pg-by > span:not(:last-child)::after {
     content: '·' / '';
