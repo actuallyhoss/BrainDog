@@ -13,9 +13,12 @@
 
 import type { Result, Sql } from '@braindog/ports';
 import { ok } from '@braindog/ports';
-import { type Kernel, type Profile, type ProfileRow } from '@braindog/kernel';
+import { DUET, type Kernel, type Profile, type ProfileRow } from '@braindog/kernel';
 
 import type { CallContext } from '../index.ts';
+import { ladder } from '../ladder.ts';
+import { appOfRun } from '../run-verified.ts';
+import { duetSettings, type DuetSettings } from './duet.ts';
 import type { RecordDeps } from './index.ts';
 
 /** What one row lets an agent do, worked out for the app: the sentence, and how far its match reaches. */
@@ -30,7 +33,7 @@ export type Effective = {
  * One row of `agentProfiles`: the settings, what they let an agent do, and who it last covered: when, on which machines
  * and under which Claude Code profiles (`seats`, by name).
  */
-export type ProfileView = Profile & { effective: Effective; heard_at: string | null; machines: string[]; seats: string[] };
+export type ProfileView = Profile & { effective: Effective; heard_at: string | null; machines: string[]; seats: string[] } & Partial<DuetSettings>;
 
 /** The floors no setting lifts, said the same way on every row and in `whoami` (§5.1). */
 export const FLOORS = 'money, keys and deletes are asked';
@@ -122,7 +125,11 @@ export function methods(deps: RecordDeps) {
       const rows = kernel.agentProfiles(a.retired === true);
       /* DEFAULTS IS ALWAYS A ROW, the one the record holds or the one it would hold, so the sheet has it to open. */
       const all = rows.some((p) => p.id === 'default') ? rows : [kernel.profileFor({}), ...rows];
-      return ok(all.map((p) => viewOf(sql, kernel, p)));
+      /* CLAUDE DUET'S ROW SAYS MORE (`duetSettings`): outside text always on, its next check, what he kept, its key. */
+      const read = ladder({ sql, kernel, now: () => deps.clock.now() });
+      const duet = (p: Profile): Partial<DuetSettings> =>
+        p.match.kind === DUET && p.match.token === undefined ? duetSettings(deps, { keptOf: read.keptByRuns, grantNamed: (t) => read.grantNamed(t, deps.validFrom?.()) }, appOfRun) : {};
+      return ok(all.map((p) => ({ ...viewOf(sql, kernel, p), ...duet(p) })));
     },
 
     /**

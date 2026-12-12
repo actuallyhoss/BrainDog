@@ -289,6 +289,75 @@ export function runExtras(deps: Pick<RecordDeps, 'sql' | 'kernel' | 'clock'>, ru
   return { agent, reach: hooks ? 'hooks' : 'next_call', ...(started ?? {}) };
 }
 
+/* ── its settings row ───────────────────────────────────────────────────── */
+
+/** What Settings › Agents says of Claude Duet's row, besides the row itself (`agentProfiles`). */
+export type DuetSettings = {
+  /** Locked on: everything it reads counts as outside text, so its changes are asked (`DUET_OUTSIDE` in `ladder.ts`). */
+  outside_text: 'always';
+  reach: 'next_check';
+  cadence_min: number;
+  /** Of its questions he answered in the last 90 days, how many he kept as filed, by kind; `kind` is what Ask again takes. */
+  kept: { kind: string; label: string; kept: number; of: number }[];
+  kept_total: { kept: number; of: number };
+  /** The name its key goes by on the ladder, which Ask again (`trustTakeBack`) takes as `agent`; `null` with no key live. */
+  grant: string | null;
+  /** The other apps heard on the same key in thirty days: "Claude", "Claude Code". */
+  same_grant: string[];
+  /** When its first session opened, or `null` before any. */
+  connected_at: string | null;
+};
+
+/** The words a kind is said in, with its first letter up for a row's label. */
+const labelOf = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+/**
+ * Claude Duet's row as Settings reads it: outside text always on, reached at its next check, its cadence, what he kept
+ * of what it asked, by kind, and the other apps on its key. `keptOf` and `grantNamed` are the ladder's.
+ */
+export function duetSettings(
+  deps: Pick<RecordDeps, 'sql' | 'kernel' | 'clock'>,
+  ladder: { keptOf: (actors: readonly string[]) => { accepted: number; answered: number; kinds: { kind: string; accepted: number; answered: number }[] } | null; grantNamed: (token: string) => string | null },
+  appOf: (fields: Readonly<Record<string, unknown>>) => string | null,
+): DuetSettings {
+  const since = new Date(deps.clock.now() - 90 * 86_400_000).toISOString();
+  const runs = deps.sql.all<{ id: string; token: string | null; created_at: string }>(
+    `SELECT id, json_extract(fields, '$.token_id') AS token, created_at FROM entry
+      WHERE register = ? AND json_extract(fields, '$.agent') = ? ORDER BY seq`,
+    SESSION,
+    DUET,
+  );
+  const recent = runs.filter((r) => r.created_at >= since);
+  const tokens = [...new Set(recent.map((r) => r.token).filter((t): t is string => t !== null))];
+  const newest = runs.at(-1)?.token ?? null;
+  const cadence = cadenceOf(newest === null ? [] : startsOf(prefOf(deps, DUET_STARTS, identityKey(newest, DUET))));
+  const kept = ladder.keptOf(recent.map((r) => deps.kernel.nameOf(r.id)));
+  const month = new Date(deps.clock.now() - 30 * 86_400_000).toISOString();
+  const others = tokens.length === 0 ? [] : deps.sql.all<{ fields: string }>(
+    `SELECT fields FROM entry WHERE register = ? AND deleted_at IS NULL AND json_extract(fields, '$.token_id') IN (SELECT value FROM json_each(?))
+       AND coalesce(json_extract(fields, '$.agent'), 'other') <> ? AND created_at >= ? ORDER BY seq DESC LIMIT 200`,
+    SESSION,
+    JSON.stringify(tokens),
+    DUET,
+    month,
+  );
+  const apps = new Set<string>();
+  for (const o of others) {
+    const app = appOf(JSON.parse(o.fields) as Record<string, unknown>);
+    if (app !== null && app !== DUET_NAME) apps.add(app);
+  }
+  return {
+    outside_text: 'always',
+    reach: 'next_check',
+    cadence_min: Math.round(cadence / 60_000),
+    kept: (kept?.kinds ?? []).map((k) => ({ kind: k.kind, label: labelOf(k.kind), kept: k.accepted, of: k.answered })),
+    kept_total: { kept: kept?.accepted ?? 0, of: kept?.answered ?? 0 },
+    grant: newest === null ? null : ladder.grantNamed(newest),
+    same_grant: [...apps].sort(),
+    connected_at: runs[0]?.created_at ?? null,
+  };
+}
+
 /* ── what is new for one agent ───────────────────────────────────────────── */
 
 export type SinceTold = { id: string; said: string; at: string; held?: true };
