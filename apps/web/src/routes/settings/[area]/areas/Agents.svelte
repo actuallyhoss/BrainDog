@@ -98,6 +98,7 @@
   import ReadState from '$lib/ui/ReadState.svelte';
   import { bareOrigin, settingsState, type AreaProps } from '../settings-state.svelte.ts';
   import MyTokens from './MyTokens.svelte';
+  import DuetPart from './DuetPart.svelte';
   import { words as ownWords } from './my-tokens.ts';
 
   let { shell }: AreaProps = $props();
@@ -293,6 +294,26 @@
     return () => (agentHead.name = '');
   });
   const backToList = () => void goto(at('/settings/agents'));
+
+  /*
+   * CLAUDE DUET'S KEYS, THE READER'S OWN: the live keys its runs signed in with, or that were made for it by name, so
+   * its Disconnect revokes those and nothing a colleague made (`DuetPart.svelte`).
+   */
+  const duetKeys = $derived.by(() => {
+    const v = held.value;
+    if (picked?.kind !== 'duet' || !v) return [];
+    const said = (x: unknown): boolean => typeof x === 'string' && /\bduet\b/iu.test(x);
+    const used = new Set(v.runs.filter((r) => r.agent === 'duet' || said(r.client)).map((r) => r.token));
+    return v.tokens.filter((t) => t.revoked_at === null && (used.has(t.id) || said(t.label)) && madeByOther({ token: t } as never, me) === null).map((t) => t.id);
+  });
+
+  /** Read to Suggest from Duet's own tile: its row's draft at Suggest, saved as Save saves it. */
+  async function duetSuggests(): Promise<boolean> {
+    if (picked === null) return false;
+    const out = await saveProfile(argsOf(picked, { ...picked.draft, ceiling: 'propose' }));
+    if (!out.ok) toasts.push(out.fix, { intent: 'warn' });
+    return out.ok;
+  }
 
   /** Save one row: `setAgentProfile`, his browser only. The list is read again so every row says what now applies. */
   async function saveProfile(args: Record<string, unknown>): Promise<{ ok: true } | { ok: false; fix: string }> {
@@ -734,6 +755,11 @@
         {#snippet actions()}<Button href="/settings/agents">{words.allAgents}</Button>{/snippet}
       </Empty>
     {:else}
+      <!-- CLAUDE DUET'S OWN TILE (the Duet build of 12 Dec), above the settings every agent has; any other agent's page
+           is as it was. -->
+      {#if picked.kind === 'duet'}
+        <DuetPart row={picked} client={clientOf} keys={duetKeys} onchanged={held.reread} onsuggest={duetSuggests} />
+      {/if}
       <ProfileSheet
         page
         row={picked}
