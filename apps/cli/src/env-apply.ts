@@ -309,10 +309,13 @@ export async function envApply(args: string[], io: EnvApplyIo): Promise<number> 
     io.out(`${oneLine(p.name)}, ${shown(p.dir, io.home)}:`);
     const leaves = leavesAll([same(p.name)]);
 
-    /* ── 1. the hooks and the Agent Skill, as `install --apply` writes them ── */
+    /* ── 1. the hooks and the Agent Skill, as `install --apply` writes them ──
+       WITH THE WATCHER AND THE PERMISSION ASK, as `install` and `setup` write them unless told not to: without them a
+       profile brought here got the six and the conversation's, and no session in it woke for what he sent or asked
+       him in BrainDog for a tool, while the default profile `setup` reached did both. */
     let plan: string[] | null = null;
     try {
-      plan = installProfiles([p.dir], [], { apply: false, scripts: io.scripts, home: io.home }).lines;
+      plan = installProfiles([p.dir], [], { apply: false, scripts: io.scripts, home: io.home, rewake: true, permit: true }).lines;
     } catch (e) {
       /* `install`'s own sentence, which names the file and never quotes what is in it. */
       io.say(e instanceof Error ? e.message : String(e));
@@ -337,7 +340,7 @@ export async function envApply(args: string[], io: EnvApplyIo): Promise<number> 
         if (hookLines.length > 0 && !mayPlace(hooks, "BrainDog's hooks", p.name)) detail(["Nothing was written to Claude Code's settings, because BrainDog's hooks are not approved on this machine."]);
         else
           try {
-            const applied = installProfiles([p.dir], [], { apply: true, scripts: io.scripts, home: io.home }).lines;
+            const applied = installProfiles([p.dir], [], { apply: true, scripts: io.scripts, home: io.home, rewake: true, permit: true }).lines;
             wrote = true;
             /* Install's own lines, less what the plan above already said. */
             detail(["Written: the BrainDog hooks and Agent Skill are in Claude Code's settings.", ...applied.filter((line) => !line.startsWith('  ') && !line.endsWith(':') && !line.includes(HOOKS_HELD) && !plan.includes(line))]);

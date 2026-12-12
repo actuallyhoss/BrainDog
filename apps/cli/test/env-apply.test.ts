@@ -320,6 +320,8 @@ test('AT A TERMINAL EACH PROGRAM IS ASKED ONCE, PINNED, AND PLACED IN EVERY PROF
   assert.deepEqual(servers(f.studio).vaulted, { type: 'http', url: 'https://vault.example/mcp', headersHelper: `node "${CLI}" keys headers credentials#4 --as Authorization` });
   /* The hooks, in each profile's settings. */
   for (const dir of [p.main, p.studio, p.work]) assert.match(readFileSync(join(dir, 'settings.json'), 'utf8'), /braindog-hook\.sh/);
+  /* The watcher and the permission ask too, as setup writes them, in every profile and not only the default. */
+  for (const dir of [p.main, p.studio, p.work]) for (const which of ['watch', 'permit']) assert.match(readFileSync(join(dir, 'settings.json'), 'utf8'), new RegExp(`braindog-hook\\.sh ${which}"`));
   /* Skills: alpha everywhere; beta in studio alone, and not in the folder default and work share. */
   assert.ok(existsSync(join(p.main, 'skills', 'alpha', 'SKILL.md')));
   assert.ok(existsSync(join(p.studio, 'skills', 'alpha', 'SKILL.md')));
