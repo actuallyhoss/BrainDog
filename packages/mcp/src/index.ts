@@ -354,9 +354,13 @@ export type McpSurface<C> = {
    * How long the start hook took (the record's `heard`, DATA), the one mark a caller posts itself. The door's
    * own marks go through `doorHeard`; `rpc.ts` falls back to this only on a surface without `doorHeard`.
    */
-  heard?(args: { kind: 'hello' | 'listed' | 'called' | 'internal'; n?: number; build?: string; client?: string }, ctx: C): Answer;
-  /** The door's own mark (the record's `doorHeard`, unrouted): hello, listed, called, internal; a key's called also moves its last tool call. `rpc.ts` prefers it to `heard`. */
-  doorHeard?(args: { kind: 'hello' | 'listed' | 'called' | 'internal'; n?: number; build?: string; client?: string }, ctx: C): Answer;
+  heard?(args: { kind: 'hello' | 'listed' | 'called' | 'internal' | 'answered'; n?: number; build?: string; client?: string }, ctx: C): Answer;
+  /**
+   * The door's own mark (the record's `doorHeard`, unrouted): hello, listed, called, internal; a key's called also moves
+   * its last tool call. `answered`, Claude Duet's calls only, is the size of what it was answered, for its checks.
+   * `rpc.ts` prefers it to `heard`.
+   */
+  doorHeard?(args: { kind: 'hello' | 'listed' | 'called' | 'internal' | 'answered'; n?: number; build?: string; client?: string }, ctx: C): Answer;
   /** Fault `lens.firewall`, raised when the door's firewall took a field hidden from the caller off an answer (`http.ts`). */
   firewalled?(method: string, stripped: readonly string[]): void;
   /** The list a row named by its spoken id is on, `tasks#3` or `TK3`, for the firewall, or `null`. */
@@ -513,7 +517,8 @@ export const TOOLS: readonly Tool[] = [
        ChatGPT, any remote client): with no repository, remote or folder it is the one thing that places its run, in the
        project of that name or the first one formed from it. An agent that sends none is asked for it in the answer. */
     input: obj({ task: str('Whole, like tasks#41.'), project: { type: 'string' }, topic: str('No folder: what they work on.') }),
-    quiet: ['depth', 'since'],
+    /* AND `check`, WHAT KIND OF CHECK A CHECK-IN AGENT IS AT ("Morning brief", "Routine"), said by Claude Duet's skill. */
+    quiet: ['depth', 'since', 'check'],
     writes: false,
   },
   {
@@ -2867,8 +2872,8 @@ export function tools<C>(surface: McpSurface<C>, origin?: string) {
       if (!surface.context) return { result: unbuilt('context', 'Call record_index for the registers, then list what is open.') };
       const full = (ctx as { session?: { format?: unknown } }).session?.format === 'full';
       const sent = Object.fromEntries(
-        (['task', 'project', 'depth', 'since', 'topic'] as const).flatMap((k) => (args[k] === undefined || args[k] === null ? [] : [[k, args[k]]])),
-      ) as { task?: string; project?: string; depth?: string; since?: string; topic?: string };
+        (['task', 'project', 'depth', 'since', 'topic', 'check'] as const).flatMap((k) => (args[k] === undefined || args[k] === null ? [] : [[k, args[k]]])),
+      ) as { task?: string; project?: string; depth?: string; since?: string; topic?: string; check?: string };
       if (full && sent.depth === undefined && sent.since === undefined) sent.depth = 'full';
       const raw = await surface.context(sent as never, ctx);
       if (!raw.ok || !isObject(raw.value)) return { result: raw };

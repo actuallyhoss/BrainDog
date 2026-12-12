@@ -306,6 +306,41 @@ function hear<C>(surface: McpSurface<C>, ctx: C, mark: Mark): void {
   }
 }
 
+/**
+ * A CLAIM OF WHICH AGENT IS CALLING, on any tool's arguments: `agent: "duet"`, taken off and answered apart, so the tool
+ * never reads it as a field. Only `duet` is claimed this way, and only on a tool with no `agent` of its own.
+ */
+export function claimOf(name: string, sent: Record<string, unknown>): { args: Record<string, unknown>; agent: string | null } {
+  if (sent.agent !== 'duet' || takesOf(name).includes('agent')) return { args: sent, agent: null };
+  const { agent: _claimed, ...args } = sent;
+  return { args, agent: 'duet' };
+}
+
+/** The call's context with the agent it claims on its session hints. A context that is no object is left as it is. */
+function claimed<C>(ctx: C, agent: string): C {
+  if (!isObject(ctx)) return ctx;
+  const session = isObject((ctx as Record<string, unknown>).session) ? ((ctx as Record<string, unknown>).session as Record<string, unknown>) : {};
+  return { ...(ctx as Record<string, unknown>), session: { ...session, agent } } as C;
+}
+
+/** Whether a call is Claude Duet's: it claims so, or its app's own name says so. */
+export function duetCalling(ctx: unknown): boolean {
+  const session = isObject(ctx) && isObject(ctx.session) ? ctx.session : null;
+  if (session === null) return false;
+  return session.agent === 'duet' || (typeof session.client === 'string' && /duet/iu.test(session.client));
+}
+
+/**
+ * WHAT A CHECK-IN AGENT READ, BY SIZE: one `answered` mark with the characters of the text it was answered, for Claude
+ * Duet's calls only, so its checks say how much they read (a token is about four characters). Never waited on.
+ */
+function answeredMark<C>(surface: McpSurface<C>, ctx: C, result: Record<string, unknown>): void {
+  if (!duetCalling(ctx) || typeof surface.doorHeard !== 'function') return;
+  const content = Array.isArray(result.content) ? result.content : [];
+  const n = content.reduce<number>((sum, c) => sum + (isObject(c) && typeof c.text === 'string' ? c.text.length : 0), 0);
+  hear(surface, ctx, { kind: 'answered', n });
+}
+
 /** The longest a decision card waits for the rows its pictures are drawn against: past it, it is drawn without them. */
 const GROUND_MS = 400;
 
@@ -860,10 +895,21 @@ async function dispatch<C>(
     }
 
     case 'tools/call': {
-      const args = params.arguments ?? {};
+      const sent = params.arguments ?? {};
       if (typeof params.name !== 'string')
         return fail(id, RPC.params, 'tools/call needs the name of a tool.', { allowed: TOOLS.map((t) => t.name) });
-      if (!isObject(args)) return fail(id, RPC.params, "arguments is an object of the tool's fields.");
+      if (!isObject(sent)) return fail(id, RPC.params, "arguments is an object of the tool's fields.");
+      /* WHICH AGENT IS CALLING, SAID ON THE CALL ITSELF (`claimOf`, Duet build): `agent: "duet"` beside any tool's own
+         arguments is taken off them and put on the call's session, so a Claude Duet check that shares its sign-in with
+         Claude chat is told apart call by call. A call that does not say so is what its app says it is. */
+      const claim = claimOf(params.name, sent);
+      const args = claim.args;
+      if (claim.agent !== null) ctx = claimed(ctx, claim.agent);
+      /* AND WHAT A CHECK-IN AGENT WAS ANSWERED, counted by its size (`answeredMark`), on every answer of this call. */
+      const said = (result: Record<string, unknown>) => {
+        answeredMark(surface, ctx, result);
+        return whole(id, result, version);
+      };
       /* MARKED BEFORE IT RUNS, so a call that throws or is refused was still a call. */
       const n = called(surface, caller, Date.now());
       if (n !== null) hear(surface, ctx, { kind: 'called', n });
