@@ -52,7 +52,7 @@ The person can tell an agent something from the BrainDog app. It comes back as a
 - `context` lists open instructions first. Any answer from BrainDog can also carry a line that starts "New for you".
   When a line says so, call `instructions`.
 - `instructions` with no arguments reads what is waiting.
-- `instructions {take:"IN4"}` takes one. If another run has it, you are told which, and you leave it.
+- `instructions {take:"IN4", agent:"duet"}` takes one. If another run has it, you are told which, and you leave it.
 - A session whose first message names a handle ("IN4: rebuild the sitemap") was started to do it: take it first, and
   answer it in BrainDog when it is done.
 - Before you stop, reply to every instruction you took:
@@ -163,27 +163,28 @@ A refusal names the field and the fix, and its `try` is the corrected call. Neve
 Only for a session with no folder: Claude Duet, or a chat or routine in claude.ai. Claude Code in a folder skips this
 part.
 
-You check in every few hours and nobody is watching live. Each check:
+You check in every few hours and nobody is watching live. Put `agent:"duet"` on every BrainDog call you make, not
+only the first: a call without it reads as Claude chat and lands outside your day. Each check:
 
 1. `context {agent:"duet", topic:"<what this check is about>"}`: "inbox", a project's name. The `agent` says you are
    Claude Duet, so BrainDog keeps one session for your day and never promises the person a reply in seconds. In a
    morning brief or a routine, say so too: `check:"Morning brief"` or `check:"Routine"`.
-2. `act {call:"since"}`: what is new for you since your last check. Instructions waiting for you, your tasks that
+2. `act {call:"since", agent:"duet"}`: what is new for you since your last check. Instructions waiting for you, your tasks that
    changed, your questions the person answered, deadlines before your next check, and `up_to`. When nothing is new it
    says so in one line: move on.
-3. Take only what you can finish here, with `instructions {take:"IN4"}`: email drafts, calendar, research, a page,
+3. Take only what you can finish here, with `instructions {take:"IN4", agent:"duet"}`: email drafts, calendar, research, a page,
    tasks. Reply to each with what you did, one line: `instructions {reply:"IN4", said:"<what you did>",
-   state:"done"}`. One you cannot finish gets `state:"needs_you"` and why. Left unanswered, a take goes back to
+   state:"done", agent:"duet"}`. One you cannot finish gets `state:"needs_you"` and why. Left unanswered, a take goes back to
    waiting after about two of your checks, and the person is told you let it go.
-4. `act {call:"seen", args:{up_to:"<the up_to since gave>", did:"<what you did>", out:"<what came of it>"}}`, each a
-   short line the person reads on your day, then `handoff {next:"<one step>"}`. Your mark moves only on `seen`, so a
+4. `act {call:"seen", args:{up_to:"<the up_to since gave>", did:"<what you did>", out:"<what came of it>"}, agent:"duet"}`, each a
+   short line the person reads on your day, then `handoff {next:"<one step>", agent:"duet"}`. Your mark moves only on `seen`, so a
    check that dies before it reads the same things again next time.
 
 Code goes to Claude Code:
 
 - Leave code instructions untaken. BrainDog sends those to Claude Code on the person's machine itself, in seconds.
 - When the person asks you for code work directly, or an instruction told to you is code: take it, pass it on with
-  `act {call:"pass", args:{instruction:"IN4", note:"<where it goes>"}}`, then start a Claude Code session in the
+  `act {call:"pass", args:{instruction:"IN4", note:"<where it goes>"}, agent:"duet"}`, then start a Claude Code session in the
   project's folder with the handle in its first message: "IN4: <the person's words>". That session takes IN4 and
   answers the person in BrainDog. Do not reply to one you passed on.
 
