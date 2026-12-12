@@ -5,10 +5,11 @@
    * brain.dog's home page, rebuilt in the redesign.
    *
    * ONE PRODUCT PICTURE, THEN BANDS THAT EACH SAY ONE NEW THING, AND THE ASK (plan F12, 1 Nov; the order is the site
-   * story's, 3 Nov: the band that sells the product comes right after how it works). The dark hero with the headline,
-   * two buttons and the early access line (no row of makers' names: "just say agents", the owner), then Maya's desk across the hero's edge
-   * (`lib/desk/Desk.svelte`), drawn as the app's own Today. Under it, full-bleed bands, each on its own ground in both
-   * schemes so two neighbours never share one (`--band-*` in Look B):
+   * story's, 3 Nov: the band that sells the product comes right after how it works). The dark hero with the headline
+   * ("Every agent on the same page." since 12 December), two buttons, then the five kinds of writer flowing into one
+   * point (`lib/home/Sources.svelte`, no maker named: "just say agents", the owner) and Maya's desk across the hero's
+   * edge (`lib/desk/Desk.svelte`), drawn as the app's own Today with what each of them wrote. Under it, full-bleed
+   * bands, each on its own ground in both schemes so two neighbours never share one (`--band-*` in Look B):
    *
    *   who      How it works: connect your agents, they keep track, you make the calls.
    *   tools    night: every agent knows what the others did, the notes the agents left and the connect line.
@@ -16,7 +17,9 @@
    *            and under them the floor and the three promises that keep it yours.
    *   money    your money, next to the work: the app's Money home on Maya's books, and the plugins.
    *   together bring your team, and their agents: roles, mentions and faces, read-only links (2 November).
-   *   slash    or just ask BrainDog: the bar and its answer.
+   *   own      yours, not your AI's: open source, run it yourself, everything in one file (12 December, in the
+   *            place and on the ground the Slash band had; Slash keeps its own page and its footer link).
+   *   (strip)  one thin line for an always-on agent, the way on to /duet, the one page that names one.
    *   yours    Free while in early access: the page's last call to action.
    *
    * The questions are the pricing page's now, where they are asked.
@@ -37,7 +40,9 @@
   import Desk from '$lib/desk/Desk.svelte';
   import Chores from '$lib/home/Chores.svelte';
   import MoneyBand from '$lib/home/MoneyBand.svelte';
-  import SlashBand from '$lib/home/SlashBand.svelte';
+  import AlwaysOn from '$lib/home/AlwaysOn.svelte';
+  import Own from '$lib/home/Own.svelte';
+  import Sources from '$lib/home/Sources.svelte';
   import Together from '$lib/home/Together.svelte';
   import Tools from '$lib/home/Tools.svelte';
   import WhoFor from '$lib/home/WhoFor.svelte';
@@ -62,6 +67,7 @@
   </div>
   <div class="stage">
     <div class="wrap">
+      <Sources />
       <Desk />
     </div>
   </div>
@@ -72,7 +78,8 @@
 <Chores />
 <MoneyBand />
 <Together />
-<SlashBand />
+<Own />
+<AlwaysOn />
 <Yours />
 
 <style>

@@ -44,8 +44,13 @@ export const CLAIMS: readonly Claim[] = [
   /* The hero of 4 November (`loop/plans/finish-2026-11-03/copy1104`): the briefing an agent reads first and the handoff
      it writes (`context` and `handoff` in `packages/mcp/src/index.ts`, the start and end hooks), and the floor in
      `packages/kernel/src/change-kind.ts`, which the owner's switch can lift for his own agents (said under it, `chores.floor`). */
-  { id: 'reads-before-starts', said: 'Every agent reads it before it starts and writes down what it did.', where: 'hero.sub', state: 'true' },
-  { id: 'asks-before-money-keys-deletes', said: 'Money, keys and deletes wait for your yes.', where: 'hero.sub', state: 'true' },
+  /* The hero of 12 December (headline A, `loop/plans/positioning-2026-12-11`): the same briefing and handoff, Needs you as
+     the one list, the undo on every change (`yours.points.0`) and the export of everything (`own.points.2`). */
+  { id: 'reads-before-starts', said: 'BrainDog is the one place they all read before they start and write to when they finish.', where: 'hero.sub', state: 'true' },
+  { id: 'decide-undo-keep', said: 'You see all of it, decide in one list, undo anything, and keep it.', where: 'hero.sub', state: 'true' },
+  { id: 'open-source-home', said: 'BrainDog is open source', where: 'own.say', state: 'true', flag: 'repo' },
+  { id: 'self-host-free', said: 'One container, free, no account with us.', where: 'own.points.1.say', state: 'true', flag: 'repo' },
+  { id: 'export-every-plan', said: 'Export any time, on every plan.', where: 'own.points.2.say', state: 'true' },
   { id: 'connect-no-key-copied', said: 'You approve each agent once, and no key is copied anywhere.', where: 'who.small.say', state: 'true' },
   { id: 'briefing-who-else', said: 'who else is working', where: 'who.build.say', state: 'true' },
   { id: 'session-writes-next-step', said: 'When it stops, it writes the next step down.', where: 'who.build.say', state: 'true' },
@@ -65,7 +70,7 @@ export const CLAIMS: readonly Claim[] = [
   { id: 'together-mention', said: 'Type @ and a name in a comment, and their phone gets a notification.', where: 'together.mention.say', state: 'true' },
   { id: 'together-link-money', said: 'Money stays off it unless you add it.', where: 'together.link.say', state: 'true' },
   { id: 'together-contacts', said: 'Bring contacts in from a CSV or vCard. Anyone already here is skipped.', where: 'together.imports', state: 'true' },
-  { id: 'slash-change-undo', said: 'Ask for a change and it makes it, with an undo.', where: 'slash.say', state: 'true' },
+  { id: 'slash-change-undo', said: 'makes the changes you ask for, with an undo.', where: 'slashPage.head.lead', state: 'true' },
   { id: 'open-signup', said: 'Sign up with your email and start.', where: 'free.say', state: 'true', flag: 'signup' },
   { id: 'faq-switch-never', said: 'but reading a key, giving BrainDog away, deleting it and paying stay yours even then.', where: 'faq.questions.3.a', state: 'true' },
   { id: 'faq-trust-settings', said: 'You can see where each agent stands, and put any kind back to asking, in Settings.', where: 'faq.questions.4.a', state: 'true' },

@@ -1,6 +1,6 @@
 /**
  * The home page's words, band by band: the hero, how it works, every agent knows what the others did, the trust agents earn,
- * the business side, your team, Slash, free, and the questions.
+ * the business side, your team, yours and not your AI's, the line for an always-on agent, free, and the questions.
  *
  * THE STORY (4 November, `loop/plans/finish-2026-11-03/copy1104/HEADLINES.md`): your agents keep track and you make
  * the calls; here is how; every agent knows what the others did; you can let them work because they earn it; and the
@@ -19,14 +19,16 @@ const CONNECT_DOCS = `${DOCS}/agents/connect`;
 
 export const home = {
   hero: {
-    /* THE HEADLINE (4 November, copy1104): both reasons to buy in one breath, the agents keep the work current and you
-       keep the decisions. "Every AI agent starts where the last one stopped" and "Stop re-explaining your work." sold the
-       relay between sessions, and he called the first one shitty. HEADLINES.md has the seven tried. */
-    title: 'Your agents keep track. You make the calls.',
+    /* THE HEADLINE (12 December, the Duet build, his "awesome" on headline A of the positioning plan,
+       `loop/plans/positioning-2026-12-11`): the one thing no single agent's memory can be, the page they all share.
+       "Your agents keep track. You make the calls." stood from 4 November to 12 December; HEADLINES.md has the others. */
+    title: 'Every agent on the same page.',
     /* No mechanism in the promise: no event, log, row or ledger (`test/content.test.ts`). */
     /* No product names anywhere on the home page (3 and 4 November, the owner: "just say agents"), so no makers' row. */
-    sub: 'One place for your projects, decisions and money. Every agent reads it before it starts and writes down what it did. Money, keys and deletes wait for your yes.',
+    sub: 'Each of your agents remembers its own slice of your work. BrainDog is the one place they all read before they start and write to when they finish. You see all of it, decide in one list, undo anything, and keep it.',
     secondary: 'Connect your agents',
+    /* What a screen reader hears over the five chips above the desk (`lib/home/Sources.svelte`). */
+    sources: 'Who writes to it',
   },
 
   /* HOW IT WORKS (3 November): three steps, each a tile with its own icon and drawing. The keys are the old three
@@ -139,13 +141,24 @@ export const home = {
     devHref: CONNECT_DOCS,
   },
 
-  slash: {
-    name: 'Slash',
-    /* ⌘J IS ASK, as the app's bar shows it; / is find (audit E18). */
-    title: 'Or just ask BrainDog.',
-    say: 'Slash, the assistant inside BrainDog, answers from your own numbers and shows what it read. Ask for a change and it makes it, with an undo. Press ⌘J on any page.',
-    tries: 'Try',
-    more: 'How Slash works',
+  /* YOURS, NOT YOUR AI'S (12 December, the positioning plan): the reason to keep a record apart from any one AI.
+     The licence is named on /legal and nowhere else (the owner, 16 September), so the code is pointed at, not named. */
+  own: {
+    kick: "Yours, not your AI's",
+    title: "Your AI will change. Your record shouldn't.",
+    say: 'BrainDog is open source, runs on your own machine if you want, and hands you everything in one file whenever you ask.',
+    points: [
+      { icon: 'code', title: 'Open source', say: 'Read every line of it.', link: 'The code on GitHub' },
+      { icon: 'server', title: 'Run it yourself', say: 'One container, free, no account with us.', term: 'docker compose up -d' },
+      { icon: 'download', title: 'Everything in one file', say: 'Export any time, on every plan.', file: 'maya.brainl', action: 'Export' },
+    ],
+  },
+
+  /* ONE THIN LINE FOR SOMEONE WHO RUNS AN ALWAYS-ON AGENT. The home page names no product, so the name is on /duet. */
+  strip: {
+    say: 'Using an always-on agent? It works from BrainDog too.',
+    link: 'See how',
+    href: '/duet',
   },
 
   /* WHAT KEEPS IT YOURS, the row under the chores band's drawing. Export is said in the questions and on /security. */

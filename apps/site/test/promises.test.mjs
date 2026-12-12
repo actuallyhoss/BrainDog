@@ -169,6 +169,12 @@ test('the only GitHub address is the bare repository the owner asked for', () =>
 /** A vague "soon": refused everywhere but the two lines `SOON` below allows. */
 const COMING_SOON = /\bcoming soon\b/i;
 
+/* THE AUDIT'S NOT-YET CLAIMS (`src/lib/claims.ts`, marked `not-yet`) WHILE THE REPOSITORY IS PRIVATE: no sentence says the
+   code can be read or that the product is open source; the licence may still be named. The repository went public with
+   `LAUNCH.repo`, and the home page has said "BrainDog is open source" since 12 December, so these refuse a sentence only
+   while that flag is off (`notYet` below). */
+const OPEN_CODE = [/\bthe code is open\b/i, /\bopen[- ]source\b/i, /\bread (the|our) code\b/i];
+
 const NOT_YET = [
   /\bneither plan is open\b/i,
   /\bnot open yet\b/i,
@@ -184,11 +190,7 @@ const NOT_YET = [
   /\bsign[- ]?ups? opens\b/i,
   COMING_SOON,
   /\bnot yet\b/i,
-  /* THE AUDIT'S NOT-YET CLAIMS (`src/lib/claims.ts`, marked `not-yet`). The repository stays private (the owner's choice), so
-     no sentence says the code can be read or that the product is open source; the licence may still be named. */
-  /\bthe code is open\b/i,
-  /\bopen[- ]source\b/i,
-  /\bread (the|our) code\b/i,
+  ...OPEN_CODE,
 ];
 
 /**
@@ -222,6 +224,7 @@ const notYet = (said, launch = LAUNCH) =>
       .filter(
         ([at, text]) =>
           pattern.test(text) &&
+          !(OPEN_CODE.includes(pattern) && launch.repo) &&
           !(pattern === COMING_SOON && soonAllowed(at, text, launch)) &&
           !(pattern === AT_LAUNCH && !launch.billing && PRICED_AT_LAUNCH.test(text)),
       )
@@ -249,7 +252,8 @@ test('"Coming soon" is said only where the owner asked for it, and only while bi
   assert.ok(notYet([['site.meta.pricing.description', 'Cloud is coming soon, priced at launch.']], on).length > 0, 'the phrase passes with billing on');
   assert.ok(notYet([['site.home.free.say', 'Teams arrive after launch.']], { ...LAUNCH, billing: false }).length > 0, 'another launch sentence passes');
   /* AND THE REST STILL HOLDS: open source is refused while the repository is private. */
-  if (!LAUNCH.repo) assert.deepEqual(notYet([['site.pricing.extra.soon', 'BrainDog is open source.']]), ['site.pricing.extra.soon: BrainDog is open source.']);
+  assert.deepEqual(notYet([['site.pricing.extra.soon', 'BrainDog is open source.']], { ...LAUNCH, repo: false }), ['site.pricing.extra.soon: BrainDog is open source.']);
+  assert.deepEqual(notYet([['site.own.say', 'BrainDog is open source.']], { ...LAUNCH, repo: true }), []);
 });
 
 test('the self-host README names the repository to clone only once LAUNCH.repo is on', () => {
