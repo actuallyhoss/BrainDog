@@ -48,5 +48,5 @@
   "0047_observation_who.ts": {"checksum":"0c35a6495cac2bb2545f1125b8c366b12f400d202f4902143a7293caf4841c0e","applied":true,"rehearsed":{"at":"2026-10-29T19:28:26.568Z","records":1,"rows":4855,"pass":true}},
   "0048_rule_month.ts": {"checksum":"92ae88639bfbd388e798170f8c371e5940c467d507e85e60f05be1f246fe2013","applied":true,"rehearsed":{"at":"2026-11-01T02:15:31.880Z","records":1,"rows":4867,"pass":true}},
   "0049_conversation.ts": {"checksum":"96455fea7e7ce429bdb5108cac6f4ccc97be168ca603946cb32c5a4cfd5c66b5","applied":false,"rehearsed":{"at":"2026-12-02T19:15:55.372Z","records":1,"rows":8845,"pass":true}},
-  "0050_duet.ts": {"checksum":"b30c578841374ceff4037a36e7411778e8d13d64857c188a72a404e081edc525","applied":false,"rehearsed":null}
+  "0050_duet.ts": {"checksum":"b30c578841374ceff4037a36e7411778e8d13d64857c188a72a404e081edc525","applied":false,"rehearsed":{"at":"2026-12-12T00:55:20.355Z","records":1,"rows":10204,"pass":true}}
 }
