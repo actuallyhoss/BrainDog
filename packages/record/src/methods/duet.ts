@@ -409,10 +409,10 @@ export function methods(deps: RecordDeps) {
   };
 
   /** The words of the tasks list, when the record has one with an `agent` field: its id and its title field. */
-  const tasksOf = (): { id: string; title: string } | null => {
-    const decl = kernel.register('tasks') as { id: string; title?: string; fields: { id: string; retired?: boolean }[] } | null | undefined;
+  const tasksOf = (): { id: string; title: string; done: readonly string[] } | null => {
+    const decl = kernel.register('tasks') as { id: string; title?: string; done?: readonly string[]; fields: { id: string; retired?: boolean }[] } | null | undefined;
     if (!decl || !decl.fields.some((f) => f.id === 'agent' && !f.retired)) return null;
-    return { id: decl.id, title: decl.title ?? 'title' };
+    return { id: decl.id, title: decl.title ?? 'title', done: decl.done ?? ['done'] };
   };
 
   /** What one identity's name is written as on a task's `agent`: its kind and the name people call it. */
@@ -477,14 +477,23 @@ export function methods(deps: RecordDeps) {
       runs.length === 0
         ? []
         : sql
-            .all<{ id: string; answer: string; ts: string }>(
-              `SELECT s.id, d.answer, d.ts FROM suggestion s JOIN decision d ON d.question = s.id
-                WHERE s.opened_by IN (SELECT value FROM json_each(?)) AND d.ts > ? ORDER BY d.ts DESC LIMIT ?`,
+            .all<{ id: string; answer: string | null; resolved_as: string | null; ts: string }>(
+              /* ITS ANSWER IS THE `decide` WRITTEN JUST BEFORE THE `resolve` (the ladder's `DECIDED_Q`); a question set
+                 aside has its `resolved_as` alone. */
+              `SELECT s.id, json_extract(d.to_v, '$.answer') AS answer, s.resolved_as, r.ts
+                 FROM suggestion s JOIN event r ON r.target = 'suggestion:' || s.id AND r.kind = 'resolve'
+                 LEFT JOIN event d ON d.rowid = r.rowid - 1 AND d.kind = 'decide' AND json_valid(d.to_v)
+                WHERE s.opened_by IN (SELECT value FROM json_each(?)) AND r.ts > ? ORDER BY r.ts DESC LIMIT ?`,
               JSON.stringify(runs),
               mark,
               SINCE_MOST.answered,
             )
-            .map((r) => ({ id: r.id, question: kernel.question(r.id) ?? r.id, outcome: r.answer, at: r.ts }));
+            .map((r) => ({
+              id: r.id,
+              question: kernel.question(r.id) ?? r.id,
+              outcome: typeof r.answer === 'string' && r.answer !== '' ? r.answer : r.resolved_as === null ? 'closed' : r.resolved_as.replace(/[-_]+/gu, ' '),
+              at: r.ts,
+            }));
 
     /* ITS DEADLINES BEFORE ITS NEXT CHECK: open tasks of its name due by then. */
     const facts = run.ok && me.kind === DUET ? duetFacts(deps, run.value.run) : null;
@@ -494,12 +503,13 @@ export function methods(deps: RecordDeps) {
       const by = (next ?? new Date(now + 86_400_000).toISOString()).slice(0, 10);
       for (const r of sql.all<{ id: string; title: string | null; due: string }>(
         `SELECT id, json_extract(fields, ?) AS title, json_extract(fields, '$.by') AS due FROM entry
-          WHERE register = ? AND deleted_at IS NULL AND coalesce(state, '') NOT IN ('done', 'dropped', 'cancelled')
+          WHERE register = ? AND deleted_at IS NULL AND coalesce(state, '') NOT IN (SELECT value FROM json_each(?))
             AND lower(coalesce(json_extract(fields, '$.agent'), '')) IN (SELECT value FROM json_each(?))
             AND json_extract(fields, '$.by') IS NOT NULL AND json_extract(fields, '$.by') <= ?
           ORDER BY json_extract(fields, '$.by') LIMIT ?`,
         `$."${list.title}"`,
         list.id,
+        JSON.stringify(list.done),
         JSON.stringify(namesOf(me.kind, me.name)),
         by,
         SINCE_MOST.due,
