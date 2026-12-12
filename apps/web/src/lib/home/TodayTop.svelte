@@ -21,6 +21,11 @@
   has nothing, Coming up stands at the foot of the right instead, so the left is not three tiles over a hole. A tile still
   reading stands at the height it last drew at, and one that drew nothing last time takes no room, so nothing moves as
   the reads land. What the set draws is not drawn again under it (`today-set.ts`, `setDraws`).
+
+  CLAUDE DUET (the Duet build of 12 Dec, `agents/duet.ts`), only where the record holds a Duet session: "Since you last
+  looked" leads the right stack with what changed while he was away, each line with who did it; Duet leads Agents now
+  with when it checks next; a page it wrote says "by Claude Duet" in New to read; and the day's line counts its checks.
+  A record without Duet draws exactly as before.
 -->
 <script module lang="ts">
   /* NEEDS YOU'S FOOT RIDES WITH THE TOP, out of the first load: Home draws it here and, on a page kept by hand, on its board. */
@@ -66,6 +71,9 @@
   import { page } from '$app/state';
   import { staleFixOf } from '$lib/kpis/stale-fix.ts';
   import SessionMark from '$lib/agents/SessionMark.svelte';
+  import DuetMark from '$lib/agents/DuetMark.svelte';
+  import { DUET_NAME, aboutSaid, checkedIn, duetOf, isDuet, moreSaid, nowLine, sinceRows, type SinceRow } from '$lib/agents/duet.ts';
+  import { actor } from '$lib/record/names.ts';
   import StateWord from '$lib/agents/StateWord.svelte';
   import type { Board } from '$lib/agents/convo-shape.ts';
   import type { DayView, NeedsView } from './today-tiles.ts';
@@ -192,6 +200,9 @@
      owner, and the live one says it a moment later. Asked once and only then, it was bars for good. */
   const agents = ownerRead<Board>({ ready: () => landed, owner: () => owner, read: () => readBoard(apiBase(), Date.now()) });
   const board = $derived(agents.value);
+  /* CLAUDE DUET STANDS APART (`agents/duet.ts`): first in Agents now with its next check, never among the sessions. */
+  const duet = $derived(board ? duetOf(board.sessions) : null);
+  const duetLine = $derived(duet ? nowLine(aboutSaid(duet.nextCheckAt, now, recordZone()), duet.lastCheckAt ?? duet.lastAt, duet.now.trim(), recordZone()) : '');
 
   /* ── what each tile last drew (`tiles-kept.ts`), drawn as it was while its own read is out ── */
 
@@ -200,16 +211,16 @@
 
   /* AGENTS NOW AS LAST DRAWN for the owner, or for the owner the copy drew, until the sessions are read. */
   const agentsKept = $derived(board === null && !agents.asked && (owner || drewOwner) && was?.agents ? was.agents : null);
-  const sessions = $derived(board ? agentRows(board, (run) => `/agents/${run}`) : (agentsKept?.rows ?? []));
+  const sessions = $derived(board ? agentRows({ sessions: board.sessions.filter((s) => !isDuet(s)) }, (run) => `/agents/${run}`) : (agentsKept?.rows ?? []));
   /* THE AGENTS PLACE, where the record holds its page, else where agents are set up (`agentsPlace`): the bare address is
      no page. */
   const agentsAt = $derived(agentsPlace(shell?.pages));
-  const sent = $derived(board ? dayLine(board.today) : (agentsKept?.sent ?? null));
+  const sent = $derived(board ? [dayLine(board.today), duet ? checkedIn(board.today.checks ?? duet.checksToday) : null].filter((x): x is string => x !== null).join(' ') || null : (agentsKept?.sent ?? null));
   /** The sessions still to be read for the owner, or one the copy drew for the owner before `boot` said so again; only
       where the tile drew last time and nothing of it is kept, so no wait is drawn and then taken away. */
   const agentsWait = $derived((owner || drewOwner) && board === null && !agents.asked && agentsKept === null && was?.agents !== null && keptH('agents') > 0);
   $effect(() => {
-    if (owner && board) keepTiles({ agents: sessions.length > 0 ? { rows: sessions, sent } : null }, apiBase());
+    if (owner && board) keepTiles({ agents: sessions.length > 0 ? { rows: sessions, sent: board ? dayLine(board.today) : sent } : null }, apiBase());
   });
   /* THE RAIL'S COUNT AND THE PROJECTS' DOTS ARE THE BOARD'S WORKING GROUP (`board-working.ts`), told as it lands here. */
   $effect(() => {
@@ -218,7 +229,7 @@
 
   /* ── new to read ── */
 
-  type Doc = { slug: string; title: string; kind: string; project: string | null; written: string | null; waits: number; version: number };
+  type Doc = { slug: string; title: string; kind: string; project: string | null; written: string | null; waits: number; version: number; by?: string | null; who?: string | null };
   let docs = $state.raw<Doc[] | null>(null);
   async function loadPages(): Promise<void> {
     const out = await createClient({ base: apiBase() })
@@ -235,6 +246,14 @@
   const fresh = (p: Doc): boolean => isNew(p, store, now);
   const reads = $derived(docsShown ? readRows(docsShown, fresh, (p) => (p.written ? writtenWords(p.written, opts) : ''), PAGES) : []);
   const unread = $derived(docsShown ? docsShown.filter(fresh).length : 0);
+  /* WHAT CLAUDE DUET WROTE says so: written by its session, or signed with its name. */
+  const byDuet = $derived(
+    new Set(
+      ((docsShown ?? []) as readonly { slug: string; by?: string | null; who?: string | null }[])
+        .filter((p) => (p.by && board?.sessions.some((s) => s.run === p.by && isDuet(s))) || /\bduet\b/iu.test(p.who ?? ''))
+        .map((p) => p.slug),
+    ),
+  );
   /** COMING UP STANDS AT THE FOOT OF THE RIGHT where New to read has nothing (still reading, where it drew nothing last
       time): the left was three tiles over a hole. A plain rule, nothing measured; on a phone the order is the same. */
   const comingRight = $derived(docsShown === null ? keptH('read') === 0 : reads.length === 0);
@@ -304,11 +323,29 @@
     () => busy > 0,
   );
 
+  /* ── since you last looked: what changed while he was away, each with who did it (`agents/duet.ts` `sinceRows`) ── */
+
+  type Since = { rows: SinceRow[]; more: number };
+  let since = $state.raw<Since | null>(null);
+  let sinceAsked = false;
+  $effect(() => {
+    if (sinceAsked || !owner || !duet) return;
+    sinceAsked = true;
+    const me = (page.data as { me?: { person?: string | null } } | undefined)?.me?.person ?? null;
+    void createClient({ base: apiBase() })
+      .whatsNew()
+      .then((out) => {
+        if (out.ok) since = sinceRows(out.value.events, { zone: recordZone(), you: (by) => actor(by, me).kind === 'you' });
+      })
+      .catch(() => undefined);
+  });
+
   /** The foot, once Today's own read is in: the sessions read for the owner, and what landed last. */
   const lastChange = $derived<LastChange | null>(last?.to ? { at: last.at, who: last.who, n: last.rows?.length ?? 1, to: last.to } : null);
   const footLine = $derived(waiting ? null : footSaid(owner && agents.asked ? sessions.length : null, lastChange));
 
   const pageIcon = (kind: string): 'history' | 'flag' | 'doc' => (kind === 'recap' ? 'history' : kind === 'plan' ? 'flag' : 'doc');
+
 </script>
 
 {#snippet head(icon: string, title: string, n: number | null, link: { said: string | Snippet; href: string } | null)}
@@ -451,13 +488,36 @@
     </div>
 
     <div class="stack">
+      {#if duet && since && since.rows.length > 0}
+        <section class="tile o2" aria-label="Since you last looked">
+          {@render head('history', 'Since you last looked', null, null)}
+          <div class="rows">
+            {#each since.rows as r (r.key)}
+              <svelte:element this={r.href ? 'a' : 'div'} class="row srow" href={r.href ? inApp(r.href) : undefined}>
+                <span class="stime">{r.at}</span>
+                {#if r.who.duet}<DuetMark size="m" tile />{:else if r.who.project}<SessionMark project={r.who.project} size={28} />{:else}<span class="av ini">{r.who.name.charAt(0).toUpperCase()}</span>{/if}
+                <span class="rmain"><span class="rt" dir="auto">{r.title}</span><span class="rs" dir="auto">{[r.who.name, r.sub].filter(Boolean).join(' · ')}</span></span>
+                {#if r.word && r.tone}<StateWord tone={r.tone} word={r.word} />{/if}
+              </svelte:element>
+            {/each}
+          </div>
+          {#if moreSaid(since.more)}<p class="quiet sent">{moreSaid(since.more)}</p>{/if}
+        </section>
+      {/if}
       {#if agentsWait}
         {@render waits('agents', 'session', 'Agents now', 3, 'o2', keptH('agents'))}
-      {:else if (owner || agentsKept !== null) && sessions.length > 0}
+      {:else if (owner || agentsKept !== null) && (sessions.length > 0 || duet)}
         <section class="tile o2" aria-label="Agents now" data-kept={agentsKept !== null ? '' : undefined} {@attach kept('agents')}>
-          {@render head('session', 'Agents now', sessions.length, { said: 'Agents', href: agentsAt })}
+          {@render head('session', 'Agents now', sessions.length + (duet ? 1 : 0), { said: 'Agents', href: agentsAt })}
           <div class="rows">
-            {#each sessions.slice(0, AGENTS) as s (s.run)}
+            {#if duet}
+              <a class="row" href={inApp(`/agents/${duet.run}`)}>
+                <DuetMark size="m" tile />
+                <span class="rmain"><span class="rt">{DUET_NAME}</span>{#if duetLine}<span class="rs" dir="auto">{duetLine}</span>{/if}</span>
+                <StateWord tone="info" word="Checks in" />
+              </a>
+            {/if}
+            {#each sessions.slice(0, duet ? AGENTS - 1 : AGENTS) as s (s.run)}
               <a class="row" href={inApp(s.href)}>
                 <SessionMark project={s.project} size={28} />
                 <span class="rmain"><span class="rt">{s.name}</span>{#if s.now}<span class="rs" dir="auto">{s.now}</span>{/if}</span>
@@ -465,7 +525,7 @@
               </a>
             {/each}
           </div>
-          {#if sessions.length > AGENTS}<a class="morel tap" href={inApp(agentsAt)}>{sessions.length - AGENTS} more in Agents<Icon name="chevron" size="s" /></a>{/if}
+          {#if sessions.length > (duet ? AGENTS - 1 : AGENTS)}<a class="morel tap" href={inApp(agentsAt)}>{sessions.length - (duet ? AGENTS - 1 : AGENTS)} more in Agents<Icon name="chevron" size="s" /></a>{/if}
           {#if sent}<p class="quiet sent">{sent}</p>{/if}
         </section>
       {:else if agents.asked}
@@ -482,7 +542,9 @@
             {#each reads as p (p.slug)}
               <a class="row" href={inApp(`/p/${p.slug}`)}>
                 <span class="av"><Icon name={pageIcon(p.kind)} /></span>
-                <span class="rmain"><span class="rt" dir="auto">{p.title}</span><span class="rs">{p.sub}</span></span>
+                <span class="rmain"
+                  ><span class="rt" dir="auto">{p.title}</span>{#if byDuet.has(p.slug)}<span class="rs by">by <DuetMark size="s" /> {DUET_NAME} · {p.sub}</span>{:else}<span class="rs">{p.sub}</span>{/if}</span
+                >
                 {#if p.fresh}<span class="kw">New</span>{/if}
               </a>
             {/each}
@@ -884,6 +946,31 @@
     font-weight: var(--fw-semi);
     color: var(--info);
     white-space: nowrap;
+  }
+
+  /* ── since you last looked (Claude Duet) ── */
+
+  .stime {
+    flex: none;
+    inline-size: 40px;
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semi);
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ini {
+    inline-size: 28px;
+    block-size: 28px;
+    border-radius: 8px;
+    font-size: var(--fs-meta);
+    font-weight: var(--fw-semi);
+  }
+
+  /* "by Claude Duet": the mark between the words, on the line's middle. */
+  .rs.by :global(.duet) {
+    vertical-align: -1px;
+    margin-inline: 2px 4px;
   }
 
   /* ── coming up ── */
