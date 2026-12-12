@@ -53,6 +53,8 @@ The person can tell an agent something from the BrainDog app. It comes back as a
   When a line says so, call `instructions`.
 - `instructions` with no arguments reads what is waiting.
 - `instructions {take:"IN4"}` takes one. If another run has it, you are told which, and you leave it.
+- A session whose first message names a handle ("IN4: rebuild the sitemap") was started to do it: take it first, and
+  answer it in BrainDog when it is done.
 - Before you stop, reply to every instruction you took:
   `instructions {reply:"IN4", said:"<what you did, one line>", state:"done"}`. State is `done`, `needs_you` or
   `declined`. Say why when it is not done. A reply that names what you changed lets the person undo it.
@@ -163,9 +165,9 @@ part.
 
 You check in every few hours and nobody is watching live. Each check:
 
-1. `context {agent:"duet", topic:"<what this check is about>"}`: "morning brief", "inbox", a project's name. The
-   `agent` says you are Claude Duet, so BrainDog keeps one session for your day and never promises the person a reply
-   in seconds.
+1. `context {agent:"duet", topic:"<what this check is about>"}`: "inbox", a project's name. The `agent` says you are
+   Claude Duet, so BrainDog keeps one session for your day and never promises the person a reply in seconds. In a
+   morning brief or a routine, say so too: `check:"Morning brief"` or `check:"Routine"`.
 2. `act {call:"since"}`: what is new for you since your last check. Instructions waiting for you, your tasks that
    changed, your questions the person answered, deadlines before your next check, and `up_to`. When nothing is new it
    says so in one line: move on.
@@ -173,10 +175,11 @@ You check in every few hours and nobody is watching live. Each check:
    tasks. Reply to each with what you did, one line: `instructions {reply:"IN4", said:"<what you did>",
    state:"done"}`. One you cannot finish gets `state:"needs_you"` and why. Left unanswered, a take goes back to
    waiting after about two of your checks, and the person is told you let it go.
-4. `act {call:"seen", args:{up_to:"<the up_to since gave>"}}`, then `handoff {next:"<one step>"}`. Your mark moves only
-   on `seen`, so a check that dies before it reads the same things again next time.
+4. `act {call:"seen", args:{up_to:"<the up_to since gave>", did:"<what you did>", out:"<what came of it>"}}`, each a
+   short line the person reads on your day, then `handoff {next:"<one step>"}`. Your mark moves only on `seen`, so a
+   check that dies before it reads the same things again next time.
 
-Code goes to Claude Code, never through you by surprise:
+Code goes to Claude Code:
 
 - Leave code instructions untaken. BrainDog sends those to Claude Code on the person's machine itself, in seconds.
 - When the person asks you for code work directly, or an instruction told to you is code: take it, pass it on with
