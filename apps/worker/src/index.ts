@@ -653,13 +653,53 @@ function loggingAcks(api: RecordApi, sql: Sql): void {
    it every key on a record read as one caller, and a second machine's first call in a minute went uncounted. */
 /* AND THE CALLS `act` MAKES, through the same handlers `/api` serves (`callRoute`), built once for each record's api and
    kept with it by `withCalls`, so the door's state for a caller outlives one request as it did. */
-const serveMcp = (request: Request, api: RecordApi, ctx: CallContext, origin?: string, build?: string): Promise<Response> =>
-  answerMcp(request, withCalls(api, actCalls(api), () => ROUTES), ctx, {
+const serveMcp = async (request: Request, api: RecordApi, ctx: CallContext, origin?: string, build?: string): Promise<Response> => {
+  /* WHAT AN AGENT ASKED, SAID BEFORE IT RUNS (`mcpAsked`): a call that runs the record past its CPU limit is reset with no
+     answer, so the line written after it never is. Its shape only: method, tool, argument names, never their values. */
+  const asked = await mcpAsked(request);
+  const started = Date.now();
+  if (asked !== null) op({ op: 'mcp-in', rec: recOf(api), who: ctx.principal.kind, ...asked });
+  const out = await answerMcp(request, withCalls(api, actCalls(api), () => ROUTES), ctx, {
     session: (c, said) => withSession(c, hintsOf(said)),
     caller: (c) => (c.principal.kind === 'token' ? c.principal.id : undefined),
     ...(origin ? { origin } : {}),
     ...(build ? { build } : {}),
   });
+  if (asked !== null) op({ op: 'mcp-out', rec: recOf(api), method: asked.method, tool: asked.tool, ms: Date.now() - started, status: out.status });
+  return out;
+};
+
+/** The longest body `mcpAsked` reads: past it, the call is said by its size alone. */
+const ASKED_MOST = 65_536;
+
+/**
+ * An MCP request's shape for the log: its JSON-RPC method, the tool it calls, the names of its arguments, and the two
+ * arguments that say which road it takes (`act`'s `call`, a list's `register`). Never another argument's value.
+ */
+export async function mcpAsked(request: Request): Promise<{ method: string; tool: string; args: string; road: string; client: string; bytes: number } | null> {
+  try {
+    if (request.method !== 'POST') return null;
+    const text = await request.clone().text();
+    const said = { method: '', tool: '', args: '', road: '', client: '', bytes: text.length };
+    if (text.length > ASKED_MOST) return { ...said, method: 'big' };
+    const parsed: unknown = JSON.parse(text);
+    const first = (Array.isArray(parsed) ? parsed[0] : parsed) as { method?: unknown; params?: Record<string, unknown> } | undefined;
+    if (!first || typeof first !== 'object') return said;
+    said.method = typeof first.method === 'string' ? first.method.slice(0, 40) : '';
+    const params = first.params && typeof first.params === 'object' ? first.params : {};
+    if (typeof params.name === 'string') said.tool = params.name.slice(0, 40);
+    if (typeof params.uri === 'string') said.tool = params.uri.split(/[?#]/u)[0]!.slice(0, 60);
+    const args = params.arguments && typeof params.arguments === 'object' ? (params.arguments as Record<string, unknown>) : {};
+    said.args = Object.keys(args).slice(0, 20).join(',');
+    const road = [args.call, args.register].filter((v): v is string => typeof v === 'string').map((v) => v.slice(0, 30));
+    said.road = road.join(',');
+    const info = params.clientInfo && typeof params.clientInfo === 'object' ? (params.clientInfo as Record<string, unknown>) : {};
+    if (typeof info.name === 'string') said.client = info.name.slice(0, 40);
+    return said;
+  } catch {
+    return null;
+  }
+}
 
 /** One record's calls by name for `act`, over the handler table `/api` serves, built on the first call. */
 function actCalls(api: RecordApi): (name: string, args: Record<string, unknown>, ctx: never) => Promise<Result<unknown>> {
