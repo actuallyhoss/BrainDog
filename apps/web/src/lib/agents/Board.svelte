@@ -14,6 +14,11 @@
 
   EVERYTHING IS READ THROUGH ONE READER (`conversation-live.ts`): the record's `agentsBoard`, or today's reads standing in
   for it on a record without it, said plainly in the numbers tile.
+
+  CLAUDE DUET (the Duet build of 12 Dec, `duet.ts`), only where the record holds a Duet session: first in Tell an agent
+  with the honest reach (at its next check, never seconds, and no Send now or Queue), a "Checks in" group of its own, a
+  session it started says so with the instruction's handle, Relay today leads with what it passed on by handle with its
+  trail and lease, and Setup names it with a way to its settings. A record without Duet draws exactly as before.
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
@@ -23,8 +28,9 @@
   import { apiBase, at } from '$lib/at.ts';
   import { read } from '$lib/data/read.svelte.ts';
   import { recordNow } from '$lib/record/boot-live.ts';
-  import { recordZone } from '$lib/record/zone.ts';
-  import { checkSession, readBoard } from '$lib/record/conversation-live.ts';
+  import { recordToday, recordZone } from '$lib/record/zone.ts';
+  import { toasts } from '$lib/ui/toast.svelte.ts';
+  import { checkSession, readBoard, readConversation } from '$lib/record/conversation-live.ts';
   import { aim, control, fill, told, type Project } from '$lib/record/instruct.ts';
   import StepsPanel from '$lib/page/panels/StepsPanel.svelte';
   import AgentMark from '../ui/AgentMark.svelte';
@@ -33,6 +39,7 @@
   import ReadState from '../ui/ReadState.svelte';
   import AgentTile from './AgentTile.svelte';
   import AskCard from './AskCard.svelte';
+  import DuetMark from './DuetMark.svelte';
   import Composer from './Composer.svelte';
   import Lanes from './Lanes.svelte';
   import SessionMark from './SessionMark.svelte';
@@ -51,6 +58,7 @@
     flowSaid,
     flowSub,
     followAfter,
+    groupOf,
     grouped,
     isBusy,
     isChecked,
@@ -81,6 +89,26 @@
   import { hostName, restartSaid, type Board, type Session } from './convo-shape.ts';
   import { sendNowInstead, startOf, tellNew, tellSession, type Start } from './send.ts';
   import { sentMessages, type SentMessage } from './sent.svelte.ts';
+  import {
+    DUET,
+    DUET_NAME,
+    aboutClock,
+    aboutSaid,
+    checksLine,
+    checksOf,
+    duetOf,
+    duetReach,
+    duetTrack,
+    isDuet,
+    passOnOf,
+    onDay,
+    passStatus,
+    quickHost,
+    stepOf,
+    toldDuet,
+    type Check,
+    type PassOn,
+  } from './duet.ts';
 
   let { home, title = 'Agents' }: { home: string; title?: string } = $props();
 
@@ -121,6 +149,17 @@
     markChecked: 'Mark checked',
     checked: 'Checked. Anything new it leaves shows here again.',
     undo: 'Undo',
+    tellDuet: `Tell ${DUET_NAME}…`,
+    checksIn: 'Checks in',
+    duetOpen: `Open ${DUET_NAME}’s day`,
+    duetHears: 'It reads what you say at its next check.',
+    startedBy: (by: string, at: string | null) => `Started by ${by}${at ? ` at ${at}` : ''} with`,
+    passedBy: 'passed on by its handle',
+    duetChecks: (n: number) => `${n === 1 ? '1 check' : `${n.toLocaleString('en-US')} checks`}`,
+    duetSetup: 'From claude.ai · checks every few hours',
+    settings: 'Settings',
+    aSession: 'a session',
+    duetSub: (about: string) => `${DUET_NAME} next checks ${about}`,
   } as const;
 
   const owner = $derived((page.data as { me?: { owner?: boolean } } | undefined)?.me?.owner === true);
@@ -158,8 +197,13 @@
   let checkFault = $state<{ run: string; fix: string } | null>(null);
 
   const sessions = $derived((board.value?.sessions ?? []).map((s) => (pressed.has(s.run) ? markedAs(s, pressed.get(s.run)!) : s)));
-  const groups = $derived(grouped(sessions));
-  const open = $derived([...groups.asks, ...groups.working, ...groups.ready]);
+  /* CLAUDE DUET STANDS APART (`duet.ts`): its own chip, its own group, never among the sessions a word reaches in
+     seconds. Only a question of its own puts it under Needs you as well. */
+  const duet = $derived(duetOf(sessions));
+  const crew = $derived(grouped(sessions.filter((s) => !isDuet(s))));
+  const duetAsks = $derived(duet !== null && groupOf(duet) === 'asks');
+  const groups = $derived(duetAsks && duet ? { ...crew, asks: [duet, ...crew.asks] } : crew);
+  const open = $derived([...crew.asks, ...crew.working, ...crew.ready]);
 
   /* WHAT A SESSION THAT IS DONE LEFT TO READ: the pages its run wrote (`recapOf`), read again only when the sessions
      done with their turn change, which is when a new recap can have landed, never on every move of a busy record. */
@@ -178,7 +222,9 @@
       gone = true;
     };
   });
-  const sub = $derived(boardSub(groups));
+  /* DUET'S NEXT CHECK, as the record estimated it, and the machine a word reaches within seconds for the urgent half. */
+  const duetAbout = $derived(duet ? aboutSaid(duet.nextCheckAt, now, zone) : null);
+  const sub = $derived(`${boardSub(groups)}${duetAbout ? ` · ${words.duetSub(duetAbout)}` : ''}`);
 
   /* ── the Tell box ───────────────────────────────────────────────────── */
 
@@ -195,27 +241,42 @@
 
   /* THE SESSION HE IS WRITING TO, AS LAST SEEN, so one that stops or ends while he types is still the one it goes to. */
   let kept = $state.raw<Session | null>(null);
+  /* TO CLAUDE DUET, picked, or by default where no session is open and Duet is there. */
+  let toDuet = $state(false);
+  const aimed = $derived(duet !== null && (toDuet || (to === null && open.length === 0)));
   /* WHO IT GOES TO (`targetOf`): the session that needs him, else the one working, else a new one, until he picks one or
      starts typing; from then on, that one, whatever it does meanwhile. */
   const target = $derived(targetOf(to, sessions, open, kept));
   const shownTo = $derived(toRow(open, target));
-  const targetBusy = $derived(target !== 'new' && isBusy(target));
+  const targetBusy = $derived(!aimed && target !== 'new' && isBusy(target));
   const project = $derived(projects.find((p) => p.key === projectKey) ?? null);
   const start = $derived(projectKey === null ? null : (starts.get(projectKey) ?? null));
   const startAsked = $derived(projectKey === null || starts.has(projectKey));
   /* EVERY MACHINE ON THE BOARD, so two of one kind are told apart wherever one is named (`hostName`). */
   const hosts = $derived(sessions.map((s) => s.where.host));
-  const route = $derived(target === 'new' ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null, startAsked) : routeLine(target, hosts));
+  const route = $derived(
+    aimed
+      ? duetReach(duetAbout, quickHost(sessions))
+      : target === 'new'
+        ? newRouteLine(project?.name ?? null, start?.kind ?? null, start?.host ?? null, startAsked)
+        : routeLine(target, hosts),
+  );
 
   /** Fix who the message goes to: a session he picked, the one shown when he began typing, or a new one. */
   function pin(at: Session | 'new'): void {
+    toDuet = false;
     to = at === 'new' ? 'new' : at.run;
     kept = at === 'new' ? null : at;
   }
 
+  /** Fix it on Claude Duet. */
+  function pinDuet(): void {
+    toDuet = true;
+  }
+
   /* THE MOMENT HE TYPES, THE TARGET SHOWN IS THE ONE IT GOES TO. */
   $effect(() => {
-    if (draft !== '' && to === null) untrack(() => pin(target));
+    if (draft !== '' && to === null && !toDuet) untrack(() => (aimed ? pinDuet() : pin(target)));
   });
   /* AND IT IS KEPT AS EACH READ SEES IT, so the route line says what became of it. */
   $effect(() => {
@@ -246,17 +307,18 @@
   }
 
   $effect(() => {
-    if (target === 'new') void untrack(loadProjects);
+    if (target === 'new' && !aimed) void untrack(loadProjects);
   });
 
   $effect(() => {
     const key = projectKey;
-    if (target !== 'new' || key === null || starts.has(key)) return;
+    if (aimed || target !== 'new' || key === null || starts.has(key)) return;
     void untrack(() => startFor(key));
   });
 
   async function send(text: string): Promise<void> {
     if (busy) return;
+    if (aimed) return void sendDuet(text);
     busy = true;
     fault = null;
     try {
@@ -275,6 +337,32 @@
       busy = false;
     }
   }
+
+  /**
+   * A WORD TO CLAUDE DUET: an instruction to its kind (`to_agent: duet`), not to today's session, so whichever check comes
+   * next takes it, today's or tomorrow's. It reads it then; the toast says when.
+   */
+  async function sendDuet(text: string): Promise<void> {
+    busy = true;
+    fault = null;
+    try {
+      const out = await control(apiBase()).send({ said: text, kind: 'tell', to: 'agent', to_agent: DUET });
+      if (!out.ok) {
+        fault = out.fix;
+        return;
+      }
+      sentMessages.add({ id: out.value.id, run: null, to: DUET_NAME, text, at: out.value.at, queued: false, fresh: false, busy: false, host: null, from: 'board' });
+      told.say();
+      toasts.push(toldDuet(aboutClock(duet?.nextCheckAt, now, zone)));
+      draft = '';
+      void follow();
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Whether a message he sent went to Claude Duet. */
+  const toDuetMsg = (m: SentMessage): boolean => m.run === null && !m.fresh && m.to === DUET_NAME;
 
   async function nowInstead(m: SentMessage): Promise<void> {
     const out = await sendNowInstead(apiBase(), m);
@@ -302,7 +390,8 @@
 
   async function aimAt(run: string): Promise<void> {
     const s = sessions.find((x) => x.run === run);
-    if (s) pin(s);
+    if (run === DUET || (s && isDuet(s))) pinDuet();
+    else if (s) pin(s);
     else to = run;
     await tick();
     tellBox?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -386,6 +475,58 @@
   });
 
   let earlier = $state(false);
+
+  /* ── Claude Duet's day and what it passed on (`duet.ts`) ───────────────── */
+
+  /* ITS CHECKS TODAY (its session's own read) and the instructions with a trail, read again as the board is, and only
+     while the record holds a Duet session: a record without one asks nothing more. */
+  let duetChecks = $state.raw<Check[] | null>(null);
+  let passOns = $state.raw<PassOn[]>([]);
+  const duetRun = $derived(duet?.run ?? null);
+  $effect(() => {
+    const run = duetRun;
+    void board.value;
+    if (run === null) return;
+    let gone = false;
+    const base = apiBase();
+    void Promise.all([control(base).threads(50), readConversation(base, run, recordNow())]).then(([t, c]) => {
+      if (gone) return;
+      if (t.ok) passOns = t.value.map(passOnOf).filter((p): p is PassOn => p !== null);
+      if (c.ok && c.value) duetChecks = checksOf(c.value.checks);
+    });
+    return () => {
+      gone = true;
+    };
+  });
+  const checksToday = $derived(duet ? (board.value?.today.checks ?? duet.checksToday ?? duetChecks?.length ?? null) : null);
+  const quietToday = $derived(duet?.quietChecksToday ?? (duetChecks ? duetChecks.filter((c) => c.nothing).length : null));
+  const duetHref = $derived(duet ? `/agents/${duet.run}` : null);
+  /* PASSED ON TODAY, newest first: the relay card leads with them. */
+  const passedNow = $derived(
+    passOns
+      .filter((p) => {
+        const passed = stepOf(p, 'passed');
+        return passed !== null && onDay({ trail: [passed] }, recordToday(now), zone);
+      })
+      .sort((a, b) => Date.parse(stepOf(b, 'passed')?.at ?? '') - Date.parse(stepOf(a, 'passed')?.at ?? '')),
+  );
+  /* ITS CHECKS ON ONE LINE ACROSS THE DAY: from an hour before the first (or six in the morning) to an hour after the
+     next, each a dot, the ones that found nothing hollow, now a tick and the next ringed. */
+  const duetLane = $derived.by(() => {
+    if (!duet || !duetChecks || duetChecks.length === 0) return null;
+    const day = today?.since ? Date.parse(today.since) : now - 12 * 3_600_000;
+    const first = Date.parse(duetChecks[0]!.at);
+    const next = Date.parse(duet.nextCheckAt ?? '');
+    const from = Math.min(day + 6 * 3_600_000, first - 3_600_000);
+    const to = Math.min(day + 24 * 3_600_000, Math.max(now, Number.isFinite(next) ? next : now) + 3_600_000);
+    const x = (t: number): number => Math.min(1, Math.max(0, (t - from) / Math.max(1, to - from)));
+    return {
+      dots: duetChecks.map((c) => ({ at: x(Date.parse(c.at)), none: c.nothing, label: `${clock(c.at, now, zone)} ${c.kind}` })),
+      now: x(now),
+      next: Number.isFinite(next) && next > now ? x(next) : null,
+      axis: axisOf(from, to, zone),
+    };
+  });
 </script>
 
 {#snippet row(s: Session)}
@@ -393,8 +534,8 @@
   {@const working = s.state === 'working'}
   {@const recap = recapOf(s, made)}
   <div class="srow">
-    <a class="sbtn" href={at(`/agents/${s.run}`)} aria-label={words.openSession(s.name)}>
-      <SessionMark project={s.project} />
+    <a class="sbtn" href={at(`/agents/${s.run}`)} aria-label={isDuet(s) ? words.duetOpen : words.openSession(s.name)}>
+      {#if isDuet(s)}<DuetMark size="l" tile />{:else}<SessionMark project={s.project} />{/if}
       <span class="smain">
         <span class="sh">
           <span class="sn">{s.name}</span>
@@ -410,6 +551,16 @@
       </span>
       <Icon name="chevron" />
     </a>
+    {#if s.startedWith}
+      <!-- A SESSION CLAUDE DUET STARTED says so, with the instruction it was handed by its handle: that opens Duet's day. -->
+      <div class="sx bysx">
+        <svelte:element this={duetHref ? 'a' : 'span'} class="byline" href={duetHref ? at(`${duetHref}#in-${s.startedWith}`) : undefined}>
+          <DuetMark size="m" />
+          <span class="byt">{words.startedBy(s.startedBy ?? DUET_NAME, s.startedAt ? clock(s.startedAt, now, zone) : null)}</span>
+          <span class="handle"><Icon name="code" size="s" />{s.startedWith}</span>
+        </svelte:element>
+      </div>
+    {/if}
     {#if s.asking && owner}
       <div class="sx"><AskCard asking={s.asking} session={s} onanswered={() => void board.reread()} /></div>
     {:else if working && owner}
@@ -442,6 +593,36 @@
   </div>
 {/snippet}
 
+<!-- CHECKS IN: Claude Duet, which comes back on its own every few hours. When it last looked, how many checks today and
+     how many found nothing new, and when it looks next; a word to it is read then. -->
+{#snippet checksIn(d: Session)}
+  <div class="grp">
+    <div class="sech"><span>{words.checksIn}</span><span class="n">1</span></div>
+    <AgentTile flush label={words.checksIn}>
+      <div class="srow">
+        <a class="sbtn" href={at(`/agents/${d.run}`)} aria-label={words.duetOpen}>
+          <DuetMark size="l" tile />
+          <span class="smain">
+            <span class="sh">
+              <span class="sn">{DUET_NAME}</span>
+              <StateWord tone="info" word={words.checksIn} />
+              <span class="when">{clock(d.lastAt, now, zone)}</span>
+            </span>
+            <span class="snow"><span>{checksLine(checksToday, quietToday, duetAbout)}</span></span>
+          </span>
+          <Icon name="chevron" />
+        </a>
+        {#if owner}
+          <div class="sx act">
+            <button type="button" class="cap" onclick={() => void aimAt(DUET)}><Icon name="send" />{words.tellIt}</button>
+            <span class="quiet">{words.duetHears}</span>
+          </div>
+        {/if}
+      </div>
+    </AgentTile>
+  </div>
+{/snippet}
+
 <PageHead {title} icon="session" sentence={board.value ? sub : undefined} needs={groups.asks.length > 0 ? `${groups.asks.length} needs you` : undefined} />
 
 <div class="board">
@@ -455,13 +636,16 @@
             <div class="torow">
               <span class="tolab">{words.to}</span>
               <div class="tos" role="group" aria-label={words.to}>
+                {#if duet}
+                  <button type="button" class="to" aria-pressed={aimed} onclick={pinDuet}><DuetMark size="m" ground={aimed ? 'var(--ink)' : 'var(--soft-fill)'} /><span class="ton">{DUET_NAME}</span></button>
+                {/if}
                 {#each shownTo as s (s.run)}
-                  <button type="button" class="to" aria-pressed={target !== 'new' && target.run === s.run} onclick={() => pin(s)}><span class="sdot" data-dot={dotOf(s)}></span><span class="ton">{s.name}</span></button>
+                  <button type="button" class="to" aria-pressed={!aimed && target !== 'new' && target.run === s.run} onclick={() => pin(s)}><span class="sdot" data-dot={dotOf(s)}></span><span class="ton">{s.name}</span></button>
                 {/each}
-                <button type="button" class="to" aria-pressed={target === 'new'} onclick={() => pin('new')}><Icon name="plus" size="s" /><span class="ton">{words.newSession}</span></button>
+                <button type="button" class="to" aria-pressed={!aimed && target === 'new'} onclick={() => pin('new')}><Icon name="plus" size="s" /><span class="ton">{words.newSession}</span></button>
               </div>
             </div>
-            {#if target === 'new'}
+            {#if target === 'new' && !aimed}
               <div class="torow">
                 <span class="tolab">{words.on}</span>
                 <div class="tos" role="group" aria-label={words.on}>
@@ -473,10 +657,16 @@
               </div>
             {/if}
             <div class="cmp">
-              <Composer bind:value={draft} bind:input placeholder={target === 'new' ? (open.length > 0 ? words.whatNew : words.noSessions) : words.tellThe(target.name)} {busy} onsend={(t) => void send(t)} />
+              <Composer
+                bind:value={draft}
+                bind:input
+                placeholder={aimed ? words.tellDuet : target === 'new' ? (open.length > 0 ? words.whatNew : words.noSessions) : words.tellThe(target.name)}
+                {busy}
+                onsend={(t) => void send(t)}
+              />
             </div>
-            <div class="route">
-              <span class="routet"><Icon name="laptop" /><span>{route}</span></span>
+            <div class="route" data-duet={aimed ? '' : undefined}>
+              <span class="routet"><Icon name={aimed ? 'cloud' : 'laptop'} /><span>{route}</span></span>
               {#if targetBusy}
                 <div class="mseg" role="group" aria-label={words.when}>
                   <button type="button" aria-pressed={!queued} onclick={() => (queued = false)}><span class="ml">{words.sendNow}</span></button>
@@ -488,14 +678,25 @@
             {#if mine.length > 0}
               <div class="sent" aria-label={words.sent}>
                 {#each mine as m (m.id)}
-                  {@const t = trackOf(sentMessages.track(m), { now, zone, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
-                  <div class="senti">
-                    <div class="sentq">
-                      <span><span class="you">{m.fresh ? words.toNew(m.to) : words.toName(m.to)}</span> <span dir="auto">“{m.text}”</span></span>
-                      {#if m.run}<a class="cap" href={at(`/agents/${m.run}`)}>{words.open}</a>{/if}
+                  {#if toDuetMsg(m)}
+                    {@const t = duetTrack(sentMessages.track(m), { now, zone, about: duetAbout })}
+                    <div class="senti">
+                      <div class="sentq">
+                        <span><span class="you">{words.toName(m.to)}</span> <span dir="auto">“{m.text}”</span></span>
+                        {#if duetHref}<a class="cap" href={at(duetHref)}>{words.open}</a>{/if}
+                      </div>
+                      <TrackLine steps={t.steps} note={t.note} />
                     </div>
-                    <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => clock(iso, now, zone)) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
-                  </div>
+                  {:else}
+                    {@const t = trackOf(sentMessages.track(m), { now, zone, fresh: m.fresh, busy: m.busy, queued: m.queued, host: m.host })}
+                    <div class="senti">
+                      <div class="sentq">
+                        <span><span class="you">{m.fresh ? words.toNew(m.to) : words.toName(m.to)}</span> <span dir="auto">“{m.text}”</span></span>
+                        {#if m.run}<a class="cap" href={at(`/agents/${m.run}`)}>{words.open}</a>{/if}
+                      </div>
+                      <TrackLine steps={t.steps} note={m.restart && t.steps.every((x, i) => i === 0 || x.state !== 'on') ? restartSaid(m.restart, (iso) => clock(iso, now, zone)) : t.note} held={t.held} busy={sentMessages.going.has(m.id)} onnow={() => void nowInstead(m)} />
+                    </div>
+                  {/if}
                 {/each}
               </div>
             {/if}
@@ -514,6 +715,7 @@
             </AgentTile>
           {/if}
         </div>
+        {#if g.key === 'working' && duet}{@render checksIn(duet)}{/if}
       {/each}
 
       {#if groups.earlier.length > 0}
@@ -551,11 +753,47 @@
           {#if flowLine}<p class="fsub">{flowLine}</p>{/if}
           {#if board.value?.thin}<p class="fsub">{words.thin}</p>{/if}
           {#if lanes.length > 0}<Lanes rows={lanes} {axis} />{/if}
+          {#if duet && checksToday !== null}
+            <div class="dline">
+              <div class="dlh">
+                <DuetMark size="m" />
+                <span><b>{DUET_NAME}:</b> {words.duetChecks(checksToday)}</span>
+                {#if duetAbout}<span class="when">next {duetAbout}</span>{/if}
+              </div>
+              {#if duetLane}
+                <div class="dlane" role="img" aria-label={`${DUET_NAME}’s checks today: ${duetLane.dots.map((d) => d.label).join(', ')}`}>
+                  <div class="dlt">
+                    {#each duetLane.dots as d, i (i)}<i class="dck" data-none={d.none ? '' : undefined} style:left="{(d.at * 100).toFixed(2)}%" title={d.label}></i>{/each}
+                    <i class="dnow" style:left="{(duetLane.now * 100).toFixed(2)}%"></i>
+                    {#if duetLane.next !== null}<i class="dck dnext" style:left="{(duetLane.next * 100).toFixed(2)}%"></i>{/if}
+                  </div>
+                  <div class="dax">{#each duetLane.axis as a (a.label)}<span style:left="{(a.at * 100).toFixed(2)}%">{a.label}</span>{/each}</div>
+                </div>
+              {/if}
+            </div>
+          {/if}
         </AgentTile>
       {/if}
 
       {#if !board.value?.thin}
         <AgentTile icon="messages-square" title={words.relay}>
+          {#if passedNow.length > 0}
+            <!-- WHAT CLAUDE DUET PASSED ON BY ITS HANDLE: who to whom, the handle, the words, and where it stands with its lease. -->
+            <div class="rls">
+              {#each passedNow as p (p.id)}
+                {@const passed = stepOf(p, 'passed')}
+                <a class="rl" href={at(duetHref ? `${duetHref}#in-${p.id}` : `/agents`)}>
+                  <span class="rlh">
+                    <span class="rlw"><b>{passed?.by ?? DUET_NAME}</b><Icon name="arrow-right" size="s" /><b>{p.holder?.name ?? words.aSession}</b></span>
+                    <span class="when">{clock(passed?.at, now, zone)}</span>
+                  </span>
+                  <span class="rlhd"><span class="handle"><Icon name="code" size="s" />{p.id}</span><span class="quiet">{words.passedBy}</span></span>
+                  {#if p.said}<span class="rlt" dir="auto">{p.said}</span>{/if}
+                  <span class="rlpass" data-done={stepOf(p, 'answered') ? '' : undefined}><Icon name={stepOf(p, 'answered') ? 'check' : 'clock'} size="s" /><span>{passStatus(p, zone)}</span></span>
+                </a>
+              {/each}
+            </div>
+          {/if}
           {#if relay.length > 0}
             <div class="rls">
               {#each relayShown as r (r.key)}
@@ -570,7 +808,7 @@
               {/each}
             </div>
             {#if relay.length > RELAY_FIRST}<button type="button" class="rlmore" aria-expanded={relayAll} onclick={() => (relayAll = !relayAll)}>{relayAll ? words.relayFewer : words.relayMore(relay.length - RELAY_FIRST)}</button>{/if}
-          {:else}
+          {:else if passedNow.length === 0}
             <p class="none flat">{words.noRelay}</p>
           {/if}
         </AgentTile>
@@ -587,6 +825,13 @@
           {/each}
         {:else}
           <p class="quiet flat">{words.noMachine}</p>
+        {/if}
+        {#if duet}
+          <div class="setd">
+            <DuetMark size="m" tile />
+            <span class="setm"><b>{DUET_NAME}</b><span class="quiet">{words.duetSetup}</span></span>
+            {#if owner}<a class="setl" href={at('/settings/agents/duet')}>{words.settings}<Icon name="chevron" size="s" /></a>{/if}
+          </div>
         {/if}
         <a class="more" href={at(`${home}?more`)}>{words.setupMore}</a>
       </AgentTile>
@@ -1283,6 +1528,227 @@
     text-decoration-color: var(--ink-3);
   }
 
+  /* ── Claude Duet (`duet.ts`) ── */
+
+  /* ITS HONEST REACH: the cloud in the sky blue Duet's mark carries, the words one step darker than a session's route. */
+  .route[data-duet] .routet {
+    color: var(--ink-2);
+  }
+
+  .route[data-duet] .routet > :global(.icon) {
+    color: var(--cat-sky);
+  }
+
+  /* A SESSION DUET STARTED: "Started by Claude Duet at 13:52 with IN3", under its head, opening Duet's day. */
+  .bysx {
+    padding-block-end: 10px;
+    margin-block-start: -6px;
+  }
+
+  .byline {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 7px;
+    min-block-size: 24px;
+    border-radius: var(--r-xs);
+    font-size: var(--fs-ctl);
+    font-weight: var(--fw-medium);
+    line-height: 20px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  a.byline:hover .byt {
+    text-decoration: underline;
+    text-decoration-color: var(--rule-strong);
+    text-underline-offset: 3px;
+  }
+
+  /* A HANDLE: IN3, in the sky blue, with the code glyph before it. */
+  .handle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    block-size: 20px;
+    padding: 0 7px 0 5px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--cat-sky) 13%, var(--tile));
+    color: var(--cat-sky);
+    font: var(--fw-semi) var(--fs-meta) / 1 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .handle > :global(.icon) {
+    inline-size: 12px;
+    block-size: 12px;
+  }
+
+  /* ITS CHECKS ON THE DAY'S LINE, under today's numbers */
+  .dline {
+    margin-block-start: 14px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--sep);
+  }
+
+  .dlh {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: var(--fs-ctl);
+    line-height: 20px;
+    color: var(--ink);
+  }
+
+  .dlh b {
+    font-weight: var(--fw-semi);
+  }
+
+  .dlh .when {
+    margin-inline-start: auto;
+  }
+
+  .dlane {
+    margin-block-start: 10px;
+    padding-inline: 14px;
+  }
+
+  .dlt {
+    position: relative;
+    block-size: 18px;
+  }
+
+  .dlt::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 8.5px;
+    block-size: 1px;
+    background: var(--rule-strong);
+  }
+
+  .dck {
+    position: absolute;
+    inset-block-start: 4px;
+    inline-size: 10px;
+    block-size: 10px;
+    margin-inline-start: -5px;
+    border-radius: var(--r-pill);
+    background: var(--cat-sky);
+    box-shadow: 0 0 0 2px var(--tile);
+  }
+
+  .dck[data-none] {
+    background: var(--tile);
+    box-shadow:
+      inset 0 0 0 1.5px var(--cat-sky),
+      0 0 0 2px var(--tile);
+  }
+
+  .dck.dnext {
+    background: var(--tile);
+    box-shadow:
+      inset 0 0 0 1.5px var(--ink-3),
+      0 0 0 2px var(--tile);
+  }
+
+  .dnow {
+    position: absolute;
+    inset-block-start: 0;
+    inline-size: 1.5px;
+    block-size: 18px;
+    margin-inline-start: -0.75px;
+    border-radius: 1px;
+    background: var(--red-fill);
+  }
+
+  .dax {
+    position: relative;
+    block-size: 16px;
+    margin-block-start: 3px;
+  }
+
+  .dax span {
+    position: absolute;
+    transform: translateX(-50%);
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* WHAT DUET PASSED ON, over the relay between sessions */
+  .rls + .rls {
+    margin-block-start: 6px;
+    padding-block-start: 6px;
+    border-block-start: 1px solid var(--sep);
+  }
+
+  .rlhd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
+    margin-block: 2px;
+  }
+
+  .rlpass {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-block-start: 2px;
+    font-size: var(--fs-meta);
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+
+  .rlpass > :global(.icon) {
+    flex: none;
+    margin-block-start: 2px;
+  }
+
+  .rlpass[data-done] > :global(.icon) {
+    color: var(--good);
+  }
+
+  /* SETUP NAMES DUET, with the way to its settings */
+  .setd {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-block: 12px 4px;
+    padding-block-start: 12px;
+    border-block-start: 1px solid var(--sep);
+  }
+
+  .setm {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .setm b {
+    font: var(--fw-semi) var(--fs-body) / 20px var(--font-ui);
+  }
+
+  .setl {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    min-block-size: 32px;
+    font: var(--fw-medium) var(--fs-ctl) / 20px var(--font-ui);
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  .setl:hover {
+    color: var(--ink);
+  }
+
   @media (width < 900px) {
     .board {
       grid-template-columns: minmax(0, 1fr);
@@ -1334,11 +1800,11 @@
 
     /* A THUMB'S 44 (13 §7): the chips, the presses on a session, the ways to send and the links under them keep the size
        they are drawn at, and take the rest of 44 round them unseen, as `.tap` does. */
-    :is(.to, .cap, .oldb, .more, .undo, .mseg button) {
+    :is(.to, .cap, .oldb, .more, .undo, .mseg button, .byline, .setl) {
       position: relative;
     }
 
-    :is(.to, .cap, .oldb, .more, .undo, .mseg button)::before {
+    :is(.to, .cap, .oldb, .more, .undo, .mseg button, .byline, .setl)::before {
       content: '';
       position: absolute;
       inset: min(0px, calc((100% - var(--tap)) / 2));
