@@ -105,7 +105,7 @@ export type RunLive = 'working' | 'quiet' | 'stopped';
 
 
 /** The kinds a word can name outright, as an id or a name. */
-const KNOWN = ['claude', 'codex', 'cursor', 'gemini', 'copilot', 'windsurf'] as const satisfies readonly AgentKind[];
+const KNOWN = ['claude', 'codex', 'cursor', 'gemini', 'copilot', 'windsurf', 'duet'] as const satisfies readonly AgentKind[];
 
 /** The other words the same agents sign with: a tool's name, its command, its maker. */
 const ALIASES: Readonly<Record<string, AgentKind>> = {
@@ -117,6 +117,8 @@ const ALIASES: Readonly<Record<string, AgentKind>> = {
   'gemini-cli': 'gemini',
   'github-copilot': 'copilot',
   'github copilot': 'copilot',
+  'claude duet': 'duet',
+  'claude-duet': 'duet',
 };
 
 /** An agent's kind from its display name, back through `AGENT_NAMES`, so a face handed "Claude" knows it is claude. */

@@ -94,7 +94,10 @@ test('every mark is one path on a 24 grid', () => {
     assert.ok(Math.max(...xs) - Math.min(...xs) > 16, `${id}: fills the box across`);
     assert.ok(Math.max(...ys) - Math.min(...ys) > 12, `${id}: fills the box down`);
     assert.ok(rule === 'evenodd' || rule === 'nonzero', `${id}: a fill rule`);
-    assert.ok(tone === 'ink' || tone === id, `${id}: ink, or its maker's own colour`);
+    /* A MARK WITH A BADGE WEARS ANOTHER AGENT'S DRAWING, and that agent's colour with it: Claude Duet is Claude's mark. */
+    const wears = AGENT_MARKS[id].badge ? ids.find((o) => o !== id && !AGENT_MARKS[o].badge && AGENT_MARKS[o].d === d) : id;
+    assert.ok(wears !== undefined, `${id}: a badge sits on another agent's own drawing`);
+    assert.ok(tone === 'ink' || tone === wears, `${id}: ink, or its maker's own colour`);
     assert.ok(maker.trim().length > 0 && maker === maker.trim(), `${id}: its maker is named`);
   }
 });
@@ -107,9 +110,26 @@ test("the ids are the app's own names for its agents", () => {
   const known = /const KNOWN = \[([^\]]+)\]/u.exec(source('../../apps/web/src/lib/ui/face.ts'))?.[1] ?? '';
   assert.deepEqual([...ids].sort(), list(known, "the app's list of named agents").sort());
 
+  /* A BADGED MARK IS AN AGENT THAT NEVER SENDS THE HEADER: Claude Duet comes in through the door from claude.ai and
+     is told by the name it gives (`clientInfo.name`), so only the agents a command signs in for are in its grammar. */
   const grammar = /agent: \{[^}]*grammar: \/\^\(\?:([a-z|]+)\)\$\//u.exec(source('../host/src/session.ts'))?.[1] ?? '';
   const signs = list(grammar, "the host's agent header grammar").filter((word) => word !== 'other');
-  assert.deepEqual([...ids].sort(), signs.sort());
+  assert.deepEqual(ids.filter((id) => !AGENT_MARKS[id].badge || signs.includes(id)).sort(), signs.sort());
+});
+
+test("Claude Duet wears Claude's mark with a cloud cut into its corner", () => {
+  const duet = AGENT_MARKS.duet;
+  assert.equal(duet.d, AGENT_MARKS.claude.d);
+  assert.equal(duet.maker, 'Claude Duet');
+  assert.ok(duet.badge, 'a badge');
+  const { d, cx, cy, r, scale } = duet.badge;
+  assert.match(d, /^M[\d\s.,a-z+-]+z$/iu, 'one closed path');
+  for (const [x, y] of pointsOf(d)) {
+    const [bx, by] = [cx + (x - 12) * scale, cy + (y - 12) * scale];
+    assert.ok(Math.hypot(bx - cx, by - cy) < r, `the cloud's (${x}, ${y}) sits inside its disc`);
+  }
+  assert.equal(markedOf('Claude Duet'), 'duet');
+  assert.equal(markedOf('claude'), 'claude', 'Claude is still Claude');
 });
 
 test('isMarked and markedOf agree', () => {

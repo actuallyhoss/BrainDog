@@ -39,6 +39,7 @@ const MAKER_HOSTS: Readonly<Record<MarkedAgent, readonly string[]>> = {
   gemini: ['google.com'],
   copilot: ['github.com'],
   windsurf: ['windsurf.com', 'codeium.com'],
+  duet: ['claude.ai', 'claude.com', 'anthropic.com'],
 };
 
 /**

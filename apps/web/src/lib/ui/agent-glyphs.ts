@@ -8,7 +8,7 @@
 import type { IconName } from './icons.ts';
 
 /** The kinds of agent a run face tells apart: each named one by its maker's mark (`@braindog/skin/agent-marks.ts`), the rest by a glyph. */
-export type AgentKind = 'claude' | 'codex' | 'cursor' | 'gemini' | 'copilot' | 'windsurf' | 'slash' | 'runner' | 'other';
+export type AgentKind = 'claude' | 'codex' | 'cursor' | 'gemini' | 'copilot' | 'windsurf' | 'duet' | 'slash' | 'runner' | 'other';
 
 /**
  * The glyph each kind of agent falls back to, from the app's own set, where there is no mark to draw.
@@ -26,6 +26,7 @@ export const AGENT_GLYPHS = {
   gemini: 'bot',
   copilot: 'code',
   windsurf: 'code',
+  duet: 'bot',
   runner: 'play',
   other: 'session',
 } as const satisfies Record<Exclude<AgentKind, 'slash'>, IconName>;
