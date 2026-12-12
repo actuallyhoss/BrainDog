@@ -40,6 +40,7 @@ import { no, ok } from '@braindog/ports';
 import type { Json } from './coerce.ts';
 import { isPresent } from './presence.ts';
 import { SESSION, SESSION_PREFIX } from './session.ts';
+import { DUET, DUET_NAME, DUET_STARTS, cadenceOf, identityKey, leaseMsOf, startsOf } from './duet.ts';
 
 /* ── the vocabulary ──────────────────────────────────────────────────────── */
 
@@ -165,6 +166,18 @@ export type Instr = {
   /** When he said it. */
   at: string;
   updated_at: string;
+  /**
+   * WHILE A CHECK-IN AGENT HOLDS IT (Claude Duet, or the session Duet passed it to), when it goes back to waiting if
+   * nobody has answered (`releaseLeases`, migration 50). `null` for an instruction no such agent holds.
+   */
+  lease_until: string | null;
+  /** The run that passed it on by its handle (`passInstruction`), when, its note, and the run that took it from there. */
+  passed_by: string | null;
+  passed_at: string | null;
+  pass_note: string | null;
+  passed_to: string | null;
+  /** Passed on and not yet taken by another session: the first other session to take it by its handle holds it. */
+  passable: boolean;
 };
 
 /**
@@ -213,6 +226,96 @@ const JOB_REF = /^j_[0-9A-Z]{26}$/u;
 
 /** The line on a decision made on his order (`field`), the instruction in `to_v`. */
 export const ORDERED_FIELD = 'answered_on';
+
+/**
+ * THE LINE ON AN INSTRUCTION FOR EACH STEP OF ITS TRAIL (`field`, migration 50's build): taken, passed on, let go. Its
+ * `to_v` is `{ step, run, note? }`. Told is its `create`; answered is its `replied` lines (`REPLIED_FIELD`). A note line,
+ * so no caller's patch writes it and it needs no migration.
+ */
+export const TRAIL_FIELD = 'trail';
+
+/** One step of an instruction's trail, oldest first: who did it, by the run's spoken name or a person's id. */
+export type TrailStep = { step: 'told' | 'taken' | 'passed' | 'answered' | 'let_go'; at: string; run: string | null; by: string | null; note: string | null };
+
+/** The trail lines' steps, the ones a line may hold. */
+const TRAIL_STEPS: readonly TrailStep['step'][] = ['taken', 'passed', 'let_go'];
+
+/**
+ * An instruction's trail, oldest first: told (its making), each taken, passed and let go its lines hold, and each answer.
+ * An instruction taken before the lines were kept has its one `taken` from `taken_at`.
+ */
+export function instructionTrail(sql: Sql, i: Instr): TrailStep[] {
+  const steps: TrailStep[] = [{ step: 'told', at: i.at, run: i.by !== null && i.by.startsWith(SESSION_PREFIX) ? i.by : null, by: i.by, note: null }];
+  const lines = sql.all<{ ts: string; field: string; to_v: string | null }>(
+    `SELECT ts, field, to_v FROM event WHERE target = ? AND kind = 'note' AND field IN ('${TRAIL_FIELD}', '${REPLIED_FIELD}') ORDER BY rowid`,
+    `entry:${i.row}`,
+  );
+  for (const l of lines) {
+    const v = parsed(l.to_v);
+    const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {};
+    if (l.field === REPLIED_FIELD) {
+      const said = typeof o.said === 'string' ? o.said : null;
+      steps.push({ step: 'answered', at: l.ts, run: typeof o.run === 'string' ? o.run : null, by: null, note: said });
+      continue;
+    }
+    const step = typeof o.step === 'string' && (TRAIL_STEPS as readonly string[]).includes(o.step) ? (o.step as TrailStep['step']) : null;
+    if (step === null) continue;
+    const run = typeof o.run === 'string' ? o.run : null;
+    steps.push({ step, at: l.ts, run, by: run, note: typeof o.note === 'string' ? o.note : null });
+  }
+  if (i.taken_at !== null && !steps.some((t) => t.step === 'taken'))
+    steps.splice(1, 0, { step: 'taken', at: i.taken_at, run: i.taken_by, by: i.taken_by, note: null });
+  /* AN ANSWER GIVEN BEFORE ITS LINES WERE KEPT, from the row. */
+  if (i.replied_at !== null && !steps.some((t) => t.step === 'answered')) steps.push({ step: 'answered', at: i.replied_at, run: i.taken_by, by: i.taken_by, note: i.reply });
+  /* THE ANSWERS SAY WHO GAVE THEM: the holder at the time, read back from the steps before. */
+  let holder: string | null = null;
+  for (const t of steps) {
+    if (t.step === 'taken') holder = t.run;
+    if (t.step === 'let_go') holder = null;
+    if (t.step === 'answered' && t.run === null) {
+      t.run = holder ?? i.taken_by;
+      t.by = t.run;
+    }
+  }
+  return steps.sort((a, z) => a.at.localeCompare(z.at));
+}
+
+/** One step written on an instruction's trail, as a note line signed by the run. */
+function trailLine(d: Pick<InstructionDeps, 'sql' | 'now' | 'mint'>, i: Pick<Instr, 'row' | 'id'>, step: TrailStep['step'], run: string, note: string | null, said: string): void {
+  d.sql.exec(
+    "INSERT INTO event (id, ts, actor, kind, target, target_kind, field, to_v, note) VALUES (?, ?, ?, 'note', ?, 'entry', ?, ?, ?)",
+    d.mint(),
+    iso(d.now),
+    run,
+    `entry:${i.row}`,
+    TRAIL_FIELD,
+    JSON.stringify({ step, run, ...(note === null ? {} : { note }) }),
+    said,
+  );
+}
+
+/** Whether a run is a check-in agent's (Claude Duet's): it holds an instruction on a lease. */
+const checksIn = (run: RunOf): boolean => run.fields.agent === DUET;
+
+/** How often a Duet identity checks in, from its kept check starts (`duet.ts`), for the length of its lease. */
+export function duetCadenceMs(sql: Sql, token: string | null): number {
+  if (token === null) return cadenceOf([]);
+  const held = sql.one<{ value: string }>('SELECT value FROM pref WHERE person_id = ? AND key = ?', DUET_STARTS, identityKey(token, DUET))?.value;
+  return cadenceOf(startsOf(parsed(held)));
+}
+
+/** The lease a run takes an instruction on, or `null` for a run that holds it with no lease: Duet's, and a pass's taker. */
+function leaseFor(d: Pick<InstructionDeps, 'sql' | 'now'>, i: Instr, run: RunOf): string | null {
+  if (checksIn(run)) return iso(d.now + leaseMsOf(duetCadenceMs(d.sql, text(run.fields.token_id))));
+  if (i.passable && i.passed_by !== null) {
+    const passer = runOf(d.sql, i.passed_by);
+    return iso(d.now + leaseMsOf(duetCadenceMs(d.sql, passer ? text(passer.fields.token_id) : null)));
+  }
+  return null;
+}
+
+/** The name a holder is said by in a trail note: Claude Duet for its runs, else the run's handle. */
+const holderName = (run: RunOf | null, spoken: string): string => (run !== null && checksIn(run) ? DUET_NAME : spoken);
 
 /** The line on a decision a run made on his word, said to it in the conversation (`field`), the run in `to_v`. */
 export const ON_WORD_FIELD = 'answered_on_word';
@@ -381,6 +484,12 @@ function instrOf(row: Row): Instr {
     by: row.by,
     at: row.created_at,
     updated_at: row.updated_at,
+    lease_until: text(f.lease_until),
+    passed_by: text(f.passed_by),
+    passed_at: text(f.passed_at),
+    pass_note: text(f.pass_note),
+    passed_to: text(f.passed_to),
+    passable: text(f.passed_by) !== null && text(f.passed_to) === null,
   };
 }
 
@@ -915,8 +1024,12 @@ function takeFor(d: InstructionDeps, i: Instr, run: RunOf, how: SeenHow): Result
   const now = iso(d.now);
   const stamp: Record<string, Json> = { taken_by: run.spoken, taken_at: now };
   if (i.seen_by === null) Object.assign(stamp, { seen_by: run.spoken, seen_how: how, seen_at: now });
+  /* A CHECK-IN AGENT HOLDS IT ON A LEASE (`leaseFor`), so one it took and never answered comes back to him. */
+  const lease = leaseFor(d, i, run);
+  if (lease !== null) stamp.lease_until = lease;
   const taken = d.write(i.row, { patch: { state: 'working' }, stamp, note: `Taken by ${run.spoken}.`, actor: run.spoken });
   if (!taken.ok) return taken;
+  trailLine(d, i, 'taken', run.spoken, null, `${run.spoken} took ${i.id}.`);
   d.sql.exec('INSERT OR IGNORE INTO instruction_seen (instruction, run, how, at) VALUES (?, ?, ?, ?)', i.row, run.spoken, how, now);
   /* A RESUME ASKS NOTHING OF THE RUN: taken, it is done, and the run is not left holding it. */
   if (i.kind === 'resume') {
@@ -958,10 +1071,18 @@ export function seenInstruction(d: InstructionDeps, ref: string, runRef: string,
  */
 export function takeInstruction(d: InstructionDeps, ref: string, runRef: string): Result<Instr> {
   return d.sql.transactionSync((): Result<Instr> => {
-    const i = instructionOf(d.sql, ref);
+    let i = instructionOf(d.sql, ref);
     const run = runOf(d.sql, runRef);
     if (!i || !run) return unknown(ref);
     if (i.taken_by === run.spoken) return ok(i);
+    /* A LEASE RUN OUT IS LET GO FIRST (`letGo`), so the session asking takes it as it would one nobody holds. */
+    if (i.taken_by !== null && i.lease_until !== null && Date.parse(i.lease_until) <= d.now && i.state === 'working') {
+      const freed = letGo(d, i);
+      if (!freed.ok) return freed;
+      i = freed.value;
+    }
+    /* PASSED ON BY ITS HANDLE, OR HELD BY AN EARLIER SESSION OF THE SAME CHECK-IN AGENT: this session holds it now. */
+    if (i.taken_by !== null && handsOver(d.sql, i, run)) return handOver(d, i, run);
     if (i.taken_by !== null) return no('TRANSITION_ILLEGAL', `${i.taken_by} has it, since ${i.taken_at ?? 'earlier'}.`, { at: 'id' });
     if (i.state !== 'sent' && i.state !== 'seen') return no('TRANSITION_ILLEGAL', `${i.id} is ${i.state.replace('_', ' ')}, so there is nothing to take.`, { at: 'id' });
     if (!forRun(d.sql, i, run, d.now)) return unknown(ref);
@@ -985,6 +1106,12 @@ export function replyInstruction(d: InstructionDeps, ref: string, runRef: string
     let i = instructionOf(d.sql, ref);
     const run = runOf(d.sql, runRef);
     if (!i || !run) return unknown(ref);
+    /* THE SESSION IT WAS PASSED TO, OR A LATER SESSION OF THE SAME CHECK-IN AGENT, holds it and answers (`handsOver`). */
+    if (i.taken_by !== null && i.taken_by !== run.spoken && (i.state === 'working' || i.state === 'needs_you') && handsOver(d.sql, i, run)) {
+      const held = handOver(d, i, run);
+      if (!held.ok) return held;
+      i = held.value;
+    }
     if (i.taken_by !== null && i.taken_by !== run.spoken)
       return no('FORBIDDEN', `${i.taken_by} took ${i.id}, so only it answers.`, { at: 'id' });
     if (i.taken_by === null) {
@@ -1008,7 +1135,7 @@ export function replyInstruction(d: InstructionDeps, ref: string, runRef: string
         run.spoken,
         `entry:${i.row}`,
         REPLIED_FIELD,
-        JSON.stringify({ said, state }),
+        JSON.stringify({ said, state, run: run.spoken }),
         `${run.spoken} answered ${i.id}.`,
       );
     if (state !== 'needs_you' && run.fields.instruction === i.id) {
@@ -1021,6 +1148,145 @@ export function replyInstruction(d: InstructionDeps, ref: string, runRef: string
     }
     return ok(instructionOf(d.sql, i.row)!);
   });
+}
+
+/* ── passed on, handed over, let go (Claude Duet, migration 50) ─────────── */
+
+/** The person a run works for: its key's person, or `null` for a run no key opened. */
+function personOfRun(sql: Sql, run: RunOf): string | null {
+  const token = text(run.fields.token_id);
+  return token === null ? null : (sql.one<{ person_id: string }>('SELECT person_id FROM token WHERE id = ?', token)?.person_id ?? null);
+}
+
+/** The person an instruction is from: its maker, or the person behind the run that sent it. */
+function personOfInstruction(sql: Sql, i: Instr): string | null {
+  if (i.by === null) return null;
+  if (!i.by.startsWith(SESSION_PREFIX)) return i.by;
+  const sender = runOf(sql, i.by);
+  return sender === null ? null : personOfRun(sql, sender);
+}
+
+/**
+ * WHETHER `run` MAY HOLD `i` IN ITS HOLDER'S PLACE, by its handle alone:
+ *
+ *   - IT WAS PASSED ON (`passInstruction`) and nobody took it since: any other session working for the same person, the
+ *     first to ask. The one that passed it keeps it until then.
+ *   - IT IS HELD BY AN EARLIER SESSION OF THE SAME CHECK-IN AGENT: the same key and the same kind, Claude Duet's run of
+ *     the morning answering at its afternoon check is still Duet.
+ */
+export function handsOver(sql: Sql, i: Instr, run: RunOf): boolean {
+  if (i.taken_by === null || i.taken_by === run.spoken) return false;
+  const holder = runOf(sql, i.taken_by);
+  if (i.passable && i.passed_by !== run.spoken) {
+    const mine = personOfRun(sql, run);
+    return mine !== null && (mine === personOfInstruction(sql, i) || (holder !== null && mine === personOfRun(sql, holder)));
+  }
+  if (holder === null || !checksIn(holder) || !checksIn(run)) return false;
+  const token = text(run.fields.token_id);
+  return token !== null && token === text(holder.fields.token_id);
+}
+
+/**
+ * `run` holds `i` in its holder's place (`handsOver` said it may): taken by it now, on a lease of its own, the holder no
+ * longer working it, and the trail says so. A session that took a passed one is marked as started with it.
+ */
+function handOver(d: InstructionDeps, i: Instr, run: RunOf): Result<Instr> {
+  const now = iso(d.now);
+  const passed = i.passable;
+  const stamp: Record<string, Json> = { taken_by: run.spoken, taken_at: now };
+  const lease = leaseFor(d, i, run);
+  stamp.lease_until = lease;
+  if (passed) stamp.passed_to = run.spoken;
+  const moved = d.write(i.row, { patch: {}, stamp, note: passed ? `${run.spoken} took ${i.id} by its handle.` : `${run.spoken} holds ${i.id} now.`, actor: run.spoken });
+  if (!moved.ok) return moved;
+  trailLine(d, i, 'taken', run.spoken, passed ? 'by its handle' : null, `${run.spoken} took ${i.id}.`);
+  d.sql.exec('INSERT OR IGNORE INTO instruction_seen (instruction, run, how, at) VALUES (?, ?, ?, ?)', i.row, run.spoken, 'asked', now);
+  const was = i.taken_by === null ? null : runOf(d.sql, i.taken_by);
+  if (was !== null && was.fields.instruction === i.id) {
+    const cleared = d.runWrite(was.id, { instruction: null }, run.spoken, null);
+    if (!cleared.ok) return cleared as Result<never>;
+  }
+  /* A SESSION STARTED THIS WAY SAYS SO ON ITS CARD: "Started by Claude Duet at 13:52 with IN14". */
+  const started: Record<string, Json> = { instruction: i.id };
+  if (passed && text(run.fields.started_with) === null) Object.assign(started, { started_with: i.id, started_by: i.passed_by, started_at: now });
+  const held = d.runWrite(run.id, started, run.spoken, null);
+  if (!held.ok) return held as Result<never>;
+  return ok(instructionOf(d.sql, i.row)!);
+}
+
+/** The most a pass's note may say. */
+export const PASS_NOTE_MOST = 500;
+
+/**
+ * THE SESSION THAT HOLDS `ref` PASSES IT ON BY ITS HANDLE (`act {call: "pass"}`): it stays held by it, marked passable,
+ * with its note, until the first other session that takes it by its handle holds it (`handsOver`). Passing again
+ * rewrites the note. Only the holder passes, and only one still at work.
+ */
+export function passInstruction(d: InstructionDeps, ref: string, runRef: string, note: string | null): Result<Instr> {
+  const said = typeof note === 'string' && note.trim() !== '' ? note.trim() : null;
+  if (said !== null && [...said].length > PASS_NOTE_MOST) return no('OUT_OF_BOUNDS', `A note is at most ${String(PASS_NOTE_MOST)} characters.`, { at: 'note' });
+  return d.sql.transactionSync((): Result<Instr> => {
+    const i = instructionOf(d.sql, ref);
+    const run = runOf(d.sql, runRef);
+    if (!i || !run) return unknown(ref);
+    if (i.taken_by !== run.spoken)
+      return no('FORBIDDEN', i.taken_by === null ? `Take ${i.id} first: instructions {take: "${i.id}"}. Then pass it on.` : `${i.taken_by} holds ${i.id}, so only it passes it on.`, { at: 'instruction' });
+    if (i.state !== 'working') return no('TRANSITION_ILLEGAL', `${i.id} is ${i.state.replace('_', ' ')}, so there is nothing to pass on.`, { at: 'instruction' });
+    const now = iso(d.now);
+    const stamp: Record<string, Json> = { passed_by: run.spoken, passed_at: now, pass_note: said, passed_to: null };
+    const passed = d.write(i.row, { patch: {}, stamp, note: `${run.spoken} passed ${i.id} on by its handle.`, actor: run.spoken });
+    if (!passed.ok) return passed;
+    trailLine(d, i, 'passed', run.spoken, said, `${run.spoken} passed ${i.id} on.`);
+    return ok(instructionOf(d.sql, i.row)!);
+  });
+}
+
+/** What the note on a let-go instruction says, by who held it: "Claude Duet let it go." */
+export const letGoNote = (holder: string): string => `${holder} let it go.`;
+
+/**
+ * `i`'s lease ran out with no answer: back to waiting (`seen`, migration 50's transition), nobody holding it, a trail
+ * line `let_go` and the note who let it go. The run that held it is no longer working it.
+ */
+function letGo(d: InstructionDeps, i: Instr): Result<Instr> {
+  const holder = i.taken_by === null ? null : runOf(d.sql, i.taken_by);
+  const who = holderName(holder, i.taken_by ?? 'A session');
+  const stamp: Record<string, Json> = { taken_by: null, taken_at: null, lease_until: null, passed_by: null, passed_at: null, pass_note: null, passed_to: null };
+  const back = d.write(i.row, { patch: { state: 'seen' }, stamp, note: letGoNote(who), actor: 'system' });
+  if (!back.ok) return back;
+  trailLine(d, i, 'let_go', i.taken_by ?? 'system', letGoNote(who).replace(/\.$/u, ''), letGoNote(who));
+  if (holder !== null && holder.fields.instruction === i.id) {
+    const cleared = d.runWrite(holder.id, { instruction: null }, 'system', null);
+    if (!cleared.ok) return cleared as Result<never>;
+  }
+  return ok(instructionOf(d.sql, i.row)!);
+}
+
+/**
+ * THE LEASE SWEEP (`releaseLeases`, hourly, and before a take): every instruction a check-in agent took and has not
+ * answered by its `lease_until` goes back to waiting (`letGo`). Answers the ones let go, each with the run that held it,
+ * so the caller rings his phone for each. One that cannot move is passed over.
+ */
+export function releaseLeases(d: InstructionDeps, limit = 50): { instruction: Instr; held_by: string | null }[] {
+  const out: { instruction: Instr; held_by: string | null }[] = [];
+  const now = iso(d.now);
+  const rows = d.sql.all<Row>(
+    `SELECT ${COLUMNS} FROM entry e WHERE e.register = ? AND e.deleted_at IS NULL AND e.state = 'working'
+       AND json_extract(e.fields, '$.lease_until') IS NOT NULL AND json_extract(e.fields, '$.lease_until') <= ? ORDER BY e.seq LIMIT ?`,
+    INSTRUCTIONS,
+    now,
+    limit,
+  );
+  for (const row of rows) {
+    const i = instrOf(row);
+    try {
+      const freed = d.sql.transactionSync(() => letGo(d, i));
+      if (freed.ok) out.push({ instruction: freed.value, held_by: i.taken_by });
+    } catch {
+      /* One that cannot move waits for the next sweep. */
+    }
+  }
+  return out;
 }
 
 /**

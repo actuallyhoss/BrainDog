@@ -356,6 +356,9 @@ import {
   takeInstruction as takeInstructionFor,
   withdrawInstruction as withdrawInstructionFor,
   closeInstruction as closeInstructionFor,
+  passInstruction as passInstructionFor,
+  releaseLeases as releaseInstructionLeases,
+  instructionTrail,
   type Delta,
   type InstructInput,
   type InstructionDeps,
@@ -365,7 +368,8 @@ import {
   type SeenHow,
   type Stop,
 } from './instruction.ts';
-import { profileById, profileFor as profileMatching, readProfiles, setProfile as writeProfile, type Profile, type ProfileRow, type ProfileWho } from './agent-profile.ts';
+import { profileById, profileFor as profileMatching, readProfiles, seatDuetProfile, setProfile as writeProfile, type Profile, type ProfileRow, type ProfileWho } from './agent-profile.ts';
+import { DUET } from './duet.ts';
 import { agentsDataSteps } from './migrations/0042_agents.ts';
 import { ASKED_KEY, agentOf as ladderAgentOf, keysOfStamp, kindOfEvent, kindsOfProposal, madeByIn, ownerIn, personOf, recordReader, shapeIn, tokenOfRun } from './change-kind.ts';
 import { undoApply as applyUndo, undoPlan as planUndo, undoStaged as stageUndo, type UndoApplied, type UndoDeclared, type UndoOptions, type UndoPlan, type UndoScope } from './undo.ts';
@@ -570,6 +574,13 @@ export {
   deliveredInstructions,
   THREAD_FIELD,
   REPLIED_FIELD,
+  TRAIL_FIELD,
+  PASS_NOTE_MOST,
+  handsOver,
+  instructionTrail,
+  letGoNote,
+  duetCadenceMs,
+  type TrailStep,
   type Delta,
   type InstrAnswer,
   type InstrKind,
@@ -589,6 +600,7 @@ export {
   CONTEXT_BUDGETS,
   DEFAULT_PROFILE,
   DEFAULT_PROFILE_ID,
+  DUET_PROFILE_ID,
   PROFILE_KINDS,
   mayOf,
   toolOn,
@@ -698,6 +710,33 @@ export type { Before, Halves } from './metrics.ts';
 export { SESSIONS_WORKING, readRunsWorking } from './built-in-figures.ts';
 /* The runs list and a run's handle, so the web's literal copies are tested against them (books-kept.test.ts). */
 export { SESSION, SESSION_PREFIX } from './session.ts';
+export {
+  AGENT_SINCE,
+  CADENCE_DEFAULT_MS,
+  CHECK_GAP_MS,
+  CHECK_KIND_DEFAULT,
+  DUET,
+  DUET_CHECKS,
+  DUET_JOIN_MS,
+  DUET_NAME,
+  DUET_STARTS,
+  LEASE_CADENCES,
+  cadenceOf,
+  checkKind,
+  checkSaid,
+  checkWords,
+  checksHeld,
+  checksOf,
+  dayStartIn,
+  duetSaid,
+  heardCall,
+  identityKey,
+  leaseMsOf,
+  nextCheckAt,
+  startsOf,
+  type CheckSaid,
+  type DuetCheck,
+} from './duet.ts';
 export { HANDOFFS_OPEN, openSteps, readHandoffsOpen, type OpenStep } from './built-in-figures.ts';
 /* THE TIDY AS FIGURES: the source, its reader, and the id of one finder's own figure. */
 export { RECORD_TIDY, readTidy, staleFigureOf, type TidyDecl } from './built-in-figures.ts';
@@ -6634,6 +6673,8 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       ...(w.batch === undefined ? {} : { batch: w.batch }),
     });
     if (opened.ok && opened.value.seq !== seq) throw new TypeError(`${prefix}${seq} was opened as ${prefix}${String(opened.value.seq)}`);
+    /* CLAUDE DUET'S SETTINGS ROW, made the first time one of its sessions opens (`seatDuetProfile`): at Suggest. */
+    if (opened.ok && fields.agent === DUET) seatDuetProfile(sql, now);
     return opened;
   }
 
@@ -10521,6 +10562,42 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
   }
 
   /**
+   * Every instruction whose lease ran out goes back to waiting (`releaseInstructionLeases`), and for each his phones are
+   * rung once, as a finished instruction rings them (the agent's settings row, quiet hours, the `agents` kind), content
+   * free: the phone opens the session that let it go. Answers how many were let go; never fails the caller.
+   */
+  function letGoLeases(): number {
+    try {
+      const freed = transaction(() => releaseInstructionLeases(instructionDeps()));
+      for (const f of freed) ringLetGo(f.instruction, f.held_by);
+      return freed.length;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** His phones rung once for an instruction let go, when the holder's settings row rings for what it was told. */
+  function ringLetGo(i: Instr, heldBy: string | null): void {
+    try {
+      const holder = heldBy === null ? null : instructedRun(sql, heldBy);
+      const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+      const profile = profileMatching(
+        sql,
+        holder ? { kind: str(holder.fields.agent), token: str(holder.fields.token_id), host: str(holder.fields.host), seat: str(holder.fields.seat) } : { kind: DUET },
+      );
+      if (profile.notify.on === 'off' || profile.notify.by !== 'push') return;
+      const window = profile.quiet !== null ? { from: profile.quiet.from, to: profile.quiet.to } : quietOf(sql.one<{ quiet: string | null }>('SELECT quiet FROM record WHERE singleton = 1')?.quiet);
+      const tz = profile.quiet?.zone ?? recordIdentity(sql)?.tz ?? 'UTC';
+      if (inQuietHours(clock.now(), tz, window)) return;
+      const cause = `instruction.${i.row}.let_go.${instant(clock.now())}`;
+      const open = heldBy !== null && /^S[1-9][0-9]*$/u.test(heldBy) ? `/agents/${heldBy}` : '/p/agents';
+      for (const id of ownersPushSubs(sql, 'agents')) enqueue(sql, mint, clock.now(), 'notify.push', { sub: { id }, cause, open, kind: 'agents' });
+    } catch {
+      /* A ring that cannot be queued costs the let-go nothing. */
+    }
+  }
+
+  /**
    * The hourly sweep: soft-deleted rows past thirty days, runs not heard from in twelve hours, and steps nobody took in
    * thirty days. The `purge` schedule row and the `purge` method both run this one function.
    *
@@ -10539,6 +10616,9 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
     /* AN INSTRUCTION NO RUN TOOK IN ITS TIME expires in the same hour, and one sent to a run that ended before it saw it
        goes to the next run of that kind there (`instruction.ts`). */
     transaction(() => expireInstructions(instructionDeps()));
+    /* AND ONE A CHECK-IN AGENT TOOK AND NEVER ANSWERED goes back to waiting when its lease runs out, and his phone is
+       told (`releaseLeases`, migration 50). */
+    letGoLeases();
     /* AND ONE A JOB CARRIED, whose job the queue ended by itself, is answered for it (`settleEndedJobs`). */
     transaction(() => settleEndedJobs(instructionDeps()));
     const sessions = transaction(() =>
@@ -14895,6 +14975,22 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       const barred = schemaRefusal(state);
       if (barred) return barred;
       return attempt(sql, transaction, () => replyToInstruction(instructionDeps(), id, runId, answer));
+    },
+    /**
+     * The run holding `id` passes it on by its handle (`act {call: "pass"}`, migration 50): `passInstruction(id, runId,
+     * note) → Result<Instr>`. It stays the run's until another session takes it by its handle.
+     */
+    passInstruction: (id: string, runId: string, note: string | null): Result<Instr> => {
+      const barred = schemaRefusal(state);
+      if (barred) return barred;
+      return attempt(sql, transaction, () => passInstructionFor(instructionDeps(), id, runId, note));
+    },
+    /** Every instruction whose lease ran out goes back to waiting, his phones told: answers how many. */
+    releaseLeases: (): number => (schemaRefusal(state) ? 0 : letGoLeases()),
+    /** An instruction's trail, oldest first (told, taken, passed, answered, let go), or `[]` for none. */
+    instructionTrail: (id: string): ReturnType<typeof instructionTrail> => {
+      const i = instructionOf(sql, typeof id === 'string' ? id : '');
+      return i === null ? [] : instructionTrail(sql, i);
     },
     /** Run `runId` was shown `id`, and how: `seenInstruction(id, runId, how)`. Answers the instruction as it stands. */
     seenInstruction: (id: string, runId: string, how: SeenHow): Result<Instr> => {
