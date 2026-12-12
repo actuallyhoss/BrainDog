@@ -4,7 +4,7 @@
  *
  * WHAT IT READS, AND NOTHING IT INVENTS:
  *   - the settings row (`agentProfiles`, `id: "kind-duet"`), which on a duet row carries `outside_text`, `cadence_min`,
- *     `kept` per kind over 90 days, `kept_total`, `same_grant` and `connected_at` (contract item 8);
+ *     `kept` per kind over 90 days, `kept_total`, `grant`, `same_grant` and `connected_at` (contract item 8);
  *   - its session today as `presence` says it: `last_check_at`, `next_check_at`, and whether it is paused (item 2).
  * A host older than either answers without them, and each row that needs a fact it lacks is left out. Standing and
  * "reads outside text" need none: the first is the row's own ceiling and the second is fixed for Duet.
@@ -24,6 +24,8 @@ export type DuetRow = {
   keptTotal: { kept: number; of: number } | null;
   same: string[];
   connectedAt: string | null;
+  /** The name its key goes by on the ladder ('Claude'), which "Ask again" names; `null` leaves Ask again out. */
+  grant: string | null;
 };
 
 /** Its session today, from `presence`: which run, when it last checked and next will, and whether it is paused. */
@@ -54,6 +56,7 @@ export function duetRowOf(stored: unknown): DuetRow {
     keptTotal: tk !== null && tof !== null ? { kept: Math.min(tk, tof), of: tof } : null,
     same: Array.isArray(s.same_grant) ? [...new Set(s.same_grant.flatMap((n) => (text(n) === null ? [] : [String(n).trim()])))] : [],
     connectedAt: text(s.connected_at),
+    grant: text(s.grant),
   };
 }
 
@@ -130,6 +133,8 @@ export const duetWords = {
   askedAgain: (label: string) => `${label}: back to asking, and the count starts again.`,
   same: 'Same sign-in as',
   sameLine: (names: readonly string[]) => `${LIST.format(names)} sessions. Told apart by name.`,
+  /** The rung is the key's, so Ask again moves every app on that key: said once, under the kinds. */
+  askAgainToo: (names: readonly string[]) => `Ask again also puts ${LIST.format(names)} back to asking for that kind, on the same sign-in.`,
   pause: 'Pause Claude Duet',
   resume: 'Resume Claude Duet',
   paused: 'Claude Duet is paused. It changes nothing until you resume it.',

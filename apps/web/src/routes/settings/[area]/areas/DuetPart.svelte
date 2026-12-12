@@ -67,10 +67,11 @@
   let busy = $state<string | null>(null);
 
   async function askAgain(kind: string, label: string): Promise<void> {
-    if (busy !== null) return;
+    if (busy !== null || facts.grant === null) return;
     busy = `kind:${kind}`;
     const mark = opened();
-    const out = await takeBack(client(), { agent: 'duet', kind });
+    /* THE LADDER'S OWN NAME FOR ITS KEY (contract item 8, `grant`), not the kind: the rung is per key. */
+    const out = await takeBack(client(), { agent: facts.grant, kind });
     closed(true, mark);
     busy = null;
     if (!out.ok) {
@@ -203,10 +204,13 @@
                       <span class="d-kind-name">{k.label}</span>
                       <span class="d-kind-count">{@render dots(k.kept, k.of, true)}<span class="d-kind-n">{w.keptKind(k.kept, k.of)}</span></span>
                     </span>
-                    <Button size="sm" disabled={busy !== null} onclick={() => void askAgain(k.kind, k.label)}>{w.askAgain}</Button>
+                    {#if facts.grant !== null}
+                      <Button size="sm" disabled={busy !== null} onclick={() => void askAgain(k.kind, k.label)}>{w.askAgain}</Button>
+                    {/if}
                   </li>
                 {/each}
               </ul>
+              {#if facts.grant !== null && facts.same.length > 0}<p class="d-line">{w.askAgainToo(facts.same)}</p>{/if}
             {/if}
           {/if}
         </div>
