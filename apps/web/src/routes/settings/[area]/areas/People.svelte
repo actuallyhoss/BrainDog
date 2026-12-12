@@ -39,6 +39,7 @@
   import Face from '$lib/ui/Face.svelte';
   import Empty from '$lib/ui/Empty.svelte';
   import Tile from '$lib/ui/Tile.svelte';
+  import TeamDuets from './TeamDuets.svelte';
   import Sheet from '$lib/ui/Sheet.svelte';
   import { namesHeld, personSaid, secondSaid } from '../people-said.ts';
   import { placeGroups, type PlaceGroup } from '../../invite-places.ts';
@@ -854,6 +855,12 @@
       </div>
     {/if}
   </Sheet>
+{/if}
+
+<!-- EACH PERSON'S CLAUDE DUET (the Duet build of 12 Dec): on a record with a team, read by its owner; nothing at all
+     where nobody's Duet works here. -->
+{#if anOwner && people.length > 1}
+  <TeamDuets me={me.person ?? null} names={new Map(people.map((p) => [p.id, p.name]))} />
 {/if}
 
 <!--
