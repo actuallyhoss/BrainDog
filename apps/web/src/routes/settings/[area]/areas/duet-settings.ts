@@ -96,6 +96,9 @@ export function checksSaid(today: DuetToday | null, zone?: string): string | nul
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** Its row in the list of agents: when it comes back, "Next check about 18:00". */
+export const duetNextWords = (at: string): string => `Next check about ${at}`;
+
 const LIST = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
 /** Every word this part says, in one place. */

@@ -99,6 +99,9 @@
   import { bareOrigin, settingsState, type AreaProps } from '../settings-state.svelte.ts';
   import MyTokens from './MyTokens.svelte';
   import DuetPart from './DuetPart.svelte';
+  import { duetTodayOf, duetNextWords } from './duet-settings.ts';
+  import { hm } from '$lib/agents/board.ts';
+  import { recordZone } from '$lib/record/zone.ts';
   import { words as ownWords } from './my-tokens.ts';
 
   let { shell }: AreaProps = $props();
@@ -305,6 +308,23 @@
     const said = (x: unknown): boolean => typeof x === 'string' && /\bduet\b/iu.test(x);
     const used = new Set(v.runs.filter((r) => r.agent === 'duet' || said(r.client)).map((r) => r.token));
     return v.tokens.filter((t) => t.revoked_at === null && (used.has(t.id) || said(t.label)) && madeByOther({ token: t } as never, me) === null).map((t) => t.id);
+  });
+
+  /*
+   * CLAUDE DUET'S ROW SAYS WHEN IT COMES BACK, "Next check about 18:00", read from today's `presence` once a Duet row is
+   * listed; with no check said today it reads as every other row does.
+   */
+  let duetNext = $state<string | null>(null);
+  const hasDuet = $derived(agents.some((a) => a.kind === 'duet'));
+  $effect(() => {
+    if (!hasDuet) return;
+    void untrack(() => clientOf())
+      .presence()
+      .then((out) => {
+        const next = out.ok && Array.isArray(out.value) ? duetTodayOf(out.value)?.nextCheck : null;
+        duetNext = next ? duetNextWords(hm(next, recordZone())) : null;
+      })
+      .catch(() => {});
   });
 
   /** Read to Suggest from Duet's own tile: its row's draft at Suggest, saved as Save saves it. */
@@ -696,7 +716,7 @@
     {@const a = g.row}
     {@const nowMs = recordNow()}
     {@const working = workingOf(a)}
-    {@const line = heardLine(a, working, (at) => since(at, nowMs))}
+    {@const line = a.kind === 'duet' && duetNext ? duetNext : heardLine(a, working, (at) => since(at, nowMs))}
     <!-- THE FACE BESIDE THE BUTTON, NEVER IN IT: a face that names a run is a link to the run, and a link inside a
          button is two controls in one that a screen reader cannot tell apart. The button's press still covers the
          whole row (`.agent::before`), and the face sits over it as its own door. -->
