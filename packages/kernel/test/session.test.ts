@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SESSION_BODY } from '../src/migrations/0044_seat.ts';
+import { SESSION_BODY } from '../src/migrations/0050_duet.ts';
 import {
   KERNEL_WRITTEN,
   isStale,

@@ -25,7 +25,7 @@ import { compile, INBOX_RAW, INBOX_RAW_REFUSES, jsonPath, parseWhere, type Predi
 import { FIELD_TYPES, coerce, isAbsent, isCurrencyCode, looksLikeCredential, measure, range, type FieldDecl, type Json } from './coerce.ts';
 import { jcs } from './jcs.ts';
 import { instant } from './migrate.ts';
-import { INSTRUCTIONS_BODY, SESSION_BODY } from './migrations/0044_seat.ts';
+import { INSTRUCTIONS_BODY, SESSION_BODY } from './migrations/0050_duet.ts';
 import { checkInterval, intervalMs, type PullDecl } from './pull.ts';
 /* A SCHEDULED ACTION'S KEY AND CLOCK, read by the runner from the same lists this file checks against. */
 import { ACTION_AUTH_KINDS, reservedKeyHeader } from './actions.ts';

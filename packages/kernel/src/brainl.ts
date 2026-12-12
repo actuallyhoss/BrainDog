@@ -36,7 +36,7 @@
 import type { Param, Refusal, Row, Sql } from '@braindog/ports';
 
 import { FORMAT_VERSION, execScript } from './migrate.ts';
-import { SEAT_KERNEL_REGISTERS } from './migrations/0044_seat.ts';
+import { SEAT_KERNEL_REGISTERS } from './migrations/0050_duet.ts';
 import { SIGNS_KEY } from './signs.ts';
 import { RENAME_SLASH } from './migrations/0016_slash.ts';
 import { isShape } from './shape.ts';

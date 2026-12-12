@@ -25,7 +25,7 @@ import { SESSION_BODY as MIGRATION_22_BODY } from '../src/migrations/0022_sessio
 import { SESSION_BODY as MIGRATION_26_BODY } from '../src/migrations/0026_session_started.ts';
 import { SESSION_BODY as MIGRATION_28_BODY } from '../src/migrations/0028_runs.ts';
 import { SESSION_BODY as MIGRATION_42_BODY } from '../src/migrations/0042_agents.ts';
-import { SEAT_KERNEL_REGISTERS as SEAT_SESSION, SESSION_BODY } from '../src/migrations/0044_seat.ts';
+import { SEAT_KERNEL_REGISTERS as SEAT_SESSION, SESSION_BODY } from '../src/migrations/0050_duet.ts';
 import {
   digest, indexesFor, jcs, openRecord, sessionDeclaration, validateDeclaration,
   type Declaration, type Entry, type Kernel, type SessionHints, type WriteContext,

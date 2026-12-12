@@ -69,6 +69,7 @@ import keyAccess0046 from './migrations/0046_key_access.ts';
 import observationWho0047 from './migrations/0047_observation_who.ts';
 import ruleMonth0048 from './migrations/0048_rule_month.ts';
 import conversation0049 from './migrations/0049_conversation.ts';
+import duet0050 from './migrations/0050_duet.ts';
 
 export type Migration = { version: number; slug: string; sql: string };
 
@@ -123,6 +124,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 47, slug: 'observation_who', sql: observationWho0047 },
   { version: 48, slug: 'rule_month', sql: ruleMonth0048 },
   { version: 49, slug: 'conversation', sql: conversation0049 },
+  { version: 50, slug: 'duet', sql: duet0050 },
 ];
 
 /**
@@ -196,6 +198,8 @@ export const MIGRATIONS: readonly Migration[] = [
  * Migration 48 adds `rule_month`, `local` as `rule_stat` is, so no file carries it. So the format is still 1.
  * Migration 49 adds `convo_line` in `data`, which an older reader skips as a table it has no shape for, as it skipped
  * `sealed_file`, and `instruction_delivered` in `local`. So the format is still 1.
+ * Migration 50 adds two rows, the next versions of `register.session` (`duet` among the agents) and
+ * `register.instructions` (`working` back to `seen`), which the import seats as it seats 44's. So the format is still 1.
  */
 export const FORMAT_VERSION = 1 as const;
 
