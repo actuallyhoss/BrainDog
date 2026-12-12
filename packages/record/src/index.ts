@@ -18561,8 +18561,11 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
       const before = args.replace === true && snapshots ? () => snapshots.take('before-restore') : undefined;
       /* AND WHO PUT IT BACK, so the hand mark names them and not 'an operator'. */
       /* AND NO PAGE IN IT SAYS BRAINDOG OR A RUN WROTE IT unless this record held it already: only the owner's own file is
-         his record put back, and anybody else's could sign a page (`signedPage`). */
-      return tail(await kernel.import(args.lines, { replace: args.replace === true, by: ctx.principal.id, ...(before === undefined ? {} : { before }), ...(ctx.principal.kind === 'person' ? {} : { held: true as const }) }));
+         his record put back, and anybody else's could sign a page (`signedPage`). THE HOST'S OWN RESTORE IS HIS FILE TOO
+         (`system`/`restore`, which only the self-host's restore names and no token can be): a night it puts back holds
+         the pages the record signed, and refusing them left no night restorable. */
+      const vouched = ctx.principal.kind === 'person' || (ctx.principal.kind === 'system' && ctx.principal.id === 'restore');
+      return tail(await kernel.import(args.lines, { replace: args.replace === true, by: ctx.principal.id, ...(before === undefined ? {} : { before }), ...(vouched ? {} : { held: true as const }) }));
     },
 
     /* ── ADMIN: BACKUPS, ERASURE AND DELETION ──────────── */
