@@ -11,7 +11,9 @@
  *
  *   1. POST only: 405, `Allow: POST`, and one sentence. GET and DELETE are how earlier revisions opened a stream and
  *      ended a session.
- *   2. Any `Origin`: 403. Only a browser page sends one, and no page is served this endpoint. There is no CORS.
+ *   2. An `Origin` other than Claude's own (`CLAUDE_ORIGINS`): 403, logged with the origin and the user agent so a
+ *      refused live call says why. No page is served this endpoint and there is no CORS; Claude's apps may send their
+ *      own origin, and the bearer is still required of them below.
  *   3. A body that is not `application/json`: 415.
  *   4. No caller: 401, `WWW-Authenticate: Bearer`, naming the OAuth metadata when the host has it. The host checks
  *      the bearer and hands over the context.
@@ -74,6 +76,23 @@ const isJson = (request: Request): boolean =>
  * EXPORTED FOR THE WORKER, whose router checks the bearer before the record's object is reached. It runs
  * this first so a request is refused in the same order on both hosts.
  */
+/**
+ * THE ORIGINS CLAUDE'S OWN APPS MAY SEND (Duet build, 12 Dec): claude.ai's connector calls come with none, but a call
+ * from Claude in a browser may carry its own. Let through to the bearer check, which still decides; any other origin is
+ * a page that is not ours and is refused.
+ */
+export const CLAUDE_ORIGINS: ReadonlySet<string> = new Set(['https://claude.ai', 'https://claude.com']);
+
+/** One line in the host's log for an origin refused: the origin and the user agent, each cut, never the bearer. */
+function originRefused(request: Request, origin: string): void {
+  try {
+    const cut = (v: string | null): string | null => (v === null ? null : v.slice(0, 200));
+    console.warn(JSON.stringify({ event: 'mcp.origin_refused', origin: cut(origin), ua: cut(request.headers.get('user-agent')) }));
+  } catch {
+    /* A line that cannot be written costs the refusal nothing. */
+  }
+}
+
 export function gate(request: Request): Response | null {
   /* WITH A SENTENCE AND THE CODE EVERY OTHER DOOR ANSWERS A METHOD WITH, for a person who opened the address in a
      browser or curled it; a client reads the status and `Allow`, as before. */
@@ -82,7 +101,11 @@ export function gate(request: Request): Response | null {
       status: 405,
       headers: [['content-type', 'application/json; charset=utf-8'], ...BASE, ['allow', 'POST']],
     });
-  if (request.headers.has('origin')) return bare(403);
+  const origin = request.headers.get('origin');
+  if (origin !== null && !CLAUDE_ORIGINS.has(origin.trim().toLowerCase())) {
+    originRefused(request, origin);
+    return bare(403);
+  }
   if (!isJson(request)) return bare(415);
   return null;
 }

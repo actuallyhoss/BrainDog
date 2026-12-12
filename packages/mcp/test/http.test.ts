@@ -70,14 +70,18 @@ test('ONLY A POST: every other method is 405 with Allow: POST, and nothing is as
   assert.equal(calls.length, 0);
 });
 
-test('A PAGE IS NOT A CALLER: any Origin is 403, even this host\'s own, and nothing is asked', async () => {
+test('A PAGE IS NOT A CALLER: any Origin but Claude\'s own is 403, even this host\'s, and nothing is asked', async () => {
   const { surface, calls } = stub();
-  for (const origin of ['https://evil.example', 'https://app.brain.dog', 'null']) {
+  for (const origin of ['https://evil.example', 'https://app.brain.dog', 'null', 'https://claude.ai.evil.example']) {
     const res = await serveMcp(post(rpc('ping'), { origin }), surface, ctx);
     assert.equal(res.status, 403, origin);
     assert.equal(await res.text(), '');
   }
   assert.equal(calls.length, 0);
+});
+
+test('CLAUDE\'S OWN ORIGINS GO ON TO THE BEARER: claude.ai and claude.com pass the gate, and nothing else changes', () => {
+  for (const origin of ['https://claude.ai', 'https://claude.com', 'https://Claude.ai']) assert.equal(gate(post(rpc('ping'), { origin })), null, origin);
 });
 
 test('415 FOR A BODY THAT IS NOT JSON BY ITS TYPE, and a parameter or a capital does not change the type', async () => {
