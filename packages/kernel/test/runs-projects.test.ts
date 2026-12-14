@@ -124,3 +124,20 @@ test('NAMES ARE MATCHED LAST AND NEVER GUESSED: an exact remote or folder wins, 
   assert.deepEqual(at({ remote: 'https://github.com/third/site' }), ['things#3']);
   assert.deepEqual(at({ repo: 'elsewhere' }), []);
 });
+
+test('A BEAT FROM THE CHECKOUT PLACES A RUN THAT HAS NO PROJECT (14 Dec), once: a run with one is never moved by a later beat', async () => {
+  const { k } = await record();
+  const lantern = 'git@bitbucket.org:lanternfish/Lanternfish_PREPROD.git';
+  /* A run a hook opened before it could read git: it said nothing of where it is. */
+  value(k.create('tasks', { what: 'First' }, as({ client_id: 'cc-1' })));
+  assert.equal(k.get('S1')!.fields.project, undefined);
+  assert.equal(k.heartbeat(as({ client_id: 'cc-1' })), 'S1');
+  assert.equal(k.get('S1')!.fields.project, undefined, 'a beat that says nothing of where it is placed the run');
+
+  assert.equal(k.heartbeat(as({ client_id: 'cc-1', remote: lantern })), 'S1');
+  assert.equal(k.get('S1')!.fields.project, 'things#2');
+
+  /* Placed once: a beat from another project's folder moves nothing. */
+  assert.equal(k.heartbeat(as({ client_id: 'cc-1', cwd: 'C:\\Repos\\braindog' })), 'S1');
+  assert.equal(k.get('S1')!.fields.project, 'things#2');
+});

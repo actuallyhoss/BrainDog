@@ -6883,6 +6883,11 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
       /* A RUN THAT STOPPED STAYS STOPPED: one that ended, left a step or was written off is not woken by a beat. */
       if (!run || (run.state !== 'active' && run.state !== 'idle')) return null;
       beatRun(sql, run.id, clock.now());
+      /* A RUN WITH NO PROJECT IS PLACED BY A BEAT THAT SAYS WHERE IT IS (14 Dec), in place like the beat itself: many runs
+         had none, and a beat from the checkout is the call that most often names a repository. One that has a project is never
+         moved (`placeOnce`). */
+      if ((typeof run.fields.project !== 'string' || run.fields.project === '') && at.place && at.project)
+        sql.exec("UPDATE entry SET fields = json_set(fields, '$.project', ?) WHERE id = ?", at.project.spoken, run.id);
       return `${registers.get(SESSION)?.seq_prefix ?? 'S'}${String(run.seq)}`;
     });
   }
