@@ -260,3 +260,12 @@ test('A REMOTE LOSES ITS USERINFO, so a password in a git remote never reaches t
   /* scp-style has no scheme and no password: left as it is, and the scope resolver reads it. */
   assert.equal(sessionOf(new Headers({ 'x-braindog-remote': 'git@github.com:acme/braindog.git' })).remote, 'git@github.com:acme/braindog.git');
 });
+
+test("CLAUDE'S OWN APPS ARE NAMED BY X-ANTHROPIC-CLIENT: PersonalAgent is Claude Duet, and a braindog header still wins (14 Dec)", () => {
+  assert.deepEqual(sessionOf(new Headers({ 'x-anthropic-client': 'PersonalAgent' })), { agent: 'duet', client: 'Claude Duet' });
+  assert.deepEqual(sessionOf(new Headers({ 'x-anthropic-client': 'ClaudeAI' })), { agent: 'claude', client: 'Claude' });
+  assert.deepEqual(sessionOf(new Headers({ 'x-anthropic-client': 'Cowork' })), { agent: 'claude', client: 'Claude Cowork' });
+  assert.deepEqual(sessionOf(new Headers({ 'x-anthropic-client': '' })), {});
+  assert.deepEqual(sessionOf(new Headers({ 'x-anthropic-client': 'SomethingNew' })), {});
+  assert.deepEqual(sessionOf(new Headers({ 'x-anthropic-client': 'PersonalAgent', 'x-braindog-agent': 'claude' })), { agent: 'claude' });
+});

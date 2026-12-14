@@ -102,6 +102,18 @@ const TIDY: Partial<Record<Key, (value: string) => string>> = {
 };
 const tidy = (key: Key, value: string): string => TIDY[key]?.(value) ?? value;
 
+/**
+ * CLAUDE'S OWN APPS SAY WHICH THEY ARE on every connector call, in `X-Anthropic-Client` (seen on his record 12-14 Dec):
+ * `PersonalAgent` is Claude Duet, and its calls carried no other name, so without the skill's `agent: "duet"` Duet was
+ * one more unnamed Claude and never got its run of the day. Read only where no `x-braindog-*` header named the agent.
+ */
+export const ANTHROPIC_CLIENTS: Readonly<Record<string, { agent: string; client: string }>> = {
+  personalagent: { agent: 'duet', client: 'Claude Duet' },
+  claudeai: { agent: 'claude', client: 'Claude' },
+  cowork: { agent: 'claude', client: 'Claude Cowork' },
+  claudecode: { agent: 'claude', client: 'Claude Code' },
+};
+
 /** The hints a request's headers carry, each checked. */
 export function sessionOf(headers: Headers): SessionHints {
   const out: SessionHints = {};
@@ -109,6 +121,11 @@ export function sessionOf(headers: Headers): SessionHints {
     const sent = headers.get(HINTS[key].header);
     const value = sent === null ? null : tidy(key, sent);
     if (value !== null && HINTS[key].grammar.test(value)) out[key] = value;
+  }
+  const app = ANTHROPIC_CLIENTS[(headers.get('x-anthropic-client') ?? '').trim().toLowerCase()];
+  if (app !== undefined && out.agent === undefined && out.client === undefined) {
+    out.agent = app.agent;
+    out.client = app.client;
   }
   return out;
 }
