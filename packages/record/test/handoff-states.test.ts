@@ -73,3 +73,14 @@ test('A STATE THE RUN DOES NOT HAND ITSELF INTO IS REFUSED BY NAME, abandoned am
   assert.deepEqual(await runs(), []);
   sql.close();
 });
+
+test('DONE IN WORDS IS KEPT AS WHAT THE RUN DID, and a handle that names no task is still refused (14 Dec)', async () => {
+  const { api, sql } = await record();
+  const run = value<Entry>(await api.handoff({ done: 'Shipped the listing fix', next: 'Watch the CPU resets stop' }, agent('c-words')));
+  assert.match(String(run.fields.note ?? run.fields.tried ?? JSON.stringify(run.fields)), /Shipped the listing fix/u);
+  const both = value<Entry>(await api.handoff({ note: 'Read the logs.', done: 'Wrote the tests' }, agent('c-both')));
+  assert.match(JSON.stringify(both.fields), /Read the logs\. Done: Wrote the tests/u);
+  const none = refusal(await api.handoff({ done: 'tasks#999' }, agent('c-none')));
+  assert.equal(none.at, 'done');
+  sql.close();
+});

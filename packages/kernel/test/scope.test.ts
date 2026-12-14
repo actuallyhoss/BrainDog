@@ -304,6 +304,19 @@ test('A TOKEN NEVER WIDENS: it may narrow a global row, and moving a row out of 
   sql.close();
 });
 
+test("THE OWNER'S OWN KEY NAMES WHERE IT ADDS: a create lands in the project it names, and a move out is still his (14 Dec)", async () => {
+  const { k, sql, ids } = await record();
+  /* `names`, set by the record only for the owner's own key over the whole record, which moves its run anywhere anyway. */
+  const own: WriteContext = { ...agent({ client_id: 'cc-1', cwd: 'C:\\Repos\\braindog' }), principal: { kind: 'token', token: 't_1', names: true } };
+  const there = value<Entry>(k.create('skills', { name: 'deploy', project: 'things#3' }, own));
+  assert.equal(there.fields.project, ids[2]);
+  assert.equal(value<Entry>(k.create('skills', { name: 'lint' }, own)).fields.project, ids[0], 'left out, it is the run’s');
+  const r = refusal(k.update('skills', there.id, { project: 'things#2' }, own));
+  assert.equal(r.code, 'FORBIDDEN');
+  assert.match(r.fix, /never widen it/);
+  sql.close();
+});
+
 test('LINKS ONLY GROW: a token adds a project to a person and never removes one', async () => {
   const { k, sql, ids } = await record();
   const here = agent({ client_id: 'cc-1', cwd: 'C:\\Repos\\braindog' });

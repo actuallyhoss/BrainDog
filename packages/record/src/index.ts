@@ -3406,6 +3406,12 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
   };
 
   /**
+   * Whether this key's create may name the project it lands in (`names` in the kernel): the owner's own key over the
+   * whole record, held by no settings row to some projects.
+   */
+  const namesProject = (ctx: CallContext): boolean => ownKeyOf(ctx) !== null && (profileOf(ctx)?.projects ?? null) === null;
+
+  /**
    * The owner a token acts for as himself on this call, or `null`: his switch is on (`bypass`), or he told it to and it
    * sent his words (`word`). Both are set only by the record's wrapper, and both are read again here against what the
    * record holds now, so a switch turned off or an owner moved down mid-call opens nothing.
@@ -8859,7 +8865,12 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
     return ctx.principal.kind === 'token'
       ? {
           actor: agentOf(ctx),
-          principal: { kind: 'token', token: ctx.principal.id, ...(ctx.bypass !== undefined && ctx.bypass === ctx.principal.person ? { widens: true as const } : {}) },
+          principal: {
+            kind: 'token',
+            token: ctx.principal.id,
+            ...(ctx.bypass !== undefined && ctx.bypass === ctx.principal.person ? { widens: true as const } : {}),
+            ...(namesProject(ctx) ? { names: true as const } : {}),
+          },
           ...(ctx.session === undefined ? {} : { session: ctx.session }),
           ...via,
         }
@@ -16412,12 +16423,22 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
         return no('ENUM_VALUE_UNKNOWN', `state is one of ${HANDOFF_STATES.join(', ')}, or left out.`, { at: 'state', allowed: HANDOFF_STATES });
       /* A TASK IN HAND, TAKEN OR FINISHED IN THE SAME CALL: `task` puts it in the run's hand and sets it doing,
          `done` closes it with the note, so a finished task is one call and not three. An agent's, on its own run. */
-      if (said.task !== undefined && said.done !== undefined) return no('VALUE_MALFORMED', 'Take a task or finish one, not both in one call.', { at: 'done' });
-      const handKey = said.task !== undefined ? 'task' : said.done !== undefined ? 'done' : null;
+      /* DONE IN WORDS IS WHAT THE RUN DID, kept as its note: agents read `done` as that and wrote "Shipped the fix", and
+         every such handoff was refused as no task, so the run ended with no handoff at all (14 Dec). A handle still
+         names a task, and one that names none is still refused. */
+      let doneSaid: unknown = said.done;
+      if (typeof doneSaid === 'string' && doneSaid.trim() !== '' && !/^(?:[a-z_-]+#[1-9][0-9]*|[A-Z]{1,3}[1-9][0-9]*)$/u.test(doneSaid.trim())) {
+        const words = doneSaid.trim();
+        const kept = lines.note === undefined ? words : `${lines.note} Done: ${words}`;
+        lines.note = kept.length > STEP_LINE ? `${kept.slice(0, STEP_LINE - 1)}…` : kept;
+        doneSaid = undefined;
+      }
+      if (said.task !== undefined && doneSaid !== undefined) return no('VALUE_MALFORMED', 'Take a task or finish one, not both in one call.', { at: 'done' });
+      const handKey = said.task !== undefined ? 'task' : doneSaid !== undefined ? 'done' : null;
       let handed: { row: Entry; spoken: string; to: string | null } | null = null;
       if (handKey !== null) {
         if (!token) return no('FORBIDDEN', 'A task in hand is a run’s, so only an agent takes or finishes one. Change the task itself from the app.', { at: handKey });
-        const ref = said[handKey];
+        const ref = handKey === 'done' ? doneSaid : said.task;
         if (typeof ref !== 'string' || ref.trim() === '') return no('VALUE_MALFORMED', `${handKey} names a task by its handle, as get and list say it.`, { at: handKey });
         const row = kernel.get(ref.trim());
         if (row === null || row.register === SESSION || readable(ctx, row.register) !== null || !sight.admits(ctx, row))
