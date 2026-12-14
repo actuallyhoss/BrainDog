@@ -146,29 +146,19 @@ export const BEAT_MS = 60_000;
  */
 export function beatRun(sql: Sql, id: string, nowMs: number): boolean {
   const now = new Date(nowMs).toISOString();
-  /* BACK AFTER AN HOUR'S SILENCE IS A NEW STRETCH (`RESUMED_MS`): `stretch_at` moves with the clock, so how long a
-     session open for two days has been at it is counted from when it came back, not from when it opened. */
+  /* A BEAT MOVES THE CLOCK ONLY (14 Dec). It used to begin a new stretch after an hour's quiet, and a session waiting on its
+     builders for that hour lost the next step it had left (`leftFreshStep`); the stretch now moves on his next prompt. */
   const moved = sql.one<{ id: string }>(
-    `UPDATE entry SET fields = CASE WHEN json_extract(fields, '$.last_seen') <= ?
-         THEN json_set(fields, '$.last_seen', ?, '$.stretch_at', ?) ELSE json_set(fields, '$.last_seen', ?) END
+    `UPDATE entry SET fields = json_set(fields, '$.last_seen', ?)
      WHERE id = ? AND register = '${RUNS}' AND deleted_at IS NULL AND state IN ('active', 'idle')
        AND json_extract(fields, '$.last_seen') IS NOT NULL AND json_extract(fields, '$.last_seen') <= ?
      RETURNING id`,
-    new Date(nowMs - RESUMED_MS).toISOString(),
-    now,
-    now,
     now,
     id,
     new Date(nowMs - BEAT_MS).toISOString(),
   );
   return moved !== undefined;
 }
-
-/**
- * A run silent this long that calls again has begun a new stretch of work (`beatRun`), as one that comes back from an
- * end does (`REVIVED`). An hour: longer than a turn spent thinking, shorter than a night with the terminal left open.
- */
-export const RESUMED_MS = 60 * 60_000;
 
 /** The rows of the runs register that `where` keeps, newest heard from first (as `heardAt` reads it), with their fields read. */
 function runsWhere(sql: Sql, where: string, ...params: string[]): RunRow[] {

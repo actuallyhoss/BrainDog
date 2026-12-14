@@ -189,6 +189,16 @@ export function keepConvo(sql: Sql, run: string, lines: readonly ConvoLine[]): n
       if (before > 0) continue;
       sql.exec('INSERT INTO convo_line (run, lid, at, kind, body) VALUES (?, ?, ?, ?, ?)', run, l.id, l.at, l.kind, JSON.stringify(l.body));
       added++;
+      /* A NEW PROMPT BEGINS A STRETCH (14 Dec): his words are the one thing that says the session is at a new piece of work,
+         so `stretch_at` moves to when he spoke, in place, and only forward. A call after an hour's quiet used to move it, and
+         a session waiting on its builders lost the step it had left (`leftFreshStep`). */
+      if (l.kind === 'ask')
+        sql.exec(
+          "UPDATE entry SET fields = json_set(fields, '$.stretch_at', ?) WHERE id = ? AND json_extract(fields, '$.stretch_at') IS NOT NULL AND json_extract(fields, '$.stretch_at') < ?",
+          l.at,
+          run,
+          l.at,
+        );
     }
   });
   return added;

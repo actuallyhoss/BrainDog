@@ -173,15 +173,21 @@ test('A RESUMED RUN COUNTS ITS TIME FROM THE RESUME: twelve hours after it stopp
   sql.close();
 });
 
-test('A SESSION LEFT OPEN AND SILENT FOR HOURS that calls again is at it from that call, not from when it opened', async () => {
+test('A SESSION LEFT OPEN AND SILENT FOR HOURS is at it from his next prompt, not from when it opened and not from a mere call (14 Dec)', async () => {
   const { api, sql, clock } = await record();
   const ctx = agent('c-open');
   const run = await opened(api, ctx);
+  /* It wrote once as it opened, which began its first stretch. */
+  sql.exec("UPDATE entry SET fields = json_set(fields, '$.stretch_at', created_at) WHERE id = ?", rowOf(sql, run).id);
   value(await api.beat({}, ctx));
   /* OPEN ALL AFTERNOON, ITS BRIDGE PULSING, AND NO CALL. */
   clock.advance(5 * 60 * MIN);
   value(await api.pulse({}, ctx));
   value(await api.beat({}, ctx));
+  clock.advance(10 * MIN);
+  /* HIS PROMPT begins the stretch: a call after an hour's quiet used to, and moved a waiting session's step out from under it. */
+  const said = new Date(clock.now()).toISOString();
+  value(await api.conversationAdd({ lines: [{ id: 'ask-open-1', t: said, k: 'ask', text: 'Carry on with the gates' }] }, ctx));
   clock.advance(10 * MIN);
   value(await api.pulse({}, ctx));
   value(await api.beat({}, ctx));

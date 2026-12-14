@@ -23,7 +23,7 @@ import { clearFault, raiseFault } from './fault.ts';
 import { restDaysOf } from './forecast.ts';
 import { backoffMs, type AckDeps } from './outbox.ts';
 import { ABANDON_MS, quietRuns, sessionless } from './presence.ts';
-import { isHelper, leftFreshStep } from './session.ts';
+import { isHelper } from './session.ts';
 import { resolveDay } from '@braindog/where';
 
 const DAY_MS = 86_400_000;
@@ -636,9 +636,16 @@ export const SWEPT_NO_SESSION_NOTE = 'Nothing more from this connection in twelv
 /** The note on a run the sweep leaves waiting, because it left a step. */
 export const SWEPT_STEP_NOTE = 'Nothing heard in twelve hours. It left a next step.';
 
+/** Whether a run left a next step and wrote anything: the runs the sweep keeps as a handoff (`sweepSessions`). */
+function leftStepAndWrote(fields: Record<string, Json>): boolean {
+  if (typeof fields.next !== 'string' || fields.next.trim() === '') return false;
+  /* A run from before the count has no `wrote` and is given the benefit, as `leftFreshStep` gives it. */
+  return typeof fields.wrote !== 'number' || fields.wrote > 0;
+}
+
 /**
- * The session half of the hourly sweep: a run not heard from in twelve hours is abandoned, or, when it left a fresh
- * next step and works for no other run, waits as a handoff.
+ * The session half of the hourly sweep: a run not heard from in twelve hours is abandoned, or, when it left a next
+ * step, wrote anything and works for no other run, waits as a handoff.
  *
  * WRITTEN, NOT DERIVED, because a run that crashed never marks itself dead, and a register whose
  * finished rows are finished only to a reader who remembers to compare clocks fills up with runs
@@ -668,7 +675,9 @@ export function sweepSessions(
   let n = 0;
   for (const row of quiet) {
     const fields = JSON.parse(row.fields) as Record<string, Json>;
-    const step = !isHelper(fields) && leftFreshStep(fields);
+    /* A STEP LEFT AND ANY WORK DONE KEEPS THE RUN AS A HANDOFF (14 Dec), fresh or not: a session waiting on its builders left
+       its step before the stretch moved, and abandoned runs that did real work had often left one. */
+    const step = !isHelper(fields) && leftStepAndWrote(fields);
     if (step ? move(row.id, 'handoff', SWEPT_STEP_NOTE) : sessionless(fields) ? move(row.id, 'done', SWEPT_NO_SESSION_NOTE) : move(row.id, 'abandoned', SWEPT_NOTE)) n++;
   }
   return n;

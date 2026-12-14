@@ -13,6 +13,8 @@ import { SESSION_BODY } from '../src/migrations/0050_duet.ts';
 import {
   KERNEL_WRITTEN,
   isStale,
+  keepConvo,
+  leftFreshStep,
   jcs,
   openRecord,
   provisionalTitle,
@@ -364,6 +366,51 @@ test('THE TWELVE-HOUR SWEEP abandons quiet runs, leaves a handoff waiting, and n
   /* And the next morning the run re-attaches by its client id. */
   value(k.create('tasks', { what: 'e' }, agent({ client_id: 'working' })));
   assert.equal(k.get('S1')?.state, 'active');
+  sql.close();
+});
+
+test('A RUN THAT LEFT A STEP AND WROTE IS NOT WRITTEN OFF (14 Dec): the sweep hands it off though its stretch moved since, and a helper is abandoned', async () => {
+  const { k, sql, clock } = await record();
+  value(k.create('tasks', { what: 'a' }, agent({ client_id: 'lead' })));
+  value(k.update('session', 'S1', { next: 'Merge the five lanes' }, agent({ client_id: 'lead' })));
+  value(k.create('tasks', { what: 'b' }, agent({ client_id: 'quiet' })));
+  value(k.create('tasks', { what: 'c' }, agent({ client_id: 'helper', parent: 'S1' })));
+  value(k.update('session', 'S3', { next: 'Not its own' }, agent({ client_id: 'helper', parent: 'S1' })));
+  /* S1's stretch began after its step was written, so the step was no longer fresh. */
+  sql.exec("UPDATE entry SET fields = json_set(fields, '$.stretch_at', ?) WHERE register = 'session' AND seq = 1", iso(NOW + MIN));
+  assert.equal(leftFreshStep(k.get('S1')!.fields), false);
+
+  clock.advance(13 * HOUR);
+  sql.exec(
+    "INSERT INTO schedule (id, due_at, kind, key, payload, state, attempts) VALUES ('01J00000000000000000000002', ?, 'purge', 'sweep', '{}', 'pending', 0)",
+    iso(clock.now()),
+  );
+  assert.ok((await k.drain()).done >= 1);
+  assert.deepEqual(['S1', 'S2', 'S3'].map((s) => k.get(s)?.state), ['handoff', 'abandoned', 'abandoned']);
+  assert.equal(k.get('S1')!.fields.next, 'Merge the five lanes');
+  sql.close();
+});
+
+test('A BEAT NEVER BEGINS A STRETCH, and his next prompt does (14 Dec): a step left before an hour of quiet stays fresh', async () => {
+  const { k, sql, clock } = await record();
+  value(k.create('tasks', { what: 'a' }, agent({ client_id: 'cc-9' })));
+  value(k.update('session', 'S1', { next: 'Wait for the builders' }, agent({ client_id: 'cc-9' })));
+  const began = k.get('S1')!.fields.stretch_at;
+
+  clock.advance(3 * HOUR);
+  assert.equal(k.heartbeat(agent({ client_id: 'cc-9' })), 'S1');
+  value(k.create('tasks', { what: 'b' }, agent({ client_id: 'cc-9' })));
+  assert.equal(k.get('S1')!.fields.stretch_at, began, 'a call after an hour of quiet moved the stretch');
+  assert.equal(leftFreshStep(k.get('S1')!.fields), true);
+
+  /* HIS WORDS are the one thing that moves it. */
+  const run = k.get('S1')!.id;
+  keepConvo(sql, run, [{ id: 'ask-0001', at: iso(clock.now()), kind: 'ask', body: { text: 'next, do the gates' } }]);
+  assert.equal(k.get('S1')!.fields.stretch_at, iso(clock.now()));
+  assert.equal(leftFreshStep(k.get('S1')!.fields), false);
+  /* A line that arrives late, from before the stretch, moves nothing back. */
+  keepConvo(sql, run, [{ id: 'ask-0002', at: iso(NOW), kind: 'ask', body: { text: 'older' } }]);
+  assert.equal(k.get('S1')!.fields.stretch_at, iso(clock.now()));
   sql.close();
 });
 
