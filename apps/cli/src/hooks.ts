@@ -31,7 +31,7 @@ import { mark } from './hook-trace.ts';
 import { fileId, markTurn, seedInbox, sessionsDir, toldAtStart, TURN_KEEP_MS, turnOf } from './inbox-file.ts';
 import { keptNone, ownSessionFile, sessionName, spool, wherePath } from './convo.ts';
 import { flushConvo, pruneConvo, sendBy, TRY_AGAIN, waiting } from './convo-send.ts';
-import { endOwedPath, endsOwed, forgetEnd, oweEnd, END_OWED_KEEP_MS } from './owed.ts';
+import { endOwedPath, endsOwed, flushWrites, forgetEnd, oweEnd, oweWrite, writesWaiting, END_OWED_KEEP_MS, type OwedWrite, type Went } from './owed.ts';
 import { cliBuild, git, hostSessionOf, positionOf, sessionHeaders, type Parent, type Position } from './position.ts';
 import type { AgentIo } from './skills.ts';
 import { startOffer, startOwed, startWork, topOf, WORK_MS, WORK_STEP_MS } from './session-start.ts';
@@ -1199,13 +1199,31 @@ export async function hookEnd(io: Io): Promise<void> {
     const marked = owedMark(to, held, at, io.env, AbortSignal.timeout(Math.max(1, deadline - Date.now())));
     const listed = here.repo === null ? null : sendCommands(io, to, at, run, [file, sessionPath(io.env, event.cwd)], Math.max(1, deadline - Date.now()));
     const convo = fid === null ? null : within(flushConvo(convoDir, fid, sendBy((m, args) => client.call(m, args))), Math.max(1, deadline - Date.now()));
-    if (moved.length > 0) await harvest(wholeToday(io.env, moved), client, (args) => client.call('meet', args), deadline);
+    /* A PERSON MET THAT THE HOST DID NOT TAKE IN TIME is kept (`oweWrite`): `meet` joins by key, so twice is once. */
+    const meet = async (args: Parameters<MeetCall>[0]) => {
+      const out = await client.call('meet', args);
+      if (retryable(out) && oweWrite(io.env, { m: 'meet', a: args as Record<string, unknown>, host: to.key, ...(to.token === undefined ? {} : { key: keyPrint(to.token) }), spoken: run.spoken, ...(run.client_id === undefined ? {} : { client_id: run.client_id }), at })) dropped(io.env, 'meet', run.spoken, out, true);
+      return out;
+    };
+    if (moved.length > 0) await harvest(wholeToday(io.env, moved), client, meet, deadline);
     await listed;
     await convo;
     await marked;
   }
   /* AND THE ENDS OTHER SESSIONS OWE, on what is left. This session's own, just owed, waits for the next hook. */
   if (deadline - Date.now() > 500) await resendOwed(io.env, to, deadline, run.client_id ?? null).catch(() => 0);
+}
+
+/** What a call came to, as far as these helpers read it. */
+type Came = { ok: boolean; refusal?: { code: string } };
+
+/** Whether a refusal passes (the host away, busy or not sure the call landed), so the write is kept and tried again. */
+export const retryable = (out: Came): boolean => !out.ok && (out.refusal === undefined || TRY_AGAIN.has(out.refusal.code));
+
+/** What a hook could not send, said once in the hook's log: what, which run, and the status; never a token or a body. */
+export function dropped(env: Env, what: string, spoken: string | null, out: Came, kept: boolean): void {
+  const code = out.refusal?.code ?? 'no answer';
+  hookLog(env, `${what} ${spoken ?? '-'}: ${code === 'UNREACHABLE' ? 'no answer in time' : code}, ${kept ? 'kept to send again' : 'not sent'}.`);
 }
 
 /** The most an end gets of its own, inside the hook's eight seconds. */
@@ -1249,6 +1267,22 @@ export async function resendOwed(env: Env, to: Target, until: number, except: st
           /* A file that cannot be written costs one more end, which changes nothing. */
         }
       hookLog(env, `${owed.spoken}: its owed end was sent.`);
+    }
+    /* THE OTHER WRITES HOOKS COULD NOT SEND (`oweWrite`), each session's oldest first. */
+    for (const fid of writesWaiting(env)) {
+      if (Date.now() >= until) break;
+      await flushWrites(
+        env,
+        fid,
+        async (o): Promise<Went> => {
+          if (o.host !== to.key || (o.key !== undefined && o.key !== mine)) return 'retry';
+          const run = { spoken: o.spoken, ...(o.client_id === undefined ? {} : { client_id: o.client_id }) };
+          const out = await clientFor(to, async () => sessionHeaders(o.at, 'claude', run, { env }), AbortSignal.timeout(Math.max(1, Math.floor(Math.min(END_MS, until - Date.now()))))).call(o.m, o.a);
+          return out.ok ? 'sent' : retryable(out) ? 'retry' : 'drop';
+        },
+        (line) => hookLog(env, line),
+        now,
+      );
     }
     /* A WINDOW CLOSED AT REST WITH NO END (`lostEnds`), found by whichever hook comes next and not only a start that is no
        subagent's: runs waited for it, and the starts that could end them were mostly subagents'. At
@@ -1305,9 +1339,13 @@ export async function sendCommands(
     const sent = files.map((f) => readSession(f)?.commands).find((c) => c !== undefined);
     if (!owedCommands(names, sent, Date.now())) return;
     /* The machine by the name the tools scan gives it (`tools.ts`), so both kinds of row name the same one. */
-    const out = await send({ machine: at.host, found: usedTools(names) });
+    const args = { machine: at.host, found: usedTools(names) };
+    const out = await send(args);
     if (!out.ok) {
       const code = refused(out) ? out.refusal.code : '';
+      /* A WRITE THE RECORD TAKES TWICE (`owed.ts`): kept, and sent by the next hook, flush or pulse. */
+      if (retryable(out) && oweWrite(io.env, { m: 'toolsSeen', a: args, host: to.key, ...(to.token === undefined ? {} : { key: keyPrint(to.token) }), spoken: run.spoken, ...(run.client_id === undefined ? {} : { client_id: run.client_id }), at }))
+        return dropped(io.env, 'toolsSeen', run.spoken, out, true);
       return hookLog(
         io.env,
         OLDER_HOST.has(code)

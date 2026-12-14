@@ -133,7 +133,7 @@ test('the hook script reads the stamp before Node starts, and hands the event on
   const bin = folder('bin');
   const ran = join(home, 'node-ran.txt');
   /* A stand-in `node` that keeps what it was given, so a start is seen and nothing is sent anywhere. */
-  writeFileSync(join(bin, 'node'), `#!/bin/sh\necho "$@" > "${ran}"\ncat >> "${ran}"\n`);
+  writeFileSync(join(bin, 'node'), `#!/bin/sh\necho "$@" > "${ran}"\ncat >> "${ran}"\n[ -f "${home}/node-fails" ] && exit 1\nexit 0\n`);
   chmodSync(join(bin, 'node'), 0o755);
   const script = join(APP, 'hooks', 'braindog-hook.sh');
   const run = () => spawnSync('sh', [script, 'beat'], { input: event('/tmp/work'), env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
@@ -144,8 +144,14 @@ test('the hook script reads the stamp before Node starts, and hands the event on
   assert.match(readFileSync(ran, 'utf8'), /hook beat\n.*"session_id":"3f2c7a9e/su);
   rmSync(ran);
 
-  /* The stand-in wrote no stamp, as an older command without `hook beat` writes none: the script wrote it. */
-  assert.ok(existsSync(beatStamp(home, ID)), 'the script left no stamp after Node');
+  /* THE SCRIPT LEAVES THE STAMP TO `hook beat` (14 Dec): Node ran and said nothing, so the beat is for it to have kept, or
+     moved back when it did not land, and a script that touched it would hide a failed beat for five minutes. */
+  assert.equal(existsSync(beatStamp(home, ID)), false, 'the script touched the stamp after a Node that ran');
+  /* Node that cannot run at all is the script's to cover, or every tool call starts it. */
+  writeFileSync(join(home, 'node-fails'), '');
+  run();
+  assert.ok(existsSync(beatStamp(home, ID)), 'the script left no stamp after a Node that failed');
+  rmSync(ran);
   const fresh = run();
   assert.equal(fresh.status, 0);
   assert.equal(existsSync(ran), false, 'Node was started inside five minutes');

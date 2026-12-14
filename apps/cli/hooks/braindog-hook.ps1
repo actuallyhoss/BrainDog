@@ -23,17 +23,20 @@ try {
   $raw = [Console]::In.ReadToEnd()
   # THE BEAT RUNS AFTER EVERY TOOL CALL, so it reads one file's age before Node starts (beat.ts): the session's stamp
   # under ~\.braindog\beats, named from the event's session_id as beat.ts names it. Written inside five minutes, the
-  # beat is already on the record and this ends here, having started no Node. The stamp is touched here too after Node,
-  # so the five minutes hold whatever Node did: an older command without `hook beat`, or no Node at all.
+  # beat is already on the record and this ends here, having started no Node. The stamp is touched here only when Node
+  # failed to run: `hook beat` keeps the stamp itself, and moves it back when its beat did not land (14 Dec).
   if ($Which -eq 'beat') {
     $id = '-'
     $m = [regex]::Match($raw, '"session_id"\s*:\s*"([A-Za-z0-9._:-]+)"')
     if ($m.Success) { $id = $m.Groups[1].Value -replace '[^A-Za-z0-9_-]', '_' }
     $stamp = Join-Path (Join-Path $env:USERPROFILE '.braindog\beats') $id
     if ((Test-Path -LiteralPath $stamp) -and (Get-Item -LiteralPath $stamp).LastWriteTime -gt (Get-Date).AddMinutes(-5)) { exit 0 }
-    try { $raw | & node $main hook beat | Out-Null } catch { }
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stamp) | Out-Null
-    [System.IO.File]::WriteAllText($stamp, (Get-Date).ToString('o'))
+    $ran = $true
+    try { $raw | & node $main hook beat | Out-Null; if ($LASTEXITCODE -ne 0) { $ran = $false } } catch { $ran = $false }
+    if (-not $ran) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $stamp) | Out-Null
+      [System.IO.File]::WriteAllText($stamp, (Get-Date).ToString('o'))
+    }
     exit 0
   }
   # THE PROMPT, TOOL AND STOP HOOKS read the session's flags file first (inbox-file.ts), the words of the hooks that

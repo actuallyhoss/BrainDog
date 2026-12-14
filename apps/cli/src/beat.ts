@@ -19,13 +19,13 @@
  * `tools/gates/no-transcript.mjs` is red on any line here that names it.
  */
 
-import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 
 import { refused } from '@braindog/ports';
 
-import { eventOf, readSession, REMEMBER_MS, resendOwed, sessionPath, type Io } from './hooks.ts';
+import { dropped, eventOf, readSession, REMEMBER_MS, resendOwed, sessionPath, type Io } from './hooks.ts';
 import { budgetOf, clientFor, hostsPath, target } from './http.ts';
 import { sessionHeaders, type Position } from './position.ts';
 
@@ -33,6 +33,8 @@ import { sessionHeaders, type Position } from './position.ts';
 export const BEAT_EVERY_MS = 5 * 60_000;
 /** The whole of one beat's time on the network. */
 export const BEAT_MS = 2_000;
+/** How long a beat that did not land waits before the next tool call tries again. */
+export const BEAT_RETRY_MS = 60_000;
 
 /** What one run of the hook did, for its tests: nothing at all is printed. `refused` is the host's no, `failed` no answer. */
 export type Beat = 'fresh' | 'signed out' | 'no run' | 'sent' | 'refused' | 'failed';
@@ -105,8 +107,20 @@ export async function hookBeat(io: Io, now: number = Date.now()): Promise<Beat> 
     const out = await client.call('beat');
     /* AN END A HOOK COULD NOT SEND goes now, on the beat's own two seconds (`resendOwed`). */
     await resendOwed(io.env, to, Date.now() + BEAT_MS, event.client_id ?? null).catch(() => 0);
+    if (out.ok) return 'sent';
+    /* A BEAT THAT DID NOT LAND DOES NOT HOLD THE TIMER (14 Dec): the stamp was written first, against a flood of tool
+       calls, and goes back to a minute from being due, so the next tool call after it tries again. It is not queued: a
+       beat sent late would say the run was alive when it arrived (`owed.ts`). */
+    const code = refused(out) ? out.refusal.code : 'no answer';
+    try {
+      const back = (now - BEAT_EVERY_MS + BEAT_RETRY_MS) / 1_000;
+      utimesSync(stamp, back, back);
+    } catch {
+      /* No stamp to move: the next call tries again. */
+    }
+    dropped(io.env, 'beat', held.spoken, out, false);
     /* `UNREACHABLE` is the client's word for no answer at all, the two seconds spent or the host down. */
-    return out.ok ? 'sent' : refused(out) && out.refusal.code !== 'UNREACHABLE' ? 'refused' : 'failed';
+    return refused(out) && code !== 'UNREACHABLE' ? 'refused' : 'failed';
   } catch {
     return 'failed';
   }

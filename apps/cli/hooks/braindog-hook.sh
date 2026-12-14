@@ -34,16 +34,16 @@ session_id() {
 
 # THE BEAT RUNS AFTER EVERY TOOL CALL, so it reads one file's age before Node starts (beat.ts). The session's stamp
 # under ~/.braindog/beats, named from the event's session_id as beat.ts names it; written inside five minutes, the
-# beat is already on the record and this ends here, having started no Node. The stamp is touched here too after Node,
-# so the five minutes hold whatever Node did: an older command without `hook beat`, or no Node at all.
+# beat is already on the record and this ends here, having started no Node. THE STAMP IS TOUCHED HERE ONLY WHEN NODE
+# FAILED TO RUN (none, or a command that errors): `hook beat` keeps the stamp itself, and moves it back when its beat did
+# not land, so the next tool call tries again in a minute instead of the beat waiting five (14 Dec).
 if [ "$which" = beat ]; then
   raw=$(cat)
   id=''
   session_id
   stamp="${HOME}/.braindog/beats/${id:--}"
   [ -n "$(find "$stamp" -mmin -5 2>/dev/null)" ] && exit 0
-  printf '%s' "$raw" | node "$dir/../src/main.ts" hook beat >/dev/null 2>&1
-  mkdir -p "${HOME}/.braindog/beats" 2>/dev/null && touch "$stamp" 2>/dev/null
+  printf '%s' "$raw" | node "$dir/../src/main.ts" hook beat >/dev/null 2>&1 || { mkdir -p "${HOME}/.braindog/beats" 2>/dev/null && touch "$stamp" 2>/dev/null; }
   exit 0
 fi
 
