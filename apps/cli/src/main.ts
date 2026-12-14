@@ -36,7 +36,7 @@ import { behindLine, doctorLine, installedBuild } from './behind.ts';
 import { serveBridge, SIGNAL_EXIT_MS } from './bridge.ts';
 import { exportFile, importFile } from './brainfile.ts';
 import { mark } from './hook-trace.ts';
-import { HOOK_MS, heldHere, hookBudget, hookEnd, hookFlush, hookStart, hookWork, parentOf, unreachable, type Upkeep } from './hooks.ts';
+import { HOOK_MS, heldHere, hookBudget, hookEnd, hookFlush, hookStart, hookWork, parentOf, runWaiter, unreachable, type Upkeep } from './hooks.ts';
 import { hookBeat } from './beat.ts';
 import { codexSession, fileId, INBOX_ENTRY, notifyHook, runHook, sessionsDir, watchHook } from './inbox-file.ts';
 import { hookPermit } from './permit.ts';
@@ -59,7 +59,7 @@ import { signsCommand } from './signs.ts';
 import { AGENTS, cliBuild, hostSessionOf, isAgent, positionOf, sessionHeaders, type ClientInfo } from './position.ts';
 import { installedNow, watchInstalled } from './installed-build.ts';
 import { context } from './context.ts';
-import { doctor } from './doctor.ts';
+import { doctor, hooksThere } from './doctor.ts';
 import { envCommand } from './env.ts';
 import { envApply } from './env-apply.ts';
 import { session } from './session.ts';
@@ -217,6 +217,11 @@ function hookScripts(): string {
     '    cfg="${cfg:-$HOME/.config}"',
     '    turn="$cfg/braindog/sessions/${id}.turn"',
     `    [ "$which" = prompt ] && { printf 'work\\n' > "$turn"; rm -f "$cfg/braindog/sessions/\${id}.watch"; } 2>/dev/null`,
+    /* A SESSION THAT WAITED FOR ITS FIRST PROMPT is attached now, as the checkout's script does (`deferredPath`). */
+    '    if [ "$which" = prompt ] && [ -f "$cfg/braindog/sessions/${id}.deferred" ]; then',
+    `      printf '%s' "$raw" | node "$dir/../braindog.mjs" hook start 2>/dev/null`,
+    '      exit 0',
+    '    fi',
     '    flags="$cfg/braindog/sessions/${id}.inbox.flags"',
     "    words=''",
     '    [ -f "$flags" ] && IFS= read -r words < "$flags"',
@@ -711,8 +716,10 @@ async function mcp(args: string[]): Promise<void> {
   /* WHAT THE CLIENT SAID IT IS IN ITS HELLO, sent with every request after it, so the record can say which app makes
      the run and which version of it, beside the `--agent` the server was registered with. */
   let hello: ClientInfo = {};
+  /* THE START HOOK'S RUN, waited for once (`runWaiter`), so the record does not attach a second time at the start. */
+  const theirs = runWaiter(process.env, () => agent === 'claude' && hooksThere(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')));
   const headers = async () =>
-    sessionHeaders(await where, agent, heldHere(process.env, cwd, to.key, Date.now(), server), { env: process.env, client: hello, parent: parentOf(process.env, to.key) });
+    sessionHeaders(await where, agent, await theirs(() => heldHere(process.env, cwd, to.key, Date.now(), server)), { env: process.env, client: hello, parent: parentOf(process.env, to.key) });
 
   /* A closed stdout means nobody is left to read the answers. */
   process.stdout.on('error', () => process.exit(0));
@@ -725,7 +732,7 @@ async function mcp(args: string[]): Promise<void> {
     let said: ClientInfo = {};
     const hints = async (client: ClientInfo) => {
       said = client;
-      return sessionHeaders(await where, agent, heldHere(process.env, cwd, to.key, Date.now(), server), { env: process.env, client, parent: parentOf(process.env, to.key) });
+      return sessionHeaders(await where, agent, await theirs(() => heldHere(process.env, cwd, to.key, Date.now(), server)), { env: process.env, client, parent: parentOf(process.env, to.key) });
     };
     /* THE START WORK, ONCE THE FIRST `initialize` IS ANSWERED (`session-start.ts`): for an app with no start hook, once a
        day for this machine, folder and app, in the background and inside the hook's budget, its lines on stderr. */

@@ -69,6 +69,12 @@ case "$which" in
     turn="$cfg/braindog/sessions/${id}.turn"
     # HIS PROMPT ALSO ENDS THE WATCHER the last turn's end started (watch below): the session is at work, not idle.
     [ "$which" = prompt ] && { printf 'work\n' > "$turn"; rm -f "$cfg/braindog/sessions/${id}.watch"; } 2>/dev/null
+    # A SESSION THAT WAITED FOR ITS FIRST PROMPT (--print, --sdk-url; hooks.ts, deferredPath) IS ATTACHED NOW: the start hook
+    # left a marker instead of opening an empty run, and this prompt starts it again.
+    if [ "$which" = prompt ] && [ -f "$cfg/braindog/sessions/${id}.deferred" ]; then
+      printf '%s' "$raw" | node "$dir/../src/main.ts" hook start 2>/dev/null
+      exit 0
+    fi
     flags="$cfg/braindog/sessions/${id}.inbox.flags"
     words=''
     [ -f "$flags" ] && IFS= read -r words < "$flags"

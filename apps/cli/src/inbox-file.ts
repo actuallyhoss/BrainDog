@@ -613,7 +613,7 @@ export function pruneInboxes(env: Env, now: number = Date.now()): void {
   try {
     const dir = sessionsDir(env);
     for (const name of readdirSync(dir)) {
-      const turn = name.endsWith('.turn');
+      const turn = name.endsWith('.turn') || name.endsWith('.deferred');
       /* A READY FILE A SHELL HOOK MOVED ASIDE (`.ready.<pid>`) and was stopped before it put back goes with the rest. */
       if (!turn && !/\.(?:inbox\.json|inbox\.flags|hooks\.json|watch|inbox\.(?:prompt|tool|stop|wake)\.ready(?:\.\d+)?(?:\.state|\.flags)?)$/u.test(name)) continue;
       const file = join(dir, name);

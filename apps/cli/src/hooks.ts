@@ -9,7 +9,7 @@
  * and every sentence below is either fixed text or a host's refusal, which never carries one.
  */
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
@@ -52,7 +52,60 @@ export type Upkeep = (owed: { build: string; behind: boolean; deadline: number }
  * `work` takes the start work the hook leaves for after the card; without it a detached process does it (`spawnWork`).
  * `upkeep` is run while his switch is on (`main.ts` hands the real one); without it the start only says it is behind.
  */
-export type Io = { env: Env; stdin: string; cwd: string; write: (text: string) => void; home?: string; device?: string; began?: number; build?: string; work?: (job: WorkJob) => void; upkeep?: Upkeep };
+export type Io = { env: Env; stdin: string; cwd: string; write: (text: string) => void; home?: string; device?: string; began?: number; build?: string; work?: (job: WorkJob) => void; upkeep?: Upkeep; headless?: boolean };
+
+/* ── sessions that wait for a prompt ───────────────────────────────────── */
+
+/**
+ * A SESSION STARTED WITH `--print` (`claude -p`) OR `--sdk-url` (Remote Control) IS NOT ATTACHED UNTIL ITS FIRST PROMPT
+ * (14 Dec). Many runs wrote nothing: `claude remote-control` opened a run at every restart and `claude -p` ran for
+ * its one answer, each opening an empty run at its start hook. The start hook leaves `<id>.deferred` instead, and the
+ * prompt hook's script starts it again when the first prompt arrives (`braindog-hook.sh`), so a run that is spoken to is
+ * attached then, and one that never is, is never opened. Read from the window's own command line (`ps`), by the process
+ * the hook says it runs under; a machine that cannot say (Windows, no `ps`) attaches at the start as before.
+ */
+export const deferredPath = (env: Env, id: string): string => join(sessionsDir(env), `${fileId(id)}.deferred`);
+
+/** Whether a command line's words ask for a session that waits for its prompt. */
+export const headlessWords = (words: readonly string[]): boolean => words.some((w) => w === '-p' || w === '--print' || w.startsWith('--print=') || w === '--sdk-url' || w.startsWith('--sdk-url='));
+
+/** Whether the Claude Code process this hook runs under was started headless; `false` when it cannot be read. */
+export function isHeadless(env: Env, platform: string = process.platform): boolean {
+  const pid = hostPidOf(env);
+  if (pid === null || platform === 'win32') return false;
+  try {
+    return headlessWords(execFileSync('ps', ['-o', 'args=', '-p', pid], { encoding: 'utf8', timeout: 1_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim().split(/\s+/u));
+  } catch {
+    return false;
+  }
+}
+
+/** The longest the bridge waits for the start hook's run file before its first request. */
+export const RUN_WAIT_MS = 2_000;
+
+/**
+ * THE BRIDGE TAKES THE START HOOK'S RUN INSTEAD OF ATTACHING A SECOND TIME (14 Dec). Claude Code starts the MCP server
+ * beside the start hook, and the server's first request often went before the hook's attach had written the run file, so
+ * it named no run and the record attached again: two attaches a start, and many more for a session that compacts often. For a session whose
+ * profile has the hooks (`hooked`) and that is not headless, the first request that finds no file waits for it, up to
+ * `RUN_WAIT_MS`, once a process. Anything else, or a hook that never wrote one, goes on as it did.
+ */
+export function runWaiter(env: Env, hooked: () => boolean, ms: number = RUN_WAIT_MS, headless: () => boolean = () => isHeadless(env)) {
+  let spent = false;
+  return async (held: () => SessionFile | undefined): Promise<SessionFile | undefined> => {
+    const first = held();
+    if (first !== undefined || spent) return first;
+    spent = true;
+    if (hostSessionOf(env) === null || !hooked() || headless()) return first;
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      await new Promise((done) => setTimeout(done, 50));
+      const now = held();
+      if (now !== undefined) return now;
+    }
+    return undefined;
+  };
+}
 
 /** The start hook's whole budget: git, then `attach`, well inside the twenty seconds Claude Code gives it. */
 export const HOOK_MS = 8_000;
@@ -630,7 +683,19 @@ export async function hookStart(io: Io): Promise<void> {
   const id = event.client_id ?? null;
   /* THE SESSION BEGINS AT REST, waiting on his first prompt (`markTurn`), so a window opened and closed with none is not
      taken for one that died at work. Not after a compaction, which can come in the middle of a turn. */
-  if (id !== null && event.source !== 'compact') markTurn(io.env, id, 'rest');
+  if (id !== null && event.source !== 'compact' && !/"hook_event_name"\s*:\s*"UserPromptSubmit"/u.test(io.stdin)) markTurn(io.env, id, 'rest');
+  /* NO RUN FOR A SESSION THAT HAS NOT BEEN SPOKEN TO (`deferredPath`): its first prompt starts this hook again. */
+  const prompted = /"hook_event_name"\s*:\s*"UserPromptSubmit"/u.test(io.stdin);
+  if (id !== null && !prompted && (event.source === 'startup' || event.source === 'resume') && (io.headless ?? isHeadless(io.env))) {
+    try {
+      mkdirSync(sessionsDir(io.env), { recursive: true, mode: 0o700 });
+      writeFileSync(deferredPath(io.env, id), `${new Date().toISOString()}\n`, { mode: 0o600 });
+    } catch {
+      /* No marker: the session is attached at its first call, as before. */
+    }
+    return;
+  }
+  if (id !== null && prompted) rmSync(deferredPath(io.env, id), { force: true });
   const before = rememberedIn(io.env, event.cwd, id);
   const began = Date.now();
   const soon =
