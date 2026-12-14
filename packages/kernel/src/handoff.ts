@@ -346,7 +346,8 @@ export function expire(sql: Sql, nowMs: number, write: HandoffWrite, limit = 100
 
 /**
  * The hourly sweep's other part: every open step a later run in the same place passed over (`passedSql`) is closed as
- * dropped, signed by `system`, with a note naming that run, so a stale step stops showing to every run within the hour
+ * dropped, but only when that run took the step or works the task it is about (14 Dec: any later run on the project used
+ * to close it, and steps were lost to runs that never saw them), signed by `system`, with a note naming that run, so a stale step stops showing to every run within the hour
  * and not after thirty days. `dropped` and not a new value: `closed_as` is an enum migration 28 declares. Answers how
  * many closed.
  */
@@ -357,6 +358,8 @@ export function closePassed(sql: Sql, nowMs: number, write: HandoffWrite, limit 
     `SELECT id, by FROM (SELECT h.id, h.seq, (SELECT l.seq FROM entry l WHERE ${passedSql('h', 'l')}
          AND ((${project('h')} <> '' AND ${project('l')} = ${project('h')})
            OR (${project('h')} = '' AND ${project('l')} = '' AND ${repo('h')} <> '' AND ${repo('l')} = ${repo('h')}))
+         AND (json_extract(l.fields, '$.took') = '${SESSION_PREFIX}' || h.seq
+           OR (coalesce(json_extract(h.fields, '$.task'), '') <> '' AND json_extract(l.fields, '$.task') = json_extract(h.fields, '$.task')))
          ORDER BY l.seq LIMIT 1) AS by
      FROM entry h WHERE h.register = ? AND h.deleted_at IS NULL AND h.state = 'handoff'
        AND trim(coalesce(json_extract(h.fields, '$.next'), '')) <> '')

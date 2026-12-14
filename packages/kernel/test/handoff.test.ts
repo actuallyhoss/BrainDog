@@ -217,6 +217,26 @@ test('PASSED OVER: a later run that wrote and ended here makes a step earlier; o
   sql.close();
 });
 
+test('PASSED BY A RUN ON ANOTHER TASK (14 Dec): the step reads earlier but the sweep leaves it open; a run with no task, or the step with none, closes nothing', async () => {
+  const { sql, clock, write, leave, work, row } = await record();
+  const onTask = leave('one', 'Merge the five lanes');
+  const noTask = leave('two', 'Check the deploy');
+  sql.exec("UPDATE entry SET fields = json_set(fields, '$.task', 'tasks#1') WHERE id = ?", onTask.id);
+  clock.advance(MIN);
+  const later = work('later');
+  sql.exec("UPDATE entry SET fields = json_set(fields, '$.task', 'tasks#2') WHERE id = ?", later.id);
+  clock.advance(PASSED_ACTIVE_MS + MIN);
+  sql.exec("UPDATE entry SET fields = json_set(fields, '$.last_seen', ?) WHERE id = ?", new Date(clock.now()).toISOString(), later.id);
+  assert.equal(closePassed(sql, clock.now(), write), 0);
+  assert.deepEqual([row(onTask.spoken).state, row(noTask.spoken).state], ['handoff', 'handoff']);
+
+  /* The same later run takes up the first step's task, and only that step closes. */
+  sql.exec("UPDATE entry SET fields = json_set(fields, '$.task', 'tasks#1') WHERE id = ?", later.id);
+  assert.equal(closePassed(sql, clock.now(), write), 1);
+  assert.deepEqual([row(onTask.spoken).state, row(noTask.spoken).state], ['done', 'handoff']);
+  sql.close();
+});
+
 test('THIRTY DAYS: the sweep closes a step nobody took, with its note, its words kept, once', async () => {
   const { sql, clock, write, leave, work, row } = await record();
   const s1 = leave('claude', 'Rename the export');
@@ -256,9 +276,11 @@ test('PASSED IN THE HOUR: a later run here still at work twelve hours past a ste
   clock.advance(MIN);
   const s2 = work('codex', { agent: 'codex' });
   work('far', { repo: 'other' });
+  /* AND THE SWEEP CLOSES A STEP ONLY FOR A RUN ON ITS TASK (14 Dec): the later run works the task the step was left on. */
+  for (const id of [s1.id, s2.id]) sql.exec("UPDATE entry SET fields = json_set(fields, '$.task', 'tasks#7') WHERE id = ?", id);
   const marks = () => openHandoffs(sql, HERE, null, clock.now()).map((h) => [h.spoken, h.mark]);
   /* Under twelve hours of work past the step, a run still at it was maybe handed it, so nothing closes. Both keep at
-     it every half hour: a run silent an hour that writes again begins a new stretch (`RESUMED_MS`). */
+     it every half hour. */
   const span = PASSED_ACTIVE_MS - 2 * MIN;
   for (let gone = 0; gone < span; ) {
     const by = Math.min(30 * MIN, span - gone);
