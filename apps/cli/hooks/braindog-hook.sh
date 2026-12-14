@@ -32,6 +32,21 @@ session_id() {
   case "$id" in '' | *[!A-Za-z0-9._:-]*) id='' ;; *[.:]*) id=$(printf '%s' "$id" | tr '.:' '__') ;; esac
 }
 
+# THE HANDOFF NUDGE (14 Dec): many working runs left no next step and the project's step lagged. The prompt hook counts
+# the session's prompts in `<id>.prompts` ("count asked"), a handoff tool call zeroes it (`noteHandoff`, inbox-file.ts),
+# and a Stop with 15 more prompts than the last time it asked prints one line asking for a handoff, once per 15 prompts.
+# Only where the stop hook has nothing else to say, and never a subagent's or a stop a hook held open.
+nudge() {
+  n=0
+  a=0
+  [ -f "$cnt" ] && IFS=' ' read -r n a < "$cnt"
+  case "$n" in '' | *[!0-9]*) n=0 ;; esac
+  case "$a" in '' | *[!0-9]*) a=0 ;; esac
+  [ $((n - a)) -ge 15 ] || return 0
+  printf '%s %s\n' "$n" "$n" > "$cnt" 2>/dev/null
+  printf '{"hookSpecificOutput":{"hookEventName":"Stop","additionalContext":"BrainDog: %s prompts since this run last handed off. Call handoff {next: the step that comes next} now, so the record keeps it."}}\n' "$n"
+}
+
 # THE BEAT RUNS AFTER EVERY TOOL CALL, so it reads one file's age before Node starts (beat.ts). The session's stamp
 # under ~/.braindog/beats, named from the event's session_id as beat.ts names it; written inside five minutes, the
 # beat is already on the record and this ends here, having started no Node. THE STAMP IS TOUCHED HERE ONLY WHEN NODE
@@ -67,8 +82,10 @@ case "$which" in
     # it open, so the next start here can tell a window closed at rest from one that died at work. The shell's own
     # printf into the file, so no program starts. A subagent's stop is not the session's.
     turn="$cfg/braindog/sessions/${id}.turn"
+    cnt="$cfg/braindog/sessions/${id}.prompts"
     # HIS PROMPT ALSO ENDS THE WATCHER the last turn's end started (watch below): the session is at work, not idle.
     [ "$which" = prompt ] && { printf 'work\n' > "$turn"; rm -f "$cfg/braindog/sessions/${id}.watch"; } 2>/dev/null
+    [ "$which" = prompt ] && { n=0; a=0; [ -f "$cnt" ] && IFS=' ' read -r n a < "$cnt"; case "$n" in '' | *[!0-9]*) n=0 ;; esac; case "$a" in '' | *[!0-9]*) a=0 ;; esac; printf '%s %s\n' $((n + 1)) "$a" > "$cnt"; } 2>/dev/null
     # A SESSION THAT WAITED FOR ITS FIRST PROMPT (--print, --sdk-url; hooks.ts, deferredPath) IS ATTACHED NOW: the start hook
     # left a marker instead of opening an empty run, and this prompt starts it again.
     if [ "$which" = prompt ] && [ -f "$cfg/braindog/sessions/${id}.deferred" ]; then
@@ -82,6 +99,7 @@ case "$which" in
       *" $which "*) ;;
       *)
         case "$which:$raw" in stop:*'"agent_id"'*) ;; stop:*) { printf 'rest\n' > "$turn"; } 2>/dev/null ;; esac
+        [ "$which" = stop ] && case "$raw" in *'"agent_id"'* | *'"stop_hook_active":true'* | *'"stop_hook_active": true'*) ;; *) nudge ;; esac
         exit 0
         ;;
     esac

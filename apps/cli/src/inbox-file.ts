@@ -613,7 +613,7 @@ export function pruneInboxes(env: Env, now: number = Date.now()): void {
   try {
     const dir = sessionsDir(env);
     for (const name of readdirSync(dir)) {
-      const turn = name.endsWith('.turn') || name.endsWith('.deferred');
+      const turn = name.endsWith('.turn') || name.endsWith('.deferred') || name.endsWith('.prompts');
       /* A READY FILE A SHELL HOOK MOVED ASIDE (`.ready.<pid>`) and was stopped before it put back goes with the rest. */
       if (!turn && !/\.(?:inbox\.json|inbox\.flags|hooks\.json|watch|inbox\.(?:prompt|tool|stop|wake)\.ready(?:\.\d+)?(?:\.state|\.flags)?)$/u.test(name)) continue;
       const file = join(dir, name);
@@ -930,6 +930,21 @@ export function restAtFailure(stdin: string, env: Env): void {
   }
 }
 
+/**
+ * A HANDOFF CALL ZEROES THE PROMPT COUNT the Stop hook's nudge reads (`<id>.prompts`, `nudge` in the hook script): the
+ * `say` hook sees every tool call, and one named for BrainDog's handoff tool says the run has just handed off.
+ */
+export function noteHandoff(stdin: string, env: Env): void {
+  try {
+    const e = JSON.parse(stdin) as { hook_event_name?: unknown; tool_name?: unknown };
+    const event = eventOf(stdin);
+    if (event.session === null || event.agent !== null || e.hook_event_name !== 'PostToolUse' || typeof e.tool_name !== 'string') return;
+    if (/^mcp__(?:plugin_[A-Za-z0-9_-]+_)?braindog__handoff$/u.test(e.tool_name)) writeWhole(join(sessionsDir(env), `${fileId(event.session)}.prompts`), '0 0\n');
+  } catch {
+    /* A count not zeroed asks once more, which costs a line. */
+  }
+}
+
 /*
  * `node src/inbox-file.ts prompt|tool|stop|watch|say`, the event on standard input, or `notify <json>`, the event as
  * Codex's last argument. Only when this file is the program itself, a checkout's source or the bundle's own entry
@@ -956,6 +971,7 @@ if (own && process.argv[1] !== undefined && resolve(process.argv[1]) === self) {
     if (said !== '') writeFileSync(1, `${said}\n`);
   } else if (which === 'say') {
     restAtFailure(stdin, process.env);
+    noteHandoff(stdin, process.env);
     /* THE CONVERSATION'S LINE FOR THIS EVENT (`convo.ts`), in the background: Claude Code runs this hook `async`, so the
        session never waits on it. The command's own entry comes after the word, for a send when no bridge is sending. */
     say(stdin, process.env, sessionsDir(process.env), fileId, process.argv[3]);
