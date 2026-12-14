@@ -122,3 +122,14 @@ test('A BEAT THAT DID NOT LAND DOES NOT HOLD THE TIMER: the next tool call after
   assert.match(logOf(m.env), /beat S7: no answer in time, not sent/u);
   assert.ok(statSync(stamp).mtimeMs < now);
 });
+
+test('A DROPPED ATTACH AND A LOST MARK EACH LEAVE ONE LINE IN THE HOOK LOG, with no token and no body', async () => {
+  const { hookStart } = await import('../src/hooks.ts');
+  const m = machine();
+  const io = { env: m.env, stdin: JSON.stringify({ session_id: ID, cwd: m.cwd, hook_event_name: 'SessionStart', source: 'startup' }), cwd: m.cwd, home: m.home, device: 'Mac', write: () => undefined };
+  await hookStart(io);
+  const log = logOf(m.env);
+  assert.match(log, /attach -: no answer in time, not sent\./u);
+  assert.equal(log.includes(TOKEN), false);
+  assert.equal(log.trim().split('\n').length, 1);
+});

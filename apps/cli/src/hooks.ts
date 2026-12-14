@@ -683,6 +683,8 @@ export async function hookStart(io: Io): Promise<void> {
   });
   mark('attach');
   if (!out.ok) {
+    /* SAID IN THE HOOK'S LOG, with no run (14 Dec): 7 attaches in three days were dropped and nothing said so. */
+    dropped(io.env, 'attach', null, out, false);
     if (soon) return;
     if (signal.aborted || (refused(out) && out.refusal.code === 'UNREACHABLE')) return io.write(unreachable(ms));
     return io.write(`BrainDog: ${refused(out) ? out.refusal.fix : 'the host did not attach this session.'}`);
@@ -1402,7 +1404,9 @@ export async function owedMark(to: Target, held: SessionFile | null, at: Positio
   if (held === null || held.host !== to.key || held.hook_ms === undefined) return;
   const run = { spoken: held.spoken, ...(held.client_id === undefined ? {} : { client_id: held.client_id }) };
   try {
-    await clientFor(to, async () => sessionHeaders(at, 'claude', run, { env }), signal).heard({ kind: 'hook', ms: held.hook_ms, build: cliBuild() });
+    const out = await clientFor(to, async () => sessionHeaders(at, 'claude', run, { env }), signal).heard({ kind: 'hook', ms: held.hook_ms, build: cliBuild() });
+    /* A MARK THAT DID NOT LAND IS LOGGED AND LET GO: sent again it would be counted twice (`owed.ts`). */
+    if (!out.ok) dropped(env, 'heard', held.spoken, out, false);
   } catch {
     /* The client answers a refusal rather than throwing, and this holds if that ever changes: a lost sign, never a lost hook. */
   }
