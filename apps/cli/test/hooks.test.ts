@@ -670,7 +670,7 @@ test('THE END HOOK MEETS THE AUTHORS OF THIS SESSION’S COMMITS before the run 
   assert.deepEqual([out.code, out.stdout, out.stderr], [0, '', '']);
   /* The record's projects and the owner's own row read once, every list's declaration in one read, when the repository
      joined its project, then the meets, then the end. */
-  assert.deepEqual(host.seen.map((s) => s.method), ['boot', 'schemas', 'list', 'list', 'history', ...Array<string>(10).fill('meet'), 'end']);
+  assert.deepEqual(host.seen.map((s) => s.method), ['end', 'boot', 'schemas', 'list', 'list', 'history', ...Array<string>(10).fill('meet')]);
   const met = host.seen.filter((s) => s.method === 'meet');
   /* Newest first: GitHub's private address as a handle and a key, the owner's commit left out, and one person once. */
   const source = `commit ${last.slice(0, 7)} in ${name}`;
@@ -688,7 +688,7 @@ test('THE END HOOK MEETS THE AUTHORS OF THIS SESSION’S COMMITS before the run 
   const off = await stubHost(t, false, false, undefined, { projects, self });
   const quiet = await run(['hook', 'end'], signedIn(off.base), end);
   assert.deepEqual([quiet.code, quiet.stdout, quiet.stderr], [0, '', '']);
-  assert.deepEqual(off.seen.map((s) => s.method), ['boot', 'schemas', 'list', 'list', 'history', 'meet', 'end']);
+  assert.deepEqual(off.seen.map((s) => s.method), ['end', 'boot', 'schemas', 'list', 'list', 'history', 'meet']);
 
   /* FAIL CLOSED: no row marked the owner's, the project's history unreadable, or a time in it that is no time. Nobody is
      met, nothing is said, and the run still ends. */
@@ -697,7 +697,7 @@ test('THE END HOOK MEETS THE AUTHORS OF THIS SESSION’S COMMITS before the run 
     const said = await run(['hook', 'end'], signedIn(closed.base), end);
     assert.deepEqual([said.code, said.stdout, said.stderr], [0, '', '']);
     assert.deepEqual(closed.seen.filter((s) => s.method === 'meet'), [], JSON.stringify(o));
-    assert.equal(closed.seen.at(-1)?.method, 'end');
+    assert.equal(closed.seen[0]?.method, 'end');
   }
 
   /* No project lists the repository: nobody is met, and the run still ends. */
@@ -705,7 +705,7 @@ test('THE END HOOK MEETS THE AUTHORS OF THIS SESSION’S COMMITS before the run 
   const none = await run(['hook', 'end'], signedIn(unlisted.base), end);
   assert.deepEqual([none.code, none.stdout, none.stderr], [0, '', '']);
   assert.deepEqual(unlisted.seen.filter((s) => s.method === 'meet'), []);
-  assert.equal(unlisted.seen.at(-1)?.method, 'end');
+  assert.equal(unlisted.seen[0]?.method, 'end');
 
   /* A port nobody listens on: nothing said, and exit 0. */
   const down = await run(['hook', 'end'], signedIn('http://127.0.0.1:9'), end);
@@ -985,9 +985,10 @@ test('THE END HOOK READS EVERY REPOSITORY THAT MOVED UNDER A FOLDER THAT IS NOT 
     { name: 'Grace Hopper', email: 'grace@navy.example', where: `commit ${grace.slice(0, 7)} in glaze` },
     { name: 'Linus', email: 'linus@example.org', where: `commit ${linus.slice(0, 7)} in kiln` },
   ]);
-  assert.equal(host.seen.at(-1)?.method, 'end');
+  /* THE END GOES FIRST (14 Dec). */
+  assert.equal(host.seen[0]?.method, 'end');
   /* Three moved, so the run is not placed by any one of them. */
-  assert.equal(host.seen.at(-1)?.headers['x-braindog-repo'], undefined);
+  assert.equal(host.seen[0]?.headers['x-braindog-repo'], undefined);
 });
 
 test('THE END HOOK PLACES A RUN STARTED IN A FOLDER THAT IS NOT A REPOSITORY by the one repository under it that moved, and by none when two moved', async (t) => {
