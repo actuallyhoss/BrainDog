@@ -152,6 +152,18 @@ test("ANOTHER RUN'S PAGE IS NOT THIS RUN'S TO WRITE OVER, and a page left unname
   assert.equal(beside.version, 1);
 });
 
+test('ONE RUN WRITES TWO PAGES OF A KIND IN A DAY: another title is another page, the same title its next version (14 Dec)', async () => {
+  const { api, put, question } = await record();
+  const sha = put(png(10, 10));
+  const stands = value<Written>(await api.writePage({ title: 'Where it stands', doc: { kind: 'report' }, blocks: recap(sha, question) } as never, agentIn('c-one')));
+  /* TWO SUBAGENTS OF ONE RUN each wrote a report on one project on 14 Dec, and the second became the first's version 2. */
+  const outreach = value<Written>(await api.writePage({ title: 'Outreach', doc: { kind: 'report' }, blocks: recap(sha, question) } as never, agentIn('c-one')));
+  assert.equal(outreach.page, `${stands.page}-2`);
+  assert.equal(outreach.version, 1);
+  const again = value<Written>(await api.writePage({ title: 'Where it stands', doc: { kind: 'report' }, blocks: recap(sha, question) } as never, agentIn('c-one')));
+  assert.equal(again.page, stands.page, 'the same page, written over by the run that wrote it');
+});
+
 test('A TOKEN THAT MAY ONLY ASK HAS ITS PAGE ASKED OF HIM, with the switch on', async () => {
   const { api, put, question } = await record();
   const sha = put(png(10, 10));

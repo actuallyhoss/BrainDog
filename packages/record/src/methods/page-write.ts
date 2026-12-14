@@ -454,9 +454,17 @@ export function methods(deps: RecordDeps) {
       }
       if (slug === null) {
         const stem = slugify(`${kind}-${project === null ? 'all' : project.name}-${nowIso.slice(0, 10)}`).slice(0, 56).replace(/-+$/u, '');
+        /* ONLY THE SAME PAGE IS WRITTEN OVER: a run's page of the day under another title is another page, so it takes the
+           next address. Two subagents of one run each wrote a report on one project on 14 Dec, and the second one's
+           report became the first one's next version. The record's own recaps keep their one address a day. */
+        const title = (a.title as string).trim();
+        const samePage = (at: string): boolean => {
+          const live = liveAt(at);
+          return live === null || recordWrites(ctx) || (typeof live.body.title === 'string' && live.body.title.trim() === title);
+        };
         for (let n = 1; n <= 50 && slug === null; n++) {
           const tried = n === 1 ? stem : `${stem}-${n}`;
-          if (notTheirs(ctx, tried, run?.spoken ?? null, project) === null) slug = tried;
+          if (notTheirs(ctx, tried, run?.spoken ?? null, project) === null && samePage(tried)) slug = tried;
         }
         if (slug === null) return no('OUT_OF_BOUNDS', 'Fifty pages of this kind were written for this project today. Name the page with page:.', { at: 'page' });
         /* A PAGE MADE FOR THE DAY MAY BE THIS RUN'S OWN OF THE MORNING, so its decisions are held to it too. */
