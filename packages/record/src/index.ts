@@ -12349,7 +12349,25 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
           .map((r) => r.id),
       ),
     ];
-    return titled.length === 1 ? { id: titled[0]!, spoken: kernel.nameOf(titled[0]!), how: 'asked' } : null;
+    if (titled.length === 1) return { id: titled[0]!, spoken: kernel.nameOf(titled[0]!), how: 'asked' };
+    /* A PROJECT NAMED FOR ITS DOMAIN IS ALSO ITS NAME WITHOUT IT: "Bake" is the project called "Bake.gg". Sessions asked
+       for it by the short name, were refused, and worked the day with no project (14 Dec). Only when one project fits. */
+    if (titled.length > 0 || !/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,59}$/u.test(said.trim())) return null;
+    const short = [
+      ...sight.admitted(
+        ctx,
+        holder.id,
+        sql
+          .all<{ id: string }>(
+            "SELECT id FROM entry WHERE register = ? AND deleted_at IS NULL AND lower(trim(json_extract(fields, ?))) GLOB lower(trim(?)) || '.[a-z]*' LIMIT 50",
+            holder.id,
+            `$."${holder.title}"`,
+            said,
+          )
+          .map((r) => r.id),
+      ),
+    ];
+    return short.length === 1 ? { id: short[0]!, spoken: kernel.nameOf(short[0]!), how: 'asked' } : null;
   };
 
   /**

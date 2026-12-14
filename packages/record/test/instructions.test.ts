@@ -245,6 +245,12 @@ test('CONTEXT TAKES A TASK AND A PROJECT: the task whole with its version and hi
   assert.equal(said.project?.how, 'asked');
   assert.equal(refusal(await api.context({ task: 'tasks#99999' }, ctx)).at, 'task');
   assert.equal(refusal(await api.context({ project: 'No such place' }, ctx)).at, 'project');
+  /* A PROJECT NAMED FOR ITS DOMAIN ANSWERS TO ITS SHORT NAME, and only while one project fits it (14 Dec). */
+  value(await api.create({ register: 'things', fields: { name: 'Ember.gg', lane: 'building' } }, owner));
+  assert.equal(value<Context>(await api.context({ project: 'ember' }, ctx)).project?.name, 'Ember.gg');
+  value(await api.create({ register: 'things', fields: { name: 'Ember.app', lane: 'building' } }, owner));
+  assert.equal(refusal(await api.context({ project: 'Ember' }, ctx)).at, 'project');
+  assert.equal(refusal(await api.context({ project: 'Emb*' }, ctx)).at, 'project');
   sql.close();
 });
 
