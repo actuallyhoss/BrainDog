@@ -82,7 +82,7 @@ import { agreed, handle, VERSIONS, type Reply } from '@braindog/mcp/rpc';
 import { readDoorCache, writeDoorCache, type DoorCache } from './bridge-cache.ts';
 import { hooksThere } from './doctor.ts';
 import { BUDGET_MS, type Target } from './http.ts';
-import { readSession, sessionPath } from './hooks.ts';
+import { readSession, resendOwed, sessionPath } from './hooks.ts';
 import { claimConvo, claimedPath, flushConvo, sendBy, settleConvo, slotOf, TRY_AGAIN, type Sent } from './convo-send.ts';
 import { bridgePath, nowPath, spoolPath } from './convo.ts';
 import {
@@ -703,6 +703,8 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
   /* WHETHER THIS SESSION HAS COMMITTED, read from git at most once a minute until it has, then kept. */
   let committed = false;
   let committedRead = 0;
+  /* WHEN THE ENDS OWED WERE LAST SENT AGAIN (`resendOwed`), so a pulse every fifteen seconds asks once a minute. */
+  let owedAt = 0;
 
   /** What his settings let this agent's hooks and channel do, from `whoami`; both on unless the record says off. */
   const readSettings = async (session: Record<string, string>): Promise<{ hooks: boolean; channel: boolean | null }> => {
@@ -794,6 +796,12 @@ export async function serveBridge(io: BridgeIo, target: Target, hints: Hints): P
     }
     if (typeof value.run !== 'string') return every;
     settings ??= await readSettings(session);
+    /* THE ENDS HOOKS COULD NOT SEND, AND THE WRITES (`owed.ts`), sent again from here once a minute, so a run's end is not
+       left for the next start. This session's own end is its hook's, not owed while it runs. */
+    if (Date.now() - owedAt >= OWED_EVERY_MS) {
+      owedAt = Date.now();
+      await resendOwed(env, target, Date.now() + OWED_MS, id).catch(() => 0);
+    }
     /* THIS PROFILE'S PLACE ON THIS MACHINE (`profile-place.ts`), at most once a day, as the run just found. Awaited here,
        so the close waits for it before it ends the run, and only where the session says its profile and its machine. */
     const profile = session['x-braindog-profile'];
@@ -1242,6 +1250,10 @@ export async function hookEnded(env: Record<string, string | undefined>, cwd: st
     await new Promise((done) => setTimeout(done, 100));
   }
 }
+
+/** How often a pulse sends again what hooks could not send, and the most it spends on it. */
+const OWED_EVERY_MS = 60_000;
+const OWED_MS = 5_000;
 
 /** How often a bridge reads whether its session has committed, until it has. */
 export const COMMITTED_EVERY_MS = 60_000;

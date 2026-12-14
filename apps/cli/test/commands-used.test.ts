@@ -179,7 +179,8 @@ test('the end hook in a project sends its end, prints nothing, and opens no tran
   await hookEnd({ env, stdin, cwd, write: (text) => printed.push(text) });
 
   assert.deepEqual(printed, []);
-  assert.equal(seen.at(-1), 'end', seen.join(', '));
+  /* THE END GOES FIRST (14 Dec), the command lines after it. */
+  assert.equal(seen[0], 'end', seen.join(', '));
   /* Until the host's route lands the client answers that it has no such method; once it does, the stub does. Either way
      nothing is remembered and the log says so once. */
   assert.equal(readSession(sessionPath(env, cwd))?.commands, undefined);

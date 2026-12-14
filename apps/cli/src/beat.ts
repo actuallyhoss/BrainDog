@@ -25,7 +25,7 @@ import { join } from 'node:path';
 
 import { refused } from '@braindog/ports';
 
-import { eventOf, readSession, REMEMBER_MS, sessionPath, type Io } from './hooks.ts';
+import { eventOf, readSession, REMEMBER_MS, resendOwed, sessionPath, type Io } from './hooks.ts';
 import { budgetOf, clientFor, hostsPath, target } from './http.ts';
 import { sessionHeaders, type Position } from './position.ts';
 
@@ -103,6 +103,8 @@ export async function hookBeat(io: Io, now: number = Date.now()): Promise<Beat> 
     const run = { spoken: held.spoken, client_id: event.client_id ?? held.client_id };
     const client = clientFor(to, async () => sessionHeaders(at, 'claude', run, { env: io.env }), AbortSignal.timeout(Math.min(BEAT_MS, budgetOf(io.env))));
     const out = await client.call('beat');
+    /* AN END A HOOK COULD NOT SEND goes now, on the beat's own two seconds (`resendOwed`). */
+    await resendOwed(io.env, to, Date.now() + BEAT_MS, event.client_id ?? null).catch(() => 0);
     /* `UNREACHABLE` is the client's word for no answer at all, the two seconds spent or the host down. */
     return out.ok ? 'sent' : refused(out) && out.refusal.code !== 'UNREACHABLE' ? 'refused' : 'failed';
   } catch {

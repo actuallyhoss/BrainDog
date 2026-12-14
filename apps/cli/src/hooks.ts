@@ -12,7 +12,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,7 +30,8 @@ import { authoredIn, childHeads, commitsBy, joinedAt, listedBy, localRepo, LOG_F
 import { mark } from './hook-trace.ts';
 import { fileId, markTurn, seedInbox, sessionsDir, toldAtStart, TURN_KEEP_MS, turnOf } from './inbox-file.ts';
 import { keptNone, ownSessionFile, sessionName, spool, wherePath } from './convo.ts';
-import { flushConvo, pruneConvo, sendBy, waiting } from './convo-send.ts';
+import { flushConvo, pruneConvo, sendBy, TRY_AGAIN, waiting } from './convo-send.ts';
+import { endOwedPath, endsOwed, forgetEnd, oweEnd, END_OWED_KEEP_MS } from './owed.ts';
 import { cliBuild, git, hostSessionOf, positionOf, sessionHeaders, type Parent, type Position } from './position.ts';
 import type { AgentIo } from './skills.ts';
 import { startOffer, startOwed, startWork, topOf, WORK_MS, WORK_STEP_MS } from './session-start.ts';
@@ -671,6 +672,9 @@ export async function hookStart(io: Io): Promise<void> {
      with the mark. Only by a session that begins, and never by a subagent, which starts inside a window still open. */
   const lost = !child && (event.source === 'startup' || event.source === 'resume') ? lostEnds(io.env, to.key, id) : [];
   const ending = lost.length === 0 ? Promise.resolve() : endLost(io.env, to, lost, at, signal);
+  /* A SESSION THAT STARTS AGAIN UNDER ITS OWN ID (a resume) has no end owed any more; every other end owed goes now. */
+  if (id !== null) forgetEnd(endOwedPath(io.env, { client_id: id, spoken: 'S0' }));
+  const owing = resendOwed(io.env, to, began + ms - 300, id, false);
   const out = await client.attach({
     source: event.source,
     ...(event.client_id === undefined ? {} : { client_id: event.client_id }),
@@ -825,6 +829,7 @@ export async function hookStart(io: Io): Promise<void> {
       }
     await marking;
     await ending;
+    await owing;
     mark('marked');
   }
 }
@@ -1086,6 +1091,8 @@ export async function hookFlush(env: Env, budgetMs: number = 20_000): Promise<nu
   const mine = keyPrint(to.token);
   const until = Date.now() + budgetMs;
   let sent = 0;
+  /* THE ENDS OWED, FIRST (`resendOwed`): a run's end matters more than its lines. */
+  await resendOwed(env, to, until, null);
   for (const w of waiting(dir)) {
     if (Date.now() >= until) break;
     const own = ownSessionFile(dir, w.id, w.cwd);
@@ -1149,37 +1156,125 @@ export async function hookEnd(io: Io): Promise<void> {
   const budget = hookBudget(io.env);
   const moved = await movedRepos(event.cwd, held, here.repo);
   const at = await workedIn(here, moved);
-  /* One client and one deadline for both, so the hook's whole budget is one number. */
   const run = { spoken: held.spoken, client_id: event.client_id ?? held.client_id };
-  const client = clientFor(to, async () => sessionHeaders(at, 'claude', run, { env: io.env }), AbortSignal.timeout(budget));
-  /* THE HARVEST GOES FIRST, AND STOPS SENDING AT HALF THE BUDGET. A write brings a run that waits as a
-     handoff back to active, so people met after the end would undo it; and the end, which is what this
-     hook is for, keeps time to land. */
-  const until = Date.now() + budget / 2;
-  /* Beside the harvest and the end, on the same deadline, so the mark adds no wait to the hook. */
-  const marked = owedMark(to, held, at, io.env, AbortSignal.timeout(budget));
-  /* THE PROJECT'S COMMAND LINES, beside the harvest and done before the end, on the harvest's deadline: `toolsSeen` is a
-     write, and one landing after the end would bring a run that waits as a handoff back to active. Only for a session
-     that stands in a repository, whose own settings they are. */
-  const listed = here.repo === null ? null : sendCommands(io, to, at, run, [file, sessionPath(io.env, event.cwd)], Math.max(1, until - Date.now()));
-  /* AND WHAT THE SESSION'S CONVERSATION STILL HOLDS, sent beside the harvest on its deadline and before the end. */
-  const convo = fid === null ? null : within(flushConvo(convoDir, fid, sendBy((m, args) => client.call(m, args))), Math.max(1, until - Date.now()));
-  if (moved.length > 0) await harvest(wholeToday(io.env, moved), client, (args) => client.call('meet', args), until);
-  await listed;
-  await convo;
+  const headers = async () => sessionHeaders(at, 'claude', run, { env: io.env });
+  /* THE END GOES FIRST, WITH A TIME OF ITS OWN (14 Dec). It used to wait for the harvest and the command lines, and most
+     ends were cancelled by this command seconds after they left. The rest of the hook's time goes
+     to what follows it. */
+  const deadline = Math.floor(Math.max(Date.now() + 1_500, (io.began ?? performance.timeOrigin) + budget - HOOK_ROOM_MS));
   const where = { ...(at.branch === null ? {} : { branch: at.branch }), ...(at.head === null ? {} : { head: at.head }) };
-  const ended = await client.call('end', where);
-  if (refused(ended) && OLDER_HOST.has(ended.refusal.code)) await client.handoff({ state: 'idle', ...where });
-  /* THE END LANDED: said on the session's file, for the bridge, which sends it itself when this is not there in time. */
-  if (ended.ok) {
+  const ended = await clientFor(to, headers, AbortSignal.timeout(Math.max(500, Math.min(END_MS, deadline - Date.now())))).call('end', where);
+  let landed = ended.ok;
+  if (refused(ended) && OLDER_HOST.has(ended.refusal.code)) {
+    const old = await clientFor(to, headers, AbortSignal.timeout(Math.max(500, deadline - Date.now()))).handoff({ state: 'idle', ...where });
+    landed = old.ok;
+  }
+  if (landed) {
+    /* THE END LANDED: said on the session's file, for the bridge, which sends it itself when this is not there in time. */
     try {
       const now = readSession(file);
       if (now !== null && now.spoken === held.spoken) writeSession(file, { ...now, ended: new Date().toISOString() });
     } catch {
       /* A folder that cannot be written costs one more `end`, which changes nothing. */
     }
+  } else {
+    /* AN END THAT DID NOT LAND IS OWED (`owed.ts`), and sent again by the next hook, flush or pulse, whatever the turn or
+       the window's process says. */
+    oweEnd(io.env, {
+      host: to.key,
+      spoken: held.spoken,
+      ...(run.client_id === undefined ? {} : { client_id: run.client_id }),
+      ...(to.token === undefined ? {} : { key: keyPrint(to.token) }),
+      at,
+      where,
+      files: [...new Set([file, sessionPath(io.env, event.cwd)])],
+      owed_at: new Date().toISOString(),
+    });
+    hookLog(io.env, `${held.spoken}: the end did not land (${refused(ended) ? ended.refusal.code : 'no answer'}), so it is kept to send again.`);
   }
-  await marked;
+  if (landed) {
+    /* WHAT FOLLOWS THE END, on the time left: the people met in the commits, the project's command lines and the
+       conversation's last lines. A host that did not take the end is not asked for more. */
+    const client = clientFor(to, headers, AbortSignal.timeout(Math.max(1, deadline - Date.now())));
+    const marked = owedMark(to, held, at, io.env, AbortSignal.timeout(Math.max(1, deadline - Date.now())));
+    const listed = here.repo === null ? null : sendCommands(io, to, at, run, [file, sessionPath(io.env, event.cwd)], Math.max(1, deadline - Date.now()));
+    const convo = fid === null ? null : within(flushConvo(convoDir, fid, sendBy((m, args) => client.call(m, args))), Math.max(1, deadline - Date.now()));
+    if (moved.length > 0) await harvest(wholeToday(io.env, moved), client, (args) => client.call('meet', args), deadline);
+    await listed;
+    await convo;
+    await marked;
+  }
+  /* AND THE ENDS OTHER SESSIONS OWE, on what is left. This session's own, just owed, waits for the next hook. */
+  if (deadline - Date.now() > 500) await resendOwed(io.env, to, deadline, run.client_id ?? null).catch(() => 0);
+}
+
+/** The most an end gets of its own, inside the hook's eight seconds. */
+export const END_MS = 4_000;
+/** What the hook leaves of its budget for the process to exit in. */
+const HOOK_ROOM_MS = 600;
+
+/**
+ * THE ENDS A HOOK COULD NOT SEND, AND THE RUNS OF WINDOWS THAT CLOSED AT REST, sent now, inside `until`. Called by every
+ * hook that starts Node (start, end, beat), by `braindog hook flush` and by the bridge's pulse, so an end owed is sent at
+ * the next sign of life of anything here and not only at a start. An owed end skips the turn and the window's process
+ * (`lostEnds`'s checks): it is the end hook's own, which ran. `except` is the session running now, whose own end waits.
+ * Answers how many ends the host took. Never throws.
+ */
+export async function resendOwed(env: Env, to: Target, until: number, except: string | null, sweep = true, now: number = Date.now()): Promise<number> {
+  let sent = 0;
+  try {
+    const mine = to.token === undefined ? undefined : keyPrint(to.token);
+    for (const { file, owed } of endsOwed(env).slice(0, 5)) {
+      if (Date.now() >= until) break;
+      if (owed.host !== to.key || (owed.key !== undefined && owed.key !== mine) || (except !== null && owed.client_id === except)) continue;
+      if (now - Date.parse(owed.owed_at) > END_OWED_KEEP_MS) {
+        hookLog(env, `${owed.spoken}: an end owed for a week was given up.`);
+        forgetEnd(file);
+        continue;
+      }
+      const run = { spoken: owed.spoken, ...(owed.client_id === undefined ? {} : { client_id: owed.client_id }) };
+      const out = await clientFor(to, async () => sessionHeaders(owed.at, 'claude', run, { env }), AbortSignal.timeout(Math.max(1, Math.floor(Math.min(END_MS, until - Date.now()))))).call('end', owed.where);
+      if (!out.ok && (!refused(out) || TRY_AGAIN.has(out.refusal.code))) continue;
+      forgetEnd(file);
+      if (!out.ok) {
+        hookLog(env, `${owed.spoken}: the host would not take its owed end (${out.refusal.code}), so it was given up.`);
+        continue;
+      }
+      sent++;
+      for (const f of owed.files)
+        try {
+          const there = readSession(f);
+          if (there !== null && there.spoken === owed.spoken && there.ended === undefined) writeSession(f, { ...there, ended: new Date().toISOString() });
+        } catch {
+          /* A file that cannot be written costs one more end, which changes nothing. */
+        }
+      hookLog(env, `${owed.spoken}: its owed end was sent.`);
+    }
+    /* A WINDOW CLOSED AT REST WITH NO END (`lostEnds`), found by whichever hook comes next and not only a start that is no
+       subagent's: runs waited for it, and the starts that could end them were mostly subagents'. At
+       most once in five minutes, by a stamp. */
+    if (sweep && Date.now() < until && sweepDue(env, now)) {
+      const lost = lostEnds(env, to.key, except, now);
+      if (lost.length > 0) await endLost(env, to, lost, { cwd: process.cwd(), repo: null, remote: null, host: hostname(), branch: null, head: null }, AbortSignal.timeout(Math.max(1, until - Date.now())));
+    }
+  } catch {
+    /* Left for the next hook. */
+  }
+  return sent;
+}
+
+const LOST_SWEEP_MS = 5 * 60_000;
+
+/** Whether five minutes passed since the last sweep for closed windows, the stamp moved to now when so. */
+function sweepDue(env: Env, now: number): boolean {
+  const stamp = join(sessionsDir(env), 'lost-sweep');
+  try {
+    if (existsSync(stamp) && now - statSync(stamp).mtimeMs < LOST_SWEEP_MS) return false;
+    writeFileSync(stamp, new Date(now).toISOString(), { mode: 0o600 });
+  } catch {
+    /* No stamp: it sweeps every time, which costs a folder read. */
+  }
+  return true;
 }
 
 /**
