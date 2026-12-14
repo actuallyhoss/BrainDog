@@ -41,6 +41,9 @@ export type OfferedFigure = { id: string; name: string; param: boolean };
 export type OfferedSkill = { name: string; when: string | null };
 export type Offered = { fixed: string[]; lists: OfferedList[]; pages: OfferedPage[]; figures: OfferedFigure[]; skills: OfferedSkill[] };
 
+/** The most pages drawn to learn whether they open onto anything, for one caller held from some list. */
+export const DRAWN_MOST = 8;
+
 /** How many skills one read of the list takes, and the most one answer names. */
 export const SKILLS_CHUNK = 200;
 export const SKILLS_MOST = 1_000;
@@ -153,13 +156,27 @@ export function methods(deps: RecordDeps) {
     /* HELD FROM NO BLOCK, as `pages` asks it: every list read, and a level that reads. Her pages are not drawn to ask. */
     const everyList = deps.readsEveryList?.(ctx) === true && guard(ctx, 'read') === null;
     const out: OfferedPage[] = [];
+    const who = ctx.principal;
+    const ownKey = (who.kind === 'token' || who.kind === 'person') && who.level === 'owner';
+    let drawn = 0;
     /* HELD WHILE THE VERSION STANDS when the record hands them so (`pagesNow`): resolving every page is most of this read. */
     for (const p of deps.pagesNow?.() ?? kernel.pages()) {
       /* `seesPage`: any list the page draws from is one she reads, or it draws from none, and never a page about a row
          in a list she cannot read, whose title is that row's. */
       if (p.registers.length > 0 && p.registers.every((id) => readable(ctx, id) !== null)) continue;
       if (p.about !== null && !aboutSeen(ctx, p.about)) continue;
-      if (!everyList && (deps.withheld === undefined || deps.withheld(ctx, p.slug))) continue;
+      if (!everyList) {
+        /* A PAGE MADE FOR ONE ROW SHE IS SHOWN is not drawn: its title is that row's, which `aboutSeen` just admitted.
+           NOR ANY PAGE FOR THE OWNER'S OWN KEY held from some lists: a list held from it is a page left out above, and
+           what is left of a page over lists it reads is his own page's title, shown to his own agent. */
+        if (p.about === null && !ownKey) {
+          /* AT MOST `DRAWN_MOST` DRAWN, and a page past them is left out, never listed unchecked. Drawing every page cost
+             a key held from his personal lists minutes of CPU on a large record, past the limit, and froze it (12-14 Dec). */
+          if (deps.withheld === undefined || drawn >= DRAWN_MOST) continue;
+          drawn += 1;
+          if (deps.withheld(ctx, p.slug)) continue;
+        }
+      }
       out.push({ slug: p.slug, title: p.title });
     }
     return out;

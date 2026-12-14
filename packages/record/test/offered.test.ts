@@ -22,7 +22,7 @@ import type { Refusal, Result } from '@braindog/ports';
 import { no } from '@braindog/ports';
 
 import { createRecordApi, type CallContext } from '../src/index.ts';
-import { FIXED_ADDRESSES, methods, type Offered } from '../src/methods/offered.ts';
+import { DRAWN_MOST, FIXED_ADDRESSES, methods, type Offered } from '../src/methods/offered.ts';
 import type { RecordDeps } from '../src/methods/index.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
 
@@ -277,6 +277,21 @@ test('WITH NOTHING TO SAY WHICH PAGES OPEN ONTO HELD BLOCKS, somebody held from 
   assert.deepEqual(value(await methods(bare).offered(member)).pages, []);
   assert.ok(value(await methods(bare).offered(owner)).pages.some((p) => p.slug === 'work'), 'the owner reads every list, so nothing is asked');
   assert.ok((await offered(member)).pages.length > 0);
+  sql.close();
+});
+
+test("A KEY HELD FROM SOME LISTS HAS FEW PAGES DRAWN: the owner's own none, anybody else's at most DRAWN_MOST (14 Dec)", async () => {
+  const { sql, api, offered, drew } = await harness();
+  /* MORE PAGES THAN EVER DRAWN, over a list both callers read: claude.ai's key, held from his personal lists, had every
+     page drawn on each listing, minutes of CPU on a large record, and the record froze while it ran. */
+  value(await api.kernel.install(Array.from({ length: DRAWN_MOST * 3 }, (_, i) => page(`board-${i}`, `Board ${i}`, 'tasks'))));
+  const ownHeld = { principal: { kind: 'token', id: 'tok_held', scope: 'write', person: 'p_1', level: 'owner' }, registers: ['tasks', 'skills'] } as unknown as CallContext;
+  const got = await offered(ownHeld);
+  assert.deepEqual(drew, [], "the owner's own key is never drawn a page");
+  assert.ok(got.pages.some((p) => p.slug === `board-${DRAWN_MOST * 3 - 1}`), 'every page over a list it reads is listed');
+  assert.ok(!got.pages.some((p) => p.slug === 'pay'), 'and none over a list it is held from');
+  await offered(member);
+  assert.ok(drew.length > 0 && drew.length <= DRAWN_MOST, `a member is drawn at most ${DRAWN_MOST} pages, drew ${drew.length}`);
   sql.close();
 });
 
