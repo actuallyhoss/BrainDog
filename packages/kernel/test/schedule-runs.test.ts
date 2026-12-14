@@ -3,13 +3,13 @@
  *
  * A run silent for twelve hours that left a fresh next step and works for no other run waits as a handoff, so the step
  * reaches the next session; any other silent run is abandoned, as before. The sweep never writes done, and a run that
- * already ended or left a step is not touched.
+ * already ended or left a step is not touched. A run that wrote nothing is closed done, quietly.
  */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { SWEPT_NOTE, SWEPT_STEP_NOTE } from '../src/schedule.ts';
+import { SWEPT_EMPTY_NOTE, SWEPT_NOTE, SWEPT_STEP_NOTE } from '../src/schedule.ts';
 import { openRecord, type Declaration, type SessionHints, type WriteContext } from '../src/index.ts';
 import { fixedClock, openSqlite, type NodeSql } from './sqlite.ts';
 
@@ -94,5 +94,31 @@ test('A RUN WHOSE BRIDGE STILL PULSES IS NOT WRITTEN OFF, however long since its
   );
   assert.ok((await k.drain()).done >= 1);
   assert.deepEqual(['S1', 'S2'].map((s) => k.get(s)!.state), ['active', 'abandoned']);
+  sql.close();
+});
+
+test('A RUN THAT WROTE NOTHING IS CLOSED QUIETLY AFTER TWELVE HOURS (14 Dec): done with its own note, not abandoned; one that wrote or took a task is not', async () => {
+  const sql = openSqlite();
+  const clock = fixedClock(NOW);
+  const k = await openRecord(sql, clock);
+  ok(await k.install([TASKS]));
+
+  /* Opened for an attach and never written in: a restart of a remote session, or a print run. */
+  ok(k.runFor(as({ client_id: 'empty' }), 'opened: attach'));
+  ok(k.runFor(as({ client_id: 'tasked' }), 'opened: attach'));
+  sql.exec("UPDATE entry SET fields = json_set(fields, '$.task', 'tasks#1') WHERE register = 'session' AND seq = 2");
+  ok(k.create('tasks', { what: 'Worked' }, as({ client_id: 'wrote' })));
+  assert.deepEqual([1, 2, 3].map((n) => k.get(`S${String(n)}`)!.fields.wrote), [0, 0, 1]);
+
+  clock.advance(13 * HOUR);
+  sql.exec(
+    "INSERT INTO schedule (id, due_at, kind, key, payload, state, attempts) VALUES ('01J00000000000000000000001', ?, 'purge', 'sweep', '{}', 'pending', 0)",
+    iso(clock.now()),
+  );
+  assert.ok((await k.drain()).done >= 1);
+
+  assert.deepEqual(['S1', 'S2', 'S3'].map((s) => k.get(s)!.state), ['done', 'abandoned', 'abandoned']);
+  assert.equal(lastNote(sql, k.get('S1')!.id), SWEPT_EMPTY_NOTE);
+  assert.equal(lastNote(sql, k.get('S3')!.id), SWEPT_NOTE);
   sql.close();
 });

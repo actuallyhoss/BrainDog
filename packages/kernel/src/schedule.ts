@@ -630,11 +630,24 @@ export { ABANDON_MS } from './presence.ts';
 /** The note on a run the sweep writes off. */
 export const SWEPT_NOTE = 'Nothing heard from this run in twelve hours.';
 
+/** The note on a run the sweep closes that wrote nothing at all: nothing was lost, so it is closed and not written off. */
+export const SWEPT_EMPTY_NOTE = 'Nothing written and nothing heard in twelve hours.';
+
 /** The note on a run the sweep closes that never had a session: nothing could say it ended, so nothing was lost. */
 export const SWEPT_NO_SESSION_NOTE = 'Nothing more from this connection in twelve hours. It had no session to say it ended.';
 
 /** The note on a run the sweep leaves waiting, because it left a step. */
 export const SWEPT_STEP_NOTE = 'Nothing heard in twelve hours. It left a next step.';
+
+/**
+ * Whether a run wrote nothing at all (14 Dec): a count of 0, no step, no task in hand and none taken. Many runs
+ * were these (`claude remote-control` restarts, `claude -p`), and abandoning them filled the Agents page. A run
+ * with no count yet is not known to be empty, as `runs-empty` reads it.
+ */
+function wroteNothing(fields: Record<string, Json>): boolean {
+  const none = (v: Json | undefined): boolean => typeof v !== 'string' || v.trim() === '';
+  return fields.wrote === 0 && none(fields.next) && none(fields.task) && none(fields.took);
+}
 
 /** Whether a run left a next step and wrote anything: the runs the sweep keeps as a handoff (`sweepSessions`). */
 function leftStepAndWrote(fields: Record<string, Json>): boolean {
@@ -650,8 +663,9 @@ function leftStepAndWrote(fields: Record<string, Json>): boolean {
  * WRITTEN, NOT DERIVED, because a run that crashed never marks itself dead, and a register whose
  * finished rows are finished only to a reader who remembers to compare clocks fills up with runs
  * that look alive. `handoff` is skipped: it is a request waiting for the next run, and its age says
- * nothing about whether anything died. `done` is never written, because the sweep knows that a run
- * went quiet and not that its work finished: a session that closed says so itself (`endRun`).
+ * nothing about whether anything died. `done` is written only where nothing was lost: a run with no session to say
+ * it ended, and a run that wrote nothing (14 Dec), which is closed quietly and not written off. A run that did work
+ * and went quiet is abandoned, because the sweep knows it went quiet and not that its work finished (`endRun`).
  *
  * A STEP LEFT IS NOT LOST TO THE SWEEP. A session that wrote its next step and then crashed or was closed by an old
  * command left exactly what the next session needs, so it waits as a handoff. A helper's step is its parent's, so a
@@ -678,7 +692,14 @@ export function sweepSessions(
     /* A STEP LEFT AND ANY WORK DONE KEEPS THE RUN AS A HANDOFF (14 Dec), fresh or not: a session waiting on its builders left
        its step before the stretch moved, and abandoned runs that did real work had often left one. */
     const step = !isHelper(fields) && leftStepAndWrote(fields);
-    if (step ? move(row.id, 'handoff', SWEPT_STEP_NOTE) : sessionless(fields) ? move(row.id, 'done', SWEPT_NO_SESSION_NOTE) : move(row.id, 'abandoned', SWEPT_NOTE)) n++;
+    const moved = step
+      ? move(row.id, 'handoff', SWEPT_STEP_NOTE)
+      : wroteNothing(fields)
+        ? move(row.id, 'done', SWEPT_EMPTY_NOTE)
+        : sessionless(fields)
+          ? move(row.id, 'done', SWEPT_NO_SESSION_NOTE)
+          : move(row.id, 'abandoned', SWEPT_NOTE);
+    if (moved) n++;
   }
   return n;
 }
