@@ -330,7 +330,10 @@ test('A RESUMED RUN KEEPS ITS FIRST START: through its heartbeat, its own writes
   /* Finished, then back a day later by its client id: the same run, revived, started when it first was. */
   value(k.update('session', 'S1', { state: 'done' }, { actor: 'p_1', version: k.get('S1')!.version }));
   clock.advance(26 * HOUR);
+  /* A write alone leaves it done (14 Dec); the attach reopens it. */
   value(k.create('tasks', { what: 'third' }, said));
+  assert.equal(stored(sql, 1).state, 'done');
+  value(k.update('session', 'S1', { state: 'active' }, { ...said, note: 'attached: resume' }));
   const back = stored(sql, 1);
   assert.deepEqual([back.state, back.started, back.last_seen], ['active', first, iso(clock.now())]);
   assert.equal(sql.all("SELECT 1 FROM entry WHERE register = 'session'").length, 1, 'coming back opened another run');

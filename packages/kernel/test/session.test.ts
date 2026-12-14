@@ -153,23 +153,28 @@ test('A NAME THAT MATCHES NOTHING IS DROPPED, never recorded as a row of that na
   sql.close();
 });
 
-test('A CLIENT ID RE-ATTACHES in any state, and a finished run comes back to active', async () => {
+test('A CLIENT ID RE-ATTACHES in any state, but a write never reopens a run that ended: only an attach does', async () => {
   const { k, sql, clock } = await record();
   value(k.create('tasks', { what: 'Before /clear' }, agent({ client_id: 'cc-1' })));
   value(k.update('session', 'S1', { state: 'done' }, { actor: 'p_owner' }));
 
   clock.advance(3 * HOUR);
-  const task = value<Entry>(k.create('tasks', { what: 'After /clear' }, agent({ client_id: 'cc-1' })));
+  const task = value<Entry>(k.create('tasks', { what: 'After the end' }, agent({ client_id: 'cc-1' })));
 
+  /* A LATE WRITE (a line, a mark, a meeting) IS SIGNED BY THE RUN AND LEAVES IT DONE (14 Dec). */
   assert.deepEqual(runs(sql), [1]);
   const run = k.get('S1')!;
-  assert.equal(run.state, 'active');
+  assert.equal(run.state, 'done');
   assert.equal(run.fields.last_seen, iso(NOW + 3 * HOUR));
+  assert.equal(events(sql, task.id)[0]?.actor, 'S1');
+
+  /* The attach writes the run's own row, which is what reopens it. */
+  value(k.update('session', 'S1', { state: 'active' }, { ...agent({ client_id: 'cc-1' }), note: 'attached: resume' }));
+  assert.equal(k.get('S1')!.state, 'active');
   assert.deepEqual(
     events(sql, run.id).map((e) => [e.actor, e.kind]),
     [['S1', 'create'], ['p_owner', 'state'], ['S1', 'state']],
   );
-  assert.equal(events(sql, task.id)[0]?.actor, 'S1');
 
   /* A RUN THAT LEFT A STEP AND IS WORKED IN AGAIN IS WORKING (`REVIVED`): resumed and writing, it comes back
      to active and a new stretch begins, so the step it was handed is no longer the one it leaves (`leftFreshStep`). */

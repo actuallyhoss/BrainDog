@@ -379,7 +379,7 @@ import { foldPlan as planFold, isFold as foldMade, type FoldDeps, type FoldPlan 
 import {
   FINISHED,
   KERNEL_WRITTEN,
-  REVIVED,
+  REVIVED_BY_WRITE,
   RUN_FACTS,
   SESSION,
   agentOf as runAgentOf,
@@ -447,7 +447,7 @@ export { SLASH, SLASH_KINDS, slashMayWrite } from './slash.ts';
 /** The `field` of the line `setPrivate` writes on a row, kept private or shared again (leak matrix N1). */
 export const PRIVATE_NOTE = 'private';
 export { DRAFT_FIELD, TOPIC_MAX, cleanName, firstProjectFields, firstProjectName, noPlace, topicName } from './first-project.ts';
-export { DEVICES, KERNEL_WRITTEN, REVIVED, RUN_FACTS, TITLE_MAX, agentOf, clientFor, clipTitle, isHelper, keyedClient, leftFreshStep, onMachine, plainApp, provisionalTitle, runAge, sessionDeclaration } from './session.ts';
+export { DEVICES, KERNEL_WRITTEN, REVIVED, REVIVED_BY_WRITE, RUN_FACTS, TITLE_MAX, agentOf, clientFor, clipTitle, isHelper, keyedClient, leftFreshStep, onMachine, plainApp, provisionalTitle, runAge, sessionDeclaration } from './session.ts';
 /* A FIELD WORKED OUT FROM OTHER FIELDS: its shapes and refusals, and the rows filled at read. `shapeOf` is the
    ingest's name here, so the derive's is exported as `deriveShapeOf`. */
 export { DERIVE_SHAPES, DERIVE_REFUSES, NORMALISE_HOW, deriveFault, derived, isDerived, shapeOf as deriveShapeOf, sourcesOf, type Derive, type DeriveField, type DeriveShape } from './derive.ts';
@@ -6553,8 +6553,9 @@ function makeKernel(raw: Sql, given: Clock, state: SchemaState, opts: RecordOpti
     if (found) {
       const actor = `${prefix}${found.seq}`;
       if (found.id === target) return { actor, own: true };
+      /* A DONE RUN STAYS DONE FOR A WRITE (14 Dec): only an attach, which writes the run's own row, reopens it. */
       const back =
-        REVIVED.includes(found.state ?? '') &&
+        REVIVED_BY_WRITE.includes(found.state ?? '') &&
         writing(SESSION, found.id, { state: 'active' }, { actor, cascade: false, stamp: { last_seen: now }, ...batch }).ok;
       /* THE HEARTBEAT IS NOT A WRITE: no version, no `updated_at`, no event (`41 §13` #6). As a
          write, every agent write would turn the next edit of its run's row into a conflict. */

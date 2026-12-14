@@ -129,6 +129,13 @@ export { QUIET_MS, STALE_MS, isQuiet, isStale } from './presence.ts';
 export const REVIVED: readonly string[] = ['idle', 'handoff', 'done', 'abandoned'];
 
 /**
+ * The states an ordinary write brings back to `active`: `REVIVED` without `done`. A RUN THAT ENDED IS REOPENED BY AN
+ * ATTACH AND NEVER BY A LATE WRITE (14 Dec). A conversation line, a mark, a meeting or a tools list sent after the end
+ * hook made a run done, then active, then abandoned, and the sweep wrote off a run that had finished.
+ */
+export const REVIVED_BY_WRITE: readonly string[] = REVIVED.filter((s) => s !== 'done');
+
+/**
  * Whether a run left a next step in its current stretch of work, the one a later session should take up.
  *
  * FRESH IS WRITTEN SINCE THE STRETCH BEGAN (`next_at` at or after `stretch_at`). A session resumed and worked in starts
