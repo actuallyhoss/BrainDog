@@ -207,7 +207,9 @@ export type Lately = { said: string; at: string; mine?: boolean | undefined };
 export function decidedLately(decisions: readonly Lately[], nowMs: number, n = DECIDED, zone = 'UTC', days = DECIDED_DAYS): string[] {
   const since = nowMs - days * 86_400_000;
   return decisions
-    .map((d, i) => ({ d, i, ms: Date.parse(d.at), day: dayOfDecision(d.at, zone), said: words(d.said.replace(/^Decided [^:]*:\s*/u, ''), CHOICE) }))
+    /* A LINE THAT SAYS ITS OWN DAY KEEPS IT ("Decided 3 Dec: …", as `decidedHere` writes them): the plan hands those lines
+       on stamped with the time it ran, so every decision read as decided today (14 Dec). */
+    .map((d, i) => ({ d, i, ms: Date.parse(d.at), day: /^Decided ([^:]+):/u.exec(d.said)?.[1]?.trim() || dayOfDecision(d.at, zone), said: words(d.said.replace(/^Decided [^:]*:\s*/u, ''), CHOICE) }))
     .filter(({ ms, day, said }) => Number.isFinite(ms) && ms >= since && day !== null && said !== '')
     .sort((a, z) => Number(z.d.mine === true) - Number(a.d.mine === true) || z.ms - a.ms || a.i - z.i)
     .slice(0, Math.max(0, n))

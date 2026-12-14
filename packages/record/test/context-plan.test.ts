@@ -274,7 +274,9 @@ test('A SMALLER BUDGET IS KEPT TO, and the lower sections give way first', () =>
 });
 
 test('decidedLately and the rule card: a decision older than 14 days is not lately', () => {
-  assert.deepEqual(decidedLately([{ said: 'Old', at: iso(AT - 15 * DAY) }, { said: 'Decided 2 Oct: New', at: iso(AT - DAY) }], AT), ['20 Oct: New']);
+  /* A LINE THAT SAYS ITS OWN DAY KEEPS IT: the plan stamps the lines it hands on with the time it ran (14 Dec). */
+  assert.deepEqual(decidedLately([{ said: 'Old', at: iso(AT - 15 * DAY) }, { said: 'Decided 2 Oct: New', at: iso(AT - DAY) }], AT), ['2 Oct: New']);
+  assert.deepEqual(decidedLately([{ said: 'New', at: iso(AT - DAY) }], AT), ['20 Oct: New']);
 });
 
 test('FROM THE SEED’S OWN CONTEXT: the plan is under budget, leads with the card, and teaches nothing twice', async () => {
