@@ -256,6 +256,7 @@ import { JOB_PREFIX, REPORT_BYTES_MOST, REPORT_FIXED_MOST, REPORT_NAME_MOST, REP
 import type { Directory } from './directory.ts';
 import { methods, type RecordDeps as MethodDeps } from './methods/index.ts';
 import { heldDoc } from './methods/page-made.ts';
+import { DRAWN_MOST } from './methods/offered.ts';
 import { narrowBeyond } from './methods/own-tokens.ts';
 import { markedOf } from './methods/marked.ts';
 import { askedHere } from './methods/page-write.ts';
@@ -14354,6 +14355,20 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
          (`wheres` holds a feed and a figure), and a level that reads. A token held to some rows of one list was listed
          a page of one feed it opened onto nothing (`test/record-wire-signs.test.ts`). */
       const everyList = readsEveryList(ctx) && allows(ctx, 'read') === null;
+      /* THE OWNER'S OWN KEY HAS A FEW PAGES DRAWN TO ASK, AND THE REST LISTED (14 Dec), as `offered` does: a key of his held
+         from some lists had every page drawn here for each `resources/list`, minutes of work that froze the record for
+         every caller. What a page past the first few could hide from his own key is a title of his own record. */
+      const who = ctx.principal;
+      const ownersKey = (who.kind === 'token' || who.kind === 'person') && who.level === 'owner';
+      let drawn = 0;
+      const heldWhole = (slug: string): boolean => {
+        if (everyList) return false;
+        if (ownersKey) {
+          if (drawn >= DRAWN_MOST) return false;
+          drawn += 1;
+        }
+        return drawnWithheld(ctx, slug);
+      };
       return ok(
         /* HELD WHILE THE VERSION STANDS (`pagesNow`), as `boot` reads them: the agent door lists them twice a `resources/list`. */
         pagesNow()
@@ -14367,7 +14382,7 @@ function api(kernel: Kernel, deps: Pick<RecordDeps, 'sql' | 'clock' | 'scheduler
           /* AND NEVER A PAGE WHOSE BLOCKS ARE EVERY ONE HELD FROM THEM: a page over three lists, one of them
              hers, passes `seesPage`, and when each block it draws reads the other two it opened onto nothing. Somebody
              who reads every list alike is held from no block, so her pages are not drawn to ask. */
-          .filter((p) => everyList || !drawnWithheld(ctx, p.slug))
+          .filter((p) => !heldWhole(p.slug))
           /* AND THE REGISTER LIST DOES NOT TRAVEL. It is what the filter is FOR, and shipping it
              would hand back the names the filter exists to withhold. */
           /* WHICH ROW A PAGE GREW OUT OF DOES, as `boot` sends it, so Settings > Pages can fold the pages made for each

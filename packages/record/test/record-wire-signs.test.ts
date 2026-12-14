@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createRecordApi, type CallContext } from '../src/index.ts';
+import { DRAWN_MOST } from '../src/methods/offered.ts';
 import { fixedClock, openSqlite } from '../../kernel/test/sqlite.ts';
 
 const NOW = Date.UTC(2026, 9, 9, 12);
@@ -109,6 +110,23 @@ test('PAGES LISTS NO PAGE WHOSE BLOCKS ARE EVERY ONE HELD FROM THE CALLER, and k
   assert.ok(theirs.includes('areas-table'), 'a page she can read went too');
   assert.ok(!theirs.includes('the-log'), 'a page of one held feed was listed to a narrowed grant');
   assert.ok(value<{ slug: string }[]>(await api.pages(owner)).some((p) => p.slug === 'the-log'));
+  sql.close();
+});
+
+test('THE OWNER\'S OWN KEY HAS A FEW PAGES DRAWN TO ASK AND THE REST LISTED, and a member still has every one drawn', async () => {
+  const { api, sql } = await record();
+  value(await api.kernel.install([reg('areas', 'Areas', 'name', [{ id: 'name', type: 'text', required: true }])]));
+  const logs = Array.from({ length: DRAWN_MOST * 3 }, (_, i) => pageDecl(`log-${i}`, [{ kind: 'feed', source: 'activity' }]));
+  value(await api.kernel.install(logs));
+  /* HIS KEY HELD TO SOME ROWS: every log is held from it whole, and only the first few are drawn to find that out. */
+  const narrowed: CallContext = { ...agent, wheres: { areas: { field: 'name', op: 'eq', value: 'Product' } } as never };
+  const listed = value<{ slug: string }[]>(await api.pages(narrowed)).filter((p) => p.slug.startsWith('log-'));
+  assert.equal(listed.length, DRAWN_MOST * 2);
+  /* A MEMBER IS NOT HIS KEY: every page is drawn for her, and none she is held from is listed. */
+  value(await api.invite({ person: 'p_9', name: 'Wren', registers: { areas: 'read' } }, owner));
+  const held = api.kernel.access('p_9')!;
+  const wren: CallContext = { principal: { kind: 'person', id: 'p_9', level: held.level }, registers: held.registers ?? '*', levels: held.levels };
+  assert.equal(value<{ slug: string }[]>(await api.pages(wren)).filter((p) => p.slug.startsWith('log-')).length, 0);
   sql.close();
 });
 
