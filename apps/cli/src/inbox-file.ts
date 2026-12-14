@@ -915,6 +915,21 @@ export function notifyHook(payload: string, env: Env, session: string, now: numb
 
 /* ── run as its own entry, from a hook script ──────────────────────────── */
 
+/**
+ * A USAGE-LIMIT STOP FIRES `StopFailure` AND NOT `Stop` (14 Dec), so the turn stayed `work` and a window closed after it
+ * looked like one that died at work: its run was never ended. The `say` hook runs on that event too, so it puts the turn
+ * at rest here, as `stop` does; never a subagent's. Both hook scripts start this entry for `say`, so nothing in them changes.
+ */
+export function restAtFailure(stdin: string, env: Env): void {
+  const event = eventOf(stdin);
+  if (event.session === null || event.agent !== null) return;
+  try {
+    if ((JSON.parse(stdin) as { hook_event_name?: unknown }).hook_event_name === 'StopFailure') markTurn(env, event.session, 'rest');
+  } catch {
+    /* An event that does not read leaves the turn as it was. */
+  }
+}
+
 /*
  * `node src/inbox-file.ts prompt|tool|stop|watch|say`, the event on standard input, or `notify <json>`, the event as
  * Codex's last argument. Only when this file is the program itself, a checkout's source or the bundle's own entry
@@ -940,6 +955,7 @@ if (own && process.argv[1] !== undefined && resolve(process.argv[1]) === self) {
     const said = runHook(which as Which, stdin, process.env);
     if (said !== '') writeFileSync(1, `${said}\n`);
   } else if (which === 'say') {
+    restAtFailure(stdin, process.env);
     /* THE CONVERSATION'S LINE FOR THIS EVENT (`convo.ts`), in the background: Claude Code runs this hook `async`, so the
        session never waits on it. The command's own entry comes after the word, for a send when no bridge is sending. */
     say(stdin, process.env, sessionsDir(process.env), fileId, process.argv[3]);
